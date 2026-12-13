@@ -1,0 +1,306 @@
+using System.Buffers;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
+using Microsoft.AspNetCore.Http;
+
+namespace LaraNet.Core.Http;
+
+/// <summary>
+/// Allocation-conscious HTTP response representation with copy-on-write header semantics.
+/// Fresh per-request responses append up to 3 custom headers in-place with zero extra allocations.
+/// Cached/shared singleton responses should call <see cref="Freeze"/> so middleware header mutations
+/// transparently clone instead of mutating the shared instance.
+/// </summary>
+public sealed class Response
+{
+    private static readonly JsonSerializerOptions DefaultJsonOptions = new(JsonSerializerDefaults.Web);
+
+    private enum BodyKind : byte
+    {
+        Empty,
+        Text,
+        Utf8Bytes,
+        JsonObject,
+        JsonTypeInfo,
+        Custom
+    }
+
+    private readonly BodyKind _kind;
+    private readonly string? _text;
+    private readonly ReadOnlyMemory<byte> _utf8Bytes;
+    private readonly object? _jsonPayload;
+    private readonly Type? _jsonType;
+    private readonly JsonTypeInfo? _jsonTypeInfo;
+    private readonly Func<HttpResponse, CancellationToken, Task>? _customWriter;
+
+    // Inline storage for up to 3 custom headers (avoids List/Dictionary allocations in common middleware chains)
+    private string? _h0Key, _h0Val;
+    private string? _h1Key, _h1Val;
+    private string? _h2Key, _h2Val;
+    private KeyValuePair<string, string>[]? _overflowHeaders;
+    private int _headerCount;
+    private bool _isFrozen;
+
+    public int StatusCode { get; private set; }
+    public string ContentType { get; }
+    public bool IsFrozen => _isFrozen;
+
+    private Response(
+        int statusCode,
+        string contentType,
+        BodyKind kind,
+        string? text = null,
+        ReadOnlyMemory<byte> utf8Bytes = default,
+        object? jsonPayload = null,
+        Type? jsonType = null,
+        JsonTypeInfo? jsonTypeInfo = null,
+        Func<HttpResponse, CancellationToken, Task>? customWriter = null,
+        string? h0Key = null, string? h0Val = null,
+        string? h1Key = null, string? h1Val = null,
+        string? h2Key = null, string? h2Val = null,
+        KeyValuePair<string, string>[]? overflowHeaders = null,
+        int headerCount = 0)
+    {
+        StatusCode = statusCode;
+        ContentType = contentType;
+        _kind = kind;
+        _text = text;
+        _utf8Bytes = utf8Bytes;
+        _jsonPayload = jsonPayload;
+        _jsonType = jsonType;
+        _jsonTypeInfo = jsonTypeInfo;
+        _customWriter = customWriter;
+        _h0Key = h0Key; _h0Val = h0Val;
+        _h1Key = h1Key; _h1Val = h1Val;
+        _h2Key = h2Key; _h2Val = h2Val;
+        _overflowHeaders = overflowHeaders;
+        _headerCount = headerCount;
+    }
+
+    public static Response Empty(int statusCode = 204) =>
+        new(statusCode, string.Empty, BodyKind.Empty);
+
+    public static Response Text(string content, int statusCode = 200) =>
+        new(statusCode, "text/plain; charset=utf-8", BodyKind.Text, text: content);
+
+    public static Response Utf8(ReadOnlyMemory<byte> utf8Content, string contentType = "text/plain; charset=utf-8", int statusCode = 200) =>
+        new(statusCode, contentType, BodyKind.Utf8Bytes, utf8Bytes: utf8Content);
+
+    public static Response Json<T>(T payload, int statusCode = 200) =>
+        new(statusCode, "application/json; charset=utf-8", BodyKind.JsonObject, jsonPayload: payload, jsonType: typeof(T));
+
+    public static Response Json<T>(T payload, JsonTypeInfo<T> jsonTypeInfo, int statusCode = 200) =>
+        new(statusCode, "application/json; charset=utf-8", BodyKind.JsonTypeInfo, jsonPayload: payload, jsonTypeInfo: jsonTypeInfo);
+
+    public static Response Custom(int statusCode, string contentType, Func<HttpResponse, CancellationToken, Task> writer) =>
+        new(statusCode, contentType, BodyKind.Custom, customWriter: writer);
+
+    public static Response NotFound(string message = "Not Found") =>
+        Text(message, statusCode: 404);
+
+    public static Response BadRequest(string message = "Bad Request") =>
+        Text(message, statusCode: 400);
+
+    public static Response Unauthorized(string message = "Unauthorized") =>
+        Text(message, statusCode: 401);
+
+    public static Response InternalServerError(string message = "Internal Server Error") =>
+        Text(message, statusCode: 500);
+
+    /// <summary>
+    /// Marks this Response as immutable/read-only so it can be safely cached and shared across requests.
+    /// Subsequent calls to <see cref="WithHeader"/> or <see cref="WithStatus"/> will clone on write.
+    /// </summary>
+    public Response Freeze()
+    {
+        _isFrozen = true;
+        return this;
+    }
+
+    /// <summary>
+    /// Appends or replaces a header on this Response.
+    /// Mutates in-place (zero allocations for up to 3 headers) unless <see cref="IsFrozen"/> is true,
+    /// in which case a mutable copy is returned.
+    /// </summary>
+    public Response WithHeader(string name, string value)
+    {
+        if (_isFrozen)
+            return CloneMutable().WithHeader(name, value);
+
+        // Overwrite existing header if present (case-insensitive)
+        if (_headerCount >= 1 && string.Equals(_h0Key, name, StringComparison.OrdinalIgnoreCase))
+        {
+            _h0Val = value;
+            return this;
+        }
+
+        if (_headerCount >= 2 && string.Equals(_h1Key, name, StringComparison.OrdinalIgnoreCase))
+        {
+            _h1Val = value;
+            return this;
+        }
+
+        if (_headerCount >= 3 && string.Equals(_h2Key, name, StringComparison.OrdinalIgnoreCase))
+        {
+            _h2Val = value;
+            return this;
+        }
+
+        if (_headerCount == 0)
+        {
+            _h0Key = name;
+            _h0Val = value;
+            _headerCount = 1;
+            return this;
+        }
+
+        if (_headerCount == 1)
+        {
+            _h1Key = name;
+            _h1Val = value;
+            _headerCount = 2;
+            return this;
+        }
+
+        if (_headerCount == 2)
+        {
+            _h2Key = name;
+            _h2Val = value;
+            _headerCount = 3;
+            return this;
+        }
+
+        if (_overflowHeaders is not null)
+        {
+            for (var i = 0; i < _overflowHeaders.Length; i++)
+            {
+                if (string.Equals(_overflowHeaders[i].Key, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    _overflowHeaders[i] = new KeyValuePair<string, string>(name, value);
+                    return this;
+                }
+            }
+        }
+
+        var oldLen = _overflowHeaders?.Length ?? 0;
+        var next = new KeyValuePair<string, string>[oldLen + 1];
+        if (_overflowHeaders is not null)
+            Array.Copy(_overflowHeaders, next, oldLen);
+        next[oldLen] = new KeyValuePair<string, string>(name, value);
+        _overflowHeaders = next;
+        _headerCount++;
+        return this;
+    }
+
+    public Response WithStatus(int statusCode)
+    {
+        if (_isFrozen)
+            return CloneMutable().WithStatus(statusCode);
+
+        StatusCode = statusCode;
+        return this;
+    }
+
+    public string? GetHeader(string name)
+    {
+        if (_headerCount >= 1 && string.Equals(_h0Key, name, StringComparison.OrdinalIgnoreCase)) return _h0Val;
+        if (_headerCount >= 2 && string.Equals(_h1Key, name, StringComparison.OrdinalIgnoreCase)) return _h1Val;
+        if (_headerCount >= 3 && string.Equals(_h2Key, name, StringComparison.OrdinalIgnoreCase)) return _h2Val;
+        if (_overflowHeaders is not null)
+        {
+            foreach (var kv in _overflowHeaders)
+            {
+                if (string.Equals(kv.Key, name, StringComparison.OrdinalIgnoreCase))
+                    return kv.Value;
+            }
+        }
+        return null;
+    }
+
+    public string? TextBody => _text;
+    public object? JsonPayload => _jsonPayload;
+
+    private Response CloneMutable()
+    {
+        KeyValuePair<string, string>[]? overflowCopy = null;
+        if (_overflowHeaders is not null)
+        {
+            overflowCopy = new KeyValuePair<string, string>[_overflowHeaders.Length];
+            Array.Copy(_overflowHeaders, overflowCopy, _overflowHeaders.Length);
+        }
+
+        return new Response(
+            StatusCode, ContentType, _kind, _text, _utf8Bytes, _jsonPayload, _jsonType, _jsonTypeInfo, _customWriter,
+            _h0Key, _h0Val, _h1Key, _h1Val, _h2Key, _h2Val, overflowCopy, _headerCount);
+    }
+
+    public Task WriteToAsync(HttpResponse httpResponse, CancellationToken ct)
+    {
+        httpResponse.StatusCode = StatusCode;
+        if (ContentType.Length > 0)
+            httpResponse.ContentType = ContentType;
+
+        if (_headerCount > 0)
+        {
+            httpResponse.Headers[_h0Key!] = _h0Val;
+            if (_headerCount >= 2) httpResponse.Headers[_h1Key!] = _h1Val;
+            if (_headerCount >= 3) httpResponse.Headers[_h2Key!] = _h2Val;
+            if (_overflowHeaders is not null)
+            {
+                foreach (var kv in _overflowHeaders)
+                    httpResponse.Headers[kv.Key] = kv.Value;
+            }
+        }
+
+        switch (_kind)
+        {
+            case BodyKind.Empty:
+                return Task.CompletedTask;
+
+            case BodyKind.Text:
+                return WriteTextDirectAsync(httpResponse, _text!, ct);
+
+            case BodyKind.Utf8Bytes:
+                httpResponse.ContentLength = _utf8Bytes.Length;
+                return WriteUtf8BytesAsync(httpResponse, _utf8Bytes, ct);
+
+            case BodyKind.JsonTypeInfo:
+                return JsonSerializer.SerializeAsync(httpResponse.BodyWriter, _jsonPayload, _jsonTypeInfo!, ct);
+
+            case BodyKind.JsonObject:
+                return JsonSerializer.SerializeAsync(httpResponse.BodyWriter, _jsonPayload, _jsonType!, DefaultJsonOptions, ct);
+
+            case BodyKind.Custom:
+                return _customWriter!(httpResponse, ct);
+
+            default:
+                return Task.CompletedTask;
+        }
+    }
+
+    private static Task WriteTextDirectAsync(HttpResponse httpResponse, string text, CancellationToken ct)
+    {
+        var writer = httpResponse.BodyWriter;
+        var byteCount = Encoding.UTF8.GetByteCount(text);
+        httpResponse.ContentLength = byteCount;
+        var span = writer.GetSpan(byteCount);
+        var written = Encoding.UTF8.GetBytes(text, span);
+        writer.Advance(written);
+        var flush = writer.FlushAsync(ct);
+        return flush.IsCompletedSuccessfully ? Task.CompletedTask : AwaitFlushAsync(flush);
+    }
+
+    private static Task WriteUtf8BytesAsync(HttpResponse httpResponse, ReadOnlyMemory<byte> bytes, CancellationToken ct)
+    {
+        var writer = httpResponse.BodyWriter;
+        writer.Write(bytes.Span);
+        var flush = writer.FlushAsync(ct);
+        return flush.IsCompletedSuccessfully ? Task.CompletedTask : AwaitFlushAsync(flush);
+    }
+
+    private static async Task AwaitFlushAsync(ValueTask<System.IO.Pipelines.FlushResult> flush)
+    {
+        await flush.ConfigureAwait(false);
+    }
+}

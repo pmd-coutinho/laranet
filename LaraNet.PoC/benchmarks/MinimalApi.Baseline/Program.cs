@@ -1,0 +1,173 @@
+using System.Diagnostics;
+using System.Text.Json.Serialization;
+using PoC.Data;
+
+var port = 8081;
+var connectionString = Environment.GetEnvironmentVariable("LARANET_CONNECTION_STRING");
+var maxPoolSize = int.TryParse(Environment.GetEnvironmentVariable("LARANET_DB_MAX_POOL_SIZE"), out var envPool)
+    ? envPool
+    : PublishingDataServiceCollectionExtensions.DefaultMaxPoolSize;
+var migrate = false;
+
+for (var i = 0; i < args.Length; i++)
+{
+    if (args[i] is "--port" or "-p" && i + 1 < args.Length && int.TryParse(args[i + 1], out var parsedPort))
+    {
+        port = parsedPort;
+        i++;
+    }
+    else if (args[i] == "--connection-string" && i + 1 < args.Length)
+    {
+        connectionString = args[i + 1];
+        i++;
+    }
+    else if (args[i] == "--db-max-pool-size" && i + 1 < args.Length && int.TryParse(args[i + 1], out var parsedPool))
+    {
+        maxPoolSize = parsedPool;
+        i++;
+    }
+    else if (args[i] == "--migrate")
+    {
+        migrate = true;
+    }
+}
+
+if (migrate && !string.IsNullOrWhiteSpace(connectionString))
+{
+    await PostDatabaseInitializer.MigrateAndSeedAsync(connectionString);
+}
+
+var builder = WebApplication.CreateSlimBuilder();
+builder.Logging.ClearProviders();
+builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
+
+builder.Services.ConfigureHttpJsonOptions(options =>
+{
+    options.SerializerOptions.TypeInfoResolverChain.Insert(0, PublishingJsonContext.Default);
+    options.SerializerOptions.TypeInfoResolverChain.Insert(0, BaselineJsonContext.Default);
+});
+
+builder.Services.AddScoped<IUserService, InMemoryUserService>();
+
+if (!string.IsNullOrWhiteSpace(connectionString))
+{
+    builder.Services.AddPublishingData(connectionString, maxPoolSize);
+}
+else
+{
+    builder.Services.AddInMemoryPublishingData();
+}
+
+var app = builder.Build();
+var duplicateSlugError = new ErrorResponse("Post slug already exists.");
+
+// Scenario 1: Plaintext Baseline
+app.MapGet("/health", () => Results.Text("OK", "text/plain; charset=utf-8"));
+
+// Runtime GC / allocation diagnostics endpoint for benchmark harness
+app.MapGet("/_diagnostics/gc", () =>
+{
+    var payload = $"{{\"totalAllocatedBytes\":{GC.GetTotalAllocatedBytes(precise: true)},\"gen0\":{GC.CollectionCount(0)},\"gen1\":{GC.CollectionCount(1)},\"gen2\":{GC.CollectionCount(2)},\"heapBytes\":{GC.GetTotalMemory(false)},\"threadCount\":{ThreadPool.ThreadCount},\"pendingWorkItems\":{ThreadPool.PendingWorkItemCount}}}";
+    return Results.Text(payload, "application/json; charset=utf-8");
+});
+
+// Database pool & SQL diagnostics endpoint for benchmark harness
+app.MapGet("/_diagnostics/db", (DbDiagnosticsTracker tracker) =>
+    Results.Json(tracker.Snapshot(), PublishingJsonContext.Default.DbDiagnosticsSnapshot));
+
+// Scenario 2: Parameterized JSON Read
+app.MapGet("/api/v1/users/{id:int}", (int id, IUserService users) =>
+{
+    var user = users.GetById(id);
+    return Results.Json(user, BaselineJsonContext.Default.UserDto);
+});
+
+// M1: Persistent Post Lookup (200 hit / 404 miss)
+app.MapGet("/api/v1/posts/{slug}", async (string slug, IPostStore posts, CancellationToken ct) =>
+{
+    var post = await posts.FindBySlugAsync(slug, ct);
+    return post is null
+        ? Results.Text("Not Found", "text/plain; charset=utf-8", statusCode: 404)
+        : Results.Json(post, PublishingJsonContext.Default.Post);
+});
+
+// M1: Persistent Draft Creation (201 Created / 409 Conflict)
+app.MapPost("/api/v1/posts", async (CreatePostRequest payload, IPostStore posts, CancellationToken ct) =>
+{
+    var result = await posts.CreateDraftAsync(payload, ct);
+    return result.IsConflict
+        ? Results.Json(duplicateSlugError, PublishingJsonContext.Default.ErrorResponse, statusCode: 409)
+        : Results.Json(result.Post!, PublishingJsonContext.Default.Post, statusCode: 201);
+});
+
+// Scenario 3: Complex Pipeline (3 chained filters/middlewares) + Scoped DI + JSON Body + 201 Created
+app.MapPost("/api/v1/users", (CreateUserRequest payload, IUserService users) =>
+{
+    var created = users.Create(payload);
+    return Results.Json(created, BaselineJsonContext.Default.UserDto, statusCode: 201);
+})
+.AddEndpointFilter(async (ctx, next) =>
+{
+    // Middleware 1: Request Timing
+    var start = Stopwatch.GetTimestamp();
+    var result = await next(ctx);
+    var elapsedUs = (long)Stopwatch.GetElapsedTime(start).TotalMicroseconds;
+    ctx.HttpContext.Response.Headers["X-Response-Time-Us"] = elapsedUs.ToString();
+    return result;
+})
+.AddEndpointFilter(async (ctx, next) =>
+{
+    // Middleware 2: Correlation ID
+    var correlationId = ctx.HttpContext.Request.Headers.TryGetValue("X-Correlation-Id", out var val)
+        ? val.ToString()
+        : "req-default";
+    ctx.HttpContext.Items["CorrelationId"] = correlationId;
+    var result = await next(ctx);
+    ctx.HttpContext.Response.Headers["X-Correlation-Id"] = correlationId;
+    return result;
+})
+.AddEndpointFilter(async (ctx, next) =>
+{
+    // Middleware 3: Auth check
+    var apiKey = ctx.HttpContext.Request.Headers.TryGetValue("X-Api-Key", out var val)
+        ? val.ToString()
+        : null;
+    if (string.Equals(apiKey, "invalid", StringComparison.Ordinal))
+        return Results.Text("Invalid API key.", "text/plain; charset=utf-8", statusCode: 401);
+
+    ctx.HttpContext.Items["AuthUser"] = apiKey ?? "benchmark-user";
+    var result = await next(ctx);
+    ctx.HttpContext.Response.Headers["X-Auth-Checked"] = "true";
+    return result;
+});
+
+Console.WriteLine($"Minimal API Baseline running on http://localhost:{port}");
+await app.RunAsync();
+
+public sealed record UserDto(int Id, string Name, string Email, string Role);
+public sealed record CreateUserRequest(string Name, string Email, string? Role = null);
+
+public interface IUserService
+{
+    UserDto GetById(int id);
+    UserDto Create(CreateUserRequest request);
+}
+
+public sealed class InMemoryUserService : IUserService
+{
+    private static int _nextId = 1000;
+
+    public UserDto GetById(int id)
+        => new(id, $"User {id}", $"user{id}@laranet.dev", "member");
+
+    public UserDto Create(CreateUserRequest request)
+    {
+        var id = Interlocked.Increment(ref _nextId);
+        return new UserDto(id, request.Name, request.Email, request.Role ?? "member");
+    }
+}
+
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[JsonSerializable(typeof(UserDto))]
+[JsonSerializable(typeof(CreateUserRequest))]
+internal sealed partial class BaselineJsonContext : JsonSerializerContext;

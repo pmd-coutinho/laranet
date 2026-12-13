@@ -1,0 +1,38 @@
+=== LaraNet PoC Sustained Load Benchmark ===
+Suite: db | Order: LaraNet -> Minimal API | DB Pool: 16
+Concurrency: 48 | Warmup: 2s | Duration: 5s per scenario
+
+--- Starting LaraNet PoC on port 18080 ---
+LaraNet PoC running on http://localhost:18080 (Press Ctrl+C to stop)
+  LaraNet PoC passed all response checks.
+  Running DB 1 (GET /api/v1/posts/{slug} hit) (warmup 2s + load 5s)... 32,286 req/s | P99=4.07ms | 17,015 B/req | GC=37/0/0 | err=0 | sql=0.38ms (1.00 cmd/req) | wait=0.00ms
+  Running DB 2 (GET /api/v1/posts/{slug} miss 404) (warmup 2s + load 5s)... 32,387 req/s | P99=4.73ms | 16,139 B/req | GC=35/0/0 | err=0 | sql=0.40ms (1.00 cmd/req) | wait=0.00ms
+  Running DB 3 (POST /api/v1/posts draft create) (warmup 2s + load 5s)... 25,818 req/s | P99=6.62ms | 17,718 B/req | GC=30/0/0 | err=0 | sql=0.57ms (1.00 cmd/req) | wait=0.00ms
+--- Starting Minimal API Baseline on port 18081 ---
+Minimal API Baseline running on http://localhost:18081
+  Minimal API Baseline passed all response checks.
+  Running DB 1 (GET /api/v1/posts/{slug} hit) (warmup 2s + load 5s)... 30,722 req/s | P99=4.08ms | 16,690 B/req | GC=34/0/0 | err=0 | sql=0.40ms (1.00 cmd/req) | wait=0.00ms
+  Running DB 2 (GET /api/v1/posts/{slug} miss 404) (warmup 2s + load 5s)... 41,076 req/s | P99=2.77ms | 16,528 B/req | GC=45/0/0 | err=0 | sql=0.31ms (1.00 cmd/req) | wait=0.00ms
+  Running DB 3 (POST /api/v1/posts draft create) (warmup 2s + load 5s)... 25,517 req/s | P99=6.61ms | 17,637 B/req | GC=30/0/0 | err=0 | sql=0.58ms (1.00 cmd/req) | wait=0.00ms
+
+=== SIDE-BY-SIDE COMPARISON ===
+
+| Scenario | Engine | Req/sec | Lara/Ref | P50 (ms) | P95 (ms) | P99 (ms) | P99 Ratio | Alloc/Req (B) | Alloc Delta | GC (G0/G1/G2) | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|
+| DB 1 (GET /api/v1/posts/{slug} hit) | Minimal API | 30,722 | baseline | 1.38 | 2.80 | 4.08 | baseline | 16,690 | baseline | 34/0/0 | 0 |
+| DB 1 (GET /api/v1/posts/{slug} hit) | **LaraNet PoC** | **32,286** | **105.1%** | 1.31 | 2.60 | 4.07 | 1.00x | 17,015 | +325 B (+1.9%) | 37/0/0 | 0 |
+| DB 2 (GET /api/v1/posts/{slug} miss 404) | Minimal API | 41,076 | baseline | 1.10 | 1.80 | 2.77 | baseline | 16,528 | baseline | 45/0/0 | 0 |
+| DB 2 (GET /api/v1/posts/{slug} miss 404) | **LaraNet PoC** | **32,387** | **78.8%** | 1.31 | 2.63 | 4.73 | 1.71x | 16,139 | -389 B (-2.4%) | 35/0/0 | 0 |
+| DB 3 (POST /api/v1/posts draft create) | Minimal API | 25,517 | baseline | 1.69 | 2.88 | 6.61 | baseline | 17,637 | baseline | 30/0/0 | 0 |
+| DB 3 (POST /api/v1/posts draft create) | **LaraNet PoC** | **25,818** | **101.2%** | 1.67 | 2.89 | 6.62 | 1.00x | 17,718 | +81 B (+0.5%) | 30/0/0 | 0 |
+
+=== DATABASE TIMING & POOL BREAKDOWN ===
+
+| Scenario | Engine | Cmds/Req | Mean Req (ms) | Mean SQL (ms) | Mean Pool Wait (ms) | Est App (ms) | Pool Waits | Timeouts |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| DB 1 (GET /api/v1/posts/{slug} hit) | Minimal API | 1.00 | 1.562 | 0.396 | 0.000 | 1.166 | 0 | 0 |
+| DB 1 (GET /api/v1/posts/{slug} hit) | **LaraNet PoC** | 1.00 | 1.486 | 0.383 | 0.000 | 1.103 | 0 | 0 |
+| DB 2 (GET /api/v1/posts/{slug} miss 404) | Minimal API | 1.00 | 1.168 | 0.312 | 0.000 | 0.856 | 0 | 0 |
+| DB 2 (GET /api/v1/posts/{slug} miss 404) | **LaraNet PoC** | 1.00 | 1.482 | 0.400 | 0.000 | 1.082 | 0 | 0 |
+| DB 3 (POST /api/v1/posts draft create) | Minimal API | 1.00 | 1.880 | 0.579 | 0.000 | 1.302 | 0 | 0 |
+| DB 3 (POST /api/v1/posts draft create) | **LaraNet PoC** | 1.00 | 1.859 | 0.568 | 0.000 | 1.291 | 0 | 0 |

@@ -1,0 +1,169 @@
+using LaraNet.Core.Configuration;
+using LaraNet.Core.Http;
+using LaraNet.Core.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using LaraServiceProvider = LaraNet.Core.DependencyInjection.ServiceProvider;
+
+namespace LaraNet.Core.Hosting;
+
+/// <summary>
+/// Fluent Laravel-inspired application bootstrapper implementing two-phase ServiceProvider initialization.
+/// </summary>
+public sealed class Application : IAsyncDisposable, IDisposable
+{
+    public IServiceProvider Services { get; }
+    public IRouter Router { get; }
+    public IHttpKernel Kernel { get; }
+    public AppConfig Config { get; }
+
+    internal Application(IServiceProvider services, IRouter router, IHttpKernel kernel, AppConfig config)
+    {
+        Services = services;
+        Router = router;
+        Kernel = kernel;
+        Config = config;
+    }
+
+    public static ApplicationBuilder Configure() => new();
+
+    public Task RunAsync(int port = 8080, CancellationToken ct = default)
+        => ServerBootstrap.RunAsync(Kernel, port, ct);
+
+    public ValueTask DisposeAsync()
+        => Services is IAsyncDisposable asyncDisposable
+            ? asyncDisposable.DisposeAsync()
+            : ValueTask.CompletedTask;
+
+    public void Dispose()
+    {
+        if (Services is IDisposable disposable)
+            disposable.Dispose();
+    }
+}
+
+public sealed class ApplicationBuilder
+{
+    private readonly List<LaraServiceProvider> _providers = [];
+    private readonly List<Action<IServiceCollection>> _serviceConfigurators = [];
+    private readonly List<Func<IServiceProvider, IMiddleware>> _globalMiddlewares = [];
+    private readonly List<Action<IRouter>> _routeConfigurators = [];
+    private AppConfig? _config;
+
+    public ApplicationBuilder WithConfig(string? jsonFilePath = null)
+    {
+        _config = AppConfig.Load(jsonFilePath);
+        return this;
+    }
+
+    public ApplicationBuilder WithConfig(AppConfig config)
+    {
+        _config = config;
+        return this;
+    }
+
+    public ApplicationBuilder WithProviders(Action<ProviderRegistry> configure)
+    {
+        var registry = new ProviderRegistry(_providers);
+        configure(registry);
+        return this;
+    }
+
+    public ApplicationBuilder WithServices(Action<IServiceCollection> configure)
+    {
+        _serviceConfigurators.Add(configure);
+        return this;
+    }
+
+    public ApplicationBuilder WithMiddleware(Action<MiddlewareRegistry> configure)
+    {
+        var registry = new MiddlewareRegistry(_globalMiddlewares, _serviceConfigurators);
+        configure(registry);
+        return this;
+    }
+
+    public ApplicationBuilder WithRoutes(Action<RouteRegistry> configure)
+    {
+        var registry = new RouteRegistry(_routeConfigurators);
+        configure(registry);
+        return this;
+    }
+
+    public Application Build()
+    {
+        var config = _config ?? AppConfig.Load();
+        var services = new ServiceCollection();
+        var router = new RadixRouter();
+
+        services.AddSingleton(config);
+        services.AddSingleton<IRouter>(router);
+
+        // Phase 1: Register all ServiceProviders and service bindings
+        foreach (var provider in _providers)
+            provider.Register(services);
+
+        foreach (var configureServices in _serviceConfigurators)
+            configureServices(services);
+
+        var serviceProvider = services.BuildServiceProvider();
+
+        // Phase 2: Boot all ServiceProviders (safe to resolve registered services)
+        foreach (var provider in _providers)
+            provider.Boot(serviceProvider);
+
+        // Register routes
+        foreach (var configureRoutes in _routeConfigurators)
+            configureRoutes(router);
+
+        var kernel = new HttpKernel(serviceProvider, router, _globalMiddlewares.ToArray());
+        return new Application(serviceProvider, router, kernel, config);
+    }
+}
+
+public sealed class ProviderRegistry(List<LaraServiceProvider> providers)
+{
+    public ProviderRegistry Add<TProvider>() where TProvider : LaraServiceProvider, new()
+    {
+        providers.Add(new TProvider());
+        return this;
+    }
+
+    public ProviderRegistry Add(LaraServiceProvider provider)
+    {
+        providers.Add(provider);
+        return this;
+    }
+}
+
+public sealed class MiddlewareRegistry(
+    List<Func<IServiceProvider, IMiddleware>> globalMiddlewares,
+    List<Action<IServiceCollection>> serviceConfigurators)
+{
+    public MiddlewareRegistry Use<TMiddleware>() where TMiddleware : class, IMiddleware
+    {
+        serviceConfigurators.Add(static s => s.AddScoped<TMiddleware>());
+        globalMiddlewares.Add(static sp => sp.GetRequiredService<TMiddleware>());
+        return this;
+    }
+
+    public MiddlewareRegistry UseSingleton<TMiddleware>() where TMiddleware : class, IMiddleware
+    {
+        serviceConfigurators.Add(static s => s.AddSingleton<TMiddleware>());
+        globalMiddlewares.Add(static sp => sp.GetRequiredService<TMiddleware>());
+        return this;
+    }
+}
+
+public sealed class RouteRegistry(List<Action<IRouter>> routeConfigurators)
+{
+    public RouteRegistry Load<TRoutes>() where TRoutes : IRouteDefinition
+    {
+        routeConfigurators.Add(static router => TRoutes.Define(router));
+        return this;
+    }
+
+    public RouteRegistry Map(Action<IRouter> configure)
+    {
+        routeConfigurators.Add(configure);
+        return this;
+    }
+}

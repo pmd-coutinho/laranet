@@ -1,0 +1,204 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
+using LaraNet.Core.Routing;
+using Microsoft.AspNetCore.Http;
+
+namespace LaraNet.Core.Http;
+
+/// <summary>
+/// Thin, allocation-conscious wrapper over Kestrel's HttpRequest.
+/// Uses inline 2-slot item storage (zero heap allocations for common middleware pipelines)
+/// and supports pooling in FrameworkHttpApplication as well as direct construction via
+/// Request.Create(...) for isolated unit testing without HttpContext mocking.
+/// </summary>
+public sealed class Request
+{
+    private static readonly JsonSerializerOptions DefaultJsonOptions = new(JsonSerializerDefaults.Web);
+
+    private string _method = string.Empty;
+    private string _path = string.Empty;
+    private readonly Stream? _testBody;
+    private readonly Dictionary<string, string>? _testHeaders;
+    private readonly Dictionary<string, string>? _testQuery;
+
+    // Inline 2-slot storage for middleware items (matches RouteValues) with automatic overflow dictionary
+    private string? _item0Key;
+    private object? _item0Val;
+    private string? _item1Key;
+    private object? _item1Val;
+    private int _itemCount;
+    private Dictionary<string, object?>? _overflowItems;
+
+    public HttpRequest? Raw { get; private set; }
+    public string Method => _method;
+    public string Path => _path;
+    public RouteValues RouteValues { get; internal set; }
+    public IServiceProvider Services { get; internal set; } = default!;
+    public CancellationToken Aborted { get; private set; }
+
+    internal Request()
+    {
+    }
+
+    public Request(HttpRequest raw, CancellationToken aborted = default)
+    {
+        Initialize(raw, aborted);
+    }
+
+    private Request(
+        string method,
+        string path,
+        Stream? body,
+        Dictionary<string, string>? headers,
+        Dictionary<string, string>? query,
+        CancellationToken aborted)
+    {
+        _method = method;
+        _path = path;
+        _testBody = body;
+        _testHeaders = headers;
+        _testQuery = query;
+        Aborted = aborted;
+    }
+
+    internal void Initialize(HttpRequest raw, CancellationToken aborted)
+    {
+        Raw = raw;
+        _method = raw.Method;
+        _path = raw.Path.Value ?? "/";
+        Aborted = aborted;
+    }
+
+    internal void Reset()
+    {
+        Raw = null;
+        _method = string.Empty;
+        _path = string.Empty;
+        RouteValues = default;
+        Services = default!;
+        Aborted = default;
+        _item0Key = null;
+        _item0Val = null;
+        _item1Key = null;
+        _item1Val = null;
+        _itemCount = 0;
+        _overflowItems = null;
+    }
+
+    /// <summary>
+    /// Creates a lightweight standalone Request for isolated unit testing of middleware and controllers.
+    /// </summary>
+    public static Request Create(
+        string method,
+        string path,
+        string? body = null,
+        Dictionary<string, string>? headers = null,
+        Dictionary<string, string>? query = null,
+        CancellationToken aborted = default)
+    {
+        Stream? stream = body is not null ? new MemoryStream(Encoding.UTF8.GetBytes(body)) : null;
+        return new Request(method.ToUpperInvariant(), path, stream, headers, query, aborted);
+    }
+
+    public string? Header(string name)
+    {
+        if (Raw is not null)
+            return Raw.Headers.TryGetValue(name, out var val) ? val.ToString() : null;
+
+        if (_testHeaders is not null && _testHeaders.TryGetValue(name, out var testVal))
+            return testVal;
+
+        return null;
+    }
+
+    public string? Query(string name)
+    {
+        if (Raw is not null)
+            return Raw.Query.TryGetValue(name, out var val) ? val.ToString() : null;
+
+        if (_testQuery is not null && _testQuery.TryGetValue(name, out var testVal))
+            return testVal;
+
+        return null;
+    }
+
+    public string? RouteParam(string name) => RouteValues.GetString(name);
+    public int RouteInt(string name) => RouteValues.GetInt(name);
+    public long RouteLong(string name) => RouteValues.GetLong(name);
+    public Guid RouteGuid(string name) => RouteValues.GetGuid(name);
+
+    public void SetItem(string key, object? value)
+    {
+        if (_itemCount >= 1 && string.Equals(_item0Key, key, StringComparison.Ordinal))
+        {
+            _item0Val = value;
+            return;
+        }
+
+        if (_itemCount >= 2 && string.Equals(_item1Key, key, StringComparison.Ordinal))
+        {
+            _item1Val = value;
+            return;
+        }
+
+        if (_itemCount == 0)
+        {
+            _item0Key = key;
+            _item0Val = value;
+            _itemCount = 1;
+            return;
+        }
+
+        if (_itemCount == 1)
+        {
+            _item1Key = key;
+            _item1Val = value;
+            _itemCount = 2;
+            return;
+        }
+
+        _overflowItems ??= new Dictionary<string, object?>(4, StringComparer.Ordinal);
+        _overflowItems[key] = value;
+    }
+
+    public T? GetItem<T>(string key)
+    {
+        if (_itemCount >= 1 && string.Equals(_item0Key, key, StringComparison.Ordinal))
+            return _item0Val is T t0 ? t0 : default;
+
+        if (_itemCount >= 2 && string.Equals(_item1Key, key, StringComparison.Ordinal))
+            return _item1Val is T t1 ? t1 : default;
+
+        if (_overflowItems is not null && _overflowItems.TryGetValue(key, out var val) && val is T typed)
+            return typed;
+
+        return default;
+    }
+
+    /// <summary>
+    /// Deferred JSON deserialization using System.Text.Json (web defaults).
+    /// </summary>
+    public ValueTask<T?> JsonAsync<T>(CancellationToken ct = default)
+    {
+        var token = ct == default ? Aborted : ct;
+        var stream = Raw?.Body ?? _testBody;
+        if (stream is null)
+            return ValueTask.FromResult<T?>(default);
+
+        return JsonSerializer.DeserializeAsync<T>(stream, DefaultJsonOptions, token);
+    }
+
+    /// <summary>
+    /// Deferred JSON deserialization using a source-generated JsonTypeInfo (Native AOT friendly, zero reflection).
+    /// </summary>
+    public ValueTask<T?> JsonAsync<T>(JsonTypeInfo<T> jsonTypeInfo, CancellationToken ct = default)
+    {
+        var token = ct == default ? Aborted : ct;
+        var stream = Raw?.Body ?? _testBody;
+        if (stream is null)
+            return ValueTask.FromResult<T?>(default);
+
+        return JsonSerializer.DeserializeAsync(stream, jsonTypeInfo, token);
+    }
+}

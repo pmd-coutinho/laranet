@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <!-- Enable Server GC by default for console SDK apps hosting Kestrel via LaraNet.Core -->
+    <ServerGarbageCollection Condition="'$(ServerGarbageCollection)' == ''">true</ServerGarbageCollection>
+  </PropertyGroup>
+</Project>

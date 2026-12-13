@@ -1,0 +1,58 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+
+namespace PoC.Data;
+
+public static class PublishingDataServiceCollectionExtensions
+{
+    public const int DefaultMaxPoolSize = 32;
+    public const int DefaultTimeoutSeconds = 15;
+
+    public static string NormalizeConnectionString(
+        string connectionString,
+        int maxPoolSize = DefaultMaxPoolSize,
+        int timeoutSeconds = DefaultTimeoutSeconds)
+    {
+        var csb = new NpgsqlConnectionStringBuilder(connectionString)
+        {
+            Pooling = true,
+            MinPoolSize = 0,
+            MaxPoolSize = maxPoolSize,
+            Timeout = timeoutSeconds,
+            CommandTimeout = timeoutSeconds,
+            Enlist = false
+        };
+        return csb.ConnectionString;
+    }
+
+    public static IServiceCollection AddPublishingData(
+        this IServiceCollection services,
+        string connectionString,
+        int maxPoolSize = DefaultMaxPoolSize,
+        int timeoutSeconds = DefaultTimeoutSeconds,
+        Action<DbContextOptionsBuilder>? configureDbContext = null)
+    {
+        var normalized = NormalizeConnectionString(connectionString, maxPoolSize, timeoutSeconds);
+        var dataSource = new NpgsqlDataSourceBuilder(normalized).Build();
+
+        services.AddSingleton(dataSource);
+        services.AddSingleton(new DbDiagnosticsTracker(enabled: true, maxPoolSize: maxPoolSize));
+
+        services.AddDbContextPool<PublishingDbContext>((sp, options) =>
+        {
+            options.UseNpgsql(sp.GetRequiredService<NpgsqlDataSource>());
+            configureDbContext?.Invoke(options);
+        }, poolSize: Math.Max(128, maxPoolSize * 4));
+
+        services.AddScoped<IPostStore, EfPostStore>();
+        return services;
+    }
+
+    public static IServiceCollection AddInMemoryPublishingData(this IServiceCollection services)
+    {
+        services.AddSingleton(new DbDiagnosticsTracker(enabled: false, maxPoolSize: 0));
+        services.AddSingleton<IPostStore, InMemoryPostStore>();
+        return services;
+    }
+}

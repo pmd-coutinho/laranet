@@ -1,0 +1,127 @@
+# LaraNet feasibility roadmap
+
+**Next decision — can LaraNet make a database-backed feature easier to write while staying close to Minimal API?** Build one small publishing API and evolve it through the milestones. A developer creates a draft, edits it, publishes it and sends one notification. Each step should leave a working application and enough evidence to decide what to keep.
+
+## Where we are
+
+The [latest HTTP comparison in §6.2](BENCHMARK_REPORT.md#62-phase-2-sustained-load-benchmark-phase-1-vs-phase-2-vs-minimal-api) supports continuing. The in-memory GET used **688 vs 712 B/request** and the POST used **1,112 vs 1,800 B/request**. Throughput was within a few percent. A single run leaves the size of that advantage uncertain. The [current user service](src/PoC.App/App/Services/IUserService.cs) constructs DTOs in memory, so the results tell us little about database work.
+
+| Milestone | What we decide | Status |
+|---|---|---|
+| M0 · HTTP baseline | Is the comparison repeatable? | Initial evidence collected |
+| M1 · Persistent posts | Does the kernel hold up across real async I/O? | Continue ([decision](docs/decisions/2026-12-13-m1-persistent-posts.md)) |
+| M2 · Form requests | Can we make invalid requests predictable and easy to handle? | Next build |
+| M3 · Data access | Is an Eloquent-style API worth maintaining? | Experiment |
+| M4 · Access policies | Can different users safely share a long-running process? | Planned |
+| M5 · Publishing | Can a background worker deliver an effect reliably? | Planned |
+| M6 · Second application | Can someone use LaraNet outside this repository? | Planned |
+| M7 · Pilot | Is owning the HTTP runtime worth the ongoing cost? | Decision |
+
+Update each status with a link to a [decision record](#decision-record) when the evidence is in. M3 is optional. M4 onward can use plain EF Core even if the data API experiment stops.
+
+## M0 · Establish a repeatable HTTP baseline
+
+- [ ] Keep the existing health, user read and three-middleware create scenarios unchanged as controls. Run the [Release tests and HTTP comparison](README.md#run-benchmarks) three times. Save the raw tables and identify the revision, machine, SDK, GC mode, worker count and durations.
+- [ ] Record the median and range for each scenario. The runner currently starts LaraNet first. Add a reverse-order option before interpreting a small lead as significant.
+
+**Pass** when response checks pass, every run has zero unexpected errors and the controls meet the [comparison rules](#comparison-rules). If results change direction with run order, report parity or uncertainty. Investigate noise before optimizing further.
+
+## M1 · Persist posts with real async I/O
+
+Start with PostgreSQL and EF Core as the proposed reference stack. Keep database dependencies in the sample or a shared benchmark project. Keep the existing in-memory scenarios available.
+
+- [x] Add a migration, a repeatable seed and a unique slug. Give both hosts the same schema, provider, indexes, connection limits, data-access code and JSON contract.
+- [x] Replace the sample's [in-memory post binder](src/PoC.App/App/Services/InMemoryPostRepository.cs) in database mode. Add a matching Minimal API lookup. A hit returns 200 and a miss returns 404.
+- [x] Add a draft creation endpoint. Verify 201, read the post back in a fresh scope and test two simultaneous creates for one slug. Expect one row, one success and one conflict.
+- [x] Extend the [runner](benchmarks/LaraNet.LoadRunner/Program.cs) with separate database scenarios. Generate unique write inputs, reset data between hosts and test below and near connection-pool capacity. Cancel an in-flight lookup and check that later requests can acquire connections.
+
+**Pass** when both hosts produce the same outcomes, each lookup issues one query, cancellation releases the scope and the matched scenarios meet the comparison rules. If the pool saturates, repeat below saturation and inspect SQL, pool wait and application time separately. A database bottleneck can hide framework overhead.
+
+## M2 · Validate and render errors consistently
+
+- [ ] Introduce one typed form request for draft creation. Require a title and valid slug. Centralize field errors and map malformed JSON to 400, invalid fields to 422 and duplicate slugs to 409.
+- [ ] Exercise the generated dispatcher over HTTP. Test empty, malformed, invalid, valid and conflicting bodies. Confirm an unexpected exception produces a generic 500 and a correlated server log.
+- [ ] Implement the same validation rules in the baseline. Compare valid and invalid requests separately.
+
+**Pass** when malformed and invalid input never reaches the write path, concurrent conflicts remain correct and controllers contain no repeated parsing or error formatting. If a normal typed validator is enough, keep that simpler API.
+
+## M3 · Decide how much of Eloquent to build
+
+**Default decision — use EF Core directly.** Keep route model binding independent through [IRouteModelBinder](src/LaraNet.Core/Routing/IRouteModelBinder.cs). A controller receiving a bound post already gets part of the Laravel experience without needing a custom ORM.
+
+Try one optional data package against three tasks. Build each task first in ordinary EF Core and then through a small LaraNet API.
+
+| Task | Convenience to test | Evidence to collect |
+|---|---|---|
+| Find a published post by slug | Reusable query scopes and find-or-fail | One lookup, equivalent SQL, same 404 behavior |
+| Page through posts with author names | Projection and pagination helpers | Stable ordering, query count stays constant as page size grows |
+| Publish and record an event | Explicit transaction around both writes | Both persist or both roll back under an injected failure |
+
+Start with typed query extensions and scoped dependencies. Leave SQL translation, change tracking, connections, migrations and transactions with the provider. Keep direct access to the underlying query for unusual cases. Avoid a static current database, hidden queries during serialization and a generic repository for every entity.
+
+**Keep the package** if at least two tasks remove repeated application code, all three preserve correctness and query counts, and the adapter passes the comparison rules against direct EF Core within LaraNet. Count handwritten code, files touched and steps to diagnose a broken query. Otherwise retain only the useful helpers.
+
+**Reopen the custom ORM question** only after documenting a recurring limitation in two real features. Reproduce it with direct EF Core, try a targeted SQL implementation, and show why neither meets the requirement. Prototype only the missing capability. Require a separate maintenance decision before owning a query translator, migrations or change tracking. A failed adapter experiment is a valid outcome for M3.
+
+## M4 · Enforce ownership and policies
+
+- [ ] Add an authenticated author and a policy for editing drafts. Cover anonymous, owner, other author and missing post. Define which denied cases return 403 or 404.
+- [ ] Interleave requests from different users over reused connections. Include async suspension, exceptions and cancellation. Check request items, correlation IDs, headers and scoped services.
+
+**Pass** when every permission case matches the contract, denied requests perform zero writes and no state crosses requests. Any isolation failure blocks the pilot. Disable the affected reuse optimization until a regression test passes.
+
+## M5 · Publish and notify
+
+- [ ] Save the publication and a pending notification in the same transaction. Process the notification in a separate worker scope with a stable event ID.
+- [ ] Simulate rollback, worker restart, duplicate delivery and failure after sending but before acknowledgement. Use a test receiver that records event IDs and deduplicates effects.
+
+**Pass** when rolled-back posts never notify, committed notifications survive restart, retries produce one visible effect per event and exhausted retries are inspectable. If existing worker tooling handles the job, keep LaraNet's contribution to conventions and integration.
+
+## M6 · Build a second application from packages
+
+- [ ] Package the core and generator locally. Have a developer follow only the README to create a small issue tracker with listing, creation, validation and an owner-only update.
+- [ ] Repeat the feature in Minimal API. Record time to first working endpoint, handwritten setup, duplicated route declarations, diagnostic quality and workarounds. Include a deliberately mismatched route parameter.
+- [ ] Try a minimal project template only after identifying repeated setup. Test a trimmed or Native AOT publish separately before advertising support.
+
+**Pass** when a fresh consumer builds and runs without source edits to the framework, the bad route produces an actionable diagnostic and at least two repeated setup steps disappear without more workarounds. If setup dominates, improve the template or generator before adding CLI commands.
+
+## M7 · Decide whether to pilot the runtime
+
+- [ ] Run a 30-minute mixed workload with reads, writes, validation failures and cancellations. Track P99, live heap after GC, pool waits, errors and worker backlog. Exercise graceful shutdown and restart.
+- [ ] Run the same application through a small ASP.NET Core hosting adapter if raw hosting has recurring integration costs. Keep application behavior and data access fixed. Record which lifecycle, logging and deployment responsibilities each approach owns.
+
+**Pilot** when the application passes the earlier correctness checks, meets the performance budget, drains its backlog and shows no sustained growth in retained memory or connections after warmup. If a hosted adapter preserves the developer experience and simplifies operations, choose it. If neither approach improves the second application, stop expanding the framework and keep the useful libraries.
+
+## Comparison rules
+
+The original plan allowed a 10–20% throughput gap and less than 1 KB of extra allocation for a simple request. The following are **proposed working thresholds**. Agree on changes before collecting a new run.
+
+| Measure | How to decide |
+|---|---|
+| Correctness | Require matching payloads, headers and side effects. Count expected 4xx cases separately. Any data loss or cross-request leak blocks progress. |
+| Throughput | For each matched workload, take the median of the paired LaraNet/reference ratios. Aim for ≥90%. Investigate 80–90%. Reconsider the design below 80% after a controlled retest. |
+| Tail latency | Aim for median paired P99 ≤1.10× the reference at the same load. Inspect individual runs and GC pauses before accepting a noisy result. |
+| Allocations | Keep health overhead below 1,024 B/request. For unchanged user controls investigate any increase over the paired baseline above 128 B/request. For database workloads profile if overhead exceeds 10% or 512 B/request. |
+| Developer experience | Compare the same feature and tests. Record setup steps removed, new concepts introduced and debugging work. Include one example of a change that became harder. |
+
+Use at least three paired Release runs per workload on the same machine. Compare like-for-like work, including SQL and response shape. Track each endpoint separately. Use the existing kernel microbenchmarks to isolate causes. Use HTTP results for the application decision.
+
+**Continue** when required checks pass. **Revise** when a result misses a target or the evidence is inconclusive. Change one thing and repeat. **Pivot or defer** the feature if the same issue survives a focused retest. Keep the last working implementation available.
+
+## Decision record
+
+Copy this block into a dated Markdown file under `docs/decisions/` for each milestone. Link the raw results and update the status table above.
+
+```markdown
+# M_ · Decision title
+- Date and revision
+- Question and alternative tested
+- Pass criteria agreed before the run
+- Environment, commands and evidence links
+- Results by scenario, including range across runs
+- Correctness and failure cases
+- Example of developer effort saved or added
+- Decision — continue / revise / pivot / defer
+- What would change the decision
+- Next smallest experiment
+```
