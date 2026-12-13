@@ -4,7 +4,7 @@ Laravel-inspired .NET 10 web framework Proof of Concept built directly on raw Ke
 
 ## Next milestone
 
-Repeat the [M1 database comparison](docs/decisions/2026-12-13-m1-persistent-posts.md) with the corrected pool diagnostics. The [roadmap](ROADMAP.md) tracks the remaining milestones.
+The [M1 database retest](docs/decisions/2026-12-13-m1-persistent-posts.md#retest-results) passed. M2 compares successful draft creation with rejected form requests. The [roadmap](ROADMAP.md) tracks the remaining milestones.
 
 ## Solution Structure
 
