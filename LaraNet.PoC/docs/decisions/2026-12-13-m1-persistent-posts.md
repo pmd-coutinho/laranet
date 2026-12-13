@@ -1,6 +1,8 @@
 # M1 · Persist posts with real async I/O
 
-- **Date and revision**: 2026-12-13 · working tree (initial uncommitted PoC repository)
+**Status · Retest before accepting M1.** The original DB 2 median P99 at 16 workers exceeded the target. Queue telemetry was also broken. The tables and linked runs below are historical. The [follow-up](#follow-up-and-retest) describes what changed.
+
+- **Date and revision**: 2026-12-13 · original evidence archived in `bd1c686`
 - **Question and alternative tested**: Does the LaraNet HTTP kernel (`FrameworkHttpApplication`, `HttpKernel`, `RadixRouter`, and Roslyn-generated `IRouteModelBinder<Post, string>` dispatchers) hold up across real asynchronous PostgreSQL + EF Core I/O compared against ASP.NET Core Minimal APIs (`MinimalApi.Baseline`) sharing the exact same schema, provider, unique index, connection pool limits, data-access code (`PoC.Data`), and JSON contract?
 - **Pass criteria agreed before the run** (from [ROADMAP.md](../../ROADMAP.md)):
   - Matching payloads, headers, status codes, and side effects across both hosts; zero unexpected errors.
@@ -45,6 +47,8 @@
 
 ## Results by scenario, including range across runs
 
+The historical “Mean SQL” column measures Npgsql command duration. The archived “Pool Waits” and “Mean Pool Wait” values are unavailable despite being printed as zero. “Est App” includes queueing and client overhead, so it cannot isolate the kernel.
+
 ### Near connection-pool capacity (`concurrency = 32`, `MaxPoolSize = 32`, 3 paired runs)
 
 | Scenario | Throughput Lara/Ref (median · range) | P99 Ratio (median · range) | Alloc Delta (median · range) | Cmds/Req | Mean SQL (ms) | GC G1/G2 | Errors |
@@ -61,12 +65,17 @@
 | DB 2 (`GET /api/v1/posts/{slug}` miss 404) | **98.1%** (95.7%–100.7%) | **1.15×** (1.00×–1.15×) | **−71 B / −0.5%** (−244 to +173 B) | 1.00 | 0.18–0.20 | 0/0 | 0 |
 | DB 3 (`POST /api/v1/posts` draft create) | **97.0%** (67.1%*–101.7%) | **1.05×** (1.01×–2.97×*) | **+124 B / +0.7%** (+80 to +166 B) | 1.00 | 0.40–0.64* | 0/0 | 0 |
 
-*\*In Run 2 DB 3, a PostgreSQL WAL checkpoint increased LaraNet's Mean SQL from `0.398 ms` to `0.641 ms` (`+0.243 ms` SQL time); Runs 1 and 3 recorded `97.0%` and `101.7%` throughput and `1.05×` / `1.01×` P99 with matching SQL times (`0.42–0.47 ms`).*
+Run 2 DB 3 recorded mean command durations of 0.641 ms for LaraNet and 0.398 ms for Minimal API. The evidence contains no PostgreSQL checkpoint trace. The cause of the outlier remains open.
 
 ### Pool saturation probe (`concurrency = 48`, `MaxPoolSize = 16`, 1 paired run)
 
-- Under 3× pool oversubscription, non-SQL latency (pool queueing + app) rose from `~0.25 ms` (`c=16, pool=32`) to `~1.10–1.30 ms` on both hosts with **0 errors**, **0 timeouts**, and **0 Gen1/Gen2 GCs**.
-- LaraNet matched Minimal API on DB 1 (`105.1%`, `1.00×` P99, `+325 B`) and DB 3 (`101.2%`, `1.00×` P99, `+81 B`).
+| Scenario | Throughput Lara/Ref | P99 Lara/Ref | Allocation delta |
+|---|---:|---:|---:|
+| DB 1 hit | 105.1% | 1.00× | +325 B |
+| DB 2 miss | **78.8%** | **1.71×** | −389 B |
+| DB 3 create | 101.2% | 1.00× | +81 B |
+
+All three had zero reported errors, timeouts and Gen1/Gen2 collections. DB 2 needs a repeat. One pair cannot establish a recurring regression.
 
 ### In-memory controls check (`concurrency = 64`)
 
@@ -74,9 +83,7 @@
 
 ### Allocation profiling notes (DB 1 > 512 B threshold)
 
-- DB 1 exceeded the 512 B/request profiling trigger at `c=16` (`+623` to `+976 B`, `+4.0%–+6.4%` of the `~15.5 KB` EF Core + Npgsql query cost).
-- Profiling revealed that unlike synchronous in-memory routes where `ValueTask<Response>` never suspends, real async DB I/O suspended across two stacked frames (`FrameworkHttpApplication.ProcessRequestAsync` + `HttpKernel.HandleAsync`). Collapsing the Kestrel entry point into a single `HttpKernel.ProcessHttpAsync` state machine and deferring controller resolution until after route model binding reduced DB 3 overhead to `+80–+166 B` (`+0.5%–+1.0%`) and brought `c=32` DB 1 median overhead down to `+489 B` (`+3.1%`).
-- The remaining `~480–650 B` on DB 1 vs a bare Minimal API lambda is structural to LaraNet's abstractions (`Response` wrapper + scoped `PostController` + scoped `DatabasePostRouteModelBinder` + async dispatcher frame vs Minimal API's direct lambda + `JsonHttpResult<Post>`). At ~3–4% of EF Core's 15.5 KB per-query allocation, it caused zero additional Gen1/Gen2 collections and no throughput penalty.
+DB 1 exceeded the profiling threshold in all three pairs at 16 workers and in one pair at 32 workers. The reported ~15.5 KB/request covers the server process, including HTTP, application and data access. The paired results alone cannot assign this cost to EF Core or to framework abstractions.
 
 ## Correctness and failure cases
 
@@ -85,16 +92,21 @@ All 20 xUnit Release tests in `tests/LaraNet.Tests` (including 4 new PostgreSQL 
 - **Migration & repeatable seed**: `db.Database.HasPendingModelChanges()` is `false`; running `MigrateAndSeedAsync` twice keeps exact seeded count (`102` rows); `pg_indexes` confirms `UNIQUE INDEX ix_posts_slug` on `posts(slug)`.
 - **Single-query lookups**: `QueryCountInterceptor` verified `ExecutedCount == 1` for both a 200 hit and a 404 miss.
 - **Draft creation & concurrent conflict**: `POST /api/v1/posts` returns `201 Created`, reads back identically in a fresh HTTP request and fresh EF scope, and two simultaneous creates for the same slug produce exactly one `201`, one `409 Conflict` (`{"error":"Post slug already exists."}`), and one database row.
-- **In-flight cancellation & pool recovery**: Holding `LOCK TABLE posts IN ACCESS EXCLUSIVE MODE` stalled a live `GET /api/v1/posts/hello-laranet` in PostgreSQL; cancelling the client request propagated `RequestAborted` through `HttpKernel` → `GeneratedDispatchers` → `IRouteModelBinder` → EF Core → Npgsql, disposed the DI scope (`probe.Disposed == probe.Created`), and released the connection cleanly under `MaxPoolSize = 1` so all subsequent lookups succeeded.
+- **In-flight cancellation** – The original test checked disposal after releasing the table lock. It also passed when the binder deliberately ignored cancellation. The revised test observes PostgreSQL blocking the lookup and verifies the reader leaves the queue and the scope closes while the lock is still held.
 
 ## Example of developer effort saved or added
 
-- **Saved**: `PostController.Show(Post post)` receives the database-resolved `Post` directly with zero lookup or 404 boilerplate (1 line vs 5 lines of manual `FindBySlugAsync` + null-check + `Results.Text(404)` in Minimal API). Swapping from in-memory to PostgreSQL required zero changes to `PostController` or `ApiRoutes` — only swapping the `IRouteModelBinder<Post, string>` registration in `AppServiceProvider`.
-- **Added**: Introducing `PoC.Data` required keeping a small `DatabasePostRouteModelBinder` adapter in `PoC.App` (to keep `PoC.Data` free of `LaraNet.Core`) and mirroring `[JsonSerializable(typeof(...))]` entries in `PoC.App`'s `AppJsonContext` because `RouteDispatcherGenerator` currently scans `JsonSerializerContext` classes only within the compiling assembly.
+`PostController.Show(Post post)` receives a resolved post and a missing post short-circuits to 404. One [binder](../../src/PoC.App/App/Services/PostRouteModelBinder.cs) now supports either store. Shared DTOs still need local JSON metadata for generated body binding because the generator discovers contexts in the compiling assembly.
 
-## Decision — **Continue**
+## Follow-up and retest
 
-The HTTP kernel, scoped DI lifecycle, cancellation propagation, and compile-time route model binding hold up cleanly across real async PostgreSQL + EF Core I/O with throughput parity (`97%–100.2%`), stable tail latency (`1.01×–1.10×` at pool capacity), zero Gen1/Gen2 GCs, and full correctness under concurrency and cancellation.
+- **Connection metrics.** With Npgsql 10.0.4 a forced ~150 ms pool wait produced zero reported waits and −1 pending. The driver emitted signed pending-request changes and no wait-duration histogram. The tracker now integrates queue depth over time per pool, counts entries and reports time per request. DI now owns the data source and tracker lifetimes.
+- **Allocation probe.** In an isolated warmed Release check, resolving a scoped store, binder and controller in a fresh scope cost 904 B. Changing only the two stateless adapters to transient reduced this to 544 B. The store and DbContext remain scoped. These figures exclude HTTP and SQL. Both hosts now avoid a redundant async wrapper on reads. Generated missing-model responses share a frozen 404.
+- **Verification.** The Release suite passed 23 tests. Both hosts passed validation with a one-connection pool. A one-second smoke check with four workers and one connection measured nonzero queue time on all six paths, one command per request and zero errors. The smoke check only verifies instrumentation.
+
+## Decision — **Revise and retest**
+
+The original throughput medians met the target. DB 2 at 16 workers reached 1.15× median P99 against a 1.10× limit. DB 1 at 32 workers was on the rounded boundary. The original measurements do not establish that queueing caused either result. Keep the architecture and repeat before closing M1.
 
 ## What would change the decision
 
@@ -104,4 +116,4 @@ The HTTP kernel, scoped DI lifecycle, cancellation propagation, and compile-time
 
 ## Next smallest experiment
 
-Proceed to **M2 · Validate and render errors consistently**: introduce a typed form request for draft creation, map malformed JSON → 400, invalid fields → 422, duplicate slugs → 409, and unhandled exceptions → 500 with correlated logging, and compare valid vs invalid requests against Minimal API.
+Repeat the commands above for three paired runs at each load level, alternating host order. Save new evidence separately. Check DB 1 allocation deltas, DB 2 median P99 and the command and queue contributions on both hosts. If DB 2 still misses, isolate the 404 path with a matched non-database miss before changing the router or serializer. Keep M2 validation work separate from the comparison.

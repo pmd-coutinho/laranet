@@ -77,7 +77,7 @@ if (scenarios.Any(static s => s.IsDatabase))
     Console.WriteLine();
     Console.WriteLine("=== DATABASE TIMING & POOL BREAKDOWN ===");
     Console.WriteLine();
-    Console.WriteLine("| Scenario | Engine | Cmds/Req | Mean Req (ms) | Mean SQL (ms) | Mean Pool Wait (ms) | Est App (ms) | Pool Waits | Timeouts |");
+    Console.WriteLine("| Scenario | Engine | Cmds/Req | Mean Req (ms) | Command/Req (ms) | Queue/Req (ms) | Other/Req (ms) | Pool Waits | Timeouts |");
     Console.WriteLine("|---|---|---:|---:|---:|---:|---:|---:|---:|");
 
     for (var i = 0; i < scenarios.Length; i++)
@@ -85,8 +85,8 @@ if (scenarios.Any(static s => s.IsDatabase))
         if (!scenarios[i].IsDatabase) continue;
         foreach (var (name, r) in new[] { ("Minimal API", minimalResults![i]), ("**LaraNet PoC**", laraResults![i]) })
         {
-            var estApp = Math.Max(0.0, r.MeanLatencyMs - r.MeanSqlMs - r.MeanPoolWaitMs);
-            Console.WriteLine($"| {scenarios[i].Name} | {name} | {r.CommandsPerRequest:F2} | {r.MeanLatencyMs:F3} | {r.MeanSqlMs:F3} | {r.MeanPoolWaitMs:F3} | {estApp:F3} | {r.PoolWaits:N0} | {r.ConnectionTimeouts} |");
+            var otherMs = r.MeanLatencyMs - r.MeanCommandMs - r.MeanPoolWaitMs;
+            Console.WriteLine($"| {scenarios[i].Name} | {name} | {r.CommandsPerRequest:F2} | {r.MeanLatencyMs:F3} | {r.MeanCommandMs:F3} | {r.MeanPoolWaitMs:F3} | {otherMs:F3} | {r.PoolWaits:N0} | {r.ConnectionTimeouts} |");
         }
     }
 }
@@ -163,9 +163,11 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
     RunnerOptions options)
 {
     var hasDb = options.ConnectionString is not null && scenarios.Any(static s => s.IsDatabase);
-    if (hasDb)
+    await using var schema = hasDb ? await PostTestSchema.CreateAsync(options.ConnectionString!) : null;
+    if (schema is not null)
     {
-        await PostDatabaseInitializer.ResetAndSeedAsync(options.ConnectionString!);
+        options = options with { ConnectionString = schema.ConnectionString };
+        await PostDatabaseInitializer.MigrateAndSeedAsync(schema.ConnectionString);
     }
 
     Console.WriteLine($"--- Starting {engine.Label} on port {engine.Port} ---");
@@ -179,8 +181,7 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
     psi.ArgumentList.Add(engine.Port.ToString());
     if (!string.IsNullOrWhiteSpace(options.ConnectionString))
     {
-        psi.ArgumentList.Add("--connection-string");
-        psi.ArgumentList.Add(options.ConnectionString);
+        psi.Environment["LARANET_CONNECTION_STRING"] = options.ConnectionString;
         psi.ArgumentList.Add("--db-max-pool-size");
         psi.ArgumentList.Add(options.DbMaxPoolSize.ToString());
     }
@@ -219,7 +220,8 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
         if (hasDb)
         {
             await ValidateDatabaseBehaviorAsync(client, engine.Label, options.ConnectionString!);
-            await PostDatabaseInitializer.ResetAndSeedAsync(options.ConnectionString!);
+            if (!options.ValidateOnly)
+                await PostDatabaseInitializer.ResetAndSeedAsync(options.ConnectionString!);
         }
 
         Console.WriteLine($"  {engine.Label} passed all response checks.");
@@ -278,6 +280,11 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
             var dbPoolWaitMs = dbBefore is not null && dbAfter is not null ? Math.Max(0.0, dbAfter.TotalPoolWaitDurationMs - dbBefore.TotalPoolWaitDurationMs) : 0.0;
             var dbTimeouts = dbBefore is not null && dbAfter is not null ? Math.Max(0, dbAfter.ConnectionTimeouts - dbBefore.ConnectionTimeouts) : 0;
 
+            if (dbAfter is not null && (dbCmds != count || dbTimeouts != 0 || dbAfter.PendingRequests != 0))
+                throw new InvalidOperationException(
+                    $"{engine.Label} {scenario.Name}: {count} responses, {dbCmds} commands, {dbTimeouts} timeouts, " +
+                    $"{dbAfter.PendingRequests} still queued. Comparison invalid.");
+
             var result = new RunResult(
                 scenario.Name,
                 rps,
@@ -293,14 +300,14 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
                 gcAfter.ThreadCount,
                 errors,
                 CommandsPerRequest: count > 0 ? (double)dbCmds / count : 0.0,
-                MeanSqlMs: count > 0 ? dbCmdMs / count : 0.0,
+                MeanCommandMs: count > 0 ? dbCmdMs / count : 0.0,
                 MeanPoolWaitMs: count > 0 ? dbPoolWaitMs / count : 0.0,
                 PoolWaits: dbPoolWaits,
                 ConnectionTimeouts: dbTimeouts);
 
             results.Add(result);
             var dbNote = scenario.IsDatabase
-                ? $" | sql={result.MeanSqlMs:F2}ms ({result.CommandsPerRequest:F2} cmd/req) | wait={result.MeanPoolWaitMs:F2}ms"
+                ? $" | cmd={result.MeanCommandMs:F2}ms ({result.CommandsPerRequest:F2} cmd/req) | wait={result.MeanPoolWaitMs:F2}ms"
                 : string.Empty;
             Console.WriteLine($" {rps:N0} req/s | P99={p99:F2}ms | {bytesPerReq:N0} B/req | GC={result.Gen0}/{result.Gen1}/{result.Gen2} | err={errors}{dbNote}");
         }
@@ -476,21 +483,18 @@ static async Task ValidateDatabaseBehaviorAsync(HttpClient client, string label,
             await lockCmd.ExecuteNonQueryAsync();
         }
 
-        using var cancelCts = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
-        var cancelled = false;
+        using var cancelCts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var lookup = client.GetAsync("/api/v1/posts/hello-laranet", cancelCts.Token);
+        await PostDatabaseInitializer.WaitForPostReaderAsync(tx, blocked: true);
+        cancelCts.Cancel();
         try
         {
-            using var _ = await client.GetAsync("/api/v1/posts/hello-laranet", cancelCts.Token);
+            using var response = await lookup;
+            throw new InvalidOperationException($"{label}: in-flight lookup returned {response.StatusCode} after cancellation.");
         }
-        catch (OperationCanceledException)
-        {
-            cancelled = true;
-        }
+        catch (OperationCanceledException) when (cancelCts.IsCancellationRequested) { }
 
-        if (!cancelled)
-            throw new InvalidOperationException($"{label}: in-flight lookup did not cancel as expected.");
-
-        await Task.Delay(150);
+        await PostDatabaseInitializer.WaitForPostReaderAsync(tx, blocked: false);
         await tx.RollbackAsync();
     }
 
@@ -619,7 +623,7 @@ sealed record RunResult(
     int ThreadCount,
     long Errors,
     double CommandsPerRequest,
-    double MeanSqlMs,
+    double MeanCommandMs,
     double MeanPoolWaitMs,
     long PoolWaits,
     long ConnectionTimeouts);

@@ -62,6 +62,32 @@ public static class PostDatabaseInitializer
         await SeedIdempotentAsync(conn, ct).ConfigureAwait(false);
     }
 
+    // Called while the test transaction holds ACCESS EXCLUSIVE on posts. Only count
+    // readers blocked by this backend, so unrelated database activity cannot satisfy the probe.
+    public static async Task WaitForPostReaderAsync(NpgsqlTransaction transaction, bool blocked)
+    {
+        await using var cmd = new NpgsqlCommand(
+            """
+            SELECT EXISTS (
+                SELECT 1 FROM pg_locks
+                WHERE relation = 'posts'::regclass AND mode = 'AccessShareLock'
+                  AND NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))
+            )
+            """, transaction.Connection, transaction);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        try
+        {
+            while (!Equals(await cmd.ExecuteScalarAsync(timeout.Token), blocked))
+                await Task.Delay(20, timeout.Token);
+        }
+        catch (OperationCanceledException ex) when (timeout.IsCancellationRequested)
+        {
+            throw new TimeoutException(blocked
+                ? "The lookup never reached the locked posts table."
+                : "The cancelled lookup was still waiting for the posts lock.", ex);
+        }
+    }
+
     public static async Task SeedIdempotentAsync(string connectionString, CancellationToken ct = default)
     {
         await using var conn = new NpgsqlConnection(connectionString);

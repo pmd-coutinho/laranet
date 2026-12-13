@@ -1,6 +1,6 @@
 # LaraNet feasibility roadmap
 
-**Next decision — can LaraNet make a database-backed feature easier to write while staying close to Minimal API?** Build one small publishing API and evolve it through the milestones. A developer creates a draft, edits it, publishes it and sends one notification. Each step should leave a working application and enough evidence to decide what to keep.
+**Next decision — do post lookups meet the latency target with corrected pool diagnostics?** Build one small publishing API and evolve it through the milestones. A developer creates a draft, edits it, publishes it and sends one notification. Each step should leave a working application and enough evidence to decide what to keep.
 
 ## Where we are
 
@@ -9,7 +9,7 @@ The [latest HTTP comparison in §6.2](BENCHMARK_REPORT.md#62-phase-2-sustained-l
 | Milestone | What we decide | Status |
 |---|---|---|
 | M0 · HTTP baseline | Is the comparison repeatable? | Initial evidence collected |
-| M1 · Persistent posts | Does the kernel hold up across real async I/O? | Continue ([decision](docs/decisions/2026-12-13-m1-persistent-posts.md)) |
+| M1 · Persistent posts | Does the kernel hold up across real async I/O? | Retest DB 1 allocations and DB 2 latency ([decision](docs/decisions/2026-12-13-m1-persistent-posts.md)) |
 | M2 · Form requests | Can we make invalid requests predictable and easy to handle? | Next build |
 | M3 · Data access | Is an Eloquent-style API worth maintaining? | Experiment |
 | M4 · Access policies | Can different users safely share a long-running process? | Planned |
@@ -22,7 +22,7 @@ Update each status with a link to a [decision record](#decision-record) when the
 ## M0 · Establish a repeatable HTTP baseline
 
 - [ ] Keep the existing health, user read and three-middleware create scenarios unchanged as controls. Run the [Release tests and HTTP comparison](README.md#run-benchmarks) three times. Save the raw tables and identify the revision, machine, SDK, GC mode, worker count and durations.
-- [ ] Record the median and range for each scenario. The runner currently starts LaraNet first. Add a reverse-order option before interpreting a small lead as significant.
+- [ ] Record the median and range for each scenario. Alternate host order with `--reverse-order` before interpreting a small lead as significant.
 
 **Pass** when response checks pass, every run has zero unexpected errors and the controls meet the [comparison rules](#comparison-rules). If results change direction with run order, report parity or uncertainty. Investigate noise before optimizing further.
 
@@ -31,9 +31,10 @@ Update each status with a link to a [decision record](#decision-record) when the
 Start with PostgreSQL and EF Core as the proposed reference stack. Keep database dependencies in the sample or a shared benchmark project. Keep the existing in-memory scenarios available.
 
 - [x] Add a migration, a repeatable seed and a unique slug. Give both hosts the same schema, provider, indexes, connection limits, data-access code and JSON contract.
-- [x] Replace the sample's [in-memory post binder](src/PoC.App/App/Services/InMemoryPostRepository.cs) in database mode. Add a matching Minimal API lookup. A hit returns 200 and a miss returns 404.
+- [x] Use the [same post binder](src/PoC.App/App/Services/PostRouteModelBinder.cs) with an in-memory or PostgreSQL store. Add a matching Minimal API lookup. A hit returns 200 and a miss returns 404.
 - [x] Add a draft creation endpoint. Verify 201, read the post back in a fresh scope and test two simultaneous creates for one slug. Expect one row, one success and one conflict.
 - [x] Extend the [runner](benchmarks/LaraNet.LoadRunner/Program.cs) with separate database scenarios. Generate unique write inputs, reset data between hosts and test below and near connection-pool capacity. Cancel an in-flight lookup and check that later requests can acquire connections.
+- [ ] Repeat the paired runs with corrected queue timing. Record DB 1 allocation deltas, DB 2 P99 at 16 and 32 workers and all three saturation results.
 
 **Pass** when both hosts produce the same outcomes, each lookup issues one query, cancellation releases the scope and the matched scenarios meet the comparison rules. If the pool saturates, repeat below saturation and inspect SQL, pool wait and application time separately. A database bottleneck can hide framework overhead.
 

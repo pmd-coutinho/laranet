@@ -500,6 +500,7 @@ public sealed class RouteDispatcherGenerator : IIncrementalGenerator
         // 1. Emit static zero-allocation dispatcher methods per action
         sb.AppendLine("public static class GeneratedDispatchers");
         sb.AppendLine("{");
+        sb.AppendLine("    private static readonly Response MissingModel = Response.NotFound().Freeze();");
 
         var emittedDispatchers = new HashSet<string>(StringComparer.Ordinal);
         foreach (var ep in allEndpoints)
@@ -664,7 +665,7 @@ public sealed class RouteDispatcherGenerator : IIncrementalGenerator
         sb.AppendLine($"        var {localVar} = await {localVar}Binder.BindAsync({localVar}Key, request.Aborted).ConfigureAwait(false);");
         if (!p.IsNullable)
         {
-            sb.AppendLine($"        if ({localVar} is null) return Response.NotFound();");
+            sb.AppendLine($"        if ({localVar} is null) return MissingModel;");
         }
     }
 

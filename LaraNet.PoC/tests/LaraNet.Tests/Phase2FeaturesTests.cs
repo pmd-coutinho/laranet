@@ -58,6 +58,25 @@ public sealed class Phase2Controller
 public sealed class Phase2FeaturesTests
 {
     [Fact]
+    public async Task GeneratedMissingModelResponseCanBeSharedWithoutLeakingHeaders()
+    {
+        await using var app = Application.Configure()
+            .WithServices(s => s.AddRouteModelBinder<TestPost, string, InMemoryTestPostBinder>())
+            .WithRoutes(routes => routes.Map(r => r.Get("/posts/{post}", GeneratedDispatchers.Phase2Controller_ShowBySlug)))
+            .Build();
+
+        var first = await app.Kernel.HandleAsync(Request.Create("GET", "/posts/missing"), default);
+        var tagged = first.WithHeader("X-Request", "one");
+        var second = await app.Kernel.HandleAsync(Request.Create("GET", "/posts/another"), default);
+
+        Assert.Same(first, second);
+        Assert.Equal(404, second.StatusCode);
+        Assert.Equal("Not Found", second.TextBody);
+        Assert.Equal("one", tagged.GetHeader("X-Request"));
+        Assert.Null(second.GetHeader("X-Request"));
+    }
+
+    [Fact]
     public void RequestInlineItemsSupportTwoSlotsOverwriteAndOverflow()
     {
         var req = Request.Create("GET", "/items");

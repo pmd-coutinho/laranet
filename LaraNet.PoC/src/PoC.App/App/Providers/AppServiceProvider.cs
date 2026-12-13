@@ -1,6 +1,8 @@
 using LaraNet.Core.Routing;
 using LaraNet.Generated;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using PoC.App.App.Http.Controllers;
 using PoC.App.App.Http.Middleware;
 using PoC.App.App.Services;
 using PoC.Data;
@@ -36,15 +38,14 @@ public sealed class AppServiceProvider : LaraNet.Core.DependencyInjection.Servic
         services.AddScoped<IUserService, InMemoryUserService>();
 
         if (_connectionString is not null)
-        {
             services.AddPublishingData(_connectionString, _maxPoolSize);
-            services.AddRouteModelBinder<Post, string, DatabasePostRouteModelBinder>();
-        }
         else
-        {
             services.AddInMemoryPublishingData();
-            services.AddRouteModelBinder<Post, string, InMemoryPostRepository>();
-        }
+
+        // Both adapters are stateless and resolved once per lookup. Avoid growing the
+        // scope's service cache while keeping the store and DbContext request-scoped.
+        services.AddTransient<IRouteModelBinder<Post, string>, PostRouteModelBinder>();
+        services.Replace(ServiceDescriptor.Transient<PostController, PostController>());
 
         // These middlewares keep all state on the request or in method locals.
         services.AddSingleton<RequestTimingMiddleware>();

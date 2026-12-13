@@ -34,10 +34,13 @@ public static class PublishingDataServiceCollectionExtensions
         Action<DbContextOptionsBuilder>? configureDbContext = null)
     {
         var normalized = NormalizeConnectionString(connectionString, maxPoolSize, timeoutSeconds);
-        var dataSource = new NpgsqlDataSourceBuilder(normalized).Build();
 
-        services.AddSingleton(dataSource);
-        services.AddSingleton(new DbDiagnosticsTracker(enabled: true, maxPoolSize: maxPoolSize));
+        // The container disposes both resources. Start listening before opening any connections.
+        services.AddSingleton(_ => new DbDiagnosticsTracker(enabled: true, maxPoolSize: maxPoolSize));
+        services.AddSingleton(sp => new NpgsqlDataSourceBuilder(normalized)
+        {
+            Name = sp.GetRequiredService<DbDiagnosticsTracker>().PoolName
+        }.Build());
 
         services.AddDbContextPool<PublishingDbContext>((sp, options) =>
         {
@@ -51,7 +54,7 @@ public static class PublishingDataServiceCollectionExtensions
 
     public static IServiceCollection AddInMemoryPublishingData(this IServiceCollection services)
     {
-        services.AddSingleton(new DbDiagnosticsTracker(enabled: false, maxPoolSize: 0));
+        services.AddSingleton(_ => new DbDiagnosticsTracker(enabled: false, maxPoolSize: 0));
         services.AddSingleton<IPostStore, InMemoryPostStore>();
         return services;
     }

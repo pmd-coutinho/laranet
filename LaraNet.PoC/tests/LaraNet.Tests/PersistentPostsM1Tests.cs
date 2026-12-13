@@ -86,11 +86,19 @@ internal sealed class ScopeTrackingMiddleware : IMiddleware
 public sealed class PostgresM1Collection;
 
 [Collection("PostgresM1")]
-public sealed class PersistentPostsM1Tests
+public sealed class PersistentPostsM1Tests : IAsyncLifetime
 {
-    private static string TestConnectionString =>
-        Environment.GetEnvironmentVariable("LARANET_TEST_CONNECTION_STRING")
-        ?? "Host=127.0.0.1;Port=5432;Database=laranet_test";
+    private PostTestSchema _schema = null!;
+    private string TestConnectionString => _schema.ConnectionString;
+
+    public async Task InitializeAsync()
+    {
+        _schema = await PostTestSchema.CreateAsync(
+            Environment.GetEnvironmentVariable("LARANET_TEST_CONNECTION_STRING")
+            ?? "Host=127.0.0.1;Port=5432;Database=laranet_test");
+    }
+
+    public Task DisposeAsync() => _schema.DisposeAsync().AsTask();
 
     [Fact]
     public async Task MigrationHasNoPendingModelChangesAndRepeatableSeedIsIdempotent()
@@ -122,7 +130,7 @@ public sealed class PersistentPostsM1Tests
         await using var conn = new NpgsqlConnection(TestConnectionString);
         await conn.OpenAsync();
         await using var cmd = new NpgsqlCommand(
-            "SELECT indexdef FROM pg_indexes WHERE tablename = 'posts' AND indexname = 'ix_posts_slug';",
+            "SELECT indexdef FROM pg_indexes WHERE schemaname = current_schema() AND tablename = 'posts' AND indexname = 'ix_posts_slug';",
             conn);
         var indexDef = (string?)await cmd.ExecuteScalarAsync();
         Assert.NotNull(indexDef);
@@ -305,23 +313,23 @@ public sealed class PersistentPostsM1Tests
                     await lockCmd.ExecuteNonQueryAsync();
                 }
 
-                using var cancelCts = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
-                await Assert.ThrowsAnyAsync<OperationCanceledException>(
-                    () => client.GetAsync("/m1/posts/hello-laranet", cancelCts.Token));
+                var countBefore = probe.Created;
+                using var cancelCts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                var lookup = client.GetAsync("/m1/posts/hello-laranet", cancelCts.Token);
+                await PostDatabaseInitializer.WaitForPostReaderAsync(tx, blocked: true);
+                Assert.Equal(countBefore + 1, probe.Created);
 
-                // Wait briefly for Kestrel + Npgsql cancel + scope disposal to settle while lock is still held
+                cancelCts.Cancel();
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => lookup);
+
+                // Releasing the lock first would let a lookup that ignored cancellation finish.
+                await PostDatabaseInitializer.WaitForPostReaderAsync(tx, blocked: false);
                 var deadline = DateTime.UtcNow.AddSeconds(3);
                 while (probe.Disposed < probe.Created && DateTime.UtcNow < deadline)
                     await Task.Delay(25);
-
+                Assert.Equal(probe.Created, probe.Disposed);
                 await tx.RollbackAsync();
             }
-
-            // Scope for the cancelled request must have been disposed
-            var disposeDeadline = DateTime.UtcNow.AddSeconds(3);
-            while (probe.Disposed < probe.Created && DateTime.UtcNow < disposeDeadline)
-                await Task.Delay(25);
-            Assert.Equal(probe.Created, probe.Disposed);
 
             // Subsequent requests must cleanly acquire the single connection from the pool
             for (var i = 0; i < 5; i++)

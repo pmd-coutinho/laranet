@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 
@@ -6,99 +7,94 @@ namespace PoC.Data;
 
 public sealed class DbDiagnosticsTracker : IDisposable
 {
-    private readonly MeterListener _listener;
+    private const string Duration = "db.client.operation.duration";
+    private const string Pending = "db.client.connection.npgsql.pending_requests";
+    private const string Timeouts = "db.client.connection.npgsql.timeouts";
+    private const string Connections = "db.client.connection.count";
+
+    private readonly MeterListener _listener = new();
     private readonly int _maxPoolSize;
     private readonly bool _enabled;
-
+    private readonly Lock _queueLock = new();
+    private long _lastQueueChange;
+    private long _totalWaitTicks;
+    private long _poolWaits;
+    private long _pendingRequests;
     private long _commandsExecuted;
     private long _totalCommandDurationNs;
-    private long _poolWaits;
-    private long _totalPoolWaitDurationNs;
     private long _connectionTimeouts;
     private long _activeConnections;
     private long _idleConnections;
-    private long _pendingRequests;
+
+    internal string PoolName { get; } = $"publishing-{Guid.NewGuid():N}";
 
     public DbDiagnosticsTracker(bool enabled, int maxPoolSize)
     {
         _enabled = enabled;
         _maxPoolSize = maxPoolSize;
-        _listener = new MeterListener();
-
-        if (!enabled)
-            return;
+        if (!enabled) return;
 
         _listener.InstrumentPublished = (instrument, listener) =>
         {
-            if (string.Equals(instrument.Meter.Name, "Npgsql", StringComparison.OrdinalIgnoreCase))
-            {
+            if (instrument.Meter.Name == "Npgsql" &&
+                instrument.Name is Duration or Pending or Timeouts or Connections)
                 listener.EnableMeasurementEvents(instrument);
-            }
         };
 
-        _listener.SetMeasurementEventCallback<double>(OnDoubleMeasurement);
-        _listener.SetMeasurementEventCallback<long>(OnLongMeasurement);
-        _listener.SetMeasurementEventCallback<int>(OnIntMeasurement);
+        _listener.SetMeasurementEventCallback<double>((instrument, seconds, tags, _) =>
+        {
+            if (instrument.Name != Duration || !OwnsPool(tags)) return;
+            Interlocked.Increment(ref _commandsExecuted);
+            Interlocked.Add(ref _totalCommandDurationNs, (long)(seconds * 1_000_000_000.0));
+        });
+        _listener.SetMeasurementEventCallback<long>((i, value, tags, _) => RecordCount(i.Name, value, tags));
+        _listener.SetMeasurementEventCallback<int>((i, value, tags, _) => RecordCount(i.Name, value, tags));
         _listener.Start();
     }
 
-    private void OnDoubleMeasurement(Instrument instrument, double measurement, ReadOnlySpan<KeyValuePair<string, object?>> tags, object? state)
+    private bool OwnsPool(ReadOnlySpan<KeyValuePair<string, object?>> tags)
     {
-        var name = instrument.Name;
-        if (name.EndsWith("commands.duration", StringComparison.Ordinal) ||
-            name.EndsWith("command.duration", StringComparison.Ordinal) ||
-            name.EndsWith("operation.duration", StringComparison.Ordinal))
-        {
-            Interlocked.Increment(ref _commandsExecuted);
-            Interlocked.Add(ref _totalCommandDurationNs, (long)(measurement * 1_000_000_000.0));
-        }
-        else if (name.EndsWith("wait_time", StringComparison.Ordinal))
-        {
-            Interlocked.Increment(ref _poolWaits);
-            Interlocked.Add(ref _totalPoolWaitDurationNs, (long)(measurement * 1_000_000_000.0));
-        }
+        foreach (var tag in tags)
+            if (tag.Key == "db.client.connection.pool.name")
+                return tag.Value is string name && name == PoolName;
+        return false;
     }
 
-    private void OnLongMeasurement(Instrument instrument, long measurement, ReadOnlySpan<KeyValuePair<string, object?>> tags, object? state)
+    private void RecordCount(string name, long value, ReadOnlySpan<KeyValuePair<string, object?>> tags)
     {
-        RecordCount(instrument.Name, measurement, tags);
-    }
+        if (!OwnsPool(tags)) return;
 
-    private void OnIntMeasurement(Instrument instrument, int measurement, ReadOnlySpan<KeyValuePair<string, object?>> tags, object? state)
-    {
-        RecordCount(instrument.Name, measurement, tags);
-    }
-
-    private void RecordCount(string name, long measurement, ReadOnlySpan<KeyValuePair<string, object?>> tags)
-    {
-        if (name.EndsWith("timeouts", StringComparison.Ordinal))
+        switch (name)
         {
-            Interlocked.Add(ref _connectionTimeouts, measurement);
-            return;
-        }
-
-        if (name.EndsWith("pending_requests", StringComparison.Ordinal))
-        {
-            Volatile.Write(ref _pendingRequests, measurement);
-            return;
-        }
-
-        if (name.EndsWith("connections.usage", StringComparison.Ordinal) ||
-            name.EndsWith("connection.count", StringComparison.Ordinal))
-        {
-            foreach (var tag in tags)
-            {
-                if (string.Equals(tag.Key, "state", StringComparison.Ordinal) ||
-                    string.Equals(tag.Key, "db.client.connection.state", StringComparison.Ordinal))
+            case Pending:
+                // Npgsql 10 emits +1 on enqueue and -1 on departure, including cancellation.
+                // Integrate queue depth over time to count overlapping waits independently.
+                lock (_queueLock)
                 {
-                    var val = tag.Value?.ToString();
-                    if (string.Equals(val, "used", StringComparison.Ordinal))
-                        Volatile.Write(ref _activeConnections, measurement);
-                    else if (string.Equals(val, "idle", StringComparison.Ordinal))
-                        Volatile.Write(ref _idleConnections, measurement);
+                    AccumulateWait();
+                    _pendingRequests += value;
+                    if (value > 0) _poolWaits += value;
                 }
-            }
+                break;
+            case Timeouts:
+                Interlocked.Add(ref _connectionTimeouts, value);
+                break;
+            case Connections:
+                foreach (var tag in tags)
+                {
+                    if (tag.Key != "db.client.connection.state") continue;
+                    if (tag.Value is "used") Volatile.Write(ref _activeConnections, value);
+                    if (tag.Value is "idle") Volatile.Write(ref _idleConnections, value);
+                }
+                break;
         }
+    }
+
+    private void AccumulateWait()
+    {
+        var now = Stopwatch.GetTimestamp();
+        _totalWaitTicks += (now - _lastQueueChange) * _pendingRequests;
+        _lastQueueChange = now;
     }
 
     public DbDiagnosticsSnapshot Snapshot()
@@ -106,17 +102,21 @@ public sealed class DbDiagnosticsTracker : IDisposable
         if (_enabled)
             _listener.RecordObservableInstruments();
 
-        return new DbDiagnosticsSnapshot(
-            Enabled: _enabled,
-            MaxPoolSize: _maxPoolSize,
-            CommandsExecuted: Volatile.Read(ref _commandsExecuted),
-            TotalCommandDurationMs: Volatile.Read(ref _totalCommandDurationNs) / 1_000_000.0,
-            PoolWaits: Volatile.Read(ref _poolWaits),
-            TotalPoolWaitDurationMs: Volatile.Read(ref _totalPoolWaitDurationNs) / 1_000_000.0,
-            ConnectionTimeouts: Volatile.Read(ref _connectionTimeouts),
-            ActiveConnections: Volatile.Read(ref _activeConnections),
-            IdleConnections: Volatile.Read(ref _idleConnections),
-            PendingRequests: Volatile.Read(ref _pendingRequests));
+        lock (_queueLock)
+        {
+            AccumulateWait();
+            return new DbDiagnosticsSnapshot(
+                Enabled: _enabled,
+                MaxPoolSize: _maxPoolSize,
+                CommandsExecuted: Volatile.Read(ref _commandsExecuted),
+                TotalCommandDurationMs: Volatile.Read(ref _totalCommandDurationNs) / 1_000_000.0,
+                PoolWaits: _poolWaits,
+                TotalPoolWaitDurationMs: _totalWaitTicks * 1000.0 / Stopwatch.Frequency,
+                ConnectionTimeouts: Volatile.Read(ref _connectionTimeouts),
+                ActiveConnections: Volatile.Read(ref _activeConnections),
+                IdleConnections: Volatile.Read(ref _idleConnections),
+                PendingRequests: _pendingRequests);
+        }
     }
 
     public void Dispose() => _listener.Dispose();

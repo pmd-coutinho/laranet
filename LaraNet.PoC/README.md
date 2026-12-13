@@ -4,7 +4,7 @@ Laravel-inspired .NET 10 web framework Proof of Concept built directly on raw Ke
 
 ## Next milestone
 
-Follow the [feasibility roadmap](ROADMAP.md) to test database-backed posts against Minimal API, evaluate an optional Eloquent-style API and record a decision at each milestone.
+Repeat the [M1 database comparison](docs/decisions/2026-12-13-m1-persistent-posts.md) with the corrected pool diagnostics. The [roadmap](ROADMAP.md) tracks the remaining milestones.
 
 ## Solution Structure
 
@@ -19,6 +19,8 @@ Follow the [feasibility roadmap](ROADMAP.md) to test database-backed posts again
 - `BENCHMARK_REPORT.md` — Full benchmark measurements and Go/No-Go architectural review.
 
 ## Build & Test
+
+The PostgreSQL tests use `LARANET_TEST_CONNECTION_STRING` or the local `laranet_test` database on port 5432. The database must exist and the role needs permission to create schemas. Each persistence test and each benchmark host uses a new `laranet_test_<id>` schema for migrations, resets and lock checks. The harness drops its schema on disposal. An interrupted process can leave its schema behind.
 
 ```bash
 dotnet build LaraNet.PoC.sln -c Release -m:1
@@ -88,6 +90,8 @@ dotnet benchmarks/LaraNet.LoadRunner/bin/Release/net10.0/LaraNet.LoadRunner.dll 
 ```
 
 Replace `64 3 8` / `32 3 8` with `--validate-only` (and `--suite all` for both control and DB checks, including concurrent duplicate-slug conflict and in-flight cancellation recovery) to check the HTTP payloads, status codes and middleware headers on both servers without running load. These checks also run before warmup in a normal comparison. The HTTP runner fails a measurement if it observes errors.
+
+The DB table reports mean Npgsql command duration and estimated connection queue time per HTTP request. The tracker integrates pending requests over time, including overlapping waits. `Other/Req` also includes the client, transport and scheduling. The runner rejects a measurement with a command count different from the request count, connection timeouts or requests still queued after draining. Use `--reverse-order` to alternate which host runs first.
 
 ## Inspect Roslyn-Generated Code
 

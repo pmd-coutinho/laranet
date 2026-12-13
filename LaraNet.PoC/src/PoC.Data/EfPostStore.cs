@@ -5,14 +5,13 @@ namespace PoC.Data;
 
 public sealed class EfPostStore(PublishingDbContext db) : IPostStore
 {
-    public async ValueTask<Post?> FindBySlugAsync(string slug, CancellationToken ct = default)
+    public ValueTask<Post?> FindBySlugAsync(string slug, CancellationToken ct = default)
     {
-        return await db.Posts
+        return new ValueTask<Post?>(db.Posts
             .AsNoTracking()
             .Where(p => p.Slug == slug)
             .Select(p => new Post(p.Id, p.Slug, p.Title, p.Body, p.Status))
-            .FirstOrDefaultAsync(ct)
-            .ConfigureAwait(false);
+            .FirstOrDefaultAsync(ct));
     }
 
     public async Task<CreatePostResult> CreateDraftAsync(CreatePostRequest request, CancellationToken ct = default)
