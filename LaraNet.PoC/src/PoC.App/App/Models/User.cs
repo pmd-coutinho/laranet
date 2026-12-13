@@ -10,7 +10,7 @@ public sealed record UserDto(int Id, string Name, string Email, string Role);
 [JsonSerializable(typeof(UserDto))]
 [JsonSerializable(typeof(CreateUserRequest))]
 [JsonSerializable(typeof(Post))]
-[JsonSerializable(typeof(CreatePostRequest))]
+[JsonSerializable(typeof(CreateDraftRequest))]
 [JsonSerializable(typeof(ErrorResponse))]
 [JsonSerializable(typeof(DbDiagnosticsSnapshot))]
 public sealed partial class AppJsonContext : JsonSerializerContext;

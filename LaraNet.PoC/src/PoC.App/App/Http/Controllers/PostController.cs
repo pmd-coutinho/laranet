@@ -1,6 +1,7 @@
 using LaraNet.Core.Http;
 using LaraNet.Core.Routing;
 using PoC.App.App.Models;
+using PoC.App.App.Http.Requests;
 using PoC.Data;
 
 namespace PoC.App.App.Http.Controllers;
@@ -21,7 +22,7 @@ public sealed class PostController
     /// Creates a draft post via IPostStore. Returns 201 Created on success or 409 Conflict on duplicate slug.
     /// </summary>
     [Post("/api/v1/posts")]
-    public async Task<Response> Store([FromBody] CreatePostRequest payload, IPostStore posts, CancellationToken ct)
+    public async Task<Response> Store([FromBody] CreateDraftRequest payload, IPostStore posts, CancellationToken ct)
     {
         var result = await posts.CreateDraftAsync(payload, ct).ConfigureAwait(false);
         return result.IsConflict

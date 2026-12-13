@@ -566,15 +566,26 @@ public sealed class RouteDispatcherGenerator : IIncrementalGenerator
                         argNames.Add(localVar);
                         break;
                     case ParamSource.Body:
-                        if (jsonTypeInfoMap.TryGetValue(p.TypeFqn, out var jsonTypeInfoExpr))
-                        {
-                            sb.AppendLine($"        var {localVar} = await request.JsonAsync({jsonTypeInfoExpr}, request.Aborted).ConfigureAwait(false);");
-                        }
-                        else
-                        {
-                            sb.AppendLine($"        var {localVar} = await request.JsonAsync<{p.TypeFqn}>(request.Aborted).ConfigureAwait(false);");
-                        }
-                        sb.AppendLine($"        if ({localVar} is null) return Response.BadRequest(\"Invalid JSON request payload.\");");
+                        var read = jsonTypeInfoMap.TryGetValue(p.TypeFqn, out var jsonTypeInfoExpr)
+                            ? $"request.JsonAsync({jsonTypeInfoExpr}, request.Aborted)"
+                            : $"request.JsonAsync<{p.TypeFqn}>(request.Aborted)";
+                        // Limit the catch to input decoding. A JsonException in a validator
+                        // or controller is a server failure, not malformed client input.
+                        sb.AppendLine($"        if (FormRequest.CheckContentType(request) is {{ }} {localVar}MediaError) return {localVar}MediaError;");
+                        sb.AppendLine($"        {p.TypeFqn} {localVar};");
+                        sb.AppendLine("        try");
+                        sb.AppendLine("        {");
+                        sb.AppendLine($"            {localVar} = (await {read}.ConfigureAwait(false))!;");
+                        sb.AppendLine("        }");
+                        sb.AppendLine("        catch (global::System.Text.Json.JsonException)");
+                        sb.AppendLine("        {");
+                        sb.AppendLine("            return FormRequest.InvalidJson;");
+                        sb.AppendLine("        }");
+                        sb.AppendLine("        catch (global::Microsoft.AspNetCore.Http.BadHttpRequestException ex) when (ex.StatusCode is >= 400 and < 500)");
+                        sb.AppendLine("        {");
+                        sb.AppendLine("            return FormRequest.BodyReadFailure(ex.StatusCode);");
+                        sb.AppendLine("        }");
+                        sb.AppendLine($"        if (FormRequest.Validate({localVar}) is {{ }} {localVar}Error) return {localVar}Error;");
                         argNames.Add(localVar);
                         break;
                     case ParamSource.Service:

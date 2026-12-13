@@ -15,6 +15,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\LaraNet.Core\LaraNet.Core.csproj" />
+    <!-- Both assemblies generate LaraNet.Generated dispatchers. Keep the sample's names separate. -->
+    <ProjectReference Include="..\..\src\PoC.App\PoC.App.csproj" Aliases="Sample" />
     <ProjectReference Include="..\..\src\PoC.Data\PoC.Data.csproj" />
     <ProjectReference Include="..\..\src\LaraNet.Generators\LaraNet.Generators.csproj"
                       OutputItemType="Analyzer"

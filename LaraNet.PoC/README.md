@@ -65,6 +65,22 @@ curl -i -X POST http://localhost:8080/api/v1/posts \
   -d '{"slug":"my-draft","title":"My Draft","body":"Draft content"}'
 ```
 
+## Validating draft requests
+
+A typed `[FromBody]` parameter can implement `IFormRequest`. Its `Validate()` method returns field names and message arrays, or `null` on success. In the [draft endpoint](src/PoC.App/App/Http/Controllers/PostController.cs), the body comes first so the generated dispatcher validates it before resolving the controller and post store. Both hosts use the [same rules](src/PoC.Data/Contracts.cs).
+
+| Input to `POST /api/v1/posts` | HTTP response | Database behavior |
+|---|---|---|
+| Empty body, JSON null or malformed JSON | 400 with a generic `error` | No SQL |
+| Nonempty body without a JSON media type | 415 with a generic `error` | No SQL |
+| Body exceeds Kestrel's request size limit | 413 | No SQL |
+| Invalid fields | 422 with an `errors` object keyed by field | No SQL |
+| New draft | 201 with the post | One insert |
+| Existing slug | 409 with a duplicate-slug `error` | Unique constraint rejects the insert |
+| Unexpected action failure | 500 with a generic `error` and `X-Correlation-Id` | Use the ID to find the exception in server logs |
+
+Use a nonblank title of at most 200 Unicode code points and a slug of at most 160 lowercase ASCII letters or digits separated by single hyphens. A string body is required and may be empty. Neither the title nor the body may contain a NUL character.
+
 ## Run Benchmarks
 
 ### BenchmarkDotNet Microbenchmarks
@@ -89,9 +105,20 @@ dotnet benchmarks/LaraNet.LoadRunner/bin/Release/net10.0/LaraNet.LoadRunner.dll 
   32 3 8 --suite db --connection-string "Host=127.0.0.1;Port=5432;Database=laranet_poc" --db-max-pool-size 32
 ```
 
-Replace `64 3 8` / `32 3 8` with `--validate-only` (and `--suite all` for both control and DB checks, including concurrent duplicate-slug conflict and in-flight cancellation recovery) to check the HTTP payloads, status codes and middleware headers on both servers without running load. These checks also run before warmup in a normal comparison. The HTTP runner fails a measurement if it observes errors.
+### M2 validation comparison
 
-The DB table reports mean Npgsql command duration and estimated connection queue time per HTTP request. The tracker integrates pending requests over time, including overlapping waits. `Other/Req` also includes the client, transport and scheduling. The runner rejects a measurement with a command count different from the request count, connection timeouts or requests still queued after draining. Use `--reverse-order` to alternate which host runs first.
+Use `--suite validation` for three separate POST workloads. Each host runs a valid draft insert (201, one SQL command), invalid fields (422, zero commands) and malformed JSON (400, zero commands). Before warmup the runner compares the error bodies with the expected JSON, checks empty and null input, reads back a draft and races two creates for the same slug. Only one may succeed.
+
+```bash
+dotnet benchmarks/LaraNet.LoadRunner/bin/Release/net10.0/LaraNet.LoadRunner.dll \
+  src/PoC.App/bin/Release/net10.0/PoC.App.dll \
+  benchmarks/MinimalApi.Baseline/bin/Release/net10.0/MinimalApi.Baseline.dll \
+  16 3 8 --suite validation --connection-string "Host=127.0.0.1;Port=5432;Database=laranet_test" --db-max-pool-size 32
+```
+
+Replace the three numeric arguments with `--validate-only` (and `--suite all` for both control and DB checks, including concurrent duplicate-slug conflict and in-flight cancellation recovery) to check the HTTP payloads, status codes and middleware headers on both servers without running load. These checks also run before warmup in a normal comparison. The HTTP runner fails a measurement if it observes errors.
+
+The DB table reports mean Npgsql command duration and estimated connection queue time per HTTP request. The tracker integrates pending requests over time, including overlapping waits. `Other/Req` also includes the client, transport and scheduling. The runner rejects a measurement with a command count different from the scenario’s expected count, connection timeouts or requests still queued after draining. Use `--reverse-order` to alternate which host runs first.
 
 ## Inspect Roslyn-Generated Code
 

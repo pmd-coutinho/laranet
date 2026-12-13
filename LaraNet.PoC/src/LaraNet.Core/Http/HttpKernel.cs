@@ -2,6 +2,7 @@ using LaraNet.Core.Routing;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.ObjectPool;
+using Microsoft.Extensions.Logging;
 
 namespace LaraNet.Core.Http;
 
@@ -21,7 +22,8 @@ public interface IHttpKernel
 public sealed class HttpKernel : IHttpKernel
 {
     private static readonly Response CachedNotFound = Response.NotFound("404 Not Found").Freeze();
-    private static readonly Response CachedServerError = Response.InternalServerError("500 Internal Server Error").Freeze();
+    private static readonly Response CachedServerError = Response.Json(
+        new RequestError("Internal Server Error"), RequestJsonContext.Default.RequestError, 500).Freeze();
     private static readonly Response CachedClientClosed = Response.Empty(499).Freeze();
 
     private readonly IServiceProvider _rootServices;
@@ -51,9 +53,9 @@ public sealed class HttpKernel : IHttpKernel
         {
             response = CachedClientClosed;
         }
-        catch (Exception)
+        catch (Exception error)
         {
-            response = CachedServerError;
+            response = ReportError(request, error);
         }
 
         // Deferred JSON and custom writers may still need scoped services. A failed
@@ -82,9 +84,9 @@ public sealed class HttpKernel : IHttpKernel
             {
                 response = CachedClientClosed;
             }
-            catch (Exception)
+            catch (Exception error)
             {
-                response = CachedServerError;
+                response = ReportError(request, error);
             }
 
             await response.WriteToAsync(context.Response, ct).ConfigureAwait(false);
@@ -93,6 +95,22 @@ public sealed class HttpKernel : IHttpKernel
         {
             requestPool.Return(request);
         }
+    }
+
+    private static Response ReportError(Request request, Exception error)
+    {
+        var correlationId = request.Header("X-Correlation-Id");
+        if (string.IsNullOrEmpty(correlationId) || correlationId.Length > 128 ||
+            correlationId.AsSpan().ContainsAnyExceptInRange('!', '~'))
+            correlationId = request.Raw?.HttpContext.TraceIdentifier ?? Guid.NewGuid().ToString("N");
+
+        var logger = request.Services.GetService<ILogger<HttpKernel>>();
+        if (logger is not null)
+            logger.LogError(error, "Unhandled request failure {CorrelationId}", correlationId);
+        else
+            Console.Error.WriteLine($"Unhandled request failure {correlationId} {error}");
+
+        return CachedServerError.WithHeader("X-Correlation-Id", correlationId);
     }
 
     private ValueTask<Response> DispatchMatchedRouteAsync(Request request)

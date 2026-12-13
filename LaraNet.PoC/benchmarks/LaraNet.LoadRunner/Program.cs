@@ -5,6 +5,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
+using System.Text.Json.Nodes;
 using Npgsql;
 using PoC.Data;
 
@@ -69,7 +70,7 @@ for (var i = 0; i < scenarios.Length; i++)
     var allocDeltaPct = m.BytesPerRequest > 0 ? allocDelta / m.BytesPerRequest * 100.0 : 0.0;
 
     Console.WriteLine($"| {scenarios[i].Name} | Minimal API | {m.RequestsPerSec:N0} | baseline | {m.P50Ms:F2} | {m.P95Ms:F2} | {m.P99Ms:F2} | baseline | {m.BytesPerRequest:N0} | baseline | {m.Gen0}/{m.Gen1}/{m.Gen2} | {m.Errors} |");
-    Console.WriteLine($"| {scenarios[i].Name} | **LaraNet PoC** | **{l.RequestsPerSec:N0}** | **{throughputRatio:F1}%** | {l.P50Ms:F2} | {l.P95Ms:F2} | {l.P99Ms:F2} | {p99Ratio:F2}x | {l.BytesPerRequest:N0} | {allocDelta:+0;-0;0} B ({allocDeltaPct:+0.0;-0.0;0.0}%) | {l.Gen0}/{l.Gen1}/{l.Gen2} | {l.Errors} |");
+    Console.WriteLine($"| {scenarios[i].Name} | **LaraNet PoC** | **{l.RequestsPerSec:N0}** | **{throughputRatio:F1}%** | {l.P50Ms:F2} | {l.P95Ms:F2} | {l.P99Ms:F2} | {p99Ratio:F3}x | {l.BytesPerRequest:N0} | {allocDelta:+0;-0;0} B ({allocDeltaPct:+0.0;-0.0;0.0}%) | {l.Gen0}/{l.Gen1}/{l.Gen2} | {l.Errors} |");
 }
 
 if (scenarios.Any(static s => s.IsDatabase))
@@ -104,7 +105,7 @@ static Scenario[] BuildScenarios(RunnerOptions options)
             "/health",
             null,
             200,
-            IsDatabase: false));
+            CommandsPerRequest: null));
         list.Add(new Scenario(
             "Scenario 2 (GET /api/v1/users/42)",
             ScenarioKind.UserRead,
@@ -112,7 +113,7 @@ static Scenario[] BuildScenarios(RunnerOptions options)
             "/api/v1/users/42",
             null,
             200,
-            IsDatabase: false));
+            CommandsPerRequest: null));
         list.Add(new Scenario(
             "Scenario 3 (POST /api/v1/users + 3 MW)",
             ScenarioKind.UserCreate,
@@ -120,14 +121,14 @@ static Scenario[] BuildScenarios(RunnerOptions options)
             "/api/v1/users",
             "{\"name\":\"Alice\",\"email\":\"alice@laranet.dev\",\"role\":\"admin\"}",
             201,
-            IsDatabase: false));
+            CommandsPerRequest: null));
     }
+
+    if (options.Suite != "inmemory" && string.IsNullOrWhiteSpace(options.ConnectionString))
+        throw new ArgumentException("--connection-string is required when running database scenarios.");
 
     if (options.Suite is "db" or "all")
     {
-        if (string.IsNullOrWhiteSpace(options.ConnectionString))
-            throw new ArgumentException("--connection-string is required when running database scenarios.");
-
         list.Add(new Scenario(
             "DB 1 (GET /api/v1/posts/{slug} hit)",
             ScenarioKind.DbPostLookupHit,
@@ -135,7 +136,7 @@ static Scenario[] BuildScenarios(RunnerOptions options)
             "/api/v1/posts/hello-laranet",
             null,
             200,
-            IsDatabase: true));
+            CommandsPerRequest: 1));
         list.Add(new Scenario(
             "DB 2 (GET /api/v1/posts/{slug} miss 404)",
             ScenarioKind.DbPostLookupMiss,
@@ -143,7 +144,11 @@ static Scenario[] BuildScenarios(RunnerOptions options)
             "/api/v1/posts/does-not-exist",
             null,
             404,
-            IsDatabase: true));
+            CommandsPerRequest: 1));
+    }
+
+    if (options.Suite is "db" or "validation" or "all")
+    {
         list.Add(new Scenario(
             "DB 3 (POST /api/v1/posts draft create)",
             ScenarioKind.DbPostCreateDraft,
@@ -151,7 +156,27 @@ static Scenario[] BuildScenarios(RunnerOptions options)
             "/api/v1/posts",
             null,
             201,
-            IsDatabase: true));
+            CommandsPerRequest: 1));
+    }
+
+    if (options.Suite is "validation" or "all")
+    {
+        list.Add(new Scenario(
+            "M2 invalid fields (422)",
+            ScenarioKind.InvalidDraft,
+            HttpMethod.Post,
+            "/api/v1/posts",
+            """{"slug":"Invalid slug","title":"  ","body":"Draft body"}""",
+            422,
+            CommandsPerRequest: 0));
+        list.Add(new Scenario(
+            "M2 malformed JSON (400)",
+            ScenarioKind.MalformedDraft,
+            HttpMethod.Post,
+            "/api/v1/posts",
+            """{"slug":"draft","title":""",
+            400,
+            CommandsPerRequest: 0));
     }
 
     return list.ToArray();
@@ -220,6 +245,21 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
         if (hasDb)
         {
             await ValidateDatabaseBehaviorAsync(client, engine.Label, options.ConnectionString!);
+            foreach (var scenario in scenarios.Where(static s => s.CommandsPerRequest == 0))
+            {
+                await ValidateRejectedDraftAsync(client, scenario);
+                if (scenario.Kind == ScenarioKind.MalformedDraft)
+                {
+                    await ValidateRejectedDraftAsync(client, scenario with { Name = "Empty body", Body = "" });
+                    await ValidateRejectedDraftAsync(client, scenario with { Name = "JSON null", Body = "null" });
+                    await ValidateRejectedDraftAsync(client, scenario with
+                    {
+                        Name = "Unsupported media type",
+                        Body = """{"slug":"plain-text","title":"Draft","body":""}""",
+                        ExpectedStatus = 415
+                    }, "text/plain");
+                }
+            }
             if (!options.ValidateOnly)
                 await PostDatabaseInitializer.ResetAndSeedAsync(options.ConnectionString!);
         }
@@ -274,15 +314,17 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
             var p95 = Percentile(latenciesUs, 0.95) / 1000.0;
             var p99 = Percentile(latenciesUs, 0.99) / 1000.0;
 
-            var dbCmds = dbBefore is not null && dbAfter is not null ? Math.Max(0, dbAfter.CommandsExecuted - dbBefore.CommandsExecuted) : 0;
+            var dbCmds = dbBefore is not null && dbAfter is not null ? dbAfter.CommandsExecuted - dbBefore.CommandsExecuted : 0;
             var dbCmdMs = dbBefore is not null && dbAfter is not null ? Math.Max(0.0, dbAfter.TotalCommandDurationMs - dbBefore.TotalCommandDurationMs) : 0.0;
             var dbPoolWaits = dbBefore is not null && dbAfter is not null ? Math.Max(0, dbAfter.PoolWaits - dbBefore.PoolWaits) : 0;
             var dbPoolWaitMs = dbBefore is not null && dbAfter is not null ? Math.Max(0.0, dbAfter.TotalPoolWaitDurationMs - dbBefore.TotalPoolWaitDurationMs) : 0.0;
             var dbTimeouts = dbBefore is not null && dbAfter is not null ? Math.Max(0, dbAfter.ConnectionTimeouts - dbBefore.ConnectionTimeouts) : 0;
 
-            if (dbAfter is not null && (dbCmds != count || dbTimeouts != 0 || dbAfter.PendingRequests != 0))
+            if (dbAfter is not null &&
+                (dbCmds != count * scenario.CommandsPerRequest || dbTimeouts != 0 || dbAfter.PendingRequests != 0))
                 throw new InvalidOperationException(
-                    $"{engine.Label} {scenario.Name}: {count} responses, {dbCmds} commands, {dbTimeouts} timeouts, " +
+                    $"{engine.Label} {scenario.Name}: {count} responses, {dbCmds} commands " +
+                    $"(expected {scenario.CommandsPerRequest} per request), {dbTimeouts} timeouts, " +
                     $"{dbAfter.PendingRequests} still queued. Comparison invalid.");
 
             var result = new RunResult(
@@ -354,8 +396,11 @@ static HttpRequestMessage CreateRequest(Scenario scenario, byte[]? staticBody, i
             {
                 req.Content = new ByteArrayContent(staticBody);
                 req.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
-                req.Headers.Add("X-Correlation-Id", "bench-corr-1");
-                req.Headers.Add("X-Api-Key", "bench-key-1");
+                if (scenario.Kind == ScenarioKind.UserCreate)
+                {
+                    req.Headers.Add("X-Correlation-Id", "bench-corr-1");
+                    req.Headers.Add("X-Api-Key", "bench-key-1");
+                }
             }
             return req;
         }
@@ -391,6 +436,33 @@ static async Task ValidateInMemoryScenarioAsync(HttpClient client, Scenario scen
         resp.Headers.GetValues("X-Auth-Checked").Single() != "true" ||
         !long.TryParse(resp.Headers.GetValues("X-Response-Time-Us").Single(), out var elapsed) || elapsed < 0)
         throw new InvalidOperationException("Unexpected middleware headers.");
+}
+
+static async Task ValidateRejectedDraftAsync(HttpClient client, Scenario scenario, string mediaType = "application/json")
+{
+    const string diagnostics = "/_diagnostics/db";
+    var before = await client.GetFromJsonAsync<DbDiagnosticsSnapshot>(diagnostics);
+    using var req = CreateRequest(scenario, Encoding.UTF8.GetBytes(scenario.Body!), 0, 0, "val");
+    req.Content!.Headers.ContentType = new MediaTypeHeaderValue(mediaType);
+    using var resp = await client.SendAsync(req);
+    var after = await client.GetFromJsonAsync<DbDiagnosticsSnapshot>(diagnostics);
+    if (before is not { Enabled: true } || after is not { Enabled: true } ||
+        after.CommandsExecuted != before.CommandsExecuted)
+        throw new InvalidOperationException($"{scenario.Name} failed the zero-command check.");
+
+    var expected = scenario.ExpectedStatus switch
+    {
+        422 => """
+            {"errors":{"title":["A title is required."],"slug":["Use lowercase letters, digits and single hyphens."]}}
+            """,
+        400 => """{"error":"Invalid JSON request payload."}""",
+        415 => """{"error":"Expected a JSON content type."}""",
+        _ => throw new ArgumentOutOfRangeException(nameof(scenario))
+    };
+    if ((int)resp.StatusCode != scenario.ExpectedStatus ||
+        resp.Content.Headers.ContentType?.MediaType != "application/json" ||
+        !JsonNode.DeepEquals(JsonNode.Parse(expected), await resp.Content.ReadFromJsonAsync<JsonNode>()))
+        throw new InvalidOperationException($"{scenario.Name} returned an unexpected status or JSON error.");
 }
 
 static async Task ValidateDatabaseBehaviorAsync(HttpClient client, string label, string connectionString)
@@ -460,7 +532,7 @@ static async Task ValidateDatabaseBehaviorAsync(HttpClient client, string label,
     }
 
     var conflictBody = raceResults.Single(r => r.Status == HttpStatusCode.Conflict).Body;
-    if (!conflictBody.Contains("Post slug already exists.", StringComparison.Ordinal))
+    if (!JsonNode.DeepEquals(JsonNode.Parse(conflictBody), JsonNode.Parse("""{"error":"Post slug already exists."}""")))
         throw new InvalidOperationException($"{label}: unexpected 409 body '{conflictBody}'.");
 
     await using (var conn = new NpgsqlConnection(connectionString))
@@ -601,12 +673,18 @@ enum ScenarioKind
     UserCreate,
     DbPostLookupHit,
     DbPostLookupMiss,
-    DbPostCreateDraft
+    DbPostCreateDraft,
+    InvalidDraft,
+    MalformedDraft
 }
 
 sealed record EngineSpec(string Label, string DllPath, int Port, bool IsLaraNet);
 sealed record UserPayload(int Id, string Name, string Email, string Role);
-sealed record Scenario(string Name, ScenarioKind Kind, HttpMethod Method, string Path, string? Body, int ExpectedStatus, bool IsDatabase);
+sealed record Scenario(string Name, ScenarioKind Kind, HttpMethod Method, string Path, string? Body, int ExpectedStatus, int? CommandsPerRequest)
+{
+    // Null skips DB instrumentation. A rejected form must actively prove it executed zero commands.
+    public bool IsDatabase => CommandsPerRequest.HasValue;
+}
 sealed record GcSnapshot(long TotalAllocatedBytes, int Gen0, int Gen1, int Gen2, long HeapBytes, int ThreadCount, long PendingWorkItems);
 sealed record RunResult(
     string ScenarioName,
@@ -682,8 +760,8 @@ sealed record RunnerOptions(
         var durationSeconds = positional.Count > 4 && int.TryParse(positional[4], out var d) ? d : 8;
 
         suite ??= string.IsNullOrWhiteSpace(connectionString) ? "inmemory" : "db";
-        if (suite is not ("inmemory" or "db" or "all"))
-            throw new ArgumentException($"Unsupported --suite '{suite}'. Use: inmemory, db, all.");
+        if (suite is not ("inmemory" or "db" or "validation" or "all"))
+            throw new ArgumentException($"Unsupported --suite '{suite}'. Use: inmemory, db, validation, all.");
 
         return new RunnerOptions(
             laraNetDll,

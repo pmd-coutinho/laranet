@@ -8,7 +8,50 @@ public static class PostStatus
 
 public sealed record Post(int Id, string Slug, string Title, string Body, string Status = PostStatus.Draft);
 
-public sealed record CreatePostRequest(string Slug, string Title, string Body);
+public record CreatePostRequest(string Slug, string Title, string Body)
+{
+    // Both hosts run these rules on deserialized input, where a missing property
+    // can still be null regardless of its C# nullability annotation.
+    public Dictionary<string, string[]>? Validate()
+    {
+        Dictionary<string, string[]>? errors = null;
+        if (string.IsNullOrWhiteSpace(Title))
+            (errors ??= [])["title"] = ["A title is required."];
+        else if (Title.Contains('\0'))
+            (errors ??= [])["title"] = ["A title cannot contain a null character."];
+        // PostgreSQL counts Unicode characters, whereas string.Length counts UTF-16 code units.
+        else if (Title.Length > 200 && (Title.Length > 400 || Title.EnumerateRunes().Count() > 200))
+            (errors ??= [])["title"] = ["A title cannot exceed 200 characters."];
+
+        if (string.IsNullOrWhiteSpace(Slug))
+            (errors ??= [])["slug"] = ["A slug is required."];
+        else if (Slug.Length > 160)
+            (errors ??= [])["slug"] = ["A slug cannot exceed 160 characters."];
+        else if (!IsValidSlug(Slug))
+            (errors ??= [])["slug"] = ["Use lowercase letters, digits and single hyphens."];
+
+        if (Body is null)
+            (errors ??= [])["body"] = ["A body is required."];
+        else if (Body.Contains('\0'))
+            (errors ??= [])["body"] = ["A body cannot contain a null character."];
+        return errors;
+    }
+
+    private static bool IsValidSlug(string slug)
+    {
+        var previousHyphen = true;
+        foreach (var c in slug)
+        {
+            if (c is >= 'a' and <= 'z' or >= '0' and <= '9')
+                previousHyphen = false;
+            else if (c == '-' && !previousHyphen)
+                previousHyphen = true;
+            else
+                return false;
+        }
+        return !previousHyphen;
+    }
+}
 
 public sealed record ErrorResponse(string Error);
 
