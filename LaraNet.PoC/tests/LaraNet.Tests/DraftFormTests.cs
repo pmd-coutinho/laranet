@@ -1,18 +1,22 @@
 extern alias Sample;
 
 using System.Collections.Concurrent;
+using System.IO.Pipelines;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using LaraNet.Core.Hosting;
 using LaraNet.Core.Http;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using PoC.Data;
 using Xunit;
 using ApiRoutes = Sample::PoC.App.Routes.ApiRoutes;
+using AppJsonContext = Sample::PoC.App.App.Models.AppJsonContext;
 using AppServiceProvider = Sample::PoC.App.App.Providers.AppServiceProvider;
 using CreateDraftRequest = Sample::PoC.App.App.Http.Requests.CreateDraftRequest;
 
@@ -59,7 +63,7 @@ public sealed class DraftFormTests
                 catch (HttpRequestException) when (i < 40) { await Task.Delay(25); }
             }
 
-            foreach (var body in new[] { "", "{", "null", """{"slug":12}""" })
+            foreach (var body in new[] { "", "{", "null", """{"slug":12}""", """{"slug":!}""", Valid + "{}" })
             {
                 using var bad = await client.PostAsync(Path, Json(body));
                 Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
@@ -102,6 +106,18 @@ public sealed class DraftFormTests
             Assert.Equal(2, Volatile.Read(ref resolutions));
             Assert.Empty(log.Entries);
 
+            using var chunked = new HttpRequestMessage(HttpMethod.Post, Path)
+            {
+                Content = Json(Valid.Replace("post-42", "chunked"))
+            };
+            chunked.Headers.TransferEncodingChunked = true;
+            using var streamed = await client.SendAsync(chunked);
+            Assert.Equal(HttpStatusCode.Created, streamed.StatusCode);
+
+            using var large = await client.PostAsync(Path, Json(Valid.Replace("post-42", "large")
+                .Replace("Content", new string('x', 8192))));
+            Assert.Equal(HttpStatusCode.Created, large.StatusCode);
+
             // A downstream JsonException is a server error, even on a JSON endpoint.
             using var request = new HttpRequestMessage(HttpMethod.Post, Path) { Content = Json(Valid.Replace("post-42", "explode")) };
             request.Headers.Add("X-Correlation-Id", "draft-42");
@@ -117,6 +133,135 @@ public sealed class DraftFormTests
             await server;
         }
     }
+
+    [Theory]
+    [InlineData("APPLICATION/JSON")]
+    [InlineData("application/json; charset=UTF-8")]
+    [InlineData("application/json;charset=utf-8")]
+    [InlineData("application/vnd.api+json")]
+    [InlineData("application/problem+json; charset=\"utf-8\"")]
+    [InlineData("application/jsonx")]
+    [InlineData("text/plain")]
+    public void MediaTypeCheckMatchesAspNetCore(string header)
+    {
+        var raw = new DefaultHttpContext().Request;
+        raw.ContentType = header;
+        raw.ContentLength = 1;
+        var rejection = FormRequest.CheckContentType(new Request(raw));
+        if (raw.HasJsonContentType())
+            Assert.Null(rejection);
+        else
+            Assert.Equal(415, rejection?.StatusCode);
+    }
+
+    [Fact]
+    public async Task BufferedFormRecognizesTruncationAndHonorsSerializerOptions()
+    {
+        var options = new JsonSerializerOptions(AppJsonContext.Default.Options)
+        {
+            ReadCommentHandling = JsonCommentHandling.Skip,
+            AllowTrailingCommas = true
+        };
+        var info = new AppJsonContext(options).CreateDraftRequest;
+        var truncated = BufferedRequest("""{"nested":[{"prop":"unfinished""");
+        Assert.Null(await FormRequest.ReadJsonAsync(truncated, info));
+
+        var body = BufferedRequest("\uFEFF/*draft*/" + Valid[..^1] + ",}");
+        Assert.Equal("post-42", (await FormRequest.ReadJsonAsync(body, info))!.Slug);
+
+        var canceled = BufferedRequest(Valid, new CancellationToken(canceled: true));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+            await FormRequest.ReadJsonAsync(canceled, info));
+    }
+
+    [Fact]
+    public async Task RootConverterMayAcceptANonObjectBody()
+    {
+        var options = new JsonSerializerOptions(AppJsonContext.Default.Options);
+        options.Converters.Add(new NumericDraftConverter());
+        var form = await FormRequest.ReadJsonAsync(BufferedRequest("42"), new AppJsonContext(options).CreateDraftRequest);
+        Assert.Equal("post-42", form!.Slug);
+    }
+
+    private sealed class NumericDraftConverter : JsonConverter<CreateDraftRequest>
+    {
+        public override CreateDraftRequest Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+            => new($"post-{reader.GetInt32()}", "Test", "");
+
+        public override void Write(Utf8JsonWriter writer, CreateDraftRequest value, JsonSerializerOptions options)
+            => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public async Task CanceledPipeReadDoesNotBindAnAlreadyBufferedForm()
+    {
+        var input = new Pipe();
+        var bytes = Encoding.UTF8.GetBytes(Valid);
+        await PeekPrefixAsync(input, bytes);
+        await input.Writer.WriteAsync(bytes.AsMemory(4));
+        await input.Writer.CompleteAsync();
+        input.Reader.CancelPendingRead();
+        var request = PipeRequest(input.Reader, Encoding.UTF8.GetByteCount(Valid));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+            await FormRequest.ReadJsonAsync(request, AppJsonContext.Default.CreateDraftRequest));
+        await input.Reader.CompleteAsync();
+    }
+
+    private static async Task PeekPrefixAsync(Pipe input, byte[] bytes)
+    {
+        await input.Writer.WriteAsync(bytes.AsMemory(0, 4));
+        var peek = await input.Reader.ReadAsync();
+        input.Reader.AdvanceTo(peek.Buffer.Start, peek.Buffer.End);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task FragmentedFormKeepsTheAlreadyBufferedPrefix(bool peekFirst, bool completeBeforeBinding)
+    {
+        var input = new Pipe(new PipeOptions(pauseWriterThreshold: 9, resumeWriterThreshold: 5));
+        var bytes = Encoding.UTF8.GetBytes(Valid);
+        if (peekFirst)
+        {
+            await PeekPrefixAsync(input, bytes);
+            input.Writer.GetMemory(8192); // Force another segment.
+        }
+        var remaining = bytes.AsMemory(peekFirst ? 4 : 0);
+        var firstWrite = input.Writer.WriteAsync(completeBeforeBinding ? remaining : remaining[..9]);
+        if (completeBeforeBinding)
+            await input.Writer.CompleteAsync();
+
+        var request = PipeRequest(input.Reader, bytes.Length);
+        var pending = FormRequest.ReadJsonAsync(request, AppJsonContext.Default.CreateDraftRequest);
+        await firstWrite.AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+        if (!completeBeforeBinding)
+        {
+            Assert.False(pending.IsCompleted);
+            await input.Writer.WriteAsync(remaining[9..]).AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+            await input.Writer.CompleteAsync();
+        }
+        var form = await pending.AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(new CreateDraftRequest("post-42", "Test", "Content"), form);
+        await input.Reader.CompleteAsync();
+    }
+
+    private static Request BufferedRequest(string body, CancellationToken token = default)
+    {
+        var bytes = Encoding.UTF8.GetBytes(body);
+        return PipeRequest(PipeReader.Create(new System.Buffers.ReadOnlySequence<byte>(bytes)), bytes.Length, token);
+    }
+
+    private static Request PipeRequest(PipeReader reader, int length, CancellationToken token = default)
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Body = reader.AsStream(leaveOpen: true);
+        context.Features.Set<IRequestBodyPipeFeature>(new BodyFeature(reader));
+        context.Request.ContentLength = length;
+        return new Request(context.Request, token);
+    }
+
+    private sealed record BodyFeature(PipeReader Reader) : IRequestBodyPipeFeature;
 
     [Fact]
     public async Task StandaloneKernelGeneratesAndLogsACorrelationIdOnUnexpectedFailure()

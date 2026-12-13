@@ -18,7 +18,7 @@ public sealed class ApiRoutes : IRouteDefinition
         // Runtime GC / allocation diagnostics endpoint for benchmark harness
         router.Get("/_diagnostics/gc", static (_, _) =>
         {
-            var payload = $"{{\"isServerGC\":{(System.Runtime.GCSettings.IsServerGC ? "true" : "false")},\"totalAllocatedBytes\":{GC.GetTotalAllocatedBytes(precise: true)},\"gen0\":{GC.CollectionCount(0)},\"gen1\":{GC.CollectionCount(1)},\"gen2\":{GC.CollectionCount(2)},\"heapBytes\":{GC.GetTotalMemory(false)},\"threadCount\":{ThreadPool.ThreadCount},\"pendingWorkItems\":{ThreadPool.PendingWorkItemCount}}}";
+            var payload = $"{{\"isServerGC\":{(System.Runtime.GCSettings.IsServerGC ? "true" : "false")},\"totalAllocatedBytes\":{GC.GetTotalAllocatedBytes(precise: true)},\"gen0\":{GC.CollectionCount(0)},\"gen1\":{GC.CollectionCount(1)},\"gen2\":{GC.CollectionCount(2)},\"pauseTicks\":{GC.GetTotalPauseDuration().Ticks},\"heapBytes\":{GC.GetTotalMemory(false)},\"threadCount\":{ThreadPool.ThreadCount},\"pendingWorkItems\":{ThreadPool.PendingWorkItemCount}}}";
             return ValueTask.FromResult(Response.Text(payload));
         });
 

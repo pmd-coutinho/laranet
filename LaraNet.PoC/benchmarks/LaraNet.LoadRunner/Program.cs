@@ -169,14 +169,22 @@ static Scenario[] BuildScenarios(RunnerOptions options)
             """{"slug":"Invalid slug","title":"  ","body":"Draft body"}""",
             422,
             CommandsPerRequest: 0));
-        list.Add(new Scenario(
+        var malformed = new Scenario(
             "M2 malformed JSON (400)",
             ScenarioKind.MalformedDraft,
             HttpMethod.Post,
             "/api/v1/posts",
             """{"slug":"draft","title":""",
             400,
-            CommandsPerRequest: 0));
+            CommandsPerRequest: 0);
+        list.Add(malformed);
+        // Keep the original truncated object as a control. A syntax error inside
+        // a closed object exercises the JSON parser even with truncation checks.
+        list.Add(malformed with
+        {
+            Name = "M2 invalid JSON syntax (400)",
+            Body = """{"slug":"draft","title":,"body":"Draft body"}"""
+        });
     }
 
     return list.ToArray();
@@ -246,19 +254,23 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
         {
             await ValidateDatabaseBehaviorAsync(client, engine.Label, options.ConnectionString!);
             foreach (var scenario in scenarios.Where(static s => s.CommandsPerRequest == 0))
-            {
                 await ValidateRejectedDraftAsync(client, scenario);
-                if (scenario.Kind == ScenarioKind.MalformedDraft)
+            if (scenarios.FirstOrDefault(static s => s.Kind == ScenarioKind.MalformedDraft) is { } malformed)
+            {
+                await ValidateRejectedDraftAsync(client, malformed with { Name = "Empty body", Body = "" });
+                await ValidateRejectedDraftAsync(client, malformed with { Name = "JSON null", Body = "null" });
+                await ValidateRejectedDraftAsync(client, malformed with { Name = "Wrong field type", Body = """{"slug":12}""" });
+                await ValidateRejectedDraftAsync(client, malformed with { Name = "Trailing JSON", Body = """{} {}""" });
+                await ValidateRejectedDraftAsync(client, malformed with
                 {
-                    await ValidateRejectedDraftAsync(client, scenario with { Name = "Empty body", Body = "" });
-                    await ValidateRejectedDraftAsync(client, scenario with { Name = "JSON null", Body = "null" });
-                    await ValidateRejectedDraftAsync(client, scenario with
-                    {
-                        Name = "Unsupported media type",
-                        Body = """{"slug":"plain-text","title":"Draft","body":""}""",
-                        ExpectedStatus = 415
-                    }, "text/plain");
-                }
+                    Name = "Unsupported media type",
+                    Body = """{"slug":"plain-text","title":"Draft","body":""}""",
+                    ExpectedStatus = 415
+                }, "text/plain");
+
+                var invalid = scenarios.Single(static s => s.Kind == ScenarioKind.InvalidDraft);
+                await ValidateRejectedDraftAsync(client, invalid, "application/json; charset=utf-8");
+                await ValidateRejectedDraftAsync(client, invalid, "application/vnd.laranet+json");
             }
             if (!options.ValidateOnly)
                 await PostDatabaseInitializer.ResetAndSeedAsync(options.ConnectionString!);
@@ -351,7 +363,10 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
             var dbNote = scenario.IsDatabase
                 ? $" | cmd={result.MeanCommandMs:F2}ms ({result.CommandsPerRequest:F2} cmd/req) | wait={result.MeanPoolWaitMs:F2}ms"
                 : string.Empty;
-            Console.WriteLine($" {rps:N0} req/s | P99={p99:F2}ms | {bytesPerReq:N0} B/req | GC={result.Gen0}/{result.Gen1}/{result.Gen2} | err={errors}{dbNote}");
+            var pauses = gcAfter.PauseTicks is long end && gcBefore.PauseTicks is long start
+                ? $" | GC pause={TimeSpan.FromTicks(end - start).TotalMilliseconds:F2}ms"
+                : string.Empty;
+            Console.WriteLine($" {rps:N0} req/s | P99={p99:F2}ms | {bytesPerReq:N0} B/req | GC={result.Gen0}/{result.Gen1}/{result.Gen2}{pauses} | err={errors}{dbNote}");
         }
     }
     finally
@@ -443,7 +458,7 @@ static async Task ValidateRejectedDraftAsync(HttpClient client, Scenario scenari
     const string diagnostics = "/_diagnostics/db";
     var before = await client.GetFromJsonAsync<DbDiagnosticsSnapshot>(diagnostics);
     using var req = CreateRequest(scenario, Encoding.UTF8.GetBytes(scenario.Body!), 0, 0, "val");
-    req.Content!.Headers.ContentType = new MediaTypeHeaderValue(mediaType);
+    req.Content!.Headers.ContentType = MediaTypeHeaderValue.Parse(mediaType);
     using var resp = await client.SendAsync(req);
     var after = await client.GetFromJsonAsync<DbDiagnosticsSnapshot>(diagnostics);
     if (before is not { Enabled: true } || after is not { Enabled: true } ||
@@ -685,7 +700,7 @@ sealed record Scenario(string Name, ScenarioKind Kind, HttpMethod Method, string
     // Null skips DB instrumentation. A rejected form must actively prove it executed zero commands.
     public bool IsDatabase => CommandsPerRequest.HasValue;
 }
-sealed record GcSnapshot(long TotalAllocatedBytes, int Gen0, int Gen1, int Gen2, long HeapBytes, int ThreadCount, long PendingWorkItems);
+sealed record GcSnapshot(long TotalAllocatedBytes, int Gen0, int Gen1, int Gen2, long HeapBytes, int ThreadCount, long PendingWorkItems, long? PauseTicks);
 sealed record RunResult(
     string ScenarioName,
     double RequestsPerSec,

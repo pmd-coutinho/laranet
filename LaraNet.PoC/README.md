@@ -81,6 +81,8 @@ A typed `[FromBody]` parameter can implement `IFormRequest`. Its `Validate()` me
 
 Use a nonblank title of at most 200 Unicode code points and a slug of at most 160 lowercase ASCII letters or digits separated by single hyphens. A string body is required and may be empty. Neither the title nor the body may contain a NUL character.
 
+The generated dispatcher recognizes the common JSON and UTF-8 content types directly and delegates other values to ASP.NET Core. For typed form objects with generated JSON metadata, it can check for incomplete input before deserialization when Kestrel already has the complete body in one segment and the declared size is at most 4 KiB. Large, chunked and fragmented requests still use streaming deserialization. Kestrel’s request size limit still applies.
+
 ## Run Benchmarks
 
 ### BenchmarkDotNet Microbenchmarks
@@ -107,7 +109,9 @@ dotnet benchmarks/LaraNet.LoadRunner/bin/Release/net10.0/LaraNet.LoadRunner.dll 
 
 ### M2 validation comparison
 
-Use `--suite validation` for three separate POST workloads. Each host runs a valid draft insert (201, one SQL command), invalid fields (422, zero commands) and malformed JSON (400, zero commands). Before warmup the runner compares the error bodies with the expected JSON, checks empty and null input, reads back a draft and races two creates for the same slug. Only one may succeed.
+Use `--suite validation` for four separate POST workloads. Each host runs a valid draft insert (201, one SQL command), invalid fields (422), a truncated JSON object (400) and a closed object with invalid syntax (400). All rejections must execute zero commands. Before warmup the runner checks the error JSON, media types, empty and null input, type mismatches and trailing data. It reads back a draft and races two creates for the same slug. Only one may succeed.
+
+The progress lines include collection counts by generation and total server GC pause time during each measurement. The pause total covers all generations. Compare it with the duration of the run and review P99 separately.
 
 ```bash
 dotnet benchmarks/LaraNet.LoadRunner/bin/Release/net10.0/LaraNet.LoadRunner.dll \

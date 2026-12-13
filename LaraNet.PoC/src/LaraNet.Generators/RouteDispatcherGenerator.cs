@@ -15,6 +15,7 @@ public sealed class RouteDispatcherGenerator : IIncrementalGenerator
     private const string RouteAttributeFqn = "LaraNet.Core.Routing.RouteAttribute";
     private const string MiddlewareAttributeFqn = "LaraNet.Core.Routing.MiddlewareAttribute`1";
     private const string FromBodyAttributeFqn = "LaraNet.Core.Routing.FromBodyAttribute";
+    private const string FormRequestFqn = "LaraNet.Core.Http.IFormRequest";
     private const string JsonSerializableAttributeFqn = "System.Text.Json.Serialization.JsonSerializableAttribute";
     private const string JsonSerializerContextFqn = "System.Text.Json.Serialization.JsonSerializerContext";
     private const string RequestFqn = "global::LaraNet.Core.Http.Request";
@@ -192,6 +193,7 @@ public sealed class RouteDispatcherGenerator : IIncrementalGenerator
         }
 
         var fromBodyAttrDef = ctx.SemanticModel.Compilation.GetTypeByMetadataName(FromBodyAttributeFqn);
+        var formRequest = ctx.SemanticModel.Compilation.GetTypeByMetadataName(FormRequestFqn);
 
         foreach (var attr in routeAttrs)
         {
@@ -233,7 +235,9 @@ public sealed class RouteDispatcherGenerator : IIncrementalGenerator
                 if (fromBodyAttrDef is not null &&
                     param.GetAttributes().Any(a => SymbolEqualityComparer.Default.Equals(a.AttributeClass, fromBodyAttrDef)))
                 {
-                    paramBindings.Add(new ParamBinding(param.Name, paramTypeFqn, ParamSource.Body, string.Empty, isNullable));
+                    var isForm = nonNullType.IsReferenceType && formRequest is not null &&
+                        nonNullType.AllInterfaces.Contains(formRequest, SymbolEqualityComparer.Default);
+                    paramBindings.Add(new ParamBinding(param.Name, paramTypeFqn, ParamSource.Body, string.Empty, isNullable, isForm));
                     continue;
                 }
 
@@ -566,9 +570,11 @@ public sealed class RouteDispatcherGenerator : IIncrementalGenerator
                         argNames.Add(localVar);
                         break;
                     case ParamSource.Body:
-                        var read = jsonTypeInfoMap.TryGetValue(p.TypeFqn, out var jsonTypeInfoExpr)
-                            ? $"request.JsonAsync({jsonTypeInfoExpr}, request.Aborted)"
-                            : $"request.JsonAsync<{p.TypeFqn}>(request.Aborted)";
+                        var read = !jsonTypeInfoMap.TryGetValue(p.TypeFqn, out var jsonTypeInfoExpr)
+                            ? $"request.JsonAsync<{p.TypeFqn}>(request.Aborted)"
+                            : p.IsForm
+                                ? $"FormRequest.ReadJsonAsync(request, {jsonTypeInfoExpr})"
+                                : $"request.JsonAsync({jsonTypeInfoExpr}, request.Aborted)";
                         // Limit the catch to input decoding. A JsonException in a validator
                         // or controller is a server failure, not malformed client input.
                         sb.AppendLine($"        if (FormRequest.CheckContentType(request) is {{ }} {localVar}MediaError) return {localVar}MediaError;");
@@ -703,7 +709,7 @@ public sealed class RouteDispatcherGenerator : IIncrementalGenerator
 
     private readonly record struct JsonTypeInfoEntry(string TargetTypeFqn, string JsonTypeInfoExpression);
 
-    private readonly record struct ParamBinding(string Name, string TypeFqn, ParamSource Source, string RouteKey, bool IsNullable);
+    private readonly record struct ParamBinding(string Name, string TypeFqn, ParamSource Source, string RouteKey, bool IsNullable, bool IsForm = false);
 
     private readonly record struct EndpointModel(
         string HttpMethod,

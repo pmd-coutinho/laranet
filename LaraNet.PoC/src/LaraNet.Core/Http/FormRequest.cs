@@ -1,4 +1,6 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 
@@ -22,12 +24,79 @@ public static class FormRequest
 
     public static Response? CheckContentType(Request request)
     {
-        if (request.Raw is not { } raw || raw.HasJsonContentType())
+        if (request.Raw is not { } raw)
+            return null;
+
+        var contentType = raw.ContentType;
+        if (string.Equals(contentType, "application/json", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(contentType, "application/json; charset=utf-8", StringComparison.OrdinalIgnoreCase) ||
+            raw.HasJsonContentType())
             return null;
 
         return raw.HttpContext.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody == false
             ? InvalidJson
             : UnsupportedMediaType;
+    }
+
+    /// <summary>Bind a generated form. Incomplete JSON and JSON null both map to a 400.</summary>
+    public static ValueTask<T?> ReadJsonAsync<T>(Request request, JsonTypeInfo<T> typeInfo)
+        where T : class, IFormRequest
+    {
+        // Bound the extra syntax pass. Only inspect a complete body already buffered by Kestrel.
+        const int maxProbeBytes = 4096;
+        if (request.Raw is not { ContentLength: > 0 and <= maxProbeBytes } raw ||
+            typeInfo.Kind != JsonTypeInfoKind.Object)
+            return request.JsonAsync(typeInfo, request.Aborted);
+
+        request.Aborted.ThrowIfCancellationRequested();
+        var pipe = raw.BodyReader;
+        if (pipe.TryRead(out var result))
+        {
+            var buffer = result.Buffer;
+            if (result.IsCanceled || request.Aborted.IsCancellationRequested)
+            {
+                pipe.AdvanceTo(buffer.Start, buffer.End);
+                throw new OperationCanceledException(request.Aborted);
+            }
+
+            if (result.IsCompleted && buffer.IsSingleSegment && buffer.Length <= maxProbeBytes)
+            {
+                try
+                {
+                    return ValueTask.FromResult(DeserializeForm(buffer.FirstSpan, typeInfo));
+                }
+                finally
+                {
+                    pipe.AdvanceTo(buffer.End);
+                }
+            }
+
+            // Retain every byte without rewinding an earlier middleware's examined position.
+            pipe.AdvanceTo(buffer.Start, buffer.End);
+        }
+
+        // Keep converters on the same contiguous token representation for fragmented requests.
+        return JsonSerializer.DeserializeAsync(pipe.AsStream(leaveOpen: true), typeInfo, request.Aborted);
+    }
+
+    private static T? DeserializeForm<T>(ReadOnlySpan<byte> body, JsonTypeInfo<T> typeInfo) where T : class
+    {
+        // The stream overload consumes a leading UTF-8 BOM. The span overload does not.
+        if (body.StartsWith("\uFEFF"u8))
+            body = body[3..];
+
+        var options = typeInfo.Options;
+        var state = new JsonReaderState(new JsonReaderOptions
+        {
+            AllowTrailingCommas = options.AllowTrailingCommas,
+            CommentHandling = options.ReadCommentHandling,
+            MaxDepth = options.MaxDepth
+        });
+        // A non-final reader signals incomplete input without throwing. We know the
+        // full body is here, so there is no more input to wait for. Deserialize the
+        // original span to preserve converter behavior and check all trailing bytes.
+        var reader = new Utf8JsonReader(body, isFinalBlock: false, state);
+        return reader.Read() && reader.TrySkip() ? JsonSerializer.Deserialize(body, typeInfo) : null;
     }
 
     public static Response BodyReadFailure(int statusCode) => Response.Json(
