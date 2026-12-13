@@ -5,10 +5,36 @@ namespace PoC.Data;
 
 public sealed class PublishingDbContext(DbContextOptions<PublishingDbContext> options) : DbContext(options)
 {
+    public DbSet<AuthorEntity> Authors => Set<AuthorEntity>();
     public DbSet<PostEntity> Posts => Set<PostEntity>();
+    public DbSet<PostEventEntity> PostEvents => Set<PostEventEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<AuthorEntity>(entity =>
+        {
+            entity.ToTable("authors");
+            entity.HasKey(e => e.Id).HasName("pk_authors");
+
+            entity.Property(e => e.Id)
+                .HasColumnName("id")
+                .UseIdentityByDefaultColumn();
+
+            entity.Property(e => e.Name)
+                .HasColumnName("name")
+                .HasMaxLength(120)
+                .IsRequired();
+
+            entity.Property(e => e.Email)
+                .HasColumnName("email")
+                .HasMaxLength(200)
+                .IsRequired();
+
+            entity.HasIndex(e => e.Email)
+                .IsUnique()
+                .HasDatabaseName("ix_authors_email");
+        });
+
         modelBuilder.Entity<PostEntity>(entity =>
         {
             entity.ToTable("posts");
@@ -38,14 +64,69 @@ public sealed class PublishingDbContext(DbContextOptions<PublishingDbContext> op
                 .HasDefaultValue(PostStatus.Draft)
                 .IsRequired();
 
+            entity.Property(e => e.AuthorId)
+                .HasColumnName("author_id")
+                .HasDefaultValue(PostDatabaseInitializer.DefaultAuthorId)
+                .IsRequired();
+
             entity.Property(e => e.CreatedAtUtc)
                 .HasColumnName("created_at_utc")
                 .HasDefaultValueSql("now()")
                 .IsRequired();
 
+            entity.Property(e => e.PublishedAtUtc)
+                .HasColumnName("published_at_utc");
+
+            entity.HasOne(e => e.Author)
+                .WithMany()
+                .HasForeignKey(e => e.AuthorId)
+                .HasConstraintName("fk_posts_authors_author_id")
+                .OnDelete(DeleteBehavior.Restrict);
+
             entity.HasIndex(e => e.Slug)
                 .IsUnique()
                 .HasDatabaseName("ix_posts_slug");
+
+            entity.HasIndex(e => e.AuthorId)
+                .HasDatabaseName("ix_posts_author_id");
+
+            entity.HasIndex(e => new { e.Status, e.CreatedAtUtc, e.Id })
+                .IsDescending(false, true, true)
+                .HasDatabaseName("ix_posts_status_created_at_id");
+        });
+
+        modelBuilder.Entity<PostEventEntity>(entity =>
+        {
+            entity.ToTable("post_events");
+            entity.HasKey(e => e.Id).HasName("pk_post_events");
+
+            entity.Property(e => e.Id)
+                .HasColumnName("id")
+                .UseIdentityByDefaultColumn();
+
+            entity.Property(e => e.PostId)
+                .HasColumnName("post_id")
+                .IsRequired();
+
+            entity.Property(e => e.EventType)
+                .HasColumnName("event_type")
+                .HasMaxLength(64)
+                .IsRequired();
+
+            entity.Property(e => e.OccurredAtUtc)
+                .HasColumnName("occurred_at_utc")
+                .HasDefaultValueSql("now()")
+                .IsRequired();
+
+            entity.HasOne(e => e.Post)
+                .WithMany()
+                .HasForeignKey(e => e.PostId)
+                .HasConstraintName("fk_post_events_posts_post_id")
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(e => new { e.PostId, e.EventType })
+                .IsUnique()
+                .HasDatabaseName("ix_post_events_post_id_event_type");
         });
     }
 }

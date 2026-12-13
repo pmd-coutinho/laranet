@@ -8,6 +8,7 @@ var connectionString = Environment.GetEnvironmentVariable("LARANET_CONNECTION_ST
 var maxPoolSize = int.TryParse(Environment.GetEnvironmentVariable("LARANET_DB_MAX_POOL_SIZE"), out var envPool)
     ? envPool
     : PublishingDataServiceCollectionExtensions.DefaultMaxPoolSize;
+var dataMode = (Environment.GetEnvironmentVariable("LARANET_DATA_MODE") ?? "direct").ToLowerInvariant();
 var migrate = false;
 
 for (var i = 0; i < args.Length; i++)
@@ -27,11 +28,21 @@ for (var i = 0; i < args.Length; i++)
         maxPoolSize = parsedPool;
         i++;
     }
+    else if (args[i] == "--data-mode" && i + 1 < args.Length)
+    {
+        dataMode = args[i + 1].ToLowerInvariant();
+        i++;
+    }
     else if (args[i] == "--migrate")
     {
         migrate = true;
     }
 }
+
+if (dataMode is not ("direct" or "helper"))
+    throw new ArgumentException($"Unsupported --data-mode '{dataMode}'. Use: direct, helper.");
+
+var useDataHelpers = dataMode == "helper";
 
 if (migrate && !string.IsNullOrWhiteSpace(connectionString))
 {
@@ -45,7 +56,10 @@ await using var app = Application.Configure()
     })
     .WithRoutes(routes =>
     {
-        routes.Load<ApiRoutes>();
+        if (string.IsNullOrWhiteSpace(connectionString))
+            routes.Load<ApiRoutes>();
+        else
+            routes.Map(r => ApiRoutes.Define(r, useDataHelpers));
     })
     .Build();
 

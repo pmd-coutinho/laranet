@@ -1,5 +1,7 @@
 using LaraNet.Core.Routing;
+using LaraNet.Data;
 using LaraNet.Generated;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using PoC.App.App.Http.Controllers;
@@ -13,6 +15,7 @@ public sealed class AppServiceProvider : LaraNet.Core.DependencyInjection.Servic
 {
     private readonly string? _connectionString;
     private readonly int _maxPoolSize;
+    private readonly Action<DbContextOptionsBuilder>? _configureDbContext;
 
     public AppServiceProvider()
         : this(
@@ -23,10 +26,14 @@ public sealed class AppServiceProvider : LaraNet.Core.DependencyInjection.Servic
     {
     }
 
-    public AppServiceProvider(string? connectionString, int maxPoolSize = PublishingDataServiceCollectionExtensions.DefaultMaxPoolSize)
+    public AppServiceProvider(
+        string? connectionString,
+        int maxPoolSize = PublishingDataServiceCollectionExtensions.DefaultMaxPoolSize,
+        Action<DbContextOptionsBuilder>? configureDbContext = null)
     {
         _connectionString = string.IsNullOrWhiteSpace(connectionString) ? null : connectionString;
         _maxPoolSize = maxPoolSize > 0 ? maxPoolSize : PublishingDataServiceCollectionExtensions.DefaultMaxPoolSize;
+        _configureDbContext = configureDbContext;
     }
 
     public override void Register(IServiceCollection services)
@@ -38,14 +45,21 @@ public sealed class AppServiceProvider : LaraNet.Core.DependencyInjection.Servic
         services.AddScoped<IUserService, InMemoryUserService>();
 
         if (_connectionString is not null)
-            services.AddPublishingData(_connectionString, _maxPoolSize);
+        {
+            services.AddPublishingData(_connectionString, _maxPoolSize, configureDbContext: _configureDbContext);
+            services.AddLaraNetData<PublishingDbContext>();
+        }
         else
+        {
             services.AddInMemoryPublishingData();
+        }
 
-        // Both adapters are stateless and resolved once per lookup. Avoid growing the
+        // Stateless adapters/controllers are resolved once per request. Avoid growing the
         // scope's service cache while keeping the store and DbContext request-scoped.
         services.AddTransient<IRouteModelBinder<Post, string>, PostRouteModelBinder>();
         services.Replace(ServiceDescriptor.Transient<PostController, PostController>());
+        services.Replace(ServiceDescriptor.Transient<DirectPublishingController, DirectPublishingController>());
+        services.Replace(ServiceDescriptor.Transient<HelperPublishingController, HelperPublishingController>());
 
         // These middlewares keep all state on the request or in method locals.
         services.AddSingleton<RequestTimingMiddleware>();

@@ -4,14 +4,15 @@ Laravel-inspired .NET 10 web framework Proof of Concept built directly on raw Ke
 
 ## Next milestone
 
-The [M1 database retest](docs/decisions/2026-12-13-m1-persistent-posts.md#retest-results) passed. The [M2 comparison](docs/decisions/2026-12-13-m2-form-requests.md) also passed. Next, M3 tests whether a few typed query helpers justify a separate package on top of EF Core. The [roadmap](ROADMAP.md) tracks the remaining milestones.
+The [M1 database retest](docs/decisions/2026-12-13-m1-persistent-posts.md#retest-results), [M2 form requests](docs/decisions/2026-12-13-m2-form-requests.md), and [M3 data-access experiment](docs/decisions/2026-12-13-m3-data-access.md) passed. M3 kept direct EF Core as the default and retained the lean optional `LaraNet.Data` package (pagination, explicit transaction runner, query scopes, and non-throwing `FirstOrNotFoundAsync`). Next, M4 tests ownership policies and cross-request isolation across reused connections. The [roadmap](ROADMAP.md) tracks the remaining milestones.
 
 ## Solution Structure
 
 - `src/LaraNet.Core` — Transport (`ServerBootstrap`, `FrameworkHttpApplication`), HTTP abstractions (`Request`, `Response`, `IMiddleware`, `HttpKernel`), `RadixRouter` & fluent route groups, two-phase `ServiceProvider`, `AppConfig`, and `Application` builder.
 - `src/LaraNet.Generators` — `netstandard2.0` Roslyn `IIncrementalGenerator` emitting static zero-reflection action dispatchers, DI/route/body parameter binding, and compile-time diagnostics (`LN001`–`LN003`).
+- `src/LaraNet.Data` — Optional provider-agnostic EF Core helpers (`IQueryScope<T>`, `PageRequest`/`PagedResult<T>`/`ToPageAsync`, `ITransactionRunner<TDbContext>`, and non-throwing `FirstOrNotFoundAsync`).
 - `src/PoC.Data` — Framework-agnostic EF Core + PostgreSQL persistence layer (`PublishingDbContext`, migrations, repeatable seeder, `IPostStore`, `EfPostStore`, `InMemoryPostStore`, `DbDiagnosticsTracker`, and shared JSON contracts).
-- `src/PoC.App` — Sample Laravel-structured application implementing in-memory control scenarios and validated, persistent post endpoints.
+- `src/PoC.App` — Sample Laravel-structured application implementing in-memory control scenarios, validated persistent posts, and side-by-side M3 endpoints (`--data-mode direct|helper`).
 - `tests/LaraNet.Tests` — xUnit unit & live Kestrel integration test suite.
 - `benchmarks/MinimalApi.Baseline` — Equivalent stock ASP.NET Core Minimal APIs baseline app.
 - `benchmarks/LaraNet.Benchmarks` — BenchmarkDotNet microbenchmarks (`RadixRouter` & `HttpKernel`).
@@ -120,7 +121,20 @@ dotnet benchmarks/LaraNet.LoadRunner/bin/Release/net10.0/LaraNet.LoadRunner.dll 
   16 3 8 --suite validation --connection-string "Host=127.0.0.1;Port=5432;Database=laranet_test" --db-max-pool-size 32
 ```
 
-Replace the three numeric arguments with `--validate-only` (and `--suite all` for both control and DB checks, including concurrent duplicate-slug conflict and in-flight cancellation recovery) to check the HTTP payloads, status codes and middleware headers on both servers without running load. These checks also run before warmup in a normal comparison. The HTTP runner fails a measurement if it observes errors.
+### M3 data-access comparison
+
+The M3 routes require PostgreSQL. Without a connection string the sample keeps its in-memory lookup and draft creation routes and returns 404 for the database-only routes. The [balanced retest](docs/decisions/2026-12-13-m3-data-access.md#independent-review-and-balanced-retest) compares the optional package with direct EF Core. Start helper transactions with no pending edits on the scoped context. Save any tracked writes inside the callback. A rollback clears the tracker.
+
+Use `--suite data` to compare `PoC.App --data-mode helper` (`LaraNet.Data`) against `PoC.App --data-mode direct` (plain EF Core) across published lookup hit (200), draft/unknown miss (404), author-joined pagination (`pageSize=20`, 2 SQL queries), and transactional publish + event creation (5 Npgsql commands including `BEGIN`/`COMMIT`, bulk-seeded via binary `COPY`).
+
+```bash
+dotnet benchmarks/LaraNet.LoadRunner/bin/Release/net10.0/LaraNet.LoadRunner.dll \
+  src/PoC.App/bin/Release/net10.0/PoC.App.dll \
+  benchmarks/MinimalApi.Baseline/bin/Release/net10.0/MinimalApi.Baseline.dll \
+  16 3 8 --suite data --connection-string "Host=127.0.0.1;Port=5432;Database=laranet_test" --db-max-pool-size 32
+```
+
+Replace the three numeric arguments with `--validate-only` to check the HTTP payloads, status codes and middleware headers on both servers without running load. These checks also run before warmup in a normal comparison. Run `--suite data` for M3 separately from `--suite all`, which compares the controls, M1 and M2 with Minimal API. The runner verifies process identity, mode and pool settings before writes and checks matching publish events after measurement. Errors during warmup or measurement invalidate a run.
 
 The DB table reports mean Npgsql command duration and estimated connection queue time per HTTP request. The tracker integrates pending requests over time, including overlapping waits. `Other/Req` also includes the client, transport and scheduling. The runner rejects a measurement with a command count different from the scenario’s expected count, connection timeouts or requests still queued after draining. Use `--reverse-order` to alternate which host runs first.
 

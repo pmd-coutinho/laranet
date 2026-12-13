@@ -17,10 +17,41 @@ partial class PublishingDbContextModelSnapshot : ModelSnapshot
     {
 #pragma warning disable 612, 618
         modelBuilder
-            .HasAnnotation("ProductVersion", "10.0.4")
+            .HasAnnotation("ProductVersion", "10.0.15")
             .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+        modelBuilder.Entity("PoC.Data.AuthorEntity", b =>
+        {
+            b.Property<int>("Id")
+                .ValueGeneratedOnAdd()
+                .HasColumnType("integer")
+                .HasColumnName("id");
+
+            NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+            b.Property<string>("Email")
+                .IsRequired()
+                .HasMaxLength(200)
+                .HasColumnType("character varying(200)")
+                .HasColumnName("email");
+
+            b.Property<string>("Name")
+                .IsRequired()
+                .HasMaxLength(120)
+                .HasColumnType("character varying(120)")
+                .HasColumnName("name");
+
+            b.HasKey("Id")
+                .HasName("pk_authors");
+
+            b.HasIndex("Email")
+                .IsUnique()
+                .HasDatabaseName("ix_authors_email");
+
+            b.ToTable("authors", (string)null);
+        });
 
         modelBuilder.Entity("PoC.Data.PostEntity", b =>
         {
@@ -30,6 +61,12 @@ partial class PublishingDbContextModelSnapshot : ModelSnapshot
                 .HasColumnName("id");
 
             NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+            b.Property<int>("AuthorId")
+                .ValueGeneratedOnAdd()
+                .HasColumnType("integer")
+                .HasDefaultValue(1)
+                .HasColumnName("author_id");
 
             b.Property<string>("Body")
                 .IsRequired()
@@ -41,6 +78,10 @@ partial class PublishingDbContextModelSnapshot : ModelSnapshot
                 .HasColumnType("timestamp with time zone")
                 .HasColumnName("created_at_utc")
                 .HasDefaultValueSql("now()");
+
+            b.Property<DateTimeOffset?>("PublishedAtUtc")
+                .HasColumnType("timestamp with time zone")
+                .HasColumnName("published_at_utc");
 
             b.Property<string>("Slug")
                 .IsRequired()
@@ -65,11 +106,77 @@ partial class PublishingDbContextModelSnapshot : ModelSnapshot
             b.HasKey("Id")
                 .HasName("pk_posts");
 
+            b.HasIndex("AuthorId")
+                .HasDatabaseName("ix_posts_author_id");
+
             b.HasIndex("Slug")
                 .IsUnique()
                 .HasDatabaseName("ix_posts_slug");
 
+            b.HasIndex("Status", "CreatedAtUtc", "Id")
+                .IsDescending(false, true, true)
+                .HasDatabaseName("ix_posts_status_created_at_id");
+
             b.ToTable("posts", (string)null);
+        });
+
+        modelBuilder.Entity("PoC.Data.PostEventEntity", b =>
+        {
+            b.Property<int>("Id")
+                .ValueGeneratedOnAdd()
+                .HasColumnType("integer")
+                .HasColumnName("id");
+
+            NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+            b.Property<string>("EventType")
+                .IsRequired()
+                .HasMaxLength(64)
+                .HasColumnType("character varying(64)")
+                .HasColumnName("event_type");
+
+            b.Property<DateTimeOffset>("OccurredAtUtc")
+                .ValueGeneratedOnAdd()
+                .HasColumnType("timestamp with time zone")
+                .HasColumnName("occurred_at_utc")
+                .HasDefaultValueSql("now()");
+
+            b.Property<int>("PostId")
+                .HasColumnType("integer")
+                .HasColumnName("post_id");
+
+            b.HasKey("Id")
+                .HasName("pk_post_events");
+
+            b.HasIndex("PostId", "EventType")
+                .IsUnique()
+                .HasDatabaseName("ix_post_events_post_id_event_type");
+
+            b.ToTable("post_events", (string)null);
+        });
+
+        modelBuilder.Entity("PoC.Data.PostEntity", b =>
+        {
+            b.HasOne("PoC.Data.AuthorEntity", "Author")
+                .WithMany()
+                .HasForeignKey("AuthorId")
+                .OnDelete(DeleteBehavior.Restrict)
+                .IsRequired()
+                .HasConstraintName("fk_posts_authors_author_id");
+
+            b.Navigation("Author");
+        });
+
+        modelBuilder.Entity("PoC.Data.PostEventEntity", b =>
+        {
+            b.HasOne("PoC.Data.PostEntity", "Post")
+                .WithMany()
+                .HasForeignKey("PostId")
+                .OnDelete(DeleteBehavior.Cascade)
+                .IsRequired()
+                .HasConstraintName("fk_post_events_posts_post_id");
+
+            b.Navigation("Post");
         });
 #pragma warning restore 612, 618
     }

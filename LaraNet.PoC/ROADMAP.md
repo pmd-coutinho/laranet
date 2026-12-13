@@ -1,20 +1,22 @@
 # LaraNet feasibility roadmap
 
-**Next decision — do typed EF Core helpers save enough work to maintain a separate package?** Build one small publishing API and evolve it through the milestones. A developer creates a draft, edits it, publishes it and sends one notification. Each step should leave a working application and enough evidence to decide what to keep.
+**Next decision — can different authenticated users safely share a long-running LaraNet process without state leakage?** Build one small publishing API and evolve it through the milestones. A developer creates a draft, edits it, publishes it and sends one notification. Each step should leave a working application and enough evidence to decide what to keep.
 
 ## Where we are
 
 The [M1 retest](docs/decisions/2026-12-13-m1-persistent-posts.md#retest-results) passed all 27 paired comparisons. Median throughput ranged from 97.5% to 104.5% of Minimal API. The highest median P99 ratio was 1.06×. Post lookup hits added 155–209 B/request across the three load levels, while misses and creates allocated less. Keep the [original in-memory controls](BENCHMARK_REPORT.md#62-phase-2-sustained-load-benchmark-phase-1-vs-phase-2-vs-minimal-api) separate from the database comparisons.
 
-The [M2 JSON follow-up](docs/decisions/2026-12-13-m2-form-requests.md#json-allocation-follow-up) restored user creation to 1,112 B/request and reduced the truncated JSON case from 4,416 to 272 B/request. All measured rejections executed zero SQL commands. Valid drafts added 265–283 B/request over Minimal API. Track the 16-worker draft P99 (1.091× against a 1.10× target) and Gen2 collections under sustained load. Keep the typed form request and compare the optional M3 helpers with direct EF Core.
+The [M2 JSON follow-up](docs/decisions/2026-12-13-m2-form-requests.md#json-allocation-follow-up) restored user creation to 1,112 B/request and reduced the truncated JSON case from 4,416 to 272 B/request. All measured rejections executed zero SQL commands. Valid drafts added 265–283 B/request over Minimal API. Track the 16-worker draft P99 (1.091× against a 1.10× target) and Gen2 collections under sustained load.
+
+The [M3 balanced retest](docs/decisions/2026-12-13-m3-data-access.md#independent-review-and-balanced-retest) supports keeping the optional EF Core helpers. Across eight database workloads, median throughput was 98.6–100.95% of direct EF and the highest median P99 ratio was 1.038×. Publishing at 16 workers added 522 B/request (1.2%), triggering an isolated allocation check. Keep direct EF Core as the default. Recheck publish allocations and lookup latency in M4, with both host orders equally represented.
 
 | Milestone | What we decide | Status |
 |---|---|---|
 | M0 · HTTP baseline | Is the comparison repeatable? | Passed ([M2 control runs](docs/decisions/2026-12-13-m2-form-requests.md#results-after-the-changes)) |
 | M1 · Persistent posts | Does the kernel hold up across real async I/O? | Passed on retest ([decision](docs/decisions/2026-12-13-m1-persistent-posts.md)) |
 | M2 · Form requests | Can we make invalid requests predictable and easy to handle? | Passed ([decision](docs/decisions/2026-12-13-m2-form-requests.md)) |
-| M3 · Data access | Is an Eloquent-style API worth maintaining? | Next experiment |
-| M4 · Access policies | Can different users safely share a long-running process? | Planned |
+| M3 · Data access | Is an Eloquent-style API worth maintaining? | GO after balanced retest ([decision](docs/decisions/2026-12-13-m3-data-access.md)) |
+| M4 · Access policies | Can different users safely share a long-running process? | Next experiment |
 | M5 · Publishing | Can a background worker deliver an effect reliably? | Planned |
 | M6 · Second application | Can someone use LaraNet outside this repository? | Planned |
 | M7 · Pilot | Is owning the HTTP runtime worth the ongoing cost? | Decision |

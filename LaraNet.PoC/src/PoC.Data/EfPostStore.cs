@@ -22,6 +22,7 @@ public sealed class EfPostStore(PublishingDbContext db) : IPostStore
             Title = request.Title,
             Body = request.Body,
             Status = PostStatus.Draft,
+            AuthorId = PostDatabaseInitializer.DefaultAuthorId,
             CreatedAtUtc = DateTimeOffset.UtcNow
         };
 

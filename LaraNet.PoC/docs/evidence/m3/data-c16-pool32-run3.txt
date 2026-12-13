@@ -1,0 +1,44 @@
+=== LaraNet PoC Sustained Load Benchmark ===
+Suite: data | Order: LaraNet (Data Package) -> LaraNet (Direct EF) | DB Pool: 32
+Concurrency: 16 | Warmup: 3s | Duration: 8s per scenario
+
+--- Starting LaraNet (Data Package) on port 18080 ---
+LaraNet PoC running on http://localhost:18080 (Press Ctrl+C to stop)
+  LaraNet (Data Package) passed all response checks.
+  Running M3 1a (published lookup hit 200) (warmup 3s + load 8s)... 30,086 req/s | P99=1.43ms | 16,035 B/req | GC=52/0/0 | GC pause=55.21ms | err=0 | cmd=0.27ms (1.00 cmd/req) | wait=0.00ms
+  Running M3 1b (published lookup miss 404) (warmup 3s + load 8s)... 27,941 req/s | P99=1.38ms | 16,825 B/req | GC=50/0/0 | GC pause=59.68ms | err=0 | cmd=0.28ms (1.00 cmd/req) | wait=0.00ms
+  Running M3 2 (posts page w/ author, size=20) (warmup 3s + load 8s)... 18,140 req/s | P99=1.90ms | 37,949 B/req | GC=73/0/0 | GC pause=87.26ms | err=0 | cmd=0.54ms (2.00 cmd/req) | wait=0.00ms
+  Running M3 3 (publish + event tx 200) (warmup 3s + load 8s)... 9,000 req/s | P99=3.49ms | 44,321 B/req | GC=42/0/0 | GC pause=43.76ms | err=0 | cmd=1.02ms (5.00 cmd/req) | wait=0.00ms
+--- Starting LaraNet (Direct EF) on port 18081 ---
+LaraNet PoC running on http://localhost:18081 (Press Ctrl+C to stop)
+  LaraNet (Direct EF) passed all response checks.
+  Running M3 1a (published lookup hit 200) (warmup 3s + load 8s)... 29,815 req/s | P99=1.29ms | 14,946 B/req | GC=47/0/0 | GC pause=57.54ms | err=0 | cmd=0.27ms (1.00 cmd/req) | wait=0.00ms
+  Running M3 1b (published lookup miss 404) (warmup 3s + load 8s)... 31,574 req/s | P99=1.20ms | 14,053 B/req | GC=47/0/0 | GC pause=46.87ms | err=0 | cmd=0.26ms (1.00 cmd/req) | wait=0.00ms
+  Running M3 2 (posts page w/ author, size=20) (warmup 3s + load 8s)... 18,114 req/s | P99=1.83ms | 37,981 B/req | GC=73/2/0 | GC pause=85.09ms | err=0 | cmd=0.54ms (2.00 cmd/req) | wait=0.00ms
+  Running M3 3 (publish + event tx 200) (warmup 3s + load 8s)... 8,907 req/s | P99=3.93ms | 43,837 B/req | GC=41/1/0 | GC pause=43.57ms | err=0 | cmd=1.04ms (5.00 cmd/req) | wait=0.00ms
+
+=== SIDE-BY-SIDE COMPARISON ===
+
+| Scenario | Engine | Req/sec | DataPkg/Direct | P50 (ms) | P95 (ms) | P99 (ms) | P99 Ratio | Alloc/Req (B) | Alloc Delta | GC (G0/G1/G2) | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|
+| M3 1a (published lookup hit 200) | LaraNet (Direct EF) | 29,815 | baseline | 0.50 | 0.79 | 1.29 | baseline | 14,946 | baseline | 47/0/0 | 0 |
+| M3 1a (published lookup hit 200) | **LaraNet (Data Pkg)** | **30,086** | **100.9%** | 0.50 | 0.77 | 1.43 | 1.107x | 16,035 | +1089 B (+7.3%) | 52/0/0 | 0 |
+| M3 1b (published lookup miss 404) | LaraNet (Direct EF) | 31,574 | baseline | 0.48 | 0.72 | 1.20 | baseline | 14,053 | baseline | 47/0/0 | 0 |
+| M3 1b (published lookup miss 404) | **LaraNet (Data Pkg)** | **27,941** | **88.5%** | 0.54 | 0.82 | 1.38 | 1.146x | 16,825 | +2772 B (+19.7%) | 50/0/0 | 0 |
+| M3 2 (posts page w/ author, size=20) | LaraNet (Direct EF) | 18,114 | baseline | 0.83 | 1.26 | 1.83 | baseline | 37,981 | baseline | 73/2/0 | 0 |
+| M3 2 (posts page w/ author, size=20) | **LaraNet (Data Pkg)** | **18,140** | **100.1%** | 0.83 | 1.25 | 1.90 | 1.039x | 37,949 | -32 B (-0.1%) | 73/0/0 | 0 |
+| M3 3 (publish + event tx 200) | LaraNet (Direct EF) | 8,907 | baseline | 1.68 | 2.37 | 3.93 | baseline | 43,837 | baseline | 41/1/0 | 0 |
+| M3 3 (publish + event tx 200) | **LaraNet (Data Pkg)** | **9,000** | **101.0%** | 1.69 | 2.30 | 3.49 | 0.886x | 44,321 | +484 B (+1.1%) | 42/0/0 | 0 |
+
+=== DATABASE TIMING & POOL BREAKDOWN ===
+
+| Scenario | Engine | Cmds/Req | Mean Req (ms) | Command/Req (ms) | Queue/Req (ms) | Other/Req (ms) | Pool Waits | Timeouts |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| M3 1a (published lookup hit 200) | LaraNet (Direct EF) | 1.00 | 0.536 | 0.271 | 0.000 | 0.266 | 0 | 0 |
+| M3 1a (published lookup hit 200) | **LaraNet (Data Pkg)** | 1.00 | 0.531 | 0.270 | 0.000 | 0.262 | 0 | 0 |
+| M3 1b (published lookup miss 404) | LaraNet (Direct EF) | 1.00 | 0.506 | 0.260 | 0.000 | 0.247 | 0 | 0 |
+| M3 1b (published lookup miss 404) | **LaraNet (Data Pkg)** | 1.00 | 0.572 | 0.280 | 0.000 | 0.293 | 0 | 0 |
+| M3 2 (posts page w/ author, size=20) | LaraNet (Direct EF) | 2.00 | 0.883 | 0.538 | 0.000 | 0.345 | 0 | 0 |
+| M3 2 (posts page w/ author, size=20) | **LaraNet (Data Pkg)** | 2.00 | 0.882 | 0.536 | 0.000 | 0.345 | 0 | 0 |
+| M3 3 (publish + event tx 200) | LaraNet (Direct EF) | 5.00 | 1.796 | 1.038 | 0.000 | 0.758 | 0 | 0 |
+| M3 3 (publish + event tx 200) | **LaraNet (Data Pkg)** | 5.00 | 1.777 | 1.017 | 0.000 | 0.760 | 0 | 0 |

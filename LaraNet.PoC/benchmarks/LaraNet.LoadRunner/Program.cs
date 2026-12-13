@@ -13,10 +13,19 @@ CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
 CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.InvariantCulture;
 
 var options = RunnerOptions.Parse(args);
+var isDataSuite = options.Suite == "data";
+
+var candidateEngine = isDataSuite
+    ? new EngineSpec("LaraNet (Data Package)", "**LaraNet (Data Pkg)**", options.LaraNetDll, 18080, IsCandidate: true, DataMode: "helper")
+    : new EngineSpec("LaraNet PoC", "**LaraNet PoC**", options.LaraNetDll, 18080, IsCandidate: true);
+
+var referenceEngine = isDataSuite
+    ? new EngineSpec("LaraNet (Direct EF)", "LaraNet (Direct EF)", options.LaraNetDll, 18081, IsCandidate: false, DataMode: "direct")
+    : new EngineSpec("Minimal API Baseline", "Minimal API", options.MinimalDll, 18081, IsCandidate: false);
 
 Console.WriteLine("=== LaraNet PoC Sustained Load Benchmark ===");
 Console.WriteLine(
-    $"Suite: {options.Suite} | Order: {(options.ReverseOrder ? "Minimal API -> LaraNet" : "LaraNet -> Minimal API")}" +
+    $"Suite: {options.Suite} | Order: {(options.ReverseOrder ? $"{referenceEngine.Label} -> {candidateEngine.Label}" : $"{candidateEngine.Label} -> {referenceEngine.Label}")}" +
     (options.ConnectionString is not null ? $" | DB Pool: {options.DbMaxPoolSize}" : ""));
 if (!options.ValidateOnly)
     Console.WriteLine($"Concurrency: {options.Concurrency} | Warmup: {options.WarmupSeconds}s | Duration: {options.DurationSeconds}s per scenario");
@@ -25,27 +34,19 @@ Console.WriteLine();
 var scenarios = BuildScenarios(options);
 
 var engines = options.ReverseOrder
-    ? new[]
-    {
-        new EngineSpec("Minimal API Baseline", options.MinimalDll, 18081, IsLaraNet: false),
-        new EngineSpec("LaraNet PoC", options.LaraNetDll, 18080, IsLaraNet: true)
-    }
-    : new[]
-    {
-        new EngineSpec("LaraNet PoC", options.LaraNetDll, 18080, IsLaraNet: true),
-        new EngineSpec("Minimal API Baseline", options.MinimalDll, 18081, IsLaraNet: false)
-    };
+    ? new[] { referenceEngine, candidateEngine }
+    : new[] { candidateEngine, referenceEngine };
 
-List<RunResult>? laraResults = null;
-List<RunResult>? minimalResults = null;
+List<RunResult>? candidateResults = null;
+List<RunResult>? referenceResults = null;
 
 foreach (var engine in engines)
 {
     var results = await RunSuiteForServerAsync(engine, scenarios, options);
-    if (engine.IsLaraNet)
-        laraResults = results;
+    if (engine.IsCandidate)
+        candidateResults = results;
     else
-        minimalResults = results;
+        referenceResults = results;
 }
 
 if (options.ValidateOnly)
@@ -54,23 +55,24 @@ if (options.ValidateOnly)
     return;
 }
 
+var ratioHeader = isDataSuite ? "DataPkg/Direct" : "Lara/Ref";
 Console.WriteLine();
 Console.WriteLine("=== SIDE-BY-SIDE COMPARISON ===");
 Console.WriteLine();
-Console.WriteLine("| Scenario | Engine | Req/sec | Lara/Ref | P50 (ms) | P95 (ms) | P99 (ms) | P99 Ratio | Alloc/Req (B) | Alloc Delta | GC (G0/G1/G2) | Errors |");
+Console.WriteLine($"| Scenario | Engine | Req/sec | {ratioHeader} | P50 (ms) | P95 (ms) | P99 (ms) | P99 Ratio | Alloc/Req (B) | Alloc Delta | GC (G0/G1/G2) | Errors |");
 Console.WriteLine("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|");
 
 for (var i = 0; i < scenarios.Length; i++)
 {
-    var l = laraResults![i];
-    var m = minimalResults![i];
+    var l = candidateResults![i];
+    var m = referenceResults![i];
     var throughputRatio = l.RequestsPerSec / m.RequestsPerSec * 100.0;
     var p99Ratio = m.P99Ms > 0 ? l.P99Ms / m.P99Ms : 1.0;
     var allocDelta = l.BytesPerRequest - m.BytesPerRequest;
     var allocDeltaPct = m.BytesPerRequest > 0 ? allocDelta / m.BytesPerRequest * 100.0 : 0.0;
 
-    Console.WriteLine($"| {scenarios[i].Name} | Minimal API | {m.RequestsPerSec:N0} | baseline | {m.P50Ms:F2} | {m.P95Ms:F2} | {m.P99Ms:F2} | baseline | {m.BytesPerRequest:N0} | baseline | {m.Gen0}/{m.Gen1}/{m.Gen2} | {m.Errors} |");
-    Console.WriteLine($"| {scenarios[i].Name} | **LaraNet PoC** | **{l.RequestsPerSec:N0}** | **{throughputRatio:F1}%** | {l.P50Ms:F2} | {l.P95Ms:F2} | {l.P99Ms:F2} | {p99Ratio:F3}x | {l.BytesPerRequest:N0} | {allocDelta:+0;-0;0} B ({allocDeltaPct:+0.0;-0.0;0.0}%) | {l.Gen0}/{l.Gen1}/{l.Gen2} | {l.Errors} |");
+    Console.WriteLine($"| {scenarios[i].Name} | {referenceEngine.ShortLabel} | {m.RequestsPerSec:N0} | baseline | {m.P50Ms:F2} | {m.P95Ms:F2} | {m.P99Ms:F2} | baseline | {m.BytesPerRequest:N0} | baseline | {m.Gen0}/{m.Gen1}/{m.Gen2} | {m.Errors} |");
+    Console.WriteLine($"| {scenarios[i].Name} | {candidateEngine.ShortLabel} | **{l.RequestsPerSec:N0}** | **{throughputRatio:F1}%** | {l.P50Ms:F2} | {l.P95Ms:F2} | {l.P99Ms:F2} | {p99Ratio:F3}x | {l.BytesPerRequest:N0} | {allocDelta:+0;-0;0} B ({allocDeltaPct:+0.0;-0.0;0.0}%) | {l.Gen0}/{l.Gen1}/{l.Gen2} | {l.Errors} |");
 }
 
 if (scenarios.Any(static s => s.IsDatabase))
@@ -84,7 +86,7 @@ if (scenarios.Any(static s => s.IsDatabase))
     for (var i = 0; i < scenarios.Length; i++)
     {
         if (!scenarios[i].IsDatabase) continue;
-        foreach (var (name, r) in new[] { ("Minimal API", minimalResults![i]), ("**LaraNet PoC**", laraResults![i]) })
+        foreach (var (name, r) in new[] { (referenceEngine.ShortLabel, referenceResults![i]), (candidateEngine.ShortLabel, candidateResults![i]) })
         {
             var otherMs = r.MeanLatencyMs - r.MeanCommandMs - r.MeanPoolWaitMs;
             Console.WriteLine($"| {scenarios[i].Name} | {name} | {r.CommandsPerRequest:F2} | {r.MeanLatencyMs:F3} | {r.MeanCommandMs:F3} | {r.MeanPoolWaitMs:F3} | {otherMs:F3} | {r.PoolWaits:N0} | {r.ConnectionTimeouts} |");
@@ -187,6 +189,42 @@ static Scenario[] BuildScenarios(RunnerOptions options)
         });
     }
 
+    if (options.Suite == "data")
+    {
+        list.Add(new Scenario(
+            "M3 1a (published lookup hit 200)",
+            ScenarioKind.DataPublishedLookupHit,
+            HttpMethod.Get,
+            "/api/v1/published-posts/post-001",
+            null,
+            200,
+            CommandsPerRequest: 1));
+        list.Add(new Scenario(
+            "M3 1b (published lookup miss 404)",
+            ScenarioKind.DataPublishedLookupMiss,
+            HttpMethod.Get,
+            "/api/v1/published-posts/draft-welcome",
+            null,
+            404,
+            CommandsPerRequest: 1));
+        list.Add(new Scenario(
+            "M3 2 (posts page w/ author, size=20)",
+            ScenarioKind.DataPostsPage,
+            HttpMethod.Get,
+            "/api/v1/posts?page=1&pageSize=20",
+            null,
+            200,
+            CommandsPerRequest: 2));
+        list.Add(new Scenario(
+            "M3 3 (publish + event tx 200)",
+            ScenarioKind.DataPublishPost,
+            HttpMethod.Post,
+            "/api/v1/posts/bench-draft-000001/publish",
+            null,
+            200,
+            CommandsPerRequest: 5)); // SELECT + BEGIN + UPDATE + INSERT + COMMIT
+    }
+
     return list.ToArray();
 }
 
@@ -195,6 +233,7 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
     Scenario[] scenarios,
     RunnerOptions options)
 {
+    var publishDraftSeedCount = Math.Max(120_000, Math.Max(options.WarmupSeconds, options.DurationSeconds) * 25_000);
     var hasDb = options.ConnectionString is not null && scenarios.Any(static s => s.IsDatabase);
     await using var schema = hasDb ? await PostTestSchema.CreateAsync(options.ConnectionString!) : null;
     if (schema is not null)
@@ -212,11 +251,18 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
     psi.ArgumentList.Add(engine.DllPath);
     psi.ArgumentList.Add("--port");
     psi.ArgumentList.Add(engine.Port.ToString());
-    if (!string.IsNullOrWhiteSpace(options.ConnectionString))
+    psi.Environment.Remove("LARANET_CONNECTION_STRING");
+    psi.Environment.Remove("LARANET_DATA_MODE");
+    if (hasDb)
     {
         psi.Environment["LARANET_CONNECTION_STRING"] = options.ConnectionString;
         psi.ArgumentList.Add("--db-max-pool-size");
         psi.ArgumentList.Add(options.DbMaxPoolSize.ToString());
+    }
+    if (!string.IsNullOrWhiteSpace(engine.DataMode))
+    {
+        psi.ArgumentList.Add("--data-mode");
+        psi.ArgumentList.Add(engine.DataMode);
     }
 
     using var proc = Process.Start(psi) ?? throw new InvalidOperationException($"Failed to start {engine.DllPath}");
@@ -245,6 +291,19 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
             await Task.Delay(100);
         }
 
+        // A healthy server on this port might be a different process. Check before any POST.
+        using (var diagnostics = await client.GetAsync("/_diagnostics/db"))
+        {
+            diagnostics.EnsureSuccessStatusCode();
+            var snapshot = await diagnostics.Content.ReadFromJsonAsync<DbDiagnosticsSnapshot>();
+            if (snapshot is null || snapshot.ProcessId != proc.Id || snapshot.Enabled != hasDb ||
+                (hasDb && snapshot.MaxPoolSize != options.DbMaxPoolSize))
+                throw new InvalidOperationException($"{engine.Label}: unexpected server process or database pool.");
+            if (engine.DataMode is not null &&
+                (!diagnostics.Headers.TryGetValues("X-Data-Mode", out var modes) || modes.Single() != engine.DataMode))
+                throw new InvalidOperationException($"{engine.Label}: expected data mode {engine.DataMode}.");
+        }
+
         // Validate in-memory control endpoints if present
         foreach (var scenario in scenarios.Where(static s => !s.IsDatabase))
             await ValidateInMemoryScenarioAsync(client, scenario);
@@ -252,26 +311,34 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
         // Validate DB endpoints, concurrent conflict, fresh-scope readback, and in-flight cancellation recovery
         if (hasDb)
         {
-            await ValidateDatabaseBehaviorAsync(client, engine.Label, options.ConnectionString!);
-            foreach (var scenario in scenarios.Where(static s => s.CommandsPerRequest == 0))
-                await ValidateRejectedDraftAsync(client, scenario);
-            if (scenarios.FirstOrDefault(static s => s.Kind == ScenarioKind.MalformedDraft) is { } malformed)
+            if (options.Suite == "data")
             {
-                await ValidateRejectedDraftAsync(client, malformed with { Name = "Empty body", Body = "" });
-                await ValidateRejectedDraftAsync(client, malformed with { Name = "JSON null", Body = "null" });
-                await ValidateRejectedDraftAsync(client, malformed with { Name = "Wrong field type", Body = """{"slug":12}""" });
-                await ValidateRejectedDraftAsync(client, malformed with { Name = "Trailing JSON", Body = """{} {}""" });
-                await ValidateRejectedDraftAsync(client, malformed with
-                {
-                    Name = "Unsupported media type",
-                    Body = """{"slug":"plain-text","title":"Draft","body":""}""",
-                    ExpectedStatus = 415
-                }, "text/plain");
-
-                var invalid = scenarios.Single(static s => s.Kind == ScenarioKind.InvalidDraft);
-                await ValidateRejectedDraftAsync(client, invalid, "application/json; charset=utf-8");
-                await ValidateRejectedDraftAsync(client, invalid, "application/vnd.laranet+json");
+                await ValidateDataAccessBehaviorAsync(client, engine.Label, options.ConnectionString!);
             }
+            else
+            {
+                await ValidateDatabaseBehaviorAsync(client, engine.Label, options.ConnectionString!);
+                foreach (var scenario in scenarios.Where(static s => s.CommandsPerRequest == 0))
+                    await ValidateRejectedDraftAsync(client, scenario);
+                if (scenarios.FirstOrDefault(static s => s.Kind == ScenarioKind.MalformedDraft) is { } malformed)
+                {
+                    await ValidateRejectedDraftAsync(client, malformed with { Name = "Empty body", Body = "" });
+                    await ValidateRejectedDraftAsync(client, malformed with { Name = "JSON null", Body = "null" });
+                    await ValidateRejectedDraftAsync(client, malformed with { Name = "Wrong field type", Body = """{"slug":12}""" });
+                    await ValidateRejectedDraftAsync(client, malformed with { Name = "Trailing JSON", Body = """{} {}""" });
+                    await ValidateRejectedDraftAsync(client, malformed with
+                    {
+                        Name = "Unsupported media type",
+                        Body = """{"slug":"plain-text","title":"Draft","body":""}""",
+                        ExpectedStatus = 415
+                    }, "text/plain");
+
+                    var invalid = scenarios.Single(static s => s.Kind == ScenarioKind.InvalidDraft);
+                    await ValidateRejectedDraftAsync(client, invalid, "application/json; charset=utf-8");
+                    await ValidateRejectedDraftAsync(client, invalid, "application/vnd.laranet+json");
+                }
+            }
+
             if (!options.ValidateOnly)
                 await PostDatabaseInitializer.ResetAndSeedAsync(options.ConnectionString!);
         }
@@ -283,15 +350,34 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
         foreach (var scenario in scenarios)
         {
             if (scenario.Kind == ScenarioKind.DbPostCreateDraft)
+            {
                 await PostDatabaseInitializer.ResetAndSeedAsync(options.ConnectionString!);
+            }
+            else if (scenario.Kind == ScenarioKind.DataPublishPost)
+            {
+                await PostDatabaseInitializer.ResetAndSeedAsync(options.ConnectionString!);
+                await PostDatabaseInitializer.SeedBenchmarkDraftsAsync(options.ConnectionString!, publishDraftSeedCount);
+            }
 
             Console.Write($"  Running {scenario.Name} (warmup {options.WarmupSeconds}s + load {options.DurationSeconds}s)...");
             // Warmup
-            await ExecuteLoadAsync(client, scenario, options.Concurrency, TimeSpan.FromSeconds(options.WarmupSeconds), recordLatencies: false, runTag: $"{runTag}w");
+            var warmupSeq = new SharedSequence();
+            var (_, warmupErrors, _) = await ExecuteLoadAsync(client, scenario, options.Concurrency, TimeSpan.FromSeconds(options.WarmupSeconds), recordLatencies: false, runTag: $"{runTag}w", sharedSeq: warmupSeq);
+            if (scenario.Kind == ScenarioKind.DataPublishPost && warmupSeq.Current > publishDraftSeedCount)
+                throw new InvalidOperationException($"{engine.Label} {scenario.Name} warmup exhausted {publishDraftSeedCount:N0} seeded drafts ({warmupSeq.Current:N0} issued).");
+            if (warmupErrors != 0)
+                throw new InvalidOperationException($"{engine.Label} {scenario.Name}: {warmupErrors} warmup errors.");
 
             // Reset table right before measurement for DB writes so both hosts start from identical seeded state
             if (scenario.Kind == ScenarioKind.DbPostCreateDraft)
+            {
                 await PostDatabaseInitializer.ResetAndSeedAsync(options.ConnectionString!);
+            }
+            else if (scenario.Kind == ScenarioKind.DataPublishPost)
+            {
+                await PostDatabaseInitializer.ResetAndSeedAsync(options.ConnectionString!);
+                await PostDatabaseInitializer.SeedBenchmarkDraftsAsync(options.ConnectionString!, publishDraftSeedCount);
+            }
 
             var gcBefore = await client.GetFromJsonAsync<GcSnapshot>("/_diagnostics/gc")
                 ?? throw new InvalidOperationException("Failed to read GC snapshot before");
@@ -300,9 +386,12 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
                     ?? throw new InvalidOperationException("Failed to read DB snapshot before")
                 : null;
 
+            var measureSeq = new SharedSequence();
             var sw = Stopwatch.StartNew();
-            var (count, errors, latenciesUs) = await ExecuteLoadAsync(client, scenario, options.Concurrency, TimeSpan.FromSeconds(options.DurationSeconds), recordLatencies: true, runTag: $"{runTag}m");
+            var (count, errors, latenciesUs) = await ExecuteLoadAsync(client, scenario, options.Concurrency, TimeSpan.FromSeconds(options.DurationSeconds), recordLatencies: true, runTag: $"{runTag}m", sharedSeq: measureSeq);
             sw.Stop();
+            if (scenario.Kind == ScenarioKind.DataPublishPost && measureSeq.Current > publishDraftSeedCount)
+                throw new InvalidOperationException($"{engine.Label} {scenario.Name} measurement exhausted {publishDraftSeedCount:N0} seeded drafts ({measureSeq.Current:N0} issued).");
 
             var gcAfter = await client.GetFromJsonAsync<GcSnapshot>("/_diagnostics/gc")
                 ?? throw new InvalidOperationException("Failed to read GC snapshot after");
@@ -367,6 +456,8 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
                 ? $" | GC pause={TimeSpan.FromTicks(end - start).TotalMilliseconds:F2}ms"
                 : string.Empty;
             Console.WriteLine($" {rps:N0} req/s | P99={p99:F2}ms | {bytesPerReq:N0} B/req | GC={result.Gen0}/{result.Gen1}/{result.Gen2}{pauses} | err={errors}{dbNote}");
+            if (scenario.Kind == ScenarioKind.DataPublishPost)
+                await VerifyPublishedEventsAsync(options.ConnectionString!, count);
         }
     }
     finally
@@ -382,7 +473,33 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
     return results;
 }
 
-static HttpRequestMessage CreateRequest(Scenario scenario, byte[]? staticBody, int workerId, long seq, string runTag)
+static async Task VerifyPublishedEventsAsync(string connectionString, long expected)
+{
+    // Outside the timing window, after a reset that left no events. The unique
+    // (post_id, event_type) index makes each matching publish a distinct post.
+    await using var connection = new NpgsqlConnection(connectionString);
+    await connection.OpenAsync();
+    await using var command = new NpgsqlCommand(
+        """
+        SELECT count(*), count(*) FILTER (
+            WHERE p.slug LIKE 'bench-draft-%' AND p.status = 'published'
+              AND e.event_type = 'post.published' AND e.occurred_at_utc = p.published_at_utc)
+        FROM post_events e JOIN posts p ON p.id = e.post_id
+        """, connection);
+    await using var rows = await command.ExecuteReaderAsync();
+    await rows.ReadAsync();
+    if (rows.GetInt64(0) != expected || rows.GetInt64(1) != expected)
+        throw new InvalidOperationException($"Expected {expected} publishes with one matching event each.");
+    Console.WriteLine($"  Verified {expected:N0} committed publishes with matching events.");
+}
+
+static HttpRequestMessage CreateRequest(
+    Scenario scenario,
+    byte[]? staticBody,
+    int workerId,
+    long seq,
+    string runTag,
+    SharedSequence? sharedSeq = null)
 {
     switch (scenario.Kind)
     {
@@ -403,6 +520,28 @@ static HttpRequestMessage CreateRequest(Scenario scenario, byte[]? staticBody, i
             };
             req.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
             return req;
+        }
+        case ScenarioKind.DataPublishedLookupHit:
+        {
+            var idx = (int)((seq + workerId * 13L) % PostDatabaseInitializer.BenchmarkSeedCount) + 1;
+            return new HttpRequestMessage(HttpMethod.Get, $"/api/v1/published-posts/post-{idx:D3}");
+        }
+        case ScenarioKind.DataPublishedLookupMiss:
+        {
+            var path = (seq & 1) == 0
+                ? "/api/v1/published-posts/draft-welcome"
+                : $"/api/v1/published-posts/missing-{workerId}-{seq}";
+            return new HttpRequestMessage(HttpMethod.Get, path);
+        }
+        case ScenarioKind.DataPostsPage:
+        {
+            var page = (int)((seq + workerId) % 5) + 1;
+            return new HttpRequestMessage(HttpMethod.Get, $"/api/v1/posts?page={page}&pageSize=20");
+        }
+        case ScenarioKind.DataPublishPost:
+        {
+            var next = sharedSeq!.Next();
+            return new HttpRequestMessage(HttpMethod.Post, $"/api/v1/posts/bench-draft-{next:D6}/publish");
         }
         default:
         {
@@ -478,6 +617,173 @@ static async Task ValidateRejectedDraftAsync(HttpClient client, Scenario scenari
         resp.Content.Headers.ContentType?.MediaType != "application/json" ||
         !JsonNode.DeepEquals(JsonNode.Parse(expected), await resp.Content.ReadFromJsonAsync<JsonNode>()))
         throw new InvalidOperationException($"{scenario.Name} returned an unexpected status or JSON error.");
+}
+
+static async Task ValidateDataAccessBehaviorAsync(HttpClient client, string label, string connectionString)
+{
+    var expectedPublishedCount = PostDatabaseInitializer.CanonicalSeedPosts.Count(static p => p.Status == PostStatus.Published);
+
+    // 0. Sanity-check existing M0/M1 routes have no regression in helper mode
+    using (var healthResp = await client.GetAsync("/health"))
+    {
+        if (healthResp.StatusCode != HttpStatusCode.OK || await healthResp.Content.ReadAsStringAsync() != "OK")
+            throw new InvalidOperationException($"{label}: /health sanity check failed.");
+    }
+    using (var m1Resp = await client.GetAsync("/api/v1/posts/hello-laranet"))
+    {
+        if (m1Resp.StatusCode != HttpStatusCode.OK)
+            throw new InvalidOperationException($"{label}: M1 /api/v1/posts/hello-laranet returned {(int)m1Resp.StatusCode}.");
+        var m1Post = await m1Resp.Content.ReadFromJsonAsync<Post>();
+        if (m1Post is not { Id: > 0, Slug: "hello-laranet", Status: PostStatus.Published })
+            throw new InvalidOperationException($"{label}: unexpected M1 post payload: {m1Post}");
+    }
+
+    // 1. Task 1: Published lookup hit (200), draft miss (404), unknown miss (404) — each exactly 1 DB command
+    var hitBefore = await client.GetFromJsonAsync<DbDiagnosticsSnapshot>("/_diagnostics/db")
+        ?? throw new InvalidOperationException($"{label}: failed to read DB diagnostics.");
+    using (var hitResp = await client.GetAsync("/api/v1/published-posts/hello-laranet"))
+    {
+        if (hitResp.StatusCode != HttpStatusCode.OK)
+            throw new InvalidOperationException($"{label}: expected 200 for published lookup, got {(int)hitResp.StatusCode}.");
+        var post = await hitResp.Content.ReadFromJsonAsync<PublishedPost>();
+        if (post is not { Id: > 0, Slug: "hello-laranet", Status: PostStatus.Published, AuthorName: "Ada Lovelace", PublishedAtUtc: not null })
+            throw new InvalidOperationException($"{label}: unexpected published post payload: {post}");
+    }
+    var hitAfter = await client.GetFromJsonAsync<DbDiagnosticsSnapshot>("/_diagnostics/db")
+        ?? throw new InvalidOperationException($"{label}: failed to read DB diagnostics.");
+    if (hitAfter.CommandsExecuted - hitBefore.CommandsExecuted != 1)
+        throw new InvalidOperationException($"{label}: expected 1 DB command for published hit, got {hitAfter.CommandsExecuted - hitBefore.CommandsExecuted}.");
+
+    foreach (var missSlug in new[] { "draft-welcome", "does-not-exist" })
+    {
+        var missBefore = await client.GetFromJsonAsync<DbDiagnosticsSnapshot>("/_diagnostics/db")
+            ?? throw new InvalidOperationException($"{label}: failed to read DB diagnostics.");
+        using var missResp = await client.GetAsync($"/api/v1/published-posts/{missSlug}");
+        var missAfter = await client.GetFromJsonAsync<DbDiagnosticsSnapshot>("/_diagnostics/db")
+            ?? throw new InvalidOperationException($"{label}: failed to read DB diagnostics.");
+        if (missResp.StatusCode != HttpStatusCode.NotFound)
+            throw new InvalidOperationException($"{label}: expected 404 for '{missSlug}', got {(int)missResp.StatusCode}.");
+        var body = await missResp.Content.ReadAsStringAsync();
+        if (body != "Not Found")
+            throw new InvalidOperationException($"{label}: unexpected 404 body '{body}' for '{missSlug}'.");
+        if (missAfter.CommandsExecuted - missBefore.CommandsExecuted != 1)
+            throw new InvalidOperationException($"{label}: expected 1 DB command for miss '{missSlug}', got {missAfter.CommandsExecuted - missBefore.CommandsExecuted}.");
+    }
+
+    // 2. Task 2: Paginate posts with author names across page sizes 5, 20, 50 (constant 2 commands, stable ordering)
+    foreach (var size in new[] { 5, 20, 50 })
+    {
+        var dbBefore = await client.GetFromJsonAsync<DbDiagnosticsSnapshot>("/_diagnostics/db")
+            ?? throw new InvalidOperationException($"{label}: failed to read DB diagnostics.");
+        using var pageResp = await client.GetAsync($"/api/v1/posts?page=1&pageSize={size}");
+        var dbAfter = await client.GetFromJsonAsync<DbDiagnosticsSnapshot>("/_diagnostics/db")
+            ?? throw new InvalidOperationException($"{label}: failed to read DB diagnostics.");
+
+        if (pageResp.StatusCode != HttpStatusCode.OK)
+            throw new InvalidOperationException($"{label}: expected 200 for pageSize={size}, got {(int)pageResp.StatusCode}.");
+        if (dbAfter.CommandsExecuted - dbBefore.CommandsExecuted != 2)
+            throw new InvalidOperationException($"{label}: expected 2 DB commands for pageSize={size}, got {dbAfter.CommandsExecuted - dbBefore.CommandsExecuted}.");
+
+        var page = await pageResp.Content.ReadFromJsonAsync<PostPage>();
+        if (page is null || page.TotalCount != expectedPublishedCount || page.Items.Count != size ||
+            page.Page != 1 || page.PageSize != size || page.HasPrevious || !page.HasNext)
+            throw new InvalidOperationException($"{label}: unexpected pagination metadata for pageSize={size}: {page}");
+
+        if (page.Items.Any(static p => p.Status != PostStatus.Published || string.IsNullOrWhiteSpace(p.AuthorName)))
+            throw new InvalidOperationException($"{label}: page items contained unpublished post or missing author.");
+    }
+
+    // Verify stable ordering across consecutive pages (page 1 & page 2, size 20)
+    var page1 = await client.GetFromJsonAsync<PostPage>("/api/v1/posts?page=1&pageSize=20")
+        ?? throw new InvalidOperationException($"{label}: failed to read page 1.");
+    var page2 = await client.GetFromJsonAsync<PostPage>("/api/v1/posts?page=2&pageSize=20")
+        ?? throw new InvalidOperationException($"{label}: failed to read page 2.");
+    var ids1 = page1.Items.Select(static i => i.Id).ToHashSet();
+    if (page2.Items.Any(i => ids1.Contains(i.Id)))
+        throw new InvalidOperationException($"{label}: duplicate posts across page 1 and page 2.");
+    var last1 = page1.Items[^1];
+    var first2 = page2.Items[0];
+    if (first2.CreatedAtUtc > last1.CreatedAtUtc || (first2.CreatedAtUtc == last1.CreatedAtUtc && first2.Id >= last1.Id))
+        throw new InvalidOperationException($"{label}: unstable ordering across page boundary.");
+
+    // 3. Task 3: Publish draft (200) + fresh readback + already-published (409) + missing (404) + concurrent race
+    using (var pubResp = await client.PostAsync("/api/v1/posts/draft-welcome/publish", content: null))
+    {
+        if (pubResp.StatusCode != HttpStatusCode.OK)
+            throw new InvalidOperationException($"{label}: expected 200 publishing draft-welcome, got {(int)pubResp.StatusCode}.");
+        var published = await pubResp.Content.ReadFromJsonAsync<PublishPostResponse>();
+        if (published is null ||
+            published.Post.Slug != "draft-welcome" ||
+            published.Post.Status != PostStatus.Published ||
+            published.Event.PostId != published.Post.Id ||
+            published.Event.EventType != PostEventTypes.Published ||
+            published.Event.Id <= 0)
+            throw new InvalidOperationException($"{label}: unexpected publish payload: {published}");
+    }
+
+    using (var readbackResp = await client.GetAsync("/api/v1/published-posts/draft-welcome"))
+    {
+        if (readbackResp.StatusCode != HttpStatusCode.OK)
+            throw new InvalidOperationException($"{label}: expected 200 reading back published draft-welcome, got {(int)readbackResp.StatusCode}.");
+        var readback = await readbackResp.Content.ReadFromJsonAsync<PublishedPost>();
+        if (readback is not { Slug: "draft-welcome", Status: PostStatus.Published, AuthorName: "Ada Lovelace", PublishedAtUtc: not null })
+            throw new InvalidOperationException($"{label}: unexpected published readback: {readback}");
+    }
+
+    using (var againResp = await client.PostAsync("/api/v1/posts/draft-welcome/publish", content: null))
+    {
+        if (againResp.StatusCode != HttpStatusCode.Conflict)
+            throw new InvalidOperationException($"{label}: expected 409 re-publishing draft-welcome, got {(int)againResp.StatusCode}.");
+        var conflictBody = await againResp.Content.ReadAsStringAsync();
+        if (!JsonNode.DeepEquals(JsonNode.Parse(conflictBody), JsonNode.Parse("""{"error":"Post is already published."}""")))
+            throw new InvalidOperationException($"{label}: unexpected 409 body '{conflictBody}'.");
+    }
+
+    using (var missingResp = await client.PostAsync("/api/v1/posts/no-such-draft/publish", content: null))
+    {
+        if (missingResp.StatusCode != HttpStatusCode.NotFound)
+            throw new InvalidOperationException($"{label}: expected 404 publishing missing post, got {(int)missingResp.StatusCode}.");
+        var missingBody = await missingResp.Content.ReadAsStringAsync();
+        if (missingBody != "Not Found")
+            throw new InvalidOperationException($"{label}: unexpected 404 publish body '{missingBody}'.");
+    }
+
+    // Concurrent publish race on draft-roadmap -> one 200, one 409, one post_events row
+    var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    async Task<HttpStatusCode> RacePublishAsync()
+    {
+        await gate.Task;
+        using var resp = await client.PostAsync("/api/v1/posts/draft-roadmap/publish", content: null);
+        return resp.StatusCode;
+    }
+
+    var p1 = RacePublishAsync();
+    var p2 = RacePublishAsync();
+    gate.SetResult();
+    var raceOutcomes = await Task.WhenAll(p1, p2);
+    if (raceOutcomes.Count(static s => s == HttpStatusCode.OK) != 1 ||
+        raceOutcomes.Count(static s => s == HttpStatusCode.Conflict) != 1)
+    {
+        throw new InvalidOperationException($"{label}: expected one 200 and one 409 on concurrent publish race, got {raceOutcomes[0]} and {raceOutcomes[1]}.");
+    }
+
+    await using (var conn = new NpgsqlConnection(connectionString))
+    {
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            """
+            SELECT COUNT(*) FROM post_events e
+            JOIN posts p ON p.id = e.post_id
+            WHERE p.slug = 'draft-roadmap' AND e.event_type = 'post.published';
+            """, conn);
+        var eventCount = (long)(await cmd.ExecuteScalarAsync() ?? 0L);
+        if (eventCount != 1)
+            throw new InvalidOperationException($"{label}: expected 1 post_events row for 'draft-roadmap', found {eventCount}.");
+    }
+
+    var dbDiag = await client.GetFromJsonAsync<DbDiagnosticsSnapshot>("/_diagnostics/db");
+    if (dbDiag is not { Enabled: true, CommandsExecuted: > 0 })
+        throw new InvalidOperationException($"{label}: DB diagnostics not reporting executed commands: {dbDiag}");
 }
 
 static async Task ValidateDatabaseBehaviorAsync(HttpClient client, string label, string connectionString)
@@ -605,7 +911,8 @@ static async Task<(long Total, long Errors, double[] LatenciesUs)> ExecuteLoadAs
     int concurrency,
     TimeSpan duration,
     bool recordLatencies,
-    string runTag)
+    string runTag,
+    SharedSequence? sharedSeq = null)
 {
     using var cts = new CancellationTokenSource(duration);
     long total = 0;
@@ -630,7 +937,7 @@ static async Task<(long Total, long Errors, double[] LatenciesUs)> ExecuteLoadAs
                 var start = Stopwatch.GetTimestamp();
                 try
                 {
-                    using var req = CreateRequest(scenario, bodyBytes, workerId, ++seq, runTag);
+                    using var req = CreateRequest(scenario, bodyBytes, workerId, ++seq, runTag, sharedSeq);
                     // Stop issuing new work at the deadline, then count in-flight requests
                     // before taking the final allocation snapshot.
                     using var resp = await client.SendAsync(req, HttpCompletionOption.ResponseContentRead).ConfigureAwait(false);
@@ -681,6 +988,13 @@ static double Percentile(double[] sorted, double p)
     return sorted[Math.Clamp(idx, 0, sorted.Length - 1)];
 }
 
+sealed class SharedSequence
+{
+    private long _value;
+    public long Current => Volatile.Read(ref _value);
+    public long Next() => Interlocked.Increment(ref _value);
+}
+
 enum ScenarioKind
 {
     Health,
@@ -690,10 +1004,14 @@ enum ScenarioKind
     DbPostLookupMiss,
     DbPostCreateDraft,
     InvalidDraft,
-    MalformedDraft
+    MalformedDraft,
+    DataPublishedLookupHit,
+    DataPublishedLookupMiss,
+    DataPostsPage,
+    DataPublishPost
 }
 
-sealed record EngineSpec(string Label, string DllPath, int Port, bool IsLaraNet);
+sealed record EngineSpec(string Label, string ShortLabel, string DllPath, int Port, bool IsCandidate, string? DataMode = null);
 sealed record UserPayload(int Id, string Name, string Email, string Role);
 sealed record Scenario(string Name, ScenarioKind Kind, HttpMethod Method, string Path, string? Body, int ExpectedStatus, int? CommandsPerRequest)
 {
@@ -768,15 +1086,36 @@ sealed record RunnerOptions(
             }
         }
 
-        var laraNetDll = positional.Count > 0 ? positional[0] : throw new ArgumentException("Pass path to PoC.App.dll as arg 0");
-        var minimalDll = positional.Count > 1 ? positional[1] : throw new ArgumentException("Pass path to MinimalApi.Baseline.dll as arg 1");
-        var concurrency = positional.Count > 2 && int.TryParse(positional[2], out var c) ? c : 64;
-        var warmupSeconds = positional.Count > 3 && int.TryParse(positional[3], out var w) ? w : 3;
-        var durationSeconds = positional.Count > 4 && int.TryParse(positional[4], out var d) ? d : 8;
-
         suite ??= string.IsNullOrWhiteSpace(connectionString) ? "inmemory" : "db";
-        if (suite is not ("inmemory" or "db" or "validation" or "all"))
-            throw new ArgumentException($"Unsupported --suite '{suite}'. Use: inmemory, db, validation, all.");
+        if (suite is not ("inmemory" or "db" or "validation" or "data" or "all"))
+            throw new ArgumentException($"Unsupported --suite '{suite}'. Use: inmemory, db, validation, data, all.");
+
+        var laraNetDll = positional.Count > 0 ? positional[0] : throw new ArgumentException("Pass path to PoC.App.dll as arg 0");
+        string minimalDll;
+        int numericStart;
+
+        if (suite == "data")
+        {
+            if (positional.Count > 1 && !int.TryParse(positional[1], out _))
+            {
+                minimalDll = positional[1];
+                numericStart = 2;
+            }
+            else
+            {
+                minimalDll = laraNetDll;
+                numericStart = 1;
+            }
+        }
+        else
+        {
+            minimalDll = positional.Count > 1 ? positional[1] : throw new ArgumentException("Pass path to MinimalApi.Baseline.dll as arg 1");
+            numericStart = 2;
+        }
+
+        var concurrency = positional.Count > numericStart && int.TryParse(positional[numericStart], out var c) ? c : 64;
+        var warmupSeconds = positional.Count > numericStart + 1 && int.TryParse(positional[numericStart + 1], out var w) ? w : 3;
+        var durationSeconds = positional.Count > numericStart + 2 && int.TryParse(positional[numericStart + 2], out var d) ? d : 8;
 
         return new RunnerOptions(
             laraNetDll,

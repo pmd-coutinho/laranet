@@ -1,6 +1,8 @@
+using System.Collections.Concurrent;
 using System.Data.Common;
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace PoC.Data;
@@ -115,7 +117,8 @@ public sealed class DbDiagnosticsTracker : IDisposable
                 ConnectionTimeouts: Volatile.Read(ref _connectionTimeouts),
                 ActiveConnections: Volatile.Read(ref _activeConnections),
                 IdleConnections: Volatile.Read(ref _idleConnections),
-                PendingRequests: _pendingRequests);
+                PendingRequests: _pendingRequests,
+                ProcessId: Environment.ProcessId);
         }
     }
 
@@ -189,4 +192,93 @@ public sealed class QueryCountInterceptor : DbCommandInterceptor
         Interlocked.Increment(ref _executedCount);
         return base.ScalarExecutingAsync(command, eventData, result, cancellationToken);
     }
+}
+
+/// <summary>
+/// Thread-safe EF Core command interceptor that captures executed SQL statements and command counts
+/// so tests can assert exact query counts and normalized SQL equivalence across implementations.
+/// </summary>
+public sealed partial class SqlCaptureInterceptor : DbCommandInterceptor
+{
+    private ConcurrentQueue<string> _commands = new();
+
+    public int ExecutedCount => _commands.Count;
+
+    public IReadOnlyList<string> Commands => _commands.ToArray();
+
+    public IReadOnlyList<string> NormalizedCommands =>
+        _commands.Select(NormalizeSql).ToArray();
+
+    public void Reset() => Interlocked.Exchange(ref _commands, new ConcurrentQueue<string>());
+
+    public static string NormalizeSql(string sql)
+    {
+        var collapsed = WhitespaceRegex().Replace(sql.Trim(), " ");
+        return ParameterRegex().Replace(collapsed, "@p");
+    }
+
+    private void Record(DbCommand command) => _commands.Enqueue(command.CommandText);
+
+    public override InterceptionResult<DbDataReader> ReaderExecuting(
+        DbCommand command,
+        CommandEventData eventData,
+        InterceptionResult<DbDataReader> result)
+    {
+        Record(command);
+        return base.ReaderExecuting(command, eventData, result);
+    }
+
+    public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+        DbCommand command,
+        CommandEventData eventData,
+        InterceptionResult<DbDataReader> result,
+        CancellationToken cancellationToken = default)
+    {
+        Record(command);
+        return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+    }
+
+    public override InterceptionResult<int> NonQueryExecuting(
+        DbCommand command,
+        CommandEventData eventData,
+        InterceptionResult<int> result)
+    {
+        Record(command);
+        return base.NonQueryExecuting(command, eventData, result);
+    }
+
+    public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+        DbCommand command,
+        CommandEventData eventData,
+        InterceptionResult<int> result,
+        CancellationToken cancellationToken = default)
+    {
+        Record(command);
+        return base.NonQueryExecutingAsync(command, eventData, result, cancellationToken);
+    }
+
+    public override InterceptionResult<object> ScalarExecuting(
+        DbCommand command,
+        CommandEventData eventData,
+        InterceptionResult<object> result)
+    {
+        Record(command);
+        return base.ScalarExecuting(command, eventData, result);
+    }
+
+    public override ValueTask<InterceptionResult<object>> ScalarExecutingAsync(
+        DbCommand command,
+        CommandEventData eventData,
+        InterceptionResult<object> result,
+        CancellationToken cancellationToken = default)
+    {
+        Record(command);
+        return base.ScalarExecutingAsync(command, eventData, result, cancellationToken);
+    }
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex WhitespaceRegex();
+
+    [GeneratedRegex(@"@[a-zA-Z_][a-zA-Z0-9_]*")]
+    private static partial Regex ParameterRegex();
 }

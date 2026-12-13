@@ -6,7 +6,62 @@ public static class PostStatus
     public const string Published = "published";
 }
 
+public static class PostEventTypes
+{
+    public const string Published = "post.published";
+}
+
 public sealed record Post(int Id, string Slug, string Title, string Body, string Status = PostStatus.Draft);
+
+public sealed record PublishedPost(
+    int Id,
+    string Slug,
+    string Title,
+    string Body,
+    string Status,
+    string AuthorName,
+    DateTimeOffset? PublishedAtUtc);
+
+public sealed record PostSummary(
+    int Id,
+    string Slug,
+    string Title,
+    string Status,
+    string AuthorName,
+    DateTimeOffset CreatedAtUtc);
+
+public sealed record PostPage(
+    IReadOnlyList<PostSummary> Items,
+    int Page,
+    int PageSize,
+    int TotalCount,
+    int TotalPages,
+    bool HasPrevious,
+    bool HasNext);
+
+public sealed record PublishedEvent(
+    int Id,
+    int PostId,
+    string EventType,
+    DateTimeOffset OccurredAtUtc);
+
+public sealed record PublishPostResponse(Post Post, PublishedEvent Event);
+
+public interface IPublishFailureInjector
+{
+    void AfterPostUpdated(int postId, string slug);
+    void AfterEventInserted(int postId, string slug);
+}
+
+public sealed class NoOpPublishFailureInjector : IPublishFailureInjector
+{
+    public static readonly NoOpPublishFailureInjector Instance = new();
+
+    private NoOpPublishFailureInjector() { }
+
+    public void AfterPostUpdated(int postId, string slug) { }
+    public void AfterEventInserted(int postId, string slug) { }
+}
 
 public record CreatePostRequest(string Slug, string Title, string Body)
 {
@@ -71,4 +126,5 @@ public sealed record DbDiagnosticsSnapshot(
     long ConnectionTimeouts,
     long ActiveConnections,
     long IdleConnections,
-    long PendingRequests);
+    long PendingRequests,
+    int ProcessId);

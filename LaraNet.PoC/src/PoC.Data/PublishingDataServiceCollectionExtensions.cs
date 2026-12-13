@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
 
 namespace PoC.Data;
@@ -49,6 +50,7 @@ public static class PublishingDataServiceCollectionExtensions
         }, poolSize: Math.Max(128, maxPoolSize * 4));
 
         services.AddScoped<IPostStore, EfPostStore>();
+        services.TryAddSingleton<IPublishFailureInjector>(NoOpPublishFailureInjector.Instance);
         return services;
     }
 
@@ -56,6 +58,7 @@ public static class PublishingDataServiceCollectionExtensions
     {
         services.AddSingleton(_ => new DbDiagnosticsTracker(enabled: false, maxPoolSize: 0));
         services.AddSingleton<IPostStore, InMemoryPostStore>();
+        services.TryAddSingleton<IPublishFailureInjector>(NoOpPublishFailureInjector.Instance);
         return services;
     }
 }

@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using LaraNet.Data;
 using PoC.App.App.Http.Requests;
 using PoC.Data;
 
@@ -13,4 +14,10 @@ public sealed record UserDto(int Id, string Name, string Email, string Role);
 [JsonSerializable(typeof(CreateDraftRequest))]
 [JsonSerializable(typeof(ErrorResponse))]
 [JsonSerializable(typeof(DbDiagnosticsSnapshot))]
+[JsonSerializable(typeof(PublishedPost))]
+[JsonSerializable(typeof(PostSummary))]
+[JsonSerializable(typeof(PostPage))]
+[JsonSerializable(typeof(PagedResult<PostSummary>), TypeInfoPropertyName = "PostSummaryPage")]
+[JsonSerializable(typeof(PublishedEvent))]
+[JsonSerializable(typeof(PublishPostResponse))]
 public sealed partial class AppJsonContext : JsonSerializerContext;

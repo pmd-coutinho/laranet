@@ -10,7 +10,10 @@ namespace PoC.App.Routes;
 
 public sealed class ApiRoutes : IRouteDefinition
 {
-    public static void Define(IRouter router)
+    public static void Define(IRouter router) => Define(router, useDataHelpers: null);
+
+    // Only the PostgreSQL host selects a publishing controller.
+    public static void Define(IRouter router, bool? useDataHelpers)
     {
         // Scenario 1: Plaintext baseline
         router.Get("/health", GeneratedDispatchers.HealthController_Check);
@@ -23,10 +26,12 @@ public sealed class ApiRoutes : IRouteDefinition
         });
 
         // Database pool & SQL diagnostics endpoint for benchmark harness
-        router.Get("/_diagnostics/db", static (services, _) =>
+        var dataMode = useDataHelpers switch { true => "helper", false => "direct", null => "inmemory" };
+        router.Get("/_diagnostics/db", (services, _) =>
         {
             var tracker = services.GetRequiredService<DbDiagnosticsTracker>();
-            return ValueTask.FromResult(Response.Json(tracker.Snapshot(), AppJsonContext.Default.DbDiagnosticsSnapshot));
+            return ValueTask.FromResult(Response.Json(tracker.Snapshot(), AppJsonContext.Default.DbDiagnosticsSnapshot)
+                .WithHeader("X-Data-Mode", dataMode));
         });
 
         // API v1 fluent group
@@ -38,6 +43,20 @@ public sealed class ApiRoutes : IRouteDefinition
             // Compile-time Route Model Binding (slug -> Post, auto-404 on miss) & Draft creation
             api.Get("posts/{post}", GeneratedDispatchers.PostController_Show);
             api.Post("posts", GeneratedDispatchers.PostController_Store);
+
+            // M3: Data access endpoints (direct EF Core vs optional LaraNet.Data helpers)
+            if (useDataHelpers == true)
+            {
+                api.Get("published-posts/{slug}", GeneratedDispatchers.HelperPublishingController_ShowPublished);
+                api.Get("posts", GeneratedDispatchers.HelperPublishingController_Index);
+                api.Post("posts/{slug}/publish", GeneratedDispatchers.HelperPublishingController_Publish);
+            }
+            else if (useDataHelpers == false)
+            {
+                api.Get("published-posts/{slug}", GeneratedDispatchers.DirectPublishingController_ShowPublished);
+                api.Get("posts", GeneratedDispatchers.DirectPublishingController_Index);
+                api.Post("posts/{slug}/publish", GeneratedDispatchers.DirectPublishingController_Publish);
+            }
 
             // Scenario 3: Complex 3-middleware pipeline + scoped DI + JSON body + 201 Created
             api.Middleware<RequestTimingMiddleware>()
