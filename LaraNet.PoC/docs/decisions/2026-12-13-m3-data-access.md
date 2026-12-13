@@ -1,6 +1,6 @@
 # M3 · Decide how much of Eloquent to build
 
-**2026-12-13 · GO for the optional EF Core helpers.** Keep direct EF Core as the default. The [balanced retest](#independent-review-and-balanced-retest) passed all eight database throughput and P99 gates. The 16-worker publish path triggered allocation profiling. Pagination and transaction handling justify keeping the package for M4. Do not start a custom ORM or restore exceptions for expected misses.
+**2026-12-13 · GO for direct EF Core and optional read helpers. Recheck helper publishing.** The [balanced retest](#independent-review-and-balanced-retest) passed all eight comparisons against direct EF inside LaraNet. In the [three-way comparison](#comparison-with-minimal-api), direct EF met every target against Minimal API. The transaction helper missed the 32-worker publish P99 target. Keep the package optional and use direct EF for publishing while investigating. Do not start a custom ORM or restore exceptions for expected misses.
 
 ## What we tested
 
@@ -119,6 +119,69 @@ Each ratio is helper divided by direct EF for the database rows and LaraNet divi
 - 32 workers, pool 32 · [run 1](../evidence/m3-review/data-c32-pool32-run1.txt) · [run 2 (reversed)](../evidence/m3-review/data-c32-pool32-run2-rev.txt) · [run 3](../evidence/m3-review/data-c32-pool32-run3.txt) · [run 4 (reversed)](../evidence/m3-review/data-c32-pool32-run4-rev.txt)
 - 64 workers, in memory · [run 1](../evidence/m3-review/inmemory-c64-run1.txt) · [run 2 (reversed)](../evidence/m3-review/inmemory-c64-run2-rev.txt) · [run 3](../evidence/m3-review/inmemory-c64-run3.txt)
 
+## Comparison with Minimal API
+
+The [balanced retest](#independent-review-and-balanced-retest) measured the incremental cost of `LaraNet.Data` inside LaraNet. This follow-up uses [ASP.NET Core Minimal API with direct EF Core](../../benchmarks/MinimalApi.Baseline/PublishingEndpoints.cs) as the reference for both [LaraNet with direct EF Core](../../src/PoC.App/App/Http/Controllers/DirectPublishingController.cs) and [LaraNet with the helpers](../../src/PoC.App/App/Http/Controllers/HelperPublishingController.cs). This measures the complete HTTP paths, including response writing. Direct EF on both hosts helps separate the cost of the optional package from differences between the hosts.
+
+The [roadmap targets](../../ROADMAP.md#comparison-rules) apply to each scenario at each load. Require matching behavior, zero unexpected errors, median paired throughput of at least 90% and median paired P99 at most 1.10× Minimal API. Investigate extra allocations above 512 B/request or 10%.
+
+| Workload | Traffic under load | Expected database commands per request |
+|---|---|---:|
+| Published hit | Published slugs with author and publication time | 1 |
+| Published miss | Alternating draft and absent slugs, both expected 404 | 1 |
+| Author page | Pages 1–5 with 20 posts each, ordered by creation time and ID | 2 |
+| Publish | One fresh draft per request, conditional update and one event in a transaction | 5 |
+
+The hosts share the EF model, migrations, indexes and JSON contracts. Each starts in an isolated PostgreSQL schema. The [runner](../../benchmarks/LaraNet.LoadRunner/Program.cs) checks lookup responses, page sizes 5, 20 and 50, ordering across pages, readback, repeat publishing and the concurrent publish race before load. It reseeds drafts after warmup and verifies the measured publishes against persisted events.
+
+### Results across all six host orders
+
+Throughput and P99 are median ratios against Minimal API at the same load. Allocation deltas are bytes per request over Minimal API. Each row represents six measurements of each host. The full ranges are in the [16-worker](../evidence/m3-comparison/balanced-c16.md) and [32-worker](../evidence/m3-comparison/balanced-c32.md) reports.
+
+| Workers | Scenario | Direct throughput | Direct P99 | Direct Δ B/req | Helper throughput | Helper P99 | Helper Δ B/req |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 16 | Published hit | 100.7% | 1.000× | +112 | 99.7% | 1.020× | +128 |
+| 16 | Published miss | 101.5% | 0.972× | −225 | 100.4% | 0.963× | −245 |
+| 16 | Author page | 100.1% | 1.003× | +147 | 100.0% | 1.055× | +457 |
+| 16 | Publish | 100.4% | 1.070× | +220 | 100.2% | 1.094× | +430 |
+| 32 | Published hit | 98.7% | 1.023× | +146 | 99.4% | 1.013× | +170 |
+| 32 | Published miss | 100.6% | 1.015× | −261 | 99.5% | 1.049× | −232 |
+| 32 | Author page | 100.3% | 1.036× | +256 | 98.1% | 0.996× | +390 |
+| 32 | Publish | 101.4% | 0.978× | +346 | 98.3% | **1.143×** | +493 |
+
+**Correctness.** All 36 host preflights passed. Across 26,006,982 measured requests, the runner reported zero unexpected errors, pool waits or connection timeouts. Command counts held at 1, 1, 2 and 5. All 2,710,863 measured publishes had matching events.
+
+**Publishing latency.** At 32 workers the median absolute P99 was 12.18 ms for Minimal API, 12.00 ms for LaraNet direct and 13.64 ms for the helper. The helper/Minimal ratios were 1.392×, 1.289× and 1.298× in the first three runs and 0.997×, 0.850× and 0.990× in the reversed runs. The combined 1.143× misses the 1.10× target. At 16 workers the helper passed narrowly at 1.094× with a wide 0.749–1.608× range.
+
+The 32-worker helper/direct P99 median was 1.035×. No publish run recorded a Gen2 collection. Median GC pauses per 8-second publish window at 32 workers were 47.8 ms for Minimal API, 54.1 ms for direct and 51.3 ms for the helper. These totals cannot explain individual slow requests. All reverse runs came later, so time and order are confounded. The data do not establish that the transaction helper caused the difference.
+
+**Allocations.** The largest median increase was +493 B/request on helper publishing at 32 workers, about 1.1%. Individual runs reached +999 B. Comparing helper with direct in the same rotations gives +138 B and +66 B for pages and +309 B and +352 B for publishing at 16 and 32 workers respectively. The [earlier isolated probe](../evidence/m3-review/alloc-probe.md) measured +135 B per page and +338 B per publish. Both measurements include scoped EF work. The probe excludes Kestrel, response writing and concurrent requests.
+
+**Decision.** Keep direct EF as the default and use it for publishing. Keep the read helpers optional. Before recommending the transaction helper for this path, repeat 32-worker publishing with longer windows, interleave forward and reversed orders and correlate slow requests with database command timings. Require median paired P99 ≤1.10× Minimal API without losing throughput or correctness. Keep the comparison in M3. M4 remains the access-policy experiment.
+
+### Reproduce the comparison
+
+Measured on 2026-12-13 at revision `b40315d` on an Apple M1 Pro (10 cores), macOS 27.2.1 arm64, .NET SDK 10.0.405, .NET and ASP.NET Core 10.0.16 with Server GC, Npgsql EF Core 10.0.4 and PostgreSQL 17.12 on loopback. Run from `LaraNet.PoC` with the [local database](../../README.md#build--test) available.
+
+```bash
+dotnet build LaraNet.PoC.sln -c Release
+dotnet run --file benchmarks/Compare.cs -- BenchmarkDotNet.Artifacts/comparison
+dotnet run --file benchmarks/Compare.cs -- BenchmarkDotNet.Artifacts/comparison --balance 16
+dotnet run --file benchmarks/Compare.cs -- BenchmarkDotNet.Artifacts/comparison --balance 32
+```
+
+At each of 16 and 32 workers the connection pool limit was 32. Each host ran the four workloads in the same sequence, with three seconds of warmup and eight seconds of measurement each. The [first three rotations](../evidence/m3-comparison/summary.md) put each host in each position once. The helper exceeded the P99 target on pagination at 16 workers (1.118×) and publishing at both loads (1.517× and 1.298×). Direct EF met the latency targets. At 32 workers the median allocation deltas triggered investigation for direct publish (+555 B), helper publish (+677 B) and helper pagination (+654 B).
+
+We repeated the same binaries and settings in the three remaining orders at each load. Each pair of hosts now runs in each relative order three times. The six-order medians include every original run. For six observations, the median averages the two middle values.
+
+The [twelve logs](../evidence/m3-comparison/) contain the original measurements and a final JSON line per rotation. The [16-worker](../evidence/m3-comparison/balanced-c16.md) and [32-worker](../evidence/m3-comparison/balanced-c32.md) reports give medians and ranges of within-rotation ratios and differences. Absolute bytes per request are independent medians, so subtracting the displayed columns can give a different result. Recalculate offline from the committed logs.
+
+```bash
+dotnet run --file benchmarks/Compare.cs -- docs/evidence/m3-comparison --summarize
+dotnet run --file benchmarks/Compare.cs -- docs/evidence/m3-comparison --balance 16 --summarize
+dotnet run --file benchmarks/Compare.cs -- docs/evidence/m3-comparison --balance 32 --summarize
+```
+
 ## Developer experience
 
 | Measure | Direct EF Core | `LaraNet.Data` (reviewed) | Net difference |
@@ -179,7 +242,7 @@ done
 
 ## Decision — Keep lean `LaraNet.Data` (default remains direct EF Core)
 
-**GO for M4 with the optional helpers.** Pagination and explicit transactions reduced the two controller actions by 34 and 22 lines in this sample. The net reduction across application files was 28 lines once the scope and projection code was included. The package adds 287 lines of C# across five files. It earns a trial on the next feature, with reuse still to be demonstrated in a second application.
+**GO for M4 with direct EF and optional read helpers.** Pagination and explicit transactions reduced the two controller actions by 34 and 22 lines in this sample. The net reduction across application files was 28 lines once the scope and projection code was included. The package adds 287 lines of C# across five files. It earns a trial on the next feature, with reuse still to be demonstrated in a second application.
 
 **NO-GO for a custom ORM or exception-based 404 handling.** Keep direct EF Core available and use it by default. The hot lookup gains little from an extra abstraction. Prefer a single predicate and ordinary result handling. Recheck publish allocations and lookup P99 with balanced ordering when M4 adds authorization.
 

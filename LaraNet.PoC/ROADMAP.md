@@ -8,14 +8,14 @@ The [M1 retest](docs/decisions/2026-12-13-m1-persistent-posts.md#retest-results)
 
 The [M2 JSON follow-up](docs/decisions/2026-12-13-m2-form-requests.md#json-allocation-follow-up) restored user creation to 1,112 B/request and reduced the truncated JSON case from 4,416 to 272 B/request. All measured rejections executed zero SQL commands. Valid drafts added 265–283 B/request over Minimal API. Track the 16-worker draft P99 (1.091× against a 1.10× target) and Gen2 collections under sustained load.
 
-The [M3 balanced retest](docs/decisions/2026-12-13-m3-data-access.md#independent-review-and-balanced-retest) supports keeping the optional EF Core helpers. Across eight database workloads, median throughput was 98.6–100.95% of direct EF and the highest median P99 ratio was 1.038×. Publishing at 16 workers added 522 B/request (1.2%), triggering an isolated allocation check. Keep direct EF Core as the default. Recheck publish allocations and lookup latency in M4, with both host orders equally represented.
+The [M3 balanced retest](docs/decisions/2026-12-13-m3-data-access.md#independent-review-and-balanced-retest) supports keeping the optional EF Core helpers. Across eight database workloads, median throughput was 98.6–100.95% of direct EF and the highest median P99 ratio was 1.038×. Publishing at 16 workers added 522 B/request (1.2%), triggering an isolated allocation check. Keep direct EF Core as the default. The [three-way M3 comparison](docs/decisions/2026-12-13-m3-data-access.md#comparison-with-minimal-api) added Minimal API as the reference. Direct EF passed all eight scenarios. The helpers passed seven, with 32-worker publish P99 at 1.143× Minimal API. All median allocation deltas were below 512 B/request. Use direct EF for publishing until a longer interleaved retest resolves the latency difference.
 
 | Milestone | What we decide | Status |
 |---|---|---|
 | M0 · HTTP baseline | Is the comparison repeatable? | Passed ([M2 control runs](docs/decisions/2026-12-13-m2-form-requests.md#results-after-the-changes)) |
 | M1 · Persistent posts | Does the kernel hold up across real async I/O? | Passed on retest ([decision](docs/decisions/2026-12-13-m1-persistent-posts.md)) |
 | M2 · Form requests | Can we make invalid requests predictable and easy to handle? | Passed ([decision](docs/decisions/2026-12-13-m2-form-requests.md)) |
-| M3 · Data access | Is an Eloquent-style API worth maintaining? | GO after balanced retest ([decision](docs/decisions/2026-12-13-m3-data-access.md)) |
+| M3 · Data access | Is an Eloquent-style API worth maintaining? | GO for direct EF and optional reads. Recheck helper publish P99 ([decision](docs/decisions/2026-12-13-m3-data-access.md#comparison-with-minimal-api)) |
 | M4 · Access policies | Can different users safely share a long-running process? | Next experiment |
 | M5 · Publishing | Can a background worker deliver an effect reliably? | Planned |
 | M6 · Second application | Can someone use LaraNet outside this repository? | Planned |

@@ -1,0 +1,63 @@
+=== LaraNet PoC Sustained Load Benchmark ===
+Suite: comparison | Order: LaraNet (Data Package) -> Minimal API Baseline -> LaraNet (Direct EF) | DB Pool: 32
+Concurrency: 16 | Warmup: 3s | Duration: 8s per scenario
+
+--- Starting LaraNet (Data Package) on port 18080 ---
+LaraNet PoC running on http://localhost:18080 (Press Ctrl+C to stop)
+  LaraNet (Data Package) passed all response checks.
+  Running M3 1a (published lookup hit 200) (warmup 3s + load 8s)... 29,122 req/s | P99=1.45ms | 14,747 B/req | GC=46/0/0 | GC pause=51.67ms | err=0 | cmd=0.28ms (1.00 cmd/req) | wait=0.00ms
+  Running M3 1b (published lookup miss 404) (warmup 3s + load 8s)... 30,020 req/s | P99=1.35ms | 13,832 B/req | GC=44/0/0 | GC pause=49.02ms | err=0 | cmd=0.28ms (1.00 cmd/req) | wait=0.00ms
+  Running M3 2 (posts page w/ author, size=20) (warmup 3s + load 8s)... 17,019 req/s | P99=2.26ms | 38,084 B/req | GC=69/3/1 | GC pause=117.26ms | err=0 | cmd=0.58ms (2.00 cmd/req) | wait=0.00ms
+  Running M3 3 (publish + event tx 200) (warmup 3s + load 8s)... 8,752 req/s | P99=5.77ms | 43,980 B/req | GC=40/1/0 | GC pause=50.96ms | err=0 | cmd=1.07ms (5.00 cmd/req) | wait=0.00ms
+  Verified 70,029 committed publishes with matching events.
+--- Starting Minimal API Baseline on port 18081 ---
+Minimal API Baseline running on http://localhost:18081
+  Minimal API Baseline passed all response checks.
+  Running M3 1a (published lookup hit 200) (warmup 3s + load 8s)... 29,200 req/s | P99=1.29ms | 14,624 B/req | GC=45/0/0 | GC pause=48.86ms | err=0 | cmd=0.28ms (1.00 cmd/req) | wait=0.00ms
+  Running M3 1b (published lookup miss 404) (warmup 3s + load 8s)... 30,749 req/s | P99=1.23ms | 14,100 B/req | GC=46/0/0 | GC pause=45.38ms | err=0 | cmd=0.27ms (1.00 cmd/req) | wait=0.00ms
+  Running M3 2 (posts page w/ author, size=20) (warmup 3s + load 8s)... 18,033 req/s | P99=1.82ms | 37,341 B/req | GC=71/0/0 | GC pause=83.66ms | err=0 | cmd=0.54ms (2.00 cmd/req) | wait=0.00ms
+  Running M3 3 (publish + event tx 200) (warmup 3s + load 8s)... 9,014 req/s | P99=3.59ms | 43,744 B/req | GC=42/0/0 | GC pause=49.45ms | err=0 | cmd=1.03ms (5.00 cmd/req) | wait=0.00ms
+  Verified 72,142 committed publishes with matching events.
+--- Starting LaraNet (Direct EF) on port 18082 ---
+LaraNet PoC running on http://localhost:18082 (Press Ctrl+C to stop)
+  LaraNet (Direct EF) passed all response checks.
+  Running M3 1a (published lookup hit 200) (warmup 3s + load 8s)... 29,296 req/s | P99=1.26ms | 14,676 B/req | GC=46/0/0 | GC pause=47.05ms | err=0 | cmd=0.28ms (1.00 cmd/req) | wait=0.00ms
+  Running M3 1b (published lookup miss 404) (warmup 3s + load 8s)... 30,893 req/s | P99=1.19ms | 13,772 B/req | GC=45/0/0 | GC pause=46.15ms | err=0 | cmd=0.27ms (1.00 cmd/req) | wait=0.00ms
+  Running M3 2 (posts page w/ author, size=20) (warmup 3s + load 8s)... 17,992 req/s | P99=1.83ms | 37,532 B/req | GC=71/2/0 | GC pause=85.72ms | err=0 | cmd=0.54ms (2.00 cmd/req) | wait=0.00ms
+  Running M3 3 (publish + event tx 200) (warmup 3s + load 8s)... 9,024 req/s | P99=3.74ms | 43,626 B/req | GC=41/0/0 | GC pause=43.02ms | err=0 | cmd=1.02ms (5.00 cmd/req) | wait=0.00ms
+  Verified 72,204 committed publishes with matching events.
+
+=== SIDE-BY-SIDE COMPARISON ===
+
+| Scenario | Engine | Req/sec | Host/Minimal | P50 (ms) | P95 (ms) | P99 (ms) | P99 Ratio | Alloc/Req (B) | Alloc Delta | GC (G0/G1/G2) | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|
+| M3 1a (published lookup hit 200) | Minimal API | 29,200 | baseline | 0.52 | 0.80 | 1.29 | baseline | 14,624 | baseline | 45/0/0 | 0 |
+| M3 1a (published lookup hit 200) | LaraNet (Direct EF) | **29,296** | **100.3%** | 0.51 | 0.80 | 1.26 | 0.979x | 14,676 | +52 B (+0.4%) | 46/0/0 | 0 |
+| M3 1a (published lookup hit 200) | **LaraNet (Data Pkg)** | **29,122** | **99.7%** | 0.52 | 0.80 | 1.45 | 1.124x | 14,747 | +123 B (+0.8%) | 46/0/0 | 0 |
+| M3 1b (published lookup miss 404) | Minimal API | 30,749 | baseline | 0.49 | 0.74 | 1.23 | baseline | 14,100 | baseline | 46/0/0 | 0 |
+| M3 1b (published lookup miss 404) | LaraNet (Direct EF) | **30,893** | **100.5%** | 0.49 | 0.74 | 1.19 | 0.966x | 13,772 | -327 B (-2.3%) | 45/0/0 | 0 |
+| M3 1b (published lookup miss 404) | **LaraNet (Data Pkg)** | **30,020** | **97.6%** | 0.50 | 0.77 | 1.35 | 1.098x | 13,832 | -267 B (-1.9%) | 44/0/0 | 0 |
+| M3 2 (posts page w/ author, size=20) | Minimal API | 18,033 | baseline | 0.84 | 1.25 | 1.82 | baseline | 37,341 | baseline | 71/0/0 | 0 |
+| M3 2 (posts page w/ author, size=20) | LaraNet (Direct EF) | **17,992** | **99.8%** | 0.85 | 1.26 | 1.83 | 1.006x | 37,532 | +191 B (+0.5%) | 71/2/0 | 0 |
+| M3 2 (posts page w/ author, size=20) | **LaraNet (Data Pkg)** | **17,019** | **94.4%** | 0.87 | 1.36 | 2.26 | 1.241x | 38,084 | +743 B (+2.0%) | 69/3/1 | 0 |
+| M3 3 (publish + event tx 200) | Minimal API | 9,014 | baseline | 1.70 | 2.29 | 3.59 | baseline | 43,744 | baseline | 42/0/0 | 0 |
+| M3 3 (publish + event tx 200) | LaraNet (Direct EF) | **9,024** | **100.1%** | 1.71 | 2.26 | 3.74 | 1.043x | 43,626 | -118 B (-0.3%) | 41/0/0 | 0 |
+| M3 3 (publish + event tx 200) | **LaraNet (Data Pkg)** | **8,752** | **97.1%** | 1.71 | 2.54 | 5.77 | 1.608x | 43,980 | +236 B (+0.5%) | 40/1/0 | 0 |
+
+=== DATABASE TIMING & POOL BREAKDOWN ===
+
+| Scenario | Engine | Cmds/Req | Mean Req (ms) | Command/Req (ms) | Queue/Req (ms) | Other/Req (ms) | Pool Waits | Timeouts |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| M3 1a (published lookup hit 200) | Minimal API | 1.00 | 0.548 | 0.278 | 0.000 | 0.270 | 0 | 0 |
+| M3 1a (published lookup hit 200) | LaraNet (Direct EF) | 1.00 | 0.546 | 0.278 | 0.000 | 0.268 | 0 | 0 |
+| M3 1a (published lookup hit 200) | **LaraNet (Data Pkg)** | 1.00 | 0.549 | 0.278 | 0.000 | 0.271 | 0 | 0 |
+| M3 1b (published lookup miss 404) | Minimal API | 1.00 | 0.520 | 0.270 | 0.000 | 0.250 | 0 | 0 |
+| M3 1b (published lookup miss 404) | LaraNet (Direct EF) | 1.00 | 0.518 | 0.269 | 0.000 | 0.248 | 0 | 0 |
+| M3 1b (published lookup miss 404) | **LaraNet (Data Pkg)** | 1.00 | 0.533 | 0.275 | 0.000 | 0.258 | 0 | 0 |
+| M3 2 (posts page w/ author, size=20) | Minimal API | 2.00 | 0.887 | 0.542 | 0.000 | 0.345 | 0 | 0 |
+| M3 2 (posts page w/ author, size=20) | LaraNet (Direct EF) | 2.00 | 0.889 | 0.540 | 0.000 | 0.349 | 0 | 0 |
+| M3 2 (posts page w/ author, size=20) | **LaraNet (Data Pkg)** | 2.00 | 0.940 | 0.576 | 0.000 | 0.364 | 0 | 0 |
+| M3 3 (publish + event tx 200) | Minimal API | 5.00 | 1.774 | 1.029 | 0.000 | 0.745 | 0 | 0 |
+| M3 3 (publish + event tx 200) | LaraNet (Direct EF) | 5.00 | 1.773 | 1.022 | 0.000 | 0.751 | 0 | 0 |
+| M3 3 (publish + event tx 200) | **LaraNet (Data Pkg)** | 5.00 | 1.828 | 1.065 | 0.000 | 0.763 | 0 | 0 |
+COMPARISON_JSON {"concurrency":16,"dbMaxPoolSize":32,"warmupSeconds":3,"durationSeconds":8,"rotation":2,"reverseOrder":false,"order":["helper","minimal","direct"],"minimal":[{"ScenarioName":"M3 1a (published lookup hit 200)","RequestsPerSec":29199.700454117316,"MeanLatencyMs":0.547662183583088,"P50Ms":0.5152,"P95Ms":0.7981,"P99Ms":1.2863,"BytesPerRequest":14624.208909107248,"AllocRateMbPerSec":407.24040939747374,"Gen0":45,"Gen1":0,"Gen2":0,"ThreadCount":30,"Errors":0,"CommandsPerRequest":1,"MeanCommandMs":0.2778451853845792,"MeanPoolWaitMs":0,"PoolWaits":0,"ConnectionTimeouts":0,"Requests":233671,"GcPauseMs":48.861},{"ScenarioName":"M3 1b (published lookup miss 404)","RequestsPerSec":30749.060705725235,"MeanLatencyMs":0.5200634461570155,"P50Ms":0.4935,"P95Ms":0.7412000000000001,"P99Ms":1.2327000000000001,"BytesPerRequest":14099.530920795942,"AllocRateMbPerSec":413.46295567112395,"Gen0":46,"Gen1":0,"Gen2":0,"ThreadCount":30,"Errors":0,"CommandsPerRequest":1,"MeanCommandMs":0.2698474409749317,"MeanPoolWaitMs":0,"PoolWaits":0,"ConnectionTimeouts":0,"Requests":246048,"GcPauseMs":45.378},{"ScenarioName":"M3 2 (posts page w/ author, size=20)","RequestsPerSec":18032.90901866381,"MeanLatencyMs":0.8869669403850492,"P50Ms":0.8422000000000001,"P95Ms":1.2538,"P99Ms":1.8179,"BytesPerRequest":37340.74781198678,"AllocRateMbPerSec":642.1683387588761,"Gen0":71,"Gen1":0,"Gen2":0,"ThreadCount":25,"Errors":0,"CommandsPerRequest":2,"MeanCommandMs":0.5418364168416383,"MeanPoolWaitMs":0,"PoolWaits":0,"ConnectionTimeouts":0,"Requests":144309,"GcPauseMs":83.664},{"ScenarioName":"M3 3 (publish \u002B event tx 200)","RequestsPerSec":9014.382114162372,"MeanLatencyMs":1.774294818552485,"P50Ms":1.7015,"P95Ms":2.2894,"P99Ms":3.589,"BytesPerRequest":43743.931468492694,"AllocRateMbPerSec":376.0571607901813,"Gen0":42,"Gen1":0,"Gen2":0,"ThreadCount":13,"Errors":0,"CommandsPerRequest":5,"MeanCommandMs":1.0289837675140694,"MeanPoolWaitMs":0,"PoolWaits":0,"ConnectionTimeouts":0,"Requests":72142,"GcPauseMs":49.455}],"direct":[{"ScenarioName":"M3 1a (published lookup hit 200)","RequestsPerSec":29296.396771368436,"MeanLatencyMs":0.5458416426391648,"P50Ms":0.5122000000000001,"P95Ms":0.8046,"P99Ms":1.2594,"BytesPerRequest":14676.38482930408,"AllocRateMbPerSec":410.04676163538426,"Gen0":46,"Gen1":0,"Gen2":0,"ThreadCount":30,"Errors":0,"CommandsPerRequest":1,"MeanCommandMs":0.27761764984303827,"MeanPoolWaitMs":0,"PoolWaits":0,"ConnectionTimeouts":0,"Requests":234452,"GcPauseMs":47.049},{"ScenarioName":"M3 1b (published lookup miss 404)","RequestsPerSec":30892.7599346761,"MeanLatencyMs":0.5176341824332309,"P50Ms":0.49119999999999997,"P95Ms":0.7379,"P99Ms":1.1910999999999998,"BytesPerRequest":13772.406516102152,"AllocRateMbPerSec":405.75756857367764,"Gen0":45,"Gen1":0,"Gen2":0,"ThreadCount":30,"Errors":0,"CommandsPerRequest":1,"MeanCommandMs":0.26915854679352597,"MeanPoolWaitMs":0,"PoolWaits":0,"ConnectionTimeouts":0,"Requests":247203,"GcPauseMs":46.153},{"ScenarioName":"M3 2 (posts page w/ author, size=20)","RequestsPerSec":17992.13250217967,"MeanLatencyMs":0.8889537165285039,"P50Ms":0.8451000000000001,"P95Ms":1.2561,"P99Ms":1.8286,"BytesPerRequest":37531.52146702324,"AllocRateMbPerSec":643.9896652632549,"Gen0":71,"Gen1":2,"Gen2":0,"ThreadCount":22,"Errors":0,"CommandsPerRequest":2,"MeanCommandMs":0.5401507607612961,"MeanPoolWaitMs":0,"PoolWaits":0,"ConnectionTimeouts":0,"Requests":143965,"GcPauseMs":85.72},{"ScenarioName":"M3 3 (publish \u002B event tx 200)","RequestsPerSec":9023.766985550425,"MeanLatencyMs":1.7725959254336998,"P50Ms":1.7074,"P95Ms":2.2626999999999997,"P99Ms":3.7437,"BytesPerRequest":43625.71059775082,"AllocRateMbPerSec":375.43129636112315,"Gen0":41,"Gen1":0,"Gen2":0,"ThreadCount":14,"Errors":0,"CommandsPerRequest":5,"MeanCommandMs":1.0220593687745834,"MeanPoolWaitMs":0,"PoolWaits":0,"ConnectionTimeouts":0,"Requests":72204,"GcPauseMs":43.015}],"helper":[{"ScenarioName":"M3 1a (published lookup hit 200)","RequestsPerSec":29121.932264764866,"MeanLatencyMs":0.5491454289969828,"P50Ms":0.5157,"P95Ms":0.7995,"P99Ms":1.4457,"BytesPerRequest":14747.189228848358,"AllocRateMbPerSec":409.5713098699492,"Gen0":46,"Gen1":0,"Gen2":0,"ThreadCount":30,"Errors":0,"CommandsPerRequest":1,"MeanCommandMs":0.27813052937996374,"MeanPoolWaitMs":0,"PoolWaits":0,"ConnectionTimeouts":0,"Requests":233067,"GcPauseMs":51.667},{"ScenarioName":"M3 1b (published lookup miss 404)","RequestsPerSec":30020.002004449278,"MeanLatencyMs":0.5326751313348236,"P50Ms":0.5032,"P95Ms":0.7664,"P99Ms":1.3532,"BytesPerRequest":13832.449510044707,"AllocRateMbPerSec":396.01341440008696,"Gen0":44,"Gen1":0,"Gen2":0,"ThreadCount":30,"Errors":0,"CommandsPerRequest":1,"MeanCommandMs":0.27508792553262346,"MeanPoolWaitMs":0,"PoolWaits":0,"ConnectionTimeouts":0,"Requests":240226,"GcPauseMs":49.022},{"ScenarioName":"M3 2 (posts page w/ author, size=20)","RequestsPerSec":17019.31055232623,"MeanLatencyMs":0.9397774324782441,"P50Ms":0.8737,"P95Ms":1.3645999999999998,"P99Ms":2.2557,"BytesPerRequest":38084.159967101885,"AllocRateMbPerSec":618.1394058271192,"Gen0":69,"Gen1":3,"Gen2":1,"ThreadCount":26,"Errors":0,"CommandsPerRequest":2,"MeanCommandMs":0.5757624545594735,"MeanPoolWaitMs":0,"PoolWaits":0,"ConnectionTimeouts":0,"Requests":136178,"GcPauseMs":117.26},{"ScenarioName":"M3 3 (publish \u002B event tx 200)","RequestsPerSec":8752.244005299013,"MeanLatencyMs":1.8277384826288072,"P50Ms":1.7090999999999998,"P95Ms":2.538,"P99Ms":5.7703999999999995,"BytesPerRequest":43979.90763826415,"AllocRateMbPerSec":367.09106729564826,"Gen0":40,"Gen1":1,"Gen2":0,"ThreadCount":14,"Errors":0,"CommandsPerRequest":5,"MeanCommandMs":1.0650816911136818,"MeanPoolWaitMs":0,"PoolWaits":0,"ConnectionTimeouts":0,"Requests":70029,"GcPauseMs":50.962}]}

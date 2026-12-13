@@ -4,7 +4,9 @@ Laravel-inspired .NET 10 web framework Proof of Concept built directly on raw Ke
 
 ## Next milestone
 
-The [M1 database retest](docs/decisions/2026-12-13-m1-persistent-posts.md#retest-results), [M2 form requests](docs/decisions/2026-12-13-m2-form-requests.md), and [M3 data-access experiment](docs/decisions/2026-12-13-m3-data-access.md) passed. M3 kept direct EF Core as the default and retained the lean optional `LaraNet.Data` package (pagination, explicit transaction runner, query scopes, and non-throwing `FirstOrNotFoundAsync`). [M4](#m4-comparison-with-minimal-api) compares both LaraNet modes with ASP.NET Core Minimal API on the same PostgreSQL workloads. The [roadmap](ROADMAP.md) tracks the remaining milestones.
+The [M1 database retest](docs/decisions/2026-12-13-m1-persistent-posts.md#retest-results) and [M2 form requests](docs/decisions/2026-12-13-m2-form-requests.md) passed. The [M3 comparison with Minimal API](docs/decisions/2026-12-13-m3-data-access.md#comparison-with-minimal-api) supports direct EF Core as the default. It met the throughput and latency targets for all eight workloads. The optional `LaraNet.Data` helpers met seven of eight. At 32 workers, publish P99 was 1.143× Minimal API against a 1.10× target. Use direct EF for publishing while investigating that variability.
+
+[Run the three-way M3 benchmark](#m3-comparison-with-minimal-api) or see the [roadmap](ROADMAP.md) for the next milestone on access policies.
 
 ## Solution Structure
 
@@ -138,7 +140,7 @@ Replace the three numeric arguments with `--validate-only` to check the HTTP pay
 
 The DB table reports mean Npgsql command duration and estimated connection queue time per HTTP request. The tracker integrates pending requests over time, including overlapping waits. `Other/Req` also includes the client, transport and scheduling. The runner rejects a measurement with a command count different from the scenario’s expected count, connection timeouts or requests still queued after draining. Use `--reverse-order` to alternate which host runs first.
 
-### M4 comparison with Minimal API
+### M3 comparison with Minimal API
 
 Run from `LaraNet.PoC` with the [local test database](#build--test) available. The [comparison driver](benchmarks/Compare.cs) uses .NET 10 and reads `LARANET_TEST_CONNECTION_STRING` or defaults to `laranet_test` on localhost. Use a new or empty output directory. Reserve ports 18080–18082.
 
@@ -148,6 +150,19 @@ dotnet run --file benchmarks/Compare.cs -- BenchmarkDotNet.Artifacts/comparison
 ```
 
 This runs the four M3 workloads in sequence on each host. Each host runs first, second and third once per load. There are three rotations at 16 workers and three at 32, with a pool of 32, 3 seconds of warmup and 8 seconds of measurement per workload. Allow about 17 minutes on the original test machine. Each rotation writes a text log ending in a `COMPARISON_JSON` line. The driver also writes `summary.md` with paired ratios and allocation deltas against Minimal API. To recalculate from existing logs without starting servers, append `--summarize` to the driver command.
+
+Read the [M3 results](docs/decisions/2026-12-13-m3-data-access.md#comparison-with-minimal-api) or regenerate the [comparison table](docs/evidence/m3-comparison/summary.md) from the six original logs without starting either application.
+
+```bash
+dotnet run --file benchmarks/Compare.cs -- docs/evidence/m3-comparison --summarize
+```
+
+For a closer look at host order, use the same build and machine and append `--balance 16` or `--balance 32` to the driver command. This reuses the three original logs at that load, runs the three reversed orders and writes a separate six-order report. Use `--summarize` with that flag to recalculate without load. These commands print the committed retests.
+
+```bash
+dotnet run --file benchmarks/Compare.cs -- docs/evidence/m3-comparison --balance 16 --summarize
+dotnet run --file benchmarks/Compare.cs -- docs/evidence/m3-comparison --balance 32 --summarize
+```
 
 For a single preflight without load, use the runner directly. Replace `--validate-only` with `16 3 8` for one measured rotation. Rotation 0 starts Minimal API, rotation 1 starts direct EF in LaraNet and rotation 2 starts the helper. `--reverse-order` reverses the chosen sequence. The reference stays Minimal API.
 
