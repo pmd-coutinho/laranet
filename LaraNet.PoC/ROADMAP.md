@@ -6,11 +6,11 @@
 
 The [M1 retest](docs/decisions/2026-12-13-m1-persistent-posts.md#retest-results) passed all 27 paired comparisons. Median throughput ranged from 97.5% to 104.5% of Minimal API. The highest median P99 ratio was 1.06×. Post lookup hits added 155–209 B/request across the three load levels, while misses and creates allocated less. Keep the [original in-memory controls](BENCHMARK_REPORT.md#62-phase-2-sustained-load-benchmark-phase-1-vs-phase-2-vs-minimal-api) separate from the database comparisons.
 
-The [M2 comparison](docs/decisions/2026-12-13-m2-form-requests.md#paired-http-results) passed at 16 and 32 workers. Invalid fields and malformed JSON executed zero SQL commands. Successful writes added 310–311 B/request (+1.9%) over Minimal API. Keep the typed form request, keep EF Core as the default and test the optional data helpers against direct EF Core in M3.
+The [M2 JSON follow-up](docs/decisions/2026-12-13-m2-form-requests.md#json-allocation-follow-up) restored user creation to 1,112 B/request and reduced the truncated JSON case from 4,416 to 272 B/request. All measured rejections executed zero SQL commands. Valid drafts added 265–283 B/request over Minimal API. Track the 16-worker draft P99 (1.091× against a 1.10× target) and Gen2 collections under sustained load. Keep the typed form request and compare the optional M3 helpers with direct EF Core.
 
 | Milestone | What we decide | Status |
 |---|---|---|
-| M0 · HTTP baseline | Is the comparison repeatable? | Passed ([M2 control runs](docs/decisions/2026-12-13-m2-form-requests.md#paired-http-results)) |
+| M0 · HTTP baseline | Is the comparison repeatable? | Passed ([M2 control runs](docs/decisions/2026-12-13-m2-form-requests.md#results-after-the-changes)) |
 | M1 · Persistent posts | Does the kernel hold up across real async I/O? | Passed on retest ([decision](docs/decisions/2026-12-13-m1-persistent-posts.md)) |
 | M2 · Form requests | Can we make invalid requests predictable and easy to handle? | Passed ([decision](docs/decisions/2026-12-13-m2-form-requests.md)) |
 | M3 · Data access | Is an Eloquent-style API worth maintaining? | Next experiment |
@@ -90,7 +90,7 @@ Start with typed query extensions and scoped dependencies. Leave SQL translation
 
 ## M7 · Decide whether to pilot the runtime
 
-- [ ] Run a 30-minute mixed workload with reads, writes, validation failures and cancellations. Track P99, live heap after GC, pool waits, errors and worker backlog. Exercise graceful shutdown and restart.
+- [ ] Run a 30-minute mixed workload with reads, writes, validation failures and cancellations. Track P99, Gen2 collections, total GC pause time, live heap after GC, pool waits, errors and worker backlog. Exercise graceful shutdown and restart.
 - [ ] Run the same application through a small ASP.NET Core hosting adapter if raw hosting has recurring integration costs. Keep application behavior and data access fixed. Record which lifecycle, logging and deployment responsibilities each approach owns.
 
 **Pilot** when the application passes the earlier correctness checks, meets the performance budget, drains its backlog and shows no sustained growth in retained memory or connections after warmup. If a hosted adapter preserves the developer experience and simplifies operations, choose it. If neither approach improves the second application, stop expanding the framework and keep the useful libraries.
