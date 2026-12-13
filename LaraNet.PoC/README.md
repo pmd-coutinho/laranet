@@ -4,7 +4,7 @@ Laravel-inspired .NET 10 web framework Proof of Concept built directly on raw Ke
 
 ## Next milestone
 
-The [M1 database retest](docs/decisions/2026-12-13-m1-persistent-posts.md#retest-results), [M2 form requests](docs/decisions/2026-12-13-m2-form-requests.md), and [M3 data-access experiment](docs/decisions/2026-12-13-m3-data-access.md) passed. M3 kept direct EF Core as the default and retained the lean optional `LaraNet.Data` package (pagination, explicit transaction runner, query scopes, and non-throwing `FirstOrNotFoundAsync`). Next, M4 tests ownership policies and cross-request isolation across reused connections. The [roadmap](ROADMAP.md) tracks the remaining milestones.
+The [M1 database retest](docs/decisions/2026-12-13-m1-persistent-posts.md#retest-results), [M2 form requests](docs/decisions/2026-12-13-m2-form-requests.md), and [M3 data-access experiment](docs/decisions/2026-12-13-m3-data-access.md) passed. M3 kept direct EF Core as the default and retained the lean optional `LaraNet.Data` package (pagination, explicit transaction runner, query scopes, and non-throwing `FirstOrNotFoundAsync`). [M4](#m4-comparison-with-minimal-api) compares both LaraNet modes with ASP.NET Core Minimal API on the same PostgreSQL workloads. The [roadmap](ROADMAP.md) tracks the remaining milestones.
 
 ## Solution Structure
 
@@ -137,6 +137,27 @@ dotnet benchmarks/LaraNet.LoadRunner/bin/Release/net10.0/LaraNet.LoadRunner.dll 
 Replace the three numeric arguments with `--validate-only` to check the HTTP payloads, status codes and middleware headers on both servers without running load. These checks also run before warmup in a normal comparison. Run `--suite data` for M3 separately from `--suite all`, which compares the controls, M1 and M2 with Minimal API. The runner verifies process identity, mode and pool settings before writes and checks matching publish events after measurement. Errors during warmup or measurement invalidate a run.
 
 The DB table reports mean Npgsql command duration and estimated connection queue time per HTTP request. The tracker integrates pending requests over time, including overlapping waits. `Other/Req` also includes the client, transport and scheduling. The runner rejects a measurement with a command count different from the scenario’s expected count, connection timeouts or requests still queued after draining. Use `--reverse-order` to alternate which host runs first.
+
+### M4 comparison with Minimal API
+
+Run from `LaraNet.PoC` with the [local test database](#build--test) available. The [comparison driver](benchmarks/Compare.cs) uses .NET 10 and reads `LARANET_TEST_CONNECTION_STRING` or defaults to `laranet_test` on localhost. Use a new or empty output directory. Reserve ports 18080–18082.
+
+```bash
+dotnet build LaraNet.PoC.sln -c Release
+dotnet run --file benchmarks/Compare.cs -- BenchmarkDotNet.Artifacts/comparison
+```
+
+This runs the four M3 workloads in sequence on each host. Each host runs first, second and third once per load. There are three rotations at 16 workers and three at 32, with a pool of 32, 3 seconds of warmup and 8 seconds of measurement per workload. Allow about 17 minutes on the original test machine. Each rotation writes a text log ending in a `COMPARISON_JSON` line. The driver also writes `summary.md` with paired ratios and allocation deltas against Minimal API. To recalculate from existing logs without starting servers, append `--summarize` to the driver command.
+
+For a single preflight without load, use the runner directly. Replace `--validate-only` with `16 3 8` for one measured rotation. Rotation 0 starts Minimal API, rotation 1 starts direct EF in LaraNet and rotation 2 starts the helper. `--reverse-order` reverses the chosen sequence. The reference stays Minimal API.
+
+```bash
+dotnet benchmarks/LaraNet.LoadRunner/bin/Release/net10.0/LaraNet.LoadRunner.dll \
+  src/PoC.App/bin/Release/net10.0/PoC.App.dll \
+  benchmarks/MinimalApi.Baseline/bin/Release/net10.0/MinimalApi.Baseline.dll \
+  --suite comparison --rotation 0 --validate-only --db-max-pool-size 1 \
+  --connection-string "Host=127.0.0.1;Port=5432;Database=laranet_test"
+```
 
 ## Inspect Roslyn-Generated Code
 

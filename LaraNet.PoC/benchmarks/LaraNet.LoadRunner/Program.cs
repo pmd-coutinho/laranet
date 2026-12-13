@@ -5,6 +5,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Npgsql;
 using PoC.Data;
@@ -13,49 +14,52 @@ CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
 CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.InvariantCulture;
 
 var options = RunnerOptions.Parse(args);
-var isDataSuite = options.Suite == "data";
+var minimal = new EngineSpec("Minimal API Baseline", "Minimal API", options.MinimalDll, 18081, "minimal");
+var direct = new EngineSpec("LaraNet (Direct EF)", "LaraNet (Direct EF)", options.LaraNetDll,
+    options.Suite == "comparison" ? 18082 : 18081, "direct");
+var helper = new EngineSpec("LaraNet (Data Package)", "**LaraNet (Data Pkg)**", options.LaraNetDll, 18080, "helper");
+var laraNet = new EngineSpec("LaraNet PoC", "**LaraNet PoC**", options.LaraNetDll, 18080);
 
-var candidateEngine = isDataSuite
-    ? new EngineSpec("LaraNet (Data Package)", "**LaraNet (Data Pkg)**", options.LaraNetDll, 18080, IsCandidate: true, DataMode: "helper")
-    : new EngineSpec("LaraNet PoC", "**LaraNet PoC**", options.LaraNetDll, 18080, IsCandidate: true);
-
-var referenceEngine = isDataSuite
-    ? new EngineSpec("LaraNet (Direct EF)", "LaraNet (Direct EF)", options.LaraNetDll, 18081, IsCandidate: false, DataMode: "direct")
-    : new EngineSpec("Minimal API Baseline", "Minimal API", options.MinimalDll, 18081, IsCandidate: false);
+// Reporting always puts the reference first. Host order must not affect the denominator.
+EngineSpec[] reportOrder = options.Suite switch
+{
+    "comparison" => [minimal, direct, helper],
+    "data" => [direct, helper],
+    _ => [minimal, laraNet]
+};
+var engines = options.Suite == "comparison"
+    ? reportOrder.Skip(options.Rotation).Concat(reportOrder.Take(options.Rotation)).ToArray()
+    : [reportOrder[1], reportOrder[0]];
+if (options.ReverseOrder)
+    Array.Reverse(engines);
 
 Console.WriteLine("=== LaraNet PoC Sustained Load Benchmark ===");
 Console.WriteLine(
-    $"Suite: {options.Suite} | Order: {(options.ReverseOrder ? $"{referenceEngine.Label} -> {candidateEngine.Label}" : $"{candidateEngine.Label} -> {referenceEngine.Label}")}" +
+    $"Suite: {options.Suite} | Order: {string.Join(" -> ", engines.Select(e => e.Label))}" +
     (options.ConnectionString is not null ? $" | DB Pool: {options.DbMaxPoolSize}" : ""));
 if (!options.ValidateOnly)
     Console.WriteLine($"Concurrency: {options.Concurrency} | Warmup: {options.WarmupSeconds}s | Duration: {options.DurationSeconds}s per scenario");
 Console.WriteLine();
 
 var scenarios = BuildScenarios(options);
-
-var engines = options.ReverseOrder
-    ? new[] { referenceEngine, candidateEngine }
-    : new[] { candidateEngine, referenceEngine };
-
-List<RunResult>? candidateResults = null;
-List<RunResult>? referenceResults = null;
-
+var results = new Dictionary<EngineSpec, List<RunResult>>();
 foreach (var engine in engines)
-{
-    var results = await RunSuiteForServerAsync(engine, scenarios, options);
-    if (engine.IsCandidate)
-        candidateResults = results;
-    else
-        referenceResults = results;
-}
+    results[engine] = await RunSuiteForServerAsync(engine, scenarios, options);
 
 if (options.ValidateOnly)
 {
-    Console.WriteLine("All validation checks passed on both hosts.");
+    Console.WriteLine(engines.Length == 3
+        ? "All validation checks passed on all three hosts."
+        : "All validation checks passed on both hosts.");
     return;
 }
 
-var ratioHeader = isDataSuite ? "DataPkg/Direct" : "Lara/Ref";
+var ratioHeader = options.Suite switch
+{
+    "comparison" => "Host/Minimal",
+    "data" => "DataPkg/Direct",
+    _ => "Lara/Ref"
+};
 Console.WriteLine();
 Console.WriteLine("=== SIDE-BY-SIDE COMPARISON ===");
 Console.WriteLine();
@@ -64,15 +68,18 @@ Console.WriteLine("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|");
 
 for (var i = 0; i < scenarios.Length; i++)
 {
-    var l = candidateResults![i];
-    var m = referenceResults![i];
-    var throughputRatio = l.RequestsPerSec / m.RequestsPerSec * 100.0;
-    var p99Ratio = m.P99Ms > 0 ? l.P99Ms / m.P99Ms : 1.0;
-    var allocDelta = l.BytesPerRequest - m.BytesPerRequest;
-    var allocDeltaPct = m.BytesPerRequest > 0 ? allocDelta / m.BytesPerRequest * 100.0 : 0.0;
-
-    Console.WriteLine($"| {scenarios[i].Name} | {referenceEngine.ShortLabel} | {m.RequestsPerSec:N0} | baseline | {m.P50Ms:F2} | {m.P95Ms:F2} | {m.P99Ms:F2} | baseline | {m.BytesPerRequest:N0} | baseline | {m.Gen0}/{m.Gen1}/{m.Gen2} | {m.Errors} |");
-    Console.WriteLine($"| {scenarios[i].Name} | {candidateEngine.ShortLabel} | **{l.RequestsPerSec:N0}** | **{throughputRatio:F1}%** | {l.P50Ms:F2} | {l.P95Ms:F2} | {l.P99Ms:F2} | {p99Ratio:F3}x | {l.BytesPerRequest:N0} | {allocDelta:+0;-0;0} B ({allocDeltaPct:+0.0;-0.0;0.0}%) | {l.Gen0}/{l.Gen1}/{l.Gen2} | {l.Errors} |");
+    var reference = reportOrder[0];
+    var m = results[reference][i];
+    Console.WriteLine($"| {scenarios[i].Name} | {reference.ShortLabel} | {m.RequestsPerSec:N0} | baseline | {m.P50Ms:F2} | {m.P95Ms:F2} | {m.P99Ms:F2} | baseline | {m.BytesPerRequest:N0} | baseline | {m.Gen0}/{m.Gen1}/{m.Gen2} | {m.Errors} |");
+    foreach (var candidate in reportOrder.Skip(1))
+    {
+        var l = results[candidate][i];
+        var throughputRatio = l.RequestsPerSec / m.RequestsPerSec * 100.0;
+        var p99Ratio = m.P99Ms > 0 ? l.P99Ms / m.P99Ms : 1.0;
+        var allocDelta = l.BytesPerRequest - m.BytesPerRequest;
+        var allocDeltaPct = m.BytesPerRequest > 0 ? allocDelta / m.BytesPerRequest * 100.0 : 0.0;
+        Console.WriteLine($"| {scenarios[i].Name} | {candidate.ShortLabel} | **{l.RequestsPerSec:N0}** | **{throughputRatio:F1}%** | {l.P50Ms:F2} | {l.P95Ms:F2} | {l.P99Ms:F2} | {p99Ratio:F3}x | {l.BytesPerRequest:N0} | {allocDelta:+0;-0;0} B ({allocDeltaPct:+0.0;-0.0;0.0}%) | {l.Gen0}/{l.Gen1}/{l.Gen2} | {l.Errors} |");
+    }
 }
 
 if (scenarios.Any(static s => s.IsDatabase))
@@ -86,12 +93,31 @@ if (scenarios.Any(static s => s.IsDatabase))
     for (var i = 0; i < scenarios.Length; i++)
     {
         if (!scenarios[i].IsDatabase) continue;
-        foreach (var (name, r) in new[] { (referenceEngine.ShortLabel, referenceResults![i]), (candidateEngine.ShortLabel, candidateResults![i]) })
+        foreach (var engine in reportOrder)
         {
+            var r = results[engine][i];
             var otherMs = r.MeanLatencyMs - r.MeanCommandMs - r.MeanPoolWaitMs;
-            Console.WriteLine($"| {scenarios[i].Name} | {name} | {r.CommandsPerRequest:F2} | {r.MeanLatencyMs:F3} | {r.MeanCommandMs:F3} | {r.MeanPoolWaitMs:F3} | {otherMs:F3} | {r.PoolWaits:N0} | {r.ConnectionTimeouts} |");
+            Console.WriteLine($"| {scenarios[i].Name} | {engine.ShortLabel} | {r.CommandsPerRequest:F2} | {r.MeanLatencyMs:F3} | {r.MeanCommandMs:F3} | {r.MeanPoolWaitMs:F3} | {otherMs:F3} | {r.PoolWaits:N0} | {r.ConnectionTimeouts} |");
         }
     }
+}
+
+if (options.Suite == "comparison")
+{
+    // Preserve unrounded results without serializing paths or connection details.
+    Console.WriteLine("COMPARISON_JSON " + JsonSerializer.Serialize(new
+    {
+        concurrency = options.Concurrency,
+        dbMaxPoolSize = options.DbMaxPoolSize,
+        warmupSeconds = options.WarmupSeconds,
+        durationSeconds = options.DurationSeconds,
+        rotation = options.Rotation,
+        reverseOrder = options.ReverseOrder,
+        order = engines.Select(e => e.DataMode),
+        minimal = results[minimal],
+        direct = results[direct],
+        helper = results[helper]
+    }));
 }
 
 static Scenario[] BuildScenarios(RunnerOptions options)
@@ -189,7 +215,7 @@ static Scenario[] BuildScenarios(RunnerOptions options)
         });
     }
 
-    if (options.Suite == "data")
+    if (options.Suite is "data" or "comparison")
     {
         list.Add(new Scenario(
             "M3 1a (published lookup hit 200)",
@@ -259,7 +285,7 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
         psi.ArgumentList.Add("--db-max-pool-size");
         psi.ArgumentList.Add(options.DbMaxPoolSize.ToString());
     }
-    if (!string.IsNullOrWhiteSpace(engine.DataMode))
+    if (engine.DataMode is "direct" or "helper")
     {
         psi.ArgumentList.Add("--data-mode");
         psi.ArgumentList.Add(engine.DataMode);
@@ -311,7 +337,7 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
         // Validate DB endpoints, concurrent conflict, fresh-scope readback, and in-flight cancellation recovery
         if (hasDb)
         {
-            if (options.Suite == "data")
+            if (options.Suite is "data" or "comparison")
             {
                 await ValidateDataAccessBehaviorAsync(client, engine.Label, options.ConnectionString!);
             }
@@ -446,14 +472,18 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
                 MeanCommandMs: count > 0 ? dbCmdMs / count : 0.0,
                 MeanPoolWaitMs: count > 0 ? dbPoolWaitMs / count : 0.0,
                 PoolWaits: dbPoolWaits,
-                ConnectionTimeouts: dbTimeouts);
+                ConnectionTimeouts: dbTimeouts,
+                Requests: count,
+                GcPauseMs: gcAfter.PauseTicks is long end && gcBefore.PauseTicks is long start
+                    ? TimeSpan.FromTicks(end - start).TotalMilliseconds
+                    : null);
 
             results.Add(result);
             var dbNote = scenario.IsDatabase
                 ? $" | cmd={result.MeanCommandMs:F2}ms ({result.CommandsPerRequest:F2} cmd/req) | wait={result.MeanPoolWaitMs:F2}ms"
                 : string.Empty;
-            var pauses = gcAfter.PauseTicks is long end && gcBefore.PauseTicks is long start
-                ? $" | GC pause={TimeSpan.FromTicks(end - start).TotalMilliseconds:F2}ms"
+            var pauses = result.GcPauseMs is double pauseMs
+                ? $" | GC pause={pauseMs:F2}ms"
                 : string.Empty;
             Console.WriteLine($" {rps:N0} req/s | P99={p99:F2}ms | {bytesPerReq:N0} B/req | GC={result.Gen0}/{result.Gen1}/{result.Gen2}{pauses} | err={errors}{dbNote}");
             if (scenario.Kind == ScenarioKind.DataPublishPost)
@@ -1011,7 +1041,7 @@ enum ScenarioKind
     DataPublishPost
 }
 
-sealed record EngineSpec(string Label, string ShortLabel, string DllPath, int Port, bool IsCandidate, string? DataMode = null);
+sealed record EngineSpec(string Label, string ShortLabel, string DllPath, int Port, string? DataMode = null);
 sealed record UserPayload(int Id, string Name, string Email, string Role);
 sealed record Scenario(string Name, ScenarioKind Kind, HttpMethod Method, string Path, string? Body, int ExpectedStatus, int? CommandsPerRequest)
 {
@@ -1037,7 +1067,9 @@ sealed record RunResult(
     double MeanCommandMs,
     double MeanPoolWaitMs,
     long PoolWaits,
-    long ConnectionTimeouts);
+    long ConnectionTimeouts,
+    long Requests,
+    double? GcPauseMs);
 
 sealed record RunnerOptions(
     string LaraNetDll,
@@ -1049,13 +1081,15 @@ sealed record RunnerOptions(
     int DurationSeconds,
     string? ConnectionString,
     int DbMaxPoolSize,
-    string Suite)
+    string Suite,
+    int Rotation)
 {
     public static RunnerOptions Parse(string[] args)
     {
         var positional = new List<string>();
         var validateOnly = false;
         var reverseOrder = false;
+        int? rotation = null;
         string? connectionString = null;
         var dbMaxPoolSize = PublishingDataServiceCollectionExtensions.DefaultMaxPoolSize;
         string? suite = null;
@@ -1069,6 +1103,11 @@ sealed record RunnerOptions(
                     break;
                 case "--reverse-order":
                     reverseOrder = true;
+                    break;
+                case "--rotation":
+                    if (++i >= args.Length || !int.TryParse(args[i], out var shift) || shift is < 0 or > 2)
+                        throw new ArgumentException("--rotation must be 0, 1 or 2.");
+                    rotation = shift;
                     break;
                 case "--connection-string" when i + 1 < args.Length:
                     connectionString = args[++i];
@@ -1087,8 +1126,10 @@ sealed record RunnerOptions(
         }
 
         suite ??= string.IsNullOrWhiteSpace(connectionString) ? "inmemory" : "db";
-        if (suite is not ("inmemory" or "db" or "validation" or "data" or "all"))
-            throw new ArgumentException($"Unsupported --suite '{suite}'. Use: inmemory, db, validation, data, all.");
+        if (suite is not ("inmemory" or "db" or "validation" or "data" or "comparison" or "all"))
+            throw new ArgumentException($"Unsupported --suite '{suite}'. Use: inmemory, db, validation, data, comparison, all.");
+        if (suite != "comparison" && rotation is not null)
+            throw new ArgumentException("--rotation requires --suite comparison.");
 
         var laraNetDll = positional.Count > 0 ? positional[0] : throw new ArgumentException("Pass path to PoC.App.dll as arg 0");
         string minimalDll;
@@ -1127,6 +1168,7 @@ sealed record RunnerOptions(
             durationSeconds,
             connectionString,
             dbMaxPoolSize,
-            suite);
+            suite,
+            rotation ?? 0);
     }
 }

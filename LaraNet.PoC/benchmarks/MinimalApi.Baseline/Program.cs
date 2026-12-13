@@ -77,8 +77,14 @@ app.MapGet("/_diagnostics/gc", () =>
 });
 
 // Database pool & SQL diagnostics endpoint for benchmark harness
-app.MapGet("/_diagnostics/db", (DbDiagnosticsTracker tracker) =>
-    Results.Json(tracker.Snapshot(), PublishingJsonContext.Default.DbDiagnosticsSnapshot));
+app.MapGet("/_diagnostics/db", (HttpContext context, DbDiagnosticsTracker tracker) =>
+{
+    context.Response.Headers["X-Data-Mode"] = "minimal";
+    return Results.Json(tracker.Snapshot(), PublishingJsonContext.Default.DbDiagnosticsSnapshot);
+});
+
+if (!string.IsNullOrWhiteSpace(connectionString))
+    app.MapPublishingEndpoints();
 
 // Scenario 2: Parameterized JSON Read
 app.MapGet("/api/v1/users/{id:int}", (int id, IUserService users) =>
