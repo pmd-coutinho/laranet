@@ -4,14 +4,14 @@ Laravel-inspired .NET 10 web framework Proof of Concept built directly on raw Ke
 
 ## Next milestone
 
-The [M1 database retest](docs/decisions/2026-12-13-m1-persistent-posts.md#retest-results) passed. M2 compares successful draft creation with rejected form requests. The [roadmap](ROADMAP.md) tracks the remaining milestones.
+The [M1 database retest](docs/decisions/2026-12-13-m1-persistent-posts.md#retest-results) passed. The [M2 comparison](docs/decisions/2026-12-13-m2-form-requests.md) also passed. Next, M3 tests whether a few typed query helpers justify a separate package on top of EF Core. The [roadmap](ROADMAP.md) tracks the remaining milestones.
 
 ## Solution Structure
 
 - `src/LaraNet.Core` — Transport (`ServerBootstrap`, `FrameworkHttpApplication`), HTTP abstractions (`Request`, `Response`, `IMiddleware`, `HttpKernel`), `RadixRouter` & fluent route groups, two-phase `ServiceProvider`, `AppConfig`, and `Application` builder.
 - `src/LaraNet.Generators` — `netstandard2.0` Roslyn `IIncrementalGenerator` emitting static zero-reflection action dispatchers, DI/route/body parameter binding, and compile-time diagnostics (`LN001`–`LN003`).
 - `src/PoC.Data` — Framework-agnostic EF Core + PostgreSQL persistence layer (`PublishingDbContext`, migrations, repeatable seeder, `IPostStore`, `EfPostStore`, `InMemoryPostStore`, `DbDiagnosticsTracker`, and shared JSON contracts).
-- `src/PoC.App` — Sample Laravel-structured application implementing in-memory control scenarios and M1 persistent post endpoints.
+- `src/PoC.App` — Sample Laravel-structured application implementing in-memory control scenarios and validated, persistent post endpoints.
 - `tests/LaraNet.Tests` — xUnit unit & live Kestrel integration test suite.
 - `benchmarks/MinimalApi.Baseline` — Equivalent stock ASP.NET Core Minimal APIs baseline app.
 - `benchmarks/LaraNet.Benchmarks` — BenchmarkDotNet microbenchmarks (`RadixRouter` & `HttpKernel`).

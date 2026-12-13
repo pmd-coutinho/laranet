@@ -1,17 +1,19 @@
 # LaraNet feasibility roadmap
 
-**Next decision — can we reject invalid drafts consistently before touching PostgreSQL?** Build one small publishing API and evolve it through the milestones. A developer creates a draft, edits it, publishes it and sends one notification. Each step should leave a working application and enough evidence to decide what to keep.
+**Next decision — do typed EF Core helpers save enough work to maintain a separate package?** Build one small publishing API and evolve it through the milestones. A developer creates a draft, edits it, publishes it and sends one notification. Each step should leave a working application and enough evidence to decide what to keep.
 
 ## Where we are
 
-The [M1 retest](docs/decisions/2026-12-13-m1-persistent-posts.md#retest-results) passed all 27 paired comparisons. Median throughput ranged from 97.5% to 104.5% of Minimal API. The highest median P99 ratio was 1.06×. Post lookup hits added 155–209 B/request across the three load levels, while misses and creates allocated less. Keep the [in-memory controls](BENCHMARK_REPORT.md#62-phase-2-sustained-load-benchmark-phase-1-vs-phase-2-vs-minimal-api) separate from the database comparisons.
+The [M1 retest](docs/decisions/2026-12-13-m1-persistent-posts.md#retest-results) passed all 27 paired comparisons. Median throughput ranged from 97.5% to 104.5% of Minimal API. The highest median P99 ratio was 1.06×. Post lookup hits added 155–209 B/request across the three load levels, while misses and creates allocated less. Keep the [original in-memory controls](BENCHMARK_REPORT.md#62-phase-2-sustained-load-benchmark-phase-1-vs-phase-2-vs-minimal-api) separate from the database comparisons.
+
+The [M2 comparison](docs/decisions/2026-12-13-m2-form-requests.md#paired-http-results) passed at 16 and 32 workers. Invalid fields and malformed JSON executed zero SQL commands. Successful writes added 310–311 B/request (+1.9%) over Minimal API. Keep the typed form request, keep EF Core as the default and test the optional data helpers against direct EF Core in M3.
 
 | Milestone | What we decide | Status |
 |---|---|---|
-| M0 · HTTP baseline | Is the comparison repeatable? | Initial evidence collected |
+| M0 · HTTP baseline | Is the comparison repeatable? | Passed ([M2 control runs](docs/decisions/2026-12-13-m2-form-requests.md#paired-http-results)) |
 | M1 · Persistent posts | Does the kernel hold up across real async I/O? | Passed on retest ([decision](docs/decisions/2026-12-13-m1-persistent-posts.md)) |
-| M2 · Form requests | Can we make invalid requests predictable and easy to handle? | In progress |
-| M3 · Data access | Is an Eloquent-style API worth maintaining? | Experiment |
+| M2 · Form requests | Can we make invalid requests predictable and easy to handle? | Passed ([decision](docs/decisions/2026-12-13-m2-form-requests.md)) |
+| M3 · Data access | Is an Eloquent-style API worth maintaining? | Next experiment |
 | M4 · Access policies | Can different users safely share a long-running process? | Planned |
 | M5 · Publishing | Can a background worker deliver an effect reliably? | Planned |
 | M6 · Second application | Can someone use LaraNet outside this repository? | Planned |
@@ -21,8 +23,8 @@ Update each status with a link to a [decision record](#decision-record) when the
 
 ## M0 · Establish a repeatable HTTP baseline
 
-- [ ] Keep the existing health, user read and three-middleware create scenarios unchanged as controls. Run the [Release tests and HTTP comparison](README.md#run-benchmarks) three times. Save the raw tables and identify the revision, machine, SDK, GC mode, worker count and durations.
-- [ ] Record the median and range for each scenario. Alternate host order with `--reverse-order` before interpreting a small lead as significant.
+- [x] Keep the existing health, user read and three-middleware create scenarios unchanged as controls. Run the [Release tests and HTTP comparison](README.md#run-benchmarks) three times. Save the raw tables and identify the revision, machine, SDK, GC mode, worker count and durations.
+- [x] Record the median and range for each scenario. Alternate host order with `--reverse-order` before interpreting a small lead as significant.
 
 **Pass** when response checks pass, every run has zero unexpected errors and the controls meet the [comparison rules](#comparison-rules). If results change direction with run order, report parity or uncertainty. Investigate noise before optimizing further.
 
@@ -40,9 +42,9 @@ Start with PostgreSQL and EF Core as the proposed reference stack. Keep database
 
 ## M2 · Validate and render errors consistently
 
-- [ ] Introduce one typed form request for draft creation. Require a title and valid slug. Centralize field errors and map malformed JSON to 400, invalid fields to 422 and duplicate slugs to 409.
-- [ ] Exercise the generated dispatcher over HTTP. Test empty, malformed, invalid, valid and conflicting bodies. Confirm an unexpected exception produces a generic 500 and a correlated server log.
-- [ ] Implement the same validation rules in the baseline. Compare valid and invalid requests separately.
+- [x] Introduce one typed form request for draft creation. Require a title and valid slug. Centralize field errors and map malformed JSON to 400, invalid fields to 422 and duplicate slugs to 409.
+- [x] Exercise the generated dispatcher over HTTP. Test empty, malformed, invalid, valid and conflicting bodies. Confirm an unexpected exception produces a generic 500 and a correlated server log.
+- [x] Implement the same validation rules in the baseline. Compare valid and invalid requests separately.
 
 **Pass** when malformed and invalid input never reaches the write path, concurrent conflicts remain correct and controllers contain no repeated parsing or error formatting. If a normal typed validator is enough, keep that simpler API.
 

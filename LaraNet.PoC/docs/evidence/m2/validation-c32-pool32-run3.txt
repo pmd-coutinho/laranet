@@ -1,0 +1,38 @@
+=== LaraNet PoC Sustained Load Benchmark ===
+Suite: validation | Order: LaraNet -> Minimal API | DB Pool: 32
+Concurrency: 32 | Warmup: 3s | Duration: 8s per scenario
+
+--- Starting LaraNet PoC on port 18080 ---
+LaraNet PoC running on http://localhost:18080 (Press Ctrl+C to stop)
+  LaraNet PoC passed all response checks.
+  Running DB 3 (POST /api/v1/posts draft create) (warmup 3s + load 8s)... 26,176 req/s | P99=5.83ms | 16,534 B/req | GC=47/0/0 | err=0 | cmd=0.83ms (1.00 cmd/req) | wait=0.00ms
+  Running M2 invalid fields (422) (warmup 3s + load 8s)... 106,228 req/s | P99=1.55ms | 1,000 B/req | GC=11/0/0 | err=0 | cmd=0.00ms (0.00 cmd/req) | wait=0.00ms
+  Running M2 malformed JSON (400) (warmup 3s + load 8s)... 71,681 req/s | P99=1.59ms | 4,416 B/req | GC=34/0/0 | err=0 | cmd=0.00ms (0.00 cmd/req) | wait=0.00ms
+--- Starting Minimal API Baseline on port 18081 ---
+Minimal API Baseline running on http://localhost:18081
+  Minimal API Baseline passed all response checks.
+  Running DB 3 (POST /api/v1/posts draft create) (warmup 3s + load 8s)... 26,913 req/s | P99=5.84ms | 16,188 B/req | GC=46/0/0 | err=0 | cmd=0.81ms (1.00 cmd/req) | wait=0.00ms
+  Running M2 invalid fields (422) (warmup 3s + load 8s)... 110,143 req/s | P99=1.45ms | 1,008 B/req | GC=11/0/0 | err=0 | cmd=0.00ms (0.00 cmd/req) | wait=0.00ms
+  Running M2 malformed JSON (400) (warmup 3s + load 8s)... 68,888 req/s | P99=1.76ms | 4,520 B/req | GC=33/0/0 | err=0 | cmd=0.00ms (0.00 cmd/req) | wait=0.00ms
+
+=== SIDE-BY-SIDE COMPARISON ===
+
+| Scenario | Engine | Req/sec | Lara/Ref | P50 (ms) | P95 (ms) | P99 (ms) | P99 Ratio | Alloc/Req (B) | Alloc Delta | GC (G0/G1/G2) | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|
+| DB 3 (POST /api/v1/posts draft create) | Minimal API | 26,913 | baseline | 1.02 | 2.13 | 5.84 | baseline | 16,188 | baseline | 46/0/0 | 0 |
+| DB 3 (POST /api/v1/posts draft create) | **LaraNet PoC** | **26,176** | **97.3%** | 1.05 | 2.21 | 5.83 | 0.999x | 16,534 | +346 B (+2.1%) | 47/0/0 | 0 |
+| M2 invalid fields (422) | Minimal API | 110,143 | baseline | 0.27 | 0.40 | 1.45 | baseline | 1,008 | baseline | 11/0/0 | 0 |
+| M2 invalid fields (422) | **LaraNet PoC** | **106,228** | **96.4%** | 0.28 | 0.42 | 1.55 | 1.070x | 1,000 | -8 B (-0.8%) | 11/0/0 | 0 |
+| M2 malformed JSON (400) | Minimal API | 68,888 | baseline | 0.39 | 0.93 | 1.76 | baseline | 4,520 | baseline | 33/0/0 | 0 |
+| M2 malformed JSON (400) | **LaraNet PoC** | **71,681** | **104.1%** | 0.38 | 0.90 | 1.59 | 0.906x | 4,416 | -104 B (-2.3%) | 34/0/0 | 0 |
+
+=== DATABASE TIMING & POOL BREAKDOWN ===
+
+| Scenario | Engine | Cmds/Req | Mean Req (ms) | Command/Req (ms) | Queue/Req (ms) | Other/Req (ms) | Pool Waits | Timeouts |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| DB 3 (POST /api/v1/posts draft create) | Minimal API | 1.00 | 1.189 | 0.809 | 0.000 | 0.380 | 0 | 0 |
+| DB 3 (POST /api/v1/posts draft create) | **LaraNet PoC** | 1.00 | 1.222 | 0.835 | 0.000 | 0.387 | 0 | 0 |
+| M2 invalid fields (422) | Minimal API | 0.00 | 0.290 | 0.000 | 0.000 | 0.290 | 0 | 0 |
+| M2 invalid fields (422) | **LaraNet PoC** | 0.00 | 0.301 | 0.000 | 0.000 | 0.301 | 0 | 0 |
+| M2 malformed JSON (400) | Minimal API | 0.00 | 0.464 | 0.000 | 0.000 | 0.464 | 0 | 0 |
+| M2 malformed JSON (400) | **LaraNet PoC** | 0.00 | 0.446 | 0.000 | 0.000 | 0.446 | 0 | 0 |
