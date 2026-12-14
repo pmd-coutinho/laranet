@@ -142,6 +142,15 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
         parameterOptions: SymbolDisplayParameterOptions.IncludeType,
         miscellaneousOptions: SymbolDisplayMiscellaneousOptions.UseSpecialTypes);
 
+    /// <summary>Step names for tests that check incremental caching (GeneratorDriverOptions.TrackIncrementalGeneratorSteps).</summary>
+    public static class TrackingNames
+    {
+        public const string Endpoints = nameof(Endpoints);
+        public const string JsonContexts = nameof(JsonContexts);
+        public const string ConventionServices = nameof(ConventionServices);
+        public const string Combined = nameof(Combined);
+    }
+
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var methodCandidates = context.SyntaxProvider
@@ -149,13 +158,15 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
                 predicate: static (node, _) => node is MethodDeclarationSyntax m && m.AttributeLists.Count > 0,
                 transform: static (ctx, _) => ExtractEndpoints(ctx))
             .Where(static res => res is not null)
-            .Select(static (res, _) => res!.Value);
+            .Select(static (res, _) => res!.Value)
+            .WithTrackingName(TrackingNames.Endpoints);
 
         var jsonContextCandidates = context.SyntaxProvider
             .CreateSyntaxProvider(
                 predicate: static (node, _) => node is ClassDeclarationSyntax c && c.AttributeLists.Count > 0,
                 transform: static (ctx, _) => ExtractJsonContextEntries(ctx))
-            .Where(static entries => !entries.IsDefaultOrEmpty);
+            .Where(static entries => !entries.IsEmpty)
+            .WithTrackingName(TrackingNames.JsonContexts);
 
         // Route model binders and resource policies declared in this compilation: they feed LN005
         // (a model type with a binder) and the registrations RegisterControllers adds by convention.
@@ -163,19 +174,21 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
             .CreateSyntaxProvider(
                 predicate: static (node, _) => node is TypeDeclarationSyntax { BaseList: not null },
                 transform: static (ctx, _) => ExtractConventionServices(ctx))
-            .Where(static services => !services.IsDefaultOrEmpty);
+            .Where(static services => !services.IsEmpty)
+            .WithTrackingName(TrackingNames.ConventionServices);
 
         var combined = methodCandidates.Collect()
             .Combine(jsonContextCandidates.Collect())
-            .Combine(conventionServices.Collect());
+            .Combine(conventionServices.Collect())
+            .WithTrackingName(TrackingNames.Combined);
 
         context.RegisterSourceOutput(combined, static (spc, pair) => EmitAll(spc, pair.Left.Left, pair.Left.Right, pair.Right));
     }
 
-    private static ImmutableArray<ConventionService> ExtractConventionServices(GeneratorSyntaxContext ctx)
+    private static EquatableArray<ConventionService> ExtractConventionServices(GeneratorSyntaxContext ctx)
     {
         if (ctx.SemanticModel.GetDeclaredSymbol(ctx.Node) is not INamedTypeSymbol type || type.IsAbstract)
-            return ImmutableArray<ConventionService>.Empty;
+            return EquatableArray<ConventionService>.Empty;
 
         // Only a concrete, non-generic class the generated registry can name and DI can construct is registered.
         var registrable = type.TypeKind == TypeKind.Class &&
@@ -224,24 +237,24 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
         return false;
     }
 
-    private static ImmutableArray<JsonTypeInfoEntry> ExtractJsonContextEntries(GeneratorSyntaxContext ctx)
+    private static EquatableArray<JsonTypeInfoEntry> ExtractJsonContextEntries(GeneratorSyntaxContext ctx)
     {
         if (ctx.Node is not ClassDeclarationSyntax classSyntax)
-            return ImmutableArray<JsonTypeInfoEntry>.Empty;
+            return EquatableArray<JsonTypeInfoEntry>.Empty;
 
         if (ctx.SemanticModel.GetDeclaredSymbol(classSyntax) is not INamedTypeSymbol classSymbol)
-            return ImmutableArray<JsonTypeInfoEntry>.Empty;
+            return EquatableArray<JsonTypeInfoEntry>.Empty;
 
         if (!IsAccessibleFromAssembly(classSymbol))
-            return ImmutableArray<JsonTypeInfoEntry>.Empty;
+            return EquatableArray<JsonTypeInfoEntry>.Empty;
 
         var jsonContextBase = ctx.SemanticModel.Compilation.GetTypeByMetadataName(JsonSerializerContextFqn);
         var jsonSerializableAttr = ctx.SemanticModel.Compilation.GetTypeByMetadataName(JsonSerializableAttributeFqn);
         if (jsonContextBase is null || jsonSerializableAttr is null)
-            return ImmutableArray<JsonTypeInfoEntry>.Empty;
+            return EquatableArray<JsonTypeInfoEntry>.Empty;
 
         if (!InheritsFromOrEquals(classSymbol, jsonContextBase))
-            return ImmutableArray<JsonTypeInfoEntry>.Empty;
+            return EquatableArray<JsonTypeInfoEntry>.Empty;
 
         var contextFqn = classSymbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
         var builder = ImmutableArray.CreateBuilder<JsonTypeInfoEntry>();
@@ -437,7 +450,7 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
                 {
                     var isForm = nonNullType.IsReferenceType && formRequest is not null &&
                         nonNullType.AllInterfaces.Contains(formRequest, SymbolEqualityComparer.Default);
-                    var requiredMembers = isForm ? FormRequiredMembers.Collect(nonNullType) : default;
+                    var requiredMembers = isForm ? FormRequiredMembers.Collect(nonNullType, ctx.SemanticModel.Compilation.Assembly) : default;
                     paramBindings.Add(new ParamBinding(param.Name, paramTypeFqn, ParamSource.Body, string.Empty, isNullable, isForm, requiredMembers));
                     continue;
                 }
@@ -805,8 +818,8 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
     private static void EmitAll(
         SourceProductionContext spc,
         ImmutableArray<ExtractionResult> results,
-        ImmutableArray<ImmutableArray<JsonTypeInfoEntry>> jsonEntries,
-        ImmutableArray<ImmutableArray<ConventionService>> conventionBatches)
+        ImmutableArray<EquatableArray<JsonTypeInfoEntry>> jsonEntries,
+        ImmutableArray<EquatableArray<ConventionService>> conventionBatches)
     {
         var conventionServices = conventionBatches.SelectMany(static b => b).Distinct().ToList();
         var binderModels = new HashSet<string>(
@@ -1126,7 +1139,7 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
                         sb.AppendLine("        }");
                         sb.AppendLine($"        if (FormRequest.Validate({localVar}) is {{ }} {localVar}Error) return {localVar}Error;");
                         if (p.RequiredMembers.Length > 0)
-                            EmitRequiredMemberCheck(sb, requiredMemberFields, $"{dispatcherName}_{p.Name}", localVar, p, jsonTypeInfoExpr);
+                            EmitRequiredMemberCheck(sb, requiredMemberFields, dispatcherName, localVar, p, jsonTypeInfoExpr);
                         argNames.Add(localVar);
                         break;
                     case ParamSource.Service:
@@ -1176,7 +1189,14 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
             sb.AppendLine();
         }
 
-        sb.Append(requiredMemberFields);
+        if (requiredMemberFields.Length > 0)
+        {
+            // Nested, so a field can never collide with a dispatcher method name.
+            sb.AppendLine("    private static class FormRequiredMembers");
+            sb.AppendLine("    {");
+            sb.Append(requiredMemberFields);
+            sb.AppendLine("    }");
+        }
         sb.AppendLine("}");
         sb.AppendLine();
 
@@ -1346,17 +1366,19 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
     /// per member. The JSON names are resolved from the body's serializer options on the first failure and cached
     /// in a static field, because the naming policy is a runtime value.
     /// </summary>
-    private static void EmitRequiredMemberCheck(StringBuilder sb, StringBuilder fields, string fieldPrefix, string localVar, ParamBinding p, string? jsonTypeInfoExpr)
+    private static void EmitRequiredMemberCheck(StringBuilder sb, StringBuilder fields, string dispatcherName, string localVar, ParamBinding p, string? jsonTypeInfoExpr)
     {
-        var field = $"{fieldPrefix}_RequiredMembers";
+        // "F{n}_" makes every name unique: n is digits only and ends at the first underscore.
+        var index = fields.ToString().Count(static c => c == '\n') / 4;
+        var fieldName = $"F{index}_{dispatcherName}_{p.Name}";
+        var field = $"FormRequiredMembers.{fieldName}";
         var options = jsonTypeInfoExpr is null ? "null" : $"static () => {jsonTypeInfoExpr}.Options";
         var clrNames = string.Join(", ", p.RequiredMembers.AsEnumerable().Select(static m => SymbolDisplay.FormatLiteral(m.ClrName, true)));
         var jsonNames = string.Join(", ", p.RequiredMembers.AsEnumerable().Select(static m => m.JsonName is null ? "null" : SymbolDisplay.FormatLiteral(m.JsonName, true)));
-        fields.AppendLine($"    private static readonly global::LaraNet.Core.Http.FormRequiredMembers {field} = new(");
-        fields.AppendLine($"        {options},");
-        fields.AppendLine($"        new string[] {{ {clrNames} }},");
-        fields.AppendLine($"        new string?[] {{ {jsonNames} }});");
-        fields.AppendLine();
+        fields.AppendLine($"        internal static readonly global::LaraNet.Core.Http.FormRequiredMembers {fieldName} = new(");
+        fields.AppendLine($"            {options},");
+        fields.AppendLine($"            new string[] {{ {clrNames} }},");
+        fields.AppendLine($"            new string?[] {{ {jsonNames} }});");
 
         var tests = p.RequiredMembers.AsEnumerable().Select(m => $"{localVar}.{FormRequiredMembers.Identifier(m.ClrName)} is null").ToList();
         sb.AppendLine($"        if ({string.Join(" || ", tests)})");
@@ -1394,12 +1416,12 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
         string ControllerShortName,
         string MethodName,
         ReturnKind ReturnKind,
-        ImmutableArray<ParamBinding> Parameters,
-        ImmutableArray<string> Middlewares,
+        EquatableArray<ParamBinding> Parameters,
+        EquatableArray<string> Middlewares,
         string MethodKey,
         LocationInfo Location,
-        ImmutableArray<string> UnboundRouteParams,
-        ImmutableArray<PolicyCheck> Policies);
+        EquatableArray<string> UnboundRouteParams,
+        EquatableArray<PolicyCheck> Policies);
 
     /// <summary>One [Can&lt;TUser&gt;] check: the policy is IResourcePolicy&lt;UserTypeFqn, ResourceTypeFqn&gt;.</summary>
     private readonly record struct PolicyCheck(string UserTypeFqn, string Ability, int ParameterIndex, string ResourceTypeFqn);
@@ -1426,6 +1448,8 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
         public Location ToLocation() => Location.Create(FilePath, Span, Lines);
     }
 
+    // Location (not LocationInfo) so the diagnostic stays in source: #pragma and the IDE apply to it. A
+    // SourceLocation compares equal while its file is unchanged, because the driver reuses the syntax tree.
     private readonly record struct DiagnosticInfo(
         DiagnosticKind Kind,
         Location Location,
@@ -1437,7 +1461,7 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
         string Arg5 = "");
 
     private readonly record struct ExtractionResult(
-        ImmutableArray<EndpointModel> Endpoints,
-        ImmutableArray<DiagnosticInfo> Diagnostics,
-        ImmutableArray<EndpointModel> DiagnosticOnlyEndpoints);
+        EquatableArray<EndpointModel> Endpoints,
+        EquatableArray<DiagnosticInfo> Diagnostics,
+        EquatableArray<EndpointModel> DiagnosticOnlyEndpoints);
 }
