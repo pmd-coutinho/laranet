@@ -15,7 +15,7 @@ namespace LaraNet.Core.Http;
 /// </summary>
 public sealed class Request
 {
-    private static readonly JsonSerializerOptions DefaultJsonOptions = new(JsonSerializerDefaults.Web);
+    internal static readonly JsonSerializerOptions DefaultJsonOptions = new(JsonSerializerDefaults.Web);
 
     private string _method = string.Empty;
     private string _path = string.Empty;

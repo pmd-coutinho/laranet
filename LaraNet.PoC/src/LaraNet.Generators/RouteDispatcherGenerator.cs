@@ -427,7 +427,8 @@ public sealed class RouteDispatcherGenerator : IIncrementalGenerator
                 {
                     var isForm = nonNullType.IsReferenceType && formRequest is not null &&
                         nonNullType.AllInterfaces.Contains(formRequest, SymbolEqualityComparer.Default);
-                    paramBindings.Add(new ParamBinding(param.Name, paramTypeFqn, ParamSource.Body, string.Empty, isNullable, isForm));
+                    var requiredMembers = isForm ? FormRequiredMembers.Collect(nonNullType) : default;
+                    paramBindings.Add(new ParamBinding(param.Name, paramTypeFqn, ParamSource.Body, string.Empty, isNullable, isForm, requiredMembers));
                     continue;
                 }
 
@@ -945,6 +946,7 @@ public sealed class RouteDispatcherGenerator : IIncrementalGenerator
         sb.AppendLine("    private static readonly Response MissingModel = Response.NotFound().Freeze();");
 
         var emittedDispatchers = new HashSet<string>(StringComparer.Ordinal);
+        var requiredMemberFields = new StringBuilder();
         foreach (var ep in allEndpoints)
         {
             var dispatcherName = $"{ep.ControllerShortName}_{ep.MethodName}";
@@ -1108,6 +1110,8 @@ public sealed class RouteDispatcherGenerator : IIncrementalGenerator
                         sb.AppendLine("            return FormRequest.BodyReadFailure(ex.StatusCode);");
                         sb.AppendLine("        }");
                         sb.AppendLine($"        if (FormRequest.Validate({localVar}) is {{ }} {localVar}Error) return {localVar}Error;");
+                        if (p.RequiredMembers.Length > 0)
+                            EmitRequiredMemberCheck(sb, requiredMemberFields, $"{dispatcherName}_{p.Name}", localVar, p, jsonTypeInfoExpr);
                         argNames.Add(localVar);
                         break;
                     case ParamSource.Service:
@@ -1153,6 +1157,7 @@ public sealed class RouteDispatcherGenerator : IIncrementalGenerator
             sb.AppendLine();
         }
 
+        sb.Append(requiredMemberFields);
         sb.AppendLine("}");
         sb.AppendLine();
 
@@ -1260,6 +1265,34 @@ public sealed class RouteDispatcherGenerator : IIncrementalGenerator
         InvalidPolicyArguments
     }
 
+    /// <summary>
+    /// After Validate() succeeds, a null non-nullable member of an IFormRequest body is a 422 with the framework's
+    /// "The {name} field is required." message, so the action never receives it. The success path is one null test
+    /// per member. The JSON names are resolved from the body's serializer options on the first failure and cached
+    /// in a static field, because the naming policy is a runtime value.
+    /// </summary>
+    private static void EmitRequiredMemberCheck(StringBuilder sb, StringBuilder fields, string fieldPrefix, string localVar, ParamBinding p, string? jsonTypeInfoExpr)
+    {
+        var field = $"{fieldPrefix}_RequiredMembers";
+        var options = jsonTypeInfoExpr is null ? "null" : $"static () => {jsonTypeInfoExpr}.Options";
+        var clrNames = string.Join(", ", p.RequiredMembers.AsEnumerable().Select(static m => SymbolDisplay.FormatLiteral(m.ClrName, true)));
+        var jsonNames = string.Join(", ", p.RequiredMembers.AsEnumerable().Select(static m => m.JsonName is null ? "null" : SymbolDisplay.FormatLiteral(m.JsonName, true)));
+        fields.AppendLine($"    private static readonly global::LaraNet.Core.Http.FormRequiredMembers {field} = new(");
+        fields.AppendLine($"        {options},");
+        fields.AppendLine($"        new string[] {{ {clrNames} }},");
+        fields.AppendLine($"        new string?[] {{ {jsonNames} }});");
+        fields.AppendLine();
+
+        var tests = p.RequiredMembers.AsEnumerable().Select(m => $"{localVar}.{FormRequiredMembers.Identifier(m.ClrName)} is null").ToList();
+        sb.AppendLine($"        if ({string.Join(" || ", tests)})");
+        sb.AppendLine("        {");
+        sb.AppendLine($"            var {localVar}Missing = {field}.CreateErrors();");
+        for (var i = 0; i < tests.Count; i++)
+            sb.AppendLine($"            if ({tests[i]}) {field}.Add({localVar}Missing, {i});");
+        sb.AppendLine($"            return global::LaraNet.Core.Http.Response.ValidationFailed({localVar}Missing);");
+        sb.AppendLine("        }");
+    }
+
     private static string DisplayType(string fqn) => fqn.Replace("global::", string.Empty);
 
     private static string? BinderServiceFqn(ParamBinding p) => p.Source switch
@@ -1276,7 +1309,8 @@ public sealed class RouteDispatcherGenerator : IIncrementalGenerator
 
     private readonly record struct JsonTypeInfoEntry(string TargetTypeFqn, string JsonTypeInfoExpression);
 
-    private readonly record struct ParamBinding(string Name, string TypeFqn, ParamSource Source, string RouteKey, bool IsNullable, bool IsForm = false);
+    private readonly record struct ParamBinding(string Name, string TypeFqn, ParamSource Source, string RouteKey, bool IsNullable, bool IsForm = false,
+        EquatableArray<FormRequiredMember> RequiredMembers = default);
 
     private readonly record struct EndpointModel(
         string HttpMethod,

@@ -265,7 +265,15 @@ public Response Store([FromBody] CreateIssueRequest form, IIssueStore store)
     => ... store.Create(form.Title.Trim(), form.Description) ...;
 ```
 
-Declare a field that `Validate()` requires as non-nullable (`string Title`), because that is what the action receives, so it needs no `!`. The annotation is not enforced while reading the JSON: a missing or `null` value still arrives as `null`, so `Validate()` must check for it (`string.IsNullOrWhiteSpace` does) and answers 422 with your message. Do not turn on `RespectNullableAnnotations` in the JSON options; with it, a missing required field becomes a 400 `Invalid JSON request payload.` instead of your 422.
+A non-nullable reference-type member (`string Title`) is never `null` in the action. System.Text.Json does not enforce nullable annotations, so a missing or `null` JSON value still arrives as `null`; after `Validate()` returns no errors, the dispatcher checks every such member and answers 422 with one entry per `null` member, in declaration order:
+
+```json
+{"errors":{"title":["The title field is required."]}}
+```
+
+`Validate()` runs first, so when it returns errors only its messages are sent. Check a member there to give it your own message, and keep in mind that `Validate()` itself can still see `null` (`string.IsNullOrWhiteSpace` handles it). The key is the JSON property name the body was read with: `[JsonPropertyName]` if present, otherwise your context's naming policy (`title` with camelCase, `display_name` with snake_case), resolved once on the first failure. The check covers the public properties JSON can set, including record positional properties and those of a base type; nullable (`string?`) and value-type members are optional, and members in a `#nullable disable` context are not checked. Nested objects and collection elements are not checked: validate them in `Validate()`.
+
+Do not turn on `RespectNullableAnnotations` in the JSON options; with it, a missing required field becomes a 400 `Invalid JSON request payload.` instead of a 422 that names the field.
 
 The generated dispatcher returns these responses without calling the action:
 
@@ -274,8 +282,9 @@ The generated dispatcher returns these responses without calling the action:
 | Content type is not JSON | 415 | `{"error":"Expected a JSON content type."}` |
 | Empty body, malformed JSON, trailing data, wrong field types or `null` | 400 | `{"error":"Invalid JSON request payload."}` |
 | `Validate()` returns errors | 422 | `{"errors":{"title":["The title field is required."]}}` |
+| A non-nullable reference-type member is `null` after `Validate()` passes | 422 | `{"errors":{"title":["The title field is required."]}}` |
 
-A `[FromBody]` type that does not implement `IFormRequest` gets the same 415 and 400 handling but no validation. Parameters are bound in declaration order, which decides which check wins. Put `[FromBody]` before a route-bound model to return 422 before 404, and before services that are expensive to construct (a DbContext, for example) to reject malformed requests before those services are resolved.
+A `[FromBody]` type that does not implement `IFormRequest` gets the same 415 and 400 handling but no validation and no `null` check: a missing member arrives as `null` whatever its annotation. Implement `IFormRequest` (with a `Validate()` that returns `null`) to get the check. Parameters are bound in declaration order, which decides which check wins. Put `[FromBody]` before a route-bound model to return 422 before 404, and before services that are expensive to construct (a DbContext, for example) to reject malformed requests before those services are resolved.
 
 ## Route model binding
 
