@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -22,17 +23,19 @@ internal static class FormRequiredMembers
 
     /// <summary>
     /// The members the dispatcher checks for null after Validate(): every property or field of the body type that
-    /// System.Text.Json can set, that the generated code can read, and whose most-derived declaration is a
+    /// System.Text.Json can set, that the generated code can read, and whose deciding declaration is a
     /// non-nullable reference type. Base type first, then declaration order.
     /// JSON can set a member when it is
-    /// - a property with a public setter or init accessor, or with any setter and [JsonInclude];
-    /// - a public non-readonly field (IncludeFields is a runtime option) or a [JsonInclude] field;
-    /// - any of those, or a getter-only property or readonly field, matched by a parameter of the constructor
-    ///   JSON uses: the [JsonConstructor] one at any accessibility, otherwise any public one.
+    /// - a public property with a public setter or init accessor, or a property with any setter and [JsonInclude];
+    /// - a [JsonInclude] field that is not readonly (plain public fields are skipped: IncludeFields is off by default);
+    /// - a public or [JsonInclude] property, or a [JsonInclude] field, matched by a parameter of the constructor JSON
+    ///   uses: the [JsonConstructor] one at any accessibility; otherwise the public parameterless one (no parameters
+    ///   bind); otherwise the only public one; otherwise none.
     /// Skipped: nullable or oblivious annotations, value types, [JsonIgnore] (Always), [JsonExtensionData],
-    /// indexers, statics and members a non-public declaration hides from JSON.
-    /// The first declaration of a name, walking from the most-derived type, decides: an override that
-    /// tightens a nullable base member is required, and a `new string? Name` hiding a required one is not.
+    /// indexers and statics.
+    /// The deciding declaration of a name is the first one JSON sees walking from the most-derived type (public or
+    /// [JsonInclude]): an override that tightens a nullable base member is required, a `new string? Name` hiding a
+    /// required one is not, and a `private new` member leaves the base property in play.
     /// </summary>
     public static EquatableArray<FormRequiredMember> Collect(ITypeSymbol formType, IAssemblySymbol within)
     {
@@ -52,6 +55,10 @@ internal static class FormRequiredMembers
             {
                 if (member is not (IPropertySymbol or IFieldSymbol) || member.IsStatic || member.IsImplicitlyDeclared ||
                     member is IPropertySymbol { IsIndexer: true } || deciding.ContainsKey(member.Name))
+                    continue;
+                // JSON does not see a non-public declaration without [JsonInclude]; it binds the next one of that
+                // name (a `private new` member leaves the public base property in play).
+                if (member.DeclaredAccessibility != Accessibility.Public && !HasAttribute(member, JsonIncludeAttributeFqn))
                     continue;
                 deciding[member.Name] = member;
             }
@@ -94,7 +101,8 @@ internal static class FormRequiredMembers
                 if (field.IsConst || !field.Type.IsReferenceType || field.NullableAnnotation != NullableAnnotation.NotAnnotated ||
                     !IsAccessible(field, within))
                     return false;
-                return byConstructor || !field.IsReadOnly;
+                // System.Text.Json reads a field only with [JsonInclude] (or IncludeFields, which is not checked).
+                return include && (byConstructor || !field.IsReadOnly);
             default:
                 return false;
         }
@@ -112,13 +120,25 @@ internal static class FormRequiredMembers
         };
 
     // System.Text.Json binds parameters to members by name, ignoring case.
+    // The constructor System.Text.Json uses: the [JsonConstructor] one at any accessibility; otherwise the public
+    // parameterless one (then no parameters bind); otherwise the only public one; otherwise none.
     private static HashSet<string> ConstructorParameters(INamedTypeSymbol type)
     {
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var marked = type.InstanceConstructors.Where(static c => HasAttribute(c, JsonConstructorAttributeFqn)).ToList();
-        var constructors = marked.Count > 0
-            ? marked
-            : type.InstanceConstructors.Where(static c => c.DeclaredAccessibility == Accessibility.Public).ToList();
-        return new HashSet<string>(constructors.SelectMany(static c => c.Parameters).Select(static p => p.Name), StringComparer.OrdinalIgnoreCase);
+        IMethodSymbol? constructor = null;
+        if (marked.Count == 1)
+            constructor = marked[0];
+        else if (marked.Count == 0)
+        {
+            var publicConstructors = type.InstanceConstructors.Where(static c => c.DeclaredAccessibility == Accessibility.Public).ToList();
+            constructor = publicConstructors.FirstOrDefault(static c => c.Parameters.Length == 0)
+                          ?? (publicConstructors.Count == 1 ? publicConstructors[0] : null);
+        }
+
+        foreach (var parameter in constructor?.Parameters ?? ImmutableArray<IParameterSymbol>.Empty)
+            names.Add(parameter.Name);
+        return names;
     }
 
     /// <summary>The member access for generated code, escaped when the name is a keyword.</summary>

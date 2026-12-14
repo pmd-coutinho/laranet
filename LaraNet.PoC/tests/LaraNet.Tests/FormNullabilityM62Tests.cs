@@ -102,7 +102,7 @@ public sealed class M62IncludeFieldForm : IFormRequest
     public Dictionary<string, string[]>? Validate() => null;
 }
 
-// The web defaults do not include fields, so JSON never sets this one: it stays null, and that is a 422 too.
+// JSON does not read fields without [JsonInclude] (IncludeFields is off), so this one is not checked (N3).
 public sealed class M62PublicFieldForm : IFormRequest
 {
     public string Name = null!;
@@ -134,6 +134,27 @@ public sealed class M62RelaxedHidingForm : M62StrictBaseForm
     public new string? Name { get; set; }
 }
 
+// Two public constructors: JSON uses the parameterless one, so Name is never set and not checked (N4).
+public sealed class M62TwoConstructorForm : IFormRequest
+{
+    public M62TwoConstructorForm() { }
+    public M62TwoConstructorForm(string name) => Name = name;
+    public string Name { get; } = null!;
+    public Dictionary<string, string[]>? Validate() => null;
+}
+
+// A private `new` member is invisible to JSON, which binds the public base property: still required (N5).
+public class M62PublicBaseForm : IFormRequest
+{
+    public string Name { get; set; } = null!;
+    public Dictionary<string, string[]>? Validate() => null;
+}
+
+public sealed class M62PrivateHidingForm : M62PublicBaseForm
+{
+    private new string? Name { get; set; }
+}
+
 public sealed class M62ReviewFormsController(M62Calls calls)
 {
     private Response Name(string? name)
@@ -150,6 +171,12 @@ public sealed class M62ReviewFormsController(M62Calls calls)
 
     [Post("/m62/review/include-field")]
     public Response IncludeField([FromBody] M62IncludeFieldForm form) => Name(form.Name);
+
+    [Post("/m62/review/two-ctor")]
+    public Response TwoCtor([FromBody] M62TwoConstructorForm form) => Name(form.Name);
+
+    [Post("/m62/review/private-hide")]
+    public Response PrivateHide([FromBody] M62PrivateHidingForm form) => Name(((M62PublicBaseForm)form).Name);
 
     [Post("/m62/review/public-field")]
     public Response PublicField([FromBody] M62PublicFieldForm form) => Name(form.Name);
@@ -179,6 +206,8 @@ public sealed class FormNullabilityM62Tests
             router.Post("/m62/review/private-ctor", GeneratedDispatchers.M62ReviewFormsController_PrivateCtor);
             router.Post("/m62/review/include-field", GeneratedDispatchers.M62ReviewFormsController_IncludeField);
             router.Post("/m62/review/public-field", GeneratedDispatchers.M62ReviewFormsController_PublicField);
+            router.Post("/m62/review/two-ctor", GeneratedDispatchers.M62ReviewFormsController_TwoCtor);
+            router.Post("/m62/review/private-hide", GeneratedDispatchers.M62ReviewFormsController_PrivateHide);
             router.Post("/m62/review/override", GeneratedDispatchers.M62ReviewFormsController_Override);
             router.Post("/m62/review/hiding", GeneratedDispatchers.M62ReviewFormsController_Hiding);
         }))
@@ -360,7 +389,7 @@ public sealed class FormNullabilityM62Tests
     [InlineData("private-setter")]
     [InlineData("private-ctor")]
     [InlineData("include-field")]
-    [InlineData("public-field")]
+    [InlineData("private-hide")]
     [InlineData("override")]
     public async Task MembersJsonSetsWithoutAPublicSetterAreRequiredToo(string route)
     {
@@ -372,9 +401,7 @@ public sealed class FormNullabilityM62Tests
         Assert.Equal((422, required), await Post(app, $"/m62/review/{route}", """{"name":null}"""));
         Assert.Equal(0, calls.Count);
 
-        // The public field is never read with the web defaults, so it can never pass; the others bind.
-        if (route != "public-field")
-            Assert.Equal((200, "Ada"), await Post(app, $"/m62/review/{route}", """{"name":"Ada"}"""));
+        Assert.Equal((200, "Ada"), await Post(app, $"/m62/review/{route}", """{"name":"Ada"}"""));
     }
 
     [Fact]
@@ -419,7 +446,8 @@ public sealed class FormNullabilityM62Tests
                 public string ByConstructor { get; }
                 [JsonInclude] public string IncludedField = null!;
                 public string PublicField = null!;
-                public readonly string ReadonlyField;
+                [JsonInclude] public readonly string ReadonlyField;
+                [JsonInclude] public readonly string IncludedUnboundReadonly = "x";
                 public readonly string UnsetReadonlyField = "x";
                 public string? NullableField;
                 public int ValueField;
@@ -439,9 +467,78 @@ public sealed class FormNullabilityM62Tests
         Assert.Empty(diagnostics);
         // Base declarations first; the override decides the annotation and keeps the base [JsonPropertyName].
         Assert.Contains("""
-            new string[] { "Tightened", "Renamed", "PrivateSetter", "ByConstructor", "IncludedField", "PublicField", "ReadonlyField" },
+            new string[] { "Tightened", "Renamed", "PrivateSetter", "ByConstructor", "IncludedField", "ReadonlyField" },
             """.Trim(), source);
-        Assert.Contains("""new string?[] { null, "inherited_name", null, null, null, null, null });""", source);
+        Assert.Contains("""new string?[] { null, "inherited_name", null, null, null, null });""", source);
+    }
+
+    [Fact]
+    public async Task MembersJsonNeverSetsAreNotRequired()
+    {
+        await using var app = BuildApp();
+        // A plain public field (N3) and a getter-only property that only a second constructor sets (N4): JSON never
+        // sets them, so the key in the body is not a reason to answer 422 "required".
+        Assert.Equal((200, "NULL"), await Post(app, "/m62/review/public-field", """{"name":"Ada"}"""));
+        Assert.Equal((200, "NULL"), await Post(app, "/m62/review/two-ctor", """{"name":"Ada"}"""));
+    }
+
+    [Fact]
+    public void GeneratorPicksTheConstructorJsonUses()
+    {
+        var (diagnostics, source) = RunGenerator("""
+            using System.Collections.Generic;
+            using System.Text.Json.Serialization;
+            using LaraNet.Core.Http;
+            using LaraNet.Core.Routing;
+
+            public abstract class FormBase : IFormRequest
+            {
+                public Dictionary<string, string[]>? Validate() => null;
+            }
+            // Parameterless and parameterized: JSON uses the parameterless one, so A is not bound.
+            public sealed class WithDefault : FormBase
+            {
+                public WithDefault() { }
+                public WithDefault(string a) => A = a;
+                public string A { get; } = "";
+            }
+            // The only public constructor binds B.
+            public sealed class Single : FormBase
+            {
+                public Single(string b) => B = b;
+                public string B { get; }
+            }
+            // Two parameterized public constructors and no [JsonConstructor]: JSON uses none.
+            public sealed class Ambiguous : FormBase
+            {
+                public Ambiguous(string c) => C = c;
+                public Ambiguous(string c, int d) => C = c;
+                public string C { get; }
+            }
+            // [JsonConstructor] wins over the public parameterless one.
+            public sealed class Marked : FormBase
+            {
+                public Marked() { }
+                [JsonConstructor] internal Marked(string e) => E = e;
+                public string E { get; } = "";
+            }
+
+            public sealed class FormsController
+            {
+                [Post("/1")] public Response One([FromBody] WithDefault form) => Response.Text("ok");
+                [Post("/2")] public Response Two([FromBody] Single form) => Response.Text("ok");
+                [Post("/3")] public Response Three([FromBody] Ambiguous form) => Response.Text("ok");
+                [Post("/4")] public Response Four([FromBody] Marked form) => Response.Text("ok");
+            }
+            """);
+
+        Assert.Empty(diagnostics);
+        Assert.DoesNotContain("FormsController_One_form", source);
+        Assert.Contains("F0_FormsController_Two_form = new(", source);
+        Assert.Contains("new string[] { \"B\" },", source);
+        Assert.DoesNotContain("FormsController_Three_form", source);
+        Assert.Contains("F1_FormsController_Four_form = new(", source);
+        Assert.Contains("new string[] { \"E\" },", source);
     }
 
     [Fact]

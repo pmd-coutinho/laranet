@@ -7,8 +7,9 @@ using Xunit;
 namespace LaraNet.Tests;
 
 /// <summary>
-/// The generator's models compare by value, so a rerun on an unchanged declaration reuses every step and does not
-/// re-emit the source. (Query objects are not covered yet: their model is converted separately.)
+/// The generator's models compare by value, and the source is built from models without positions, so an edit that
+/// only changes or moves code inside a file (typing in an action body) does not re-emit the source. Diagnostics come
+/// from a separate output that keeps positions, so they still point at the current code.
 /// </summary>
 public sealed class GeneratorCachingM62Tests
 {
@@ -65,8 +66,7 @@ public sealed class GeneratorCachingM62Tests
         }
         """;
 
-    // LN004 in a file that is not edited: a diagnostic's Location stays equal while its file is unchanged.
-    // (A diagnostic in an edited file re-runs that file's step, because a SourceLocation names its syntax tree.)
+    // LN004: the diagnostic must follow its method when lines are inserted above it.
     private const string Broken = """
         using LaraNet.Core.Http;
         using LaraNet.Core.Routing;
@@ -79,7 +79,7 @@ public sealed class GeneratorCachingM62Tests
         """;
 
     [Fact]
-    public void RerunOnAnUnrelatedEditIsCached()
+    public void EditThatOnlyMovesCodeLeavesTheSourceCached()
     {
         var parseOptions = new CSharpParseOptions(LanguageVersion.Latest);
         var controllers = CSharpSyntaxTree.ParseText(Controllers, parseOptions, path: "Controllers.cs");
@@ -104,35 +104,38 @@ public sealed class GeneratorCachingM62Tests
         // The [FromQuery] endpoint is generated, so its query model is part of what must stay cached.
         Assert.Contains(first.GeneratedSources, static s => s.SourceText.ToString().Contains("IssueController_Index", StringComparison.Ordinal));
 
-        // Edit another file, and an action body in the controller file: neither changes what is generated.
+        // Length-changing edits: another file, an action body, a line inserted above the endpoints, and a line
+        // inserted above the method with a diagnostic. None of them changes what is generated.
         var edited = compilation
             .ReplaceSyntaxTree(other, other.WithChangedText(other.GetText().Replace(0, other.Length,
-                "public static class Other { public static int Value => 2; }")))
-            .ReplaceSyntaxTree(controllers, controllers.WithChangedText(controllers.GetText().Replace(
-                Controllers.IndexOf("BODY", StringComparison.Ordinal), 4, "EDIT")));
+                "public static class Other { public static int Value => 12345; }")))
+            .ReplaceSyntaxTree(controllers, CSharpSyntaxTree.ParseText(
+                Controllers
+                    .Replace("Response.Text(\"BODY\")", "Response.Text(\"a much longer body than before\")")
+                    .Replace("public sealed class IssueController", "// a new comment line\npublic sealed class IssueController"),
+                parseOptions, path: "Controllers.cs"))
+            .ReplaceSyntaxTree(broken, CSharpSyntaxTree.ParseText("// one more line\n" + Broken, parseOptions, path: "Broken.cs"));
         driver = driver.RunGenerators(edited);
         var second = driver.GetRunResult().Results[0];
 
-        foreach (var step in new[]
-                 {
-                     RouteDispatcherGenerator.TrackingNames.Endpoints,
-                     RouteDispatcherGenerator.TrackingNames.JsonContexts,
-                     RouteDispatcherGenerator.TrackingNames.ConventionServices,
-                     RouteDispatcherGenerator.TrackingNames.Combined,
-                 })
-        {
-            var outputs = second.TrackedSteps[step].SelectMany(static s => s.Outputs).ToList();
-            Assert.NotEmpty(outputs);
-            Assert.All(outputs, o => Assert.True(
-                o.Reason is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged,
-                $"{step}: {o.Reason} for {o.Value}"));
-        }
+        // The models the source is built from are unchanged...
+        var emitInputs = second.TrackedSteps[RouteDispatcherGenerator.TrackingNames.Combined].SelectMany(static s => s.Outputs).ToList();
+        Assert.NotEmpty(emitInputs);
+        Assert.All(emitInputs, static o => Assert.True(
+            o.Reason is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged, $"Combined: {o.Reason}"));
 
-        var sourceOutputs = second.TrackedOutputSteps.SelectMany(static kv => kv.Value).SelectMany(static s => s.Outputs).ToList();
-        Assert.NotEmpty(sourceOutputs);
-        Assert.All(sourceOutputs, static o => Assert.Equal(IncrementalStepRunReason.Cached, o.Reason));
+        // ...so the output that adds the source is Cached. (The diagnostics output re-runs: it reads positions.)
+        var sourceStep = second.TrackedOutputSteps.SelectMany(static kv => kv.Value)
+            .Single(static s => s.Inputs.Any(static i => i.Source.Name == RouteDispatcherGenerator.TrackingNames.Combined));
+        Assert.All(sourceStep.Outputs, static o => Assert.Equal(IncrementalStepRunReason.Cached, o.Reason));
         Assert.Equal(
             first.GeneratedSources.Select(static s => s.SourceText.ToString()),
             second.GeneratedSources.Select(static s => s.SourceText.ToString()));
+
+        // The diagnostic moved down one line with its method.
+        var before = first.Diagnostics.Single(static d => d.Id == "LN004").Location.GetLineSpan().StartLinePosition.Line;
+        var after = second.Diagnostics.Single(static d => d.Id == "LN004").Location;
+        Assert.Equal(before + 1, after.GetLineSpan().StartLinePosition.Line);
+        Assert.True(after.IsInSource, "The diagnostic is reported in source, so #pragma applies to it.");
     }
 }
