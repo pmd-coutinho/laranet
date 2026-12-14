@@ -23,6 +23,7 @@ The [original M5 publish-and-notify evaluation](docs/decisions/2026-12-14-m5-pub
 | M4 · Access policies | Can different users safely share a long-running process? | Passed ([decision](docs/decisions/2026-12-14-m4-access-policies.md)) |
 | M5 · Publishing | Can a background worker deliver an effect reliably? | Passed for M6. Track backlog and P99 ([retest](docs/evidence/m5-review/summary.md)) |
 | M6 · Second application | Can someone use LaraNet outside this repository? | Next experiment |
+| M6.1 · Developer experience | Which repeated steps can we remove from both applications? | After the M6 comparison |
 | M7 · Pilot | Is owning the HTTP runtime worth the ongoing cost? | Decision |
 
 Update each status with a link to a [decision record](#decision-record) when the evidence is in. M3 is optional. M4 onward can use plain EF Core even if the data API experiment stops.
@@ -93,6 +94,22 @@ Start with typed query extensions and scoped dependencies. Leave SQL translation
 - [ ] Try a minimal project template only after identifying repeated setup. Test a trimmed or Native AOT publish separately before advertising support.
 
 **Pass** when a fresh consumer builds and runs without source edits to the framework, the bad route produces an actionable diagnostic and at least two repeated setup steps disappear without more workarounds. If setup dominates, improve the template or generator before adding CLI commands.
+
+## M6.1 · Simplify everyday endpoint development
+
+Keep the first M6 issue tracker as a baseline. Compare it with the publishing API and pick the two most costly recurring tasks. Try each change separately, starting with the candidates below.
+
+| Priority | Candidate | How to check it |
+|---|---|---|
+| 1 | Declare each route once and reference controller actions without naming `GeneratedDispatchers`. | Rename a route parameter in one place. Verify that route groups and middleware still apply and that a mismatched parameter produces an actionable build error. |
+| 2 | Generate JSON metadata for request and response types so common actions can use `Response.Json(post)`. | Add a shared DTO without editing a local JSON context. Verify the same payload and keep explicit metadata available for custom serialization. |
+| 3 | Validate form requests before resolving persistence services regardless of parameter order. | Swap the body and store parameters. Malformed or invalid requests must return the same errors without constructing the store or running SQL. |
+| 4 | Let an action declare its resource policy and reuse denial responses. | Exercise anonymous, owner, non-owner and missing-resource cases. Preserve the existing status codes, headers, query counts and zero writes on denial. |
+
+- [ ] Repeat the M6 tasks using the revised packages. Compare time to first working endpoint, handwritten setup, files changed and time to diagnose the bad route against the original LaraNet and Minimal API versions.
+- [ ] If service registration still repeats across both apps, try a convention with explicit overrides. Revisit the M6 template before considering CLI scaffolding.
+
+**Keep a change** when it removes a repeated step in both applications, preserves actionable diagnostics and passes the [comparison rules](#comparison-rules) for affected endpoints. Record any new concepts or harder debugging steps. If M6 finds no recurring friction, document that finding and proceed to M7.
 
 ## M7 · Decide whether to pilot the runtime
 
