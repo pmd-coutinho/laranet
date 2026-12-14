@@ -419,13 +419,15 @@ public sealed class FormNullabilityM62Tests
             """.ReplaceLineEndings(), source.ReplaceLineEndings());
         Assert.Contains("""
                     if (FormRequest.Validate(p0, out var p0Errors) is { } p0Error) return p0Error;
-                    if (p0Errors is not null || p0.Tenant is null || p0.Title is null || p0.Tags is null || p0.ExternalRef is null || p0.WrittenWhenSet is null || p0.@event is null)
+                    if (p0.Tenant is null || p0.Title is null || p0.Tags is null || p0.ExternalRef is null || p0.WrittenWhenSet is null || p0.@event is null)
                     {
                         var p0Missing = FormRequiredMembers.F0_FormsController_Mixed_form.CreateErrors(p0Errors);
                         if (p0.Tenant is null) FormRequiredMembers.F0_FormsController_Mixed_form.Add(p0Missing, 0);
             """.ReplaceLineEndings(), source.ReplaceLineEndings());
         Assert.Contains("if (p0.@event is null) FormRequiredMembers.F0_FormsController_Mixed_form.Add(p0Missing, 5);", source);
         Assert.Contains("return global::LaraNet.Core.Http.Response.ValidationFailed(p0Missing);", source);
+        // Validate()'s own errors are sent as they are, without a copy, when no required entry is added.
+        Assert.Contains("if (p0Errors is not null) return global::LaraNet.Core.Http.Response.ValidationFailed(p0Errors);", source);
 
         // Record positional properties are covered; the nullable and value-type parameters are not.
         Assert.Contains("new string[] { \"Name\" },", source);

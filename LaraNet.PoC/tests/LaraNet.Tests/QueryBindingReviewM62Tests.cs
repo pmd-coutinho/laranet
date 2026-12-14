@@ -241,8 +241,10 @@ public sealed class QueryBindingReviewM62Tests(ITestOutputHelper output)
             """);
 
         Assert.Empty(diagnostics);
+        Assert.Contains("if (p0m0 is null || p0.Sort is null)", source);
         Assert.Contains("var p0Missing = global::LaraNet.Core.Http.QueryBinding.CollectErrors(p0, p0Errors);", source);
-        Assert.Contains("if (p0Missing is not null || p0m0 is null || p0.Sort is null)", source);
+        // With no required entry to add, Validate()'s errors are merged and sent without the extra copy.
+        Assert.Contains("if (global::LaraNet.Core.Http.QueryBinding.Validate(p0, p0Errors) is { } p0Invalid) return new ValueTask<Response>(p0Invalid);", source);
         Assert.Contains("""if (p0m0 is null) global::LaraNet.Core.Http.QueryBinding.AddError(ref p0Missing, "term", "The term field is required.");""", source);
         Assert.Contains("""if (p0.Sort is null) global::LaraNet.Core.Http.QueryBinding.AddError(ref p0Missing, "sort", "The sort field is required.");""", source);
         Assert.Contains("return new ValueTask<Response>(global::LaraNet.Core.Http.QueryBinding.Failed(p0Missing!));", source);

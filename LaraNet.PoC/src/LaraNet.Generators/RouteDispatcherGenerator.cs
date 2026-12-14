@@ -1477,13 +1477,15 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
         // One 422 with everything: Validate()'s errors first, then the required members it did not report.
         var tests = p.RequiredMembers.AsEnumerable().Select(m => $"{localVar}.{FormRequiredMembers.Identifier(m.ClrName)} is null").ToList();
         sb.AppendLine($"        if (FormRequest.Validate({localVar}, out var {localVar}Errors) is {{ }} {localVar}Error) return {localVar}Error;");
-        sb.AppendLine($"        if ({localVar}Errors is not null || {string.Join(" || ", tests)})");
+        // Copy Validate()'s errors only when a required entry has to be added; otherwise send them as they are.
+        sb.AppendLine($"        if ({string.Join(" || ", tests)})");
         sb.AppendLine("        {");
         sb.AppendLine($"            var {localVar}Missing = {field}.CreateErrors({localVar}Errors);");
         for (var i = 0; i < tests.Count; i++)
             sb.AppendLine($"            if ({tests[i]}) {field}.Add({localVar}Missing, {i});");
         sb.AppendLine($"            return global::LaraNet.Core.Http.Response.ValidationFailed({localVar}Missing);");
         sb.AppendLine("        }");
+        sb.AppendLine($"        if ({localVar}Errors is not null) return global::LaraNet.Core.Http.Response.ValidationFailed({localVar}Errors);");
     }
 
     private static string DisplayType(string fqn) => fqn.Replace("global::", string.Empty);

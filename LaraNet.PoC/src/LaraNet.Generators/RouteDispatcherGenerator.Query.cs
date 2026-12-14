@@ -500,10 +500,12 @@ public sealed partial class RouteDispatcherGenerator
         if (tests.Count == 0)
             return false;
 
+        // Validate() runs once on either path. Its errors are copied (CollectErrors) only when a required entry has to
+        // be added; otherwise QueryBinding.Validate sends them, merged with the binding errors, as before.
         var missing = $"{localVar}Missing";
-        sb.AppendLine($"        var {missing} = {QueryBindingFqn}.CollectErrors({localVar}, {errors});");
-        sb.AppendLine($"        if ({missing} is not null || {string.Join(" || ", tests.Select(static t => t.Test))})");
+        sb.AppendLine($"        if ({string.Join(" || ", tests.Select(static t => t.Test))})");
         sb.AppendLine("        {");
+        sb.AppendLine($"            var {missing} = {QueryBindingFqn}.CollectErrors({localVar}, {errors});");
         foreach (var (test, m) in tests)
         {
             sb.AppendLine($"            if ({test}) {QueryBindingFqn}.AddError(ref {missing}, {SymbolDisplay.FormatLiteral(m.Key, true)}, " +
@@ -511,6 +513,7 @@ public sealed partial class RouteDispatcherGenerator
         }
         sb.AppendLine("            " + returnStatement($"{QueryBindingFqn}.Failed({missing}!)"));
         sb.AppendLine("        }");
+        sb.AppendLine($"        if ({QueryBindingFqn}.Validate({localVar}, {errors}) is {{ }} {localVar}Invalid) {returnStatement($"{localVar}Invalid")}");
         return true;
     }
 
