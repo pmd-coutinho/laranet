@@ -1,6 +1,6 @@
 # LaraNet feasibility roadmap
 
-**M7 decided — pilot the runtime on raw Kestrel, with the ASP.NET Core hosting adapter kept as an opt-in alternative ([decision](docs/decisions/2026-12-14-m7-pilot.md)).** Build one small publishing API and evolve it through the milestones. A developer creates a draft, edits it, publishes it and sends one notification. Each step should leave a working application and enough evidence to decide what to keep.
+**Next — run the [M8 pilot](#m8--run-the-pilot-and-measure-the-cost-of-owning-hosting).** M7 chose raw Kestrel, with the ASP.NET Core hosting adapter kept as an opt-in alternative ([decision](docs/decisions/2026-12-14-m7-pilot.md)). Build one small publishing API and evolve it through the milestones. A developer creates a draft, edits it, publishes it and sends one notification. Each step should leave a working application and enough evidence to decide what to keep.
 
 ## Where we are
 
@@ -50,6 +50,7 @@ The [M7 pilot decision](docs/decisions/2026-12-14-m7-pilot.md) compared raw Kest
 | M6.1 · Developer experience | Which repeated steps can we remove from both applications? | Kept current user, declared policies and registration by convention ([decision](docs/decisions/2026-12-14-m6.1-developer-experience.md)) |
 | M6.2 · Query strings, form fields, route listing | Can we remove the last repeated step and make the generated wiring visible? | Kept `[FromQuery]`, guaranteed form fields and `--routes` ([decision](docs/decisions/2026-12-14-m6.2-developer-experience.md)) |
 | M7 · Pilot | Is owning the HTTP runtime worth the ongoing cost? | Limited pilot on raw Kestrel. ASP.NET Core adapter kept as an opt-in alternative ([decision](docs/decisions/2026-12-14-m7-pilot.md)) |
+| M8 · Pilot run | Does owning hosting stay cheap with real traffic and a real provider? | Next. Thresholds to agree ([plan](#m8--run-the-pilot-and-measure-the-cost-of-owning-hosting)) |
 
 Update each status with a link to a [decision record](#decision-record) when the evidence is in. M3 is optional. M4 onward can use plain EF Core even if the data API experiment stops.
 
@@ -153,6 +154,23 @@ M6.1 left typed query-string binding as the one item both developer rounds raise
 - [x] Run the same application through a small ASP.NET Core hosting adapter if raw hosting has recurring integration costs. Keep application behavior and data access fixed. Record which lifecycle, logging and deployment responsibilities each approach owns.
 
 **Pilot** when the application passes the earlier correctness checks, meets the performance budget, drains its backlog and shows no sustained growth in retained memory or connections after warmup. If a hosted adapter preserves the developer experience and simplifies operations, choose it. If neither approach improves the second application, stop expanding the framework and keep the useful libraries.
+
+## M8 · Run the pilot and measure the cost of owning hosting
+
+M7 chose raw Kestrel for a limited pilot of the publishing API. Its tests ran locally at a fixed rate, with a simulated receiver, for 30 minutes. The pilot checks two things those tests could not. Does LaraNet hold up outside one machine with a real delivery provider? Does owning startup, shutdown, the worker, logging and configuration stay cheap once someone operates it?
+
+- [ ] Fix the pilot settings before the first run: shutdown deadline, worker poll interval, lease duration, batch size and pool limit. The M7 runs used a 25 ms poll, a 30-second lease and a pool limit of 32. The code defaults to a 250 ms poll. If any setting differs from M7, rerun `scripts/run-m7.sh soak` with the pilot's values first.
+- [ ] Agree on the pilot environment, its traffic and who authorizes deployment. Record them in the decision record before deploying.
+- [ ] Deliver notifications to a real provider or a staging endpoint in place of the 5 ms simulated receiver. Measure delivery delay from publish to effect, retries, failures and backlog. Include at least one provider outage or timeout.
+- [ ] Track per-route P99, errors, live heap after GC, pooled connections, GC pauses and worker backlog for the whole pilot. Include at least one planned deploy and one restart while a delivery is in flight. Confirm the delivery arrives exactly once.
+- [ ] Keep a hosting log. For every change or incident involving signals, shutdown, the worker lifecycle, logging, configuration or deployment, record the time spent and whether the ASP.NET Core Generic Host would have provided it.
+- [ ] Find the publishing API's capacity on the pilot hardware. Raise the offered rate in steps until P99 or backlog misses the [comparison rules](#comparison-rules). Compare with Minimal API on the same machine.
+
+**Proposed thresholds — agree before the pilot starts.** Run for at least four weeks. Treat hosting work as recurring when the log shows more than one unplanned hosting change in any two-week period.
+
+**Continue on raw Kestrel** when the pilot loses no data, every interrupted delivery arrives exactly once, metrics stay within the comparison rules, memory and connections stay flat, and hosting work does not recur. **Switch to the adapter** when hosting work recurs, or when a defect occurs that the Generic Host would have prevented. First run the full-rate 30-minute adapter endurance test that M7 left open ([decision](docs/decisions/2026-12-14-m7-pilot.md#decision)). **Stop the pilot** on any data loss, duplicate delivery or cross-request leak. Fix it with a regression test before resuming.
+
+Out of scope: the M3 helper publish P99 recheck, strict query binding beyond the issue tracker and Native AOT stay open as separate items.
 
 ## Comparison rules
 
