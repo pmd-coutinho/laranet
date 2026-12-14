@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <!-- Writes the generated dispatchers to obj/Generated so you can read them. -->
+    <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
+    <CompilerGeneratedFilesOutputPath>$(BaseIntermediateOutputPath)Generated</CompilerGeneratedFilesOutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="LaraNet.Core" Version="0.4.0-local" />
+    <ProjectReference Include="/home/pedrocoutinho/dev/laranet/LaraNet.PoC/samples/IssueTracker.Domain/IssueTracker.Domain.csproj" />
+  </ItemGroup>
+
+</Project>
