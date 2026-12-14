@@ -21,9 +21,10 @@ public sealed record UpdateIssueRequest(string Title, string? Description, strin
 
 // GET /issues?status=&limit=. The dispatcher parses limit as an integer (limit=abc, limit= and limit=+5 get the
 // contract's message instead of the default "The limit field must be a whole number."), then runs Validate() for the
-// range and the status (status= arrives as "" and is rejected there).
+// range and the status (status= arrives as "" and is rejected there). A repeated key (status=open&status=closed) gets
+// each member's InvalidMessage, the SPEC's error, which is what Minimal API returns for the comma-joined value.
 public sealed record IssueListQuery(
-    string? Status,
+    [FromQuery(InvalidMessage = IssueRules.StatusInvalid)] string? Status,
     [FromQuery(InvalidMessage = IssueRules.LimitInvalid)] int? Limit) : IFormRequest
 {
     public int ListLimit => Limit ?? IssueRules.DefaultListLimit;

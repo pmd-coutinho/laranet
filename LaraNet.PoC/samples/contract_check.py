@@ -101,6 +101,7 @@ expect("limit= -> 422", call("GET", "/issues?limit="), 422, errors=limit_err)
 expect("status= -> 422", call("GET", "/issues?status="), 422, errors=status_err)
 expect("limit=+5 -> 422", call("GET", "/issues?limit=%2B5"), 422, errors=limit_err)
 expect("limit=-5 -> 422", call("GET", "/issues?limit=-5"), 422, errors=limit_err)
+expect("status=open&status=closed -> 422", call("GET", "/issues?status=open&status=closed"), 422, errors=status_err)
 expect("limit=100 ok", call("GET", "/issues?limit=100"), 200)
 
 # Show

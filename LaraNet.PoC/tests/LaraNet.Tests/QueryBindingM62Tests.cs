@@ -407,7 +407,7 @@ public sealed class QueryBindingM62Tests(ITestOutputHelper output)
             .WithRoutes(r => r.Map(router => router.Get("/m62/alloc", GeneratedDispatchers.M62QueryController_Alloc)))
             .Build();
 
-        // Request.Create keeps its dictionary, so the strings exist before dispatch, as Kestrel's parsed query does.
+        // Request.Create's test dictionary path. QueryBindingReviewM62Tests measures the production path (Raw.Query).
         var request = Request.Create("GET", "/m62/alloc",
             query: new Dictionary<string, string> { ["page"] = "2", ["q"] = "term", ["color"] = "red" });
         var scope = Measure(() => app.Services.CreateScope().Dispose());
