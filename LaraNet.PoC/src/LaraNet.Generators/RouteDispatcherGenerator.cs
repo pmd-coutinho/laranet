@@ -1161,9 +1161,10 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
                         sb.AppendLine("        {");
                         sb.AppendLine("            return FormRequest.BodyReadFailure(ex.StatusCode);");
                         sb.AppendLine("        }");
-                        sb.AppendLine($"        if (FormRequest.Validate({localVar}) is {{ }} {localVar}Error) return {localVar}Error;");
                         if (p.RequiredMembers.Length > 0)
                             EmitRequiredMemberCheck(sb, requiredMemberFields, requiredMemberFieldCount++, dispatcherName, localVar, p, jsonTypeInfoExpr);
+                        else
+                            sb.AppendLine($"        if (FormRequest.Validate({localVar}) is {{ }} {localVar}Error) return {localVar}Error;");
                         argNames.Add(localVar);
                         break;
                     case ParamSource.Service:
@@ -1455,9 +1456,9 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
     }
 
     /// <summary>
-    /// After Validate() succeeds, a null non-nullable member of an IFormRequest body is a 422 with the framework's
-    /// "The {name} field is required." message, so the action never receives it. The success path is one null test
-    /// per member. The JSON names are resolved from the body's serializer options on the first failure and cached
+    /// A null non-nullable member of an IFormRequest body is a 422 with the framework's "The {name} field is
+    /// required." message, so the action never receives it. It shares one response with Validate()'s errors: those
+    /// first, then the members whose key Validate() did not report. The success path is one null test per member. The JSON names are resolved from the body's serializer options on the first failure and cached
     /// in a static field, because the naming policy is a runtime value.
     /// </summary>
     private static void EmitRequiredMemberCheck(StringBuilder sb, StringBuilder fields, int index, string dispatcherName, string localVar, ParamBinding p, string? jsonTypeInfoExpr)
@@ -1473,10 +1474,12 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
         fields.AppendLine($"            new string[] {{ {clrNames} }},");
         fields.AppendLine($"            new string?[] {{ {jsonNames} }});");
 
+        // One 422 with everything: Validate()'s errors first, then the required members it did not report.
         var tests = p.RequiredMembers.AsEnumerable().Select(m => $"{localVar}.{FormRequiredMembers.Identifier(m.ClrName)} is null").ToList();
-        sb.AppendLine($"        if ({string.Join(" || ", tests)})");
+        sb.AppendLine($"        if (FormRequest.Validate({localVar}, out var {localVar}Errors) is {{ }} {localVar}Error) return {localVar}Error;");
+        sb.AppendLine($"        if ({localVar}Errors is not null || {string.Join(" || ", tests)})");
         sb.AppendLine("        {");
-        sb.AppendLine($"            var {localVar}Missing = {field}.CreateErrors();");
+        sb.AppendLine($"            var {localVar}Missing = {field}.CreateErrors({localVar}Errors);");
         for (var i = 0; i < tests.Count; i++)
             sb.AppendLine($"            if ({tests[i]}) {field}.Add({localVar}Missing, {i});");
         sb.AppendLine($"            return global::LaraNet.Core.Http.Response.ValidationFailed({localVar}Missing);");

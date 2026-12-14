@@ -472,21 +472,22 @@ public sealed partial class RouteDispatcherGenerator
 
         if (query.IsForm)
         {
-            sb.AppendLine($"        if ({QueryBindingFqn}.Validate({localVar}, {errors}) is {{ }} {localVar}Error) " + returnStatement($"{localVar}Error"));
-            EmitQueryRequiredMemberCheck(sb, localVar, query, returnStatement);
+            if (!EmitQueryRequiredMemberCheck(sb, localVar, query, errors, returnStatement))
+                sb.AppendLine($"        if ({QueryBindingFqn}.Validate({localVar}, {errors}) is {{ }} {localVar}Error) " + returnStatement($"{localVar}Error"));
         }
         else
             sb.AppendLine($"        if ({errors} is not null) " + returnStatement($"{QueryBindingFqn}.Failed({errors})"));
     }
 
     /// <summary>
-    /// The non-null guarantee of IFormRequest bodies, for query objects: after Validate() returns no errors, a
-    /// non-nullable string member that is still null (its key was missing) is a 422 "The {key} field is required.",
-    /// keyed by the query key. The keys are constants, so the messages are literals: unlike a body, nothing depends
+    /// The non-null guarantee of IFormRequest bodies, for query objects: a non-nullable string member that is still
+    /// null (its key was missing) is a 422 "The {key} field is required.", keyed by the query key, in the same
+    /// response as Validate()'s and the binding errors (those keys first; an existing key keeps its message).
+    /// Returns false, emitting nothing, when the type has no such member. The keys are constants, so the messages are literals: unlike a body, nothing depends
     /// on runtime serializer options, and LaraNet.Core.Http.FormRequiredMembers is not needed. A constructor or init
     /// member is tested on the value the binder passed in, a settable property through its getter.
     /// </summary>
-    private static void EmitQueryRequiredMemberCheck(StringBuilder sb, string localVar, QueryObject query, Func<string, string> returnStatement)
+    private static bool EmitQueryRequiredMemberCheck(StringBuilder sb, string localVar, QueryObject query, string errors, Func<string, string> returnStatement)
     {
         var tests = new List<(string Test, QueryMember Member)>();
         for (var j = 0; j < query.Members.Length; j++)
@@ -497,12 +498,12 @@ public sealed partial class RouteDispatcherGenerator
             tests.Add((m.Assign == QueryAssign.Set ? $"{localVar}.{EscapeIdentifier(m.Name)} is null" : $"{localVar}m{j} is null", m));
         }
         if (tests.Count == 0)
-            return;
+            return false;
 
         var missing = $"{localVar}Missing";
-        sb.AppendLine($"        if ({string.Join(" || ", tests.Select(static t => t.Test))})");
+        sb.AppendLine($"        var {missing} = {QueryBindingFqn}.CollectErrors({localVar}, {errors});");
+        sb.AppendLine($"        if ({missing} is not null || {string.Join(" || ", tests.Select(static t => t.Test))})");
         sb.AppendLine("        {");
-        sb.AppendLine($"            {ErrorsTypeFqn}? {missing} = null;");
         foreach (var (test, m) in tests)
         {
             sb.AppendLine($"            if ({test}) {QueryBindingFqn}.AddError(ref {missing}, {SymbolDisplay.FormatLiteral(m.Key, true)}, " +
@@ -510,6 +511,7 @@ public sealed partial class RouteDispatcherGenerator
         }
         sb.AppendLine("            " + returnStatement($"{QueryBindingFqn}.Failed({missing}!)"));
         sb.AppendLine("        }");
+        return true;
     }
 
     private static void EmitQueryMember(StringBuilder sb, string localVar, int j, QueryMember m, string errors, string target)

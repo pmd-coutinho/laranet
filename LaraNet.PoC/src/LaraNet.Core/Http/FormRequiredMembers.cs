@@ -31,11 +31,29 @@ public sealed class FormRequiredMembers
     /// <summary>A new error dictionary for one failed request.</summary>
     public Dictionary<string, string[]> CreateErrors() => new(_clrNames.Length, StringComparer.Ordinal);
 
-    /// <summary>Add "The {name} field is required." for the member at <paramref name="index"/>.</summary>
+    /// <summary>
+    /// A new error dictionary for one failed request that starts with <paramref name="validateErrors"/> (the errors
+    /// <see cref="IFormRequest.Validate"/> returned, copied in their order) when there are any.
+    /// </summary>
+    public Dictionary<string, string[]> CreateErrors(Dictionary<string, string[]>? validateErrors)
+    {
+        if (validateErrors is not { Count: > 0 })
+            return CreateErrors();
+        // Copy: Validate() may return a dictionary it keeps.
+        var errors = new Dictionary<string, string[]>(validateErrors.Count + _clrNames.Length, StringComparer.Ordinal);
+        foreach (var (key, messages) in validateErrors)
+            errors[key] = messages;
+        return errors;
+    }
+
+    /// <summary>
+    /// Add "The {name} field is required." for the member at <paramref name="index"/>, unless the errors already
+    /// have that key: Validate()'s message for a key wins.
+    /// </summary>
     public void Add(Dictionary<string, string[]> errors, int index)
     {
         var entry = (_entries ??= Resolve())[index];
-        errors[entry.Name] = entry.Messages;
+        errors.TryAdd(entry.Name, entry.Messages);
     }
 
     /// <summary>The JSON name of the member at <paramref name="index"/>, as the request body spells it.</summary>
