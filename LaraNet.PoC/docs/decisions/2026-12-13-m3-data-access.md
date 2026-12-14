@@ -161,7 +161,7 @@ The 32-worker helper/direct P99 median was 1.035×. No publish run recorded a Ge
 
 ### Reproduce the comparison
 
-Measured on 2026-12-13 at revision `b40315d` on an Apple M1 Pro (10 cores), macOS 27.2.1 arm64, .NET SDK 10.0.405, .NET and ASP.NET Core 10.0.16 with Server GC, Npgsql EF Core 10.0.4 and PostgreSQL 17.12 on loopback. Run from `LaraNet.PoC` with the [local database](../../README.md#build--test) available.
+Measured on 2026-12-13 at revision `f8a10b6` on an Apple M1 Pro (10 cores), macOS 27.2.1 arm64, .NET SDK 10.0.405, .NET and ASP.NET Core 10.0.16 with Server GC, Npgsql EF Core 10.0.4 and PostgreSQL 17.12 on loopback. Run from `LaraNet.PoC` with the [local database](../../README.md#build--test) available.
 
 ```bash
 dotnet build LaraNet.PoC.sln -c Release
@@ -199,7 +199,7 @@ dotnet run --file benchmarks/Compare.cs -- docs/evidence/m3-comparison --balance
 
 ## Reproduce
 
-The benchmark used the M3 working tree over `853a3e6`. The source SHA-256 was `88932219f7938166b1ec86128425842573fc8db6b5789903e5176ba758776904`. To reproduce the digest, sort the relative paths of all `.cs`, `.csproj`, `.props` and `.targets` files under `src`, `tests` and `benchmarks` from `LaraNet.PoC`, excluding `bin` and `obj`. Hash each UTF-8 path, a zero byte, its contents and another zero byte into a single SHA-256 stream.
+The benchmark used the M3 working tree over `5613a57`. The source SHA-256 was `88932219f7938166b1ec86128425842573fc8db6b5789903e5176ba758776904`. To reproduce the digest, sort the relative paths of all `.cs`, `.csproj`, `.props` and `.targets` files under `src`, `tests` and `benchmarks` from `LaraNet.PoC`, excluding `bin` and `obj`. Hash each UTF-8 path, a zero byte, its contents and another zero byte into a single SHA-256 stream.
 
 Apple M1 Pro, macOS 27.2.1 arm64, .NET SDK 10.0.405, runtime 10.0.16, Server GC, PostgreSQL 17.12 on loopback, Npgsql EF Core provider 10.0.4. Each host runs in its own isolated migrated `PostTestSchema`. For Task 3, the runner bulk-seeds 200,000 drafts via PostgreSQL binary `COPY` + `ANALYZE posts` before warmup and again before measurement.
 

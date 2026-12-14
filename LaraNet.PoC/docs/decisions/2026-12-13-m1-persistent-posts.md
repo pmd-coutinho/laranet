@@ -2,7 +2,7 @@
 
 **Status · PASS on retest, 2026-12-13.** All nine workload and concurrency combinations met the agreed targets. See the [retest results](#retest-results) for the comparison after the pool diagnostics fix. The original measurements below explain why we repeated M1.
 
-- **Date and revision**: 2026-12-13 · original evidence archived in `bd1c686`
+- **Date and revision**: 2026-12-13 · original evidence archived in `87abd39`
 - **Question and alternative tested**: Does the LaraNet HTTP kernel (`FrameworkHttpApplication`, `HttpKernel`, `RadixRouter`, and Roslyn-generated `IRouteModelBinder<Post, string>` dispatchers) hold up across real asynchronous PostgreSQL + EF Core I/O compared against ASP.NET Core Minimal APIs (`MinimalApi.Baseline`) sharing the exact same schema, provider, unique index, connection pool limits, data-access code (`PoC.Data`), and JSON contract?
 - **Pass criteria agreed before the run** (from [ROADMAP.md](../../ROADMAP.md)):
   - Matching payloads, headers, status codes, and side effects across both hosts; zero unexpected errors.
@@ -106,7 +106,7 @@ All 20 xUnit Release tests in `tests/LaraNet.Tests` (including 4 new PostgreSQL 
 
 ## Retest results
 
-The retest follows the fixes in `4ee009a`. Each load level used three paired runs with Minimal API first in run 2. Runs used the commands above, including the shorter 2 s warmup and 5 s measurement at saturation. Each cell gives the median of paired values and the range. Throughput and P99 are LaraNet divided by Minimal API. Allocation deltas are LaraNet minus Minimal API.
+The retest follows the fixes in `b6ad0a4`. Each load level used three paired runs with Minimal API first in run 2. Runs used the commands above, including the shorter 2 s warmup and 5 s measurement at saturation. Each cell gives the median of paired values and the range. Throughput and P99 are LaraNet divided by Minimal API. Allocation deltas are LaraNet minus Minimal API.
 
 | Workers / pool | Scenario | Throughput | P99 | Extra B/request |
 |---|---|---:|---:|---:|

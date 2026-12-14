@@ -1,6 +1,6 @@
 # M2 · Validate draft requests before persistence
 
-**2026-12-13 · Release revision `badd2a4`.** **Pass.** All six validation scenarios and three unchanged control workloads met the median targets. Keep the typed form request. See the [JSON allocation follow-up](#json-allocation-follow-up) for the latest measurements.
+**2026-12-13 · Release revision `4dc5f9e`.** **Pass.** All six validation scenarios and three unchanged control workloads met the median targets. Keep the typed form request. See the [JSON allocation follow-up](#json-allocation-follow-up) for the latest measurements.
 
 ## What we tested
 
@@ -81,7 +81,7 @@ The [interrupted 16-worker pair](../evidence/m2/validation-c16-pool32-run3-inter
 
 ## JSON allocation follow-up
 
-**2026-12-13 · Release revision `c35bb6b`.** **Keep both changes.** All eleven workload medians met the roadmap thresholds. User creation returned to 1,112 B/request in all three control runs, recovering the full 48 B. Health and user reads stayed at 360 and 688 B.
+**2026-12-13 · Release revision `f65220b`.** **Keep both changes.** All eleven workload medians met the roadmap thresholds. User creation returned to 1,112 B/request in all three control runs, recovering the full 48 B. Health and user reads stayed at 360 and 688 B.
 
 ### Changes and checks
 
@@ -92,7 +92,7 @@ The [interrupted 16-worker pair](../evidence/m2/validation-c16-pool32-run3-inter
 
 ### Results after the changes
 
-Use the [same commands and environment](#reproduce) at `c35bb6b`. The [runner](../../benchmarks/LaraNet.LoadRunner/Program.cs) keeps the original truncated object and adds a missing value inside a closed object. The latter has no earlier M2 measurement. The Minimal API request handlers are unchanged. Both hosts now report total GC pause ticks on the diagnostics route.
+Use the [same commands and environment](#reproduce) at `f65220b`. The [runner](../../benchmarks/LaraNet.LoadRunner/Program.cs) keeps the original truncated object and adds a missing value inside a closed object. The latter has no earlier M2 measurement. The Minimal API request handlers are unchanged. Both hosts now report total GC pause ticks on the diagnostics route.
 
 Ratios compare LaraNet to Minimal API within a pair. Extra bytes are paired differences. Values show medians and ranges. Absolute bytes per request are separate medians.
 

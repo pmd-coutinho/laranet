@@ -1,6 +1,6 @@
 # Valid draft reader probe
 
-On 2026-12-13, an isolated Release console program referenced the compiled `c35bb6b` app on the HTTP benchmark machine. It used .NET 10.0.16, Server GC and disabled tiered compilation. All paths used `AppJsonContext.Default.CreateDraftRequest` and returned the same verified draft.
+On 2026-12-13, an isolated Release console program referenced the compiled `f65220b` app on the HTTP benchmark machine. It used .NET 10.0.16, Server GC and disabled tiered compilation. All paths used `AppJsonContext.Default.CreateDraftRequest` and returned the same verified draft.
 
 The 103-byte input was the following UTF-8 JSON with no trailing newline. The 4,062-byte input replaced the body text with 4,000 lowercase ASCII `x` characters.
 
