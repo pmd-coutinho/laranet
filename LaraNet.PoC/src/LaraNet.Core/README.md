@@ -326,13 +326,20 @@ public Response Store([FromBody] CreateIssueRequest form, IIssueStore store)
     => ... store.Create(form.Title.Trim(), form.Description) ...;
 ```
 
-A non-nullable reference-type member (`string Title`) is never `null` in the action. System.Text.Json does not enforce nullable annotations, so a missing or `null` JSON value still arrives as `null`; after `Validate()` returns no errors, the dispatcher checks every such member and answers 422 with one entry per `null` member, in declaration order:
+Every non-nullable reference-type member (`string Title`) that JSON can set is never `null` in the action. System.Text.Json does not enforce nullable annotations, so a missing or `null` JSON value still arrives as `null`; after `Validate()` returns no errors, the dispatcher checks every such member and answers 422 with one entry per `null` member, base type first, in declaration order:
 
 ```json
 {"errors":{"title":["The title field is required."]}}
 ```
 
-`Validate()` runs first, so when it returns errors only its messages are sent. Check a member there to give it your own message, and keep in mind that `Validate()` itself can still see `null` (`string.IsNullOrWhiteSpace` handles it). The key is the JSON property name the body was read with: `[JsonPropertyName]` if present, otherwise your context's naming policy (`title` with camelCase, `display_name` with snake_case), resolved once on the first failure. The check covers the public properties JSON can set, including record positional properties and those of a base type; nullable (`string?`) and value-type members are optional, and members in a `#nullable disable` context are not checked. Nested objects and collection elements are not checked: validate them in `Validate()`.
+`Validate()` runs first, so when it returns errors only its messages are sent. Check a member there to give it your own message, and keep in mind that `Validate()` itself can still see `null` (`string.IsNullOrWhiteSpace` handles it). The key is the JSON property name the body was read with: `[JsonPropertyName]` if present, otherwise your context's naming policy (`title` with camelCase, `display_name` with snake_case), resolved once on the first failure. A member is checked when the action can read it and JSON can set it:
+
+- a public property with a public `set` or `init`, including record positional properties and those of a base type;
+- a property with `[JsonInclude]` and a setter of any accessibility;
+- a public field that is not `readonly` (whether JSON reads fields depends on `IncludeFields`; a field it never sets stays `null` and is a 422 too), or a `[JsonInclude]` field;
+- a getter-only property or `readonly` field matched by a parameter of the constructor JSON uses: the `[JsonConstructor]` one at any accessibility, otherwise a public one.
+
+The declaration closest to the body type decides: an `override string Name` of a `string?` base property is required, and a `new string? Name` that hides a required base property is optional. These are not checked: nullable (`string?`) and value-type members, members in a `#nullable disable` context, `[JsonIgnore]` and `[JsonExtensionData]` members, and other members JSON never sets (their value comes from your own initializers or constructor). Nested objects and collection elements are not checked, and for a polymorphic body (`[JsonDerivedType]`) only the members of the declared parameter type are: validate the rest in `Validate()`.
 
 Do not turn on `RespectNullableAnnotations` in the JSON options; with it, a missing required field becomes a 400 `Invalid JSON request payload.` instead of a 422 that names the field.
 

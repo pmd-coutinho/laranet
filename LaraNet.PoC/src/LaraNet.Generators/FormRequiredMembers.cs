@@ -12,98 +12,122 @@ namespace LaraNet.Generators;
 /// </summary>
 internal readonly record struct FormRequiredMember(string ClrName, string? JsonName);
 
-/// <summary>An array with value equality, so incremental models that hold one still compare equal.</summary>
-internal readonly struct EquatableArray<T> : IEquatable<EquatableArray<T>> where T : IEquatable<T>
-{
-    private readonly T[]? _items;
-
-    public EquatableArray(T[] items) => _items = items;
-
-    public int Length => _items?.Length ?? 0;
-
-    public T this[int index] => _items![index];
-
-    public IEnumerable<T> AsEnumerable() => _items ?? Enumerable.Empty<T>();
-
-    public bool Equals(EquatableArray<T> other)
-    {
-        if (Length != other.Length)
-            return false;
-        for (var i = 0; i < Length; i++)
-        {
-            if (!_items![i].Equals(other._items![i]))
-                return false;
-        }
-        return true;
-    }
-
-    public override bool Equals(object? obj) => obj is EquatableArray<T> other && Equals(other);
-
-    public override int GetHashCode()
-    {
-        var hash = 17;
-        for (var i = 0; i < Length; i++)
-            hash = unchecked(hash * 31 + _items![i].GetHashCode());
-        return hash;
-    }
-}
-
 internal static class FormRequiredMembers
 {
     private const string JsonPropertyNameAttributeFqn = "global::System.Text.Json.Serialization.JsonPropertyNameAttribute";
     private const string JsonIgnoreAttributeFqn = "global::System.Text.Json.Serialization.JsonIgnoreAttribute";
+    private const string JsonIncludeAttributeFqn = "global::System.Text.Json.Serialization.JsonIncludeAttribute";
+    private const string JsonConstructorAttributeFqn = "global::System.Text.Json.Serialization.JsonConstructorAttribute";
     private const string JsonExtensionDataAttributeFqn = "global::System.Text.Json.Serialization.JsonExtensionDataAttribute";
 
     /// <summary>
-    /// The members the dispatcher checks for null after Validate(), base type first, in declaration order.
-    /// Skipped: nullable or oblivious annotations, value types, members JSON never sets (no public setter and
-    /// no matching constructor parameter, [JsonIgnore], [JsonExtensionData]) and indexers.
+    /// The members the dispatcher checks for null after Validate(): every property or field of the body type that
+    /// System.Text.Json can set, that the generated code can read, and whose most-derived declaration is a
+    /// non-nullable reference type. Base type first, then declaration order.
+    /// JSON can set a member when it is
+    /// - a property with a public setter or init accessor, or with any setter and [JsonInclude];
+    /// - a public non-readonly field (IncludeFields is a runtime option) or a [JsonInclude] field;
+    /// - any of those, or a getter-only property or readonly field, matched by a parameter of the constructor
+    ///   JSON uses: the [JsonConstructor] one at any accessibility, otherwise any public one.
+    /// Skipped: nullable or oblivious annotations, value types, [JsonIgnore] (Always), [JsonExtensionData],
+    /// indexers, statics and members a non-public declaration hides from JSON.
+    /// The first declaration of a name, walking from the most-derived type, decides: an override that
+    /// tightens a nullable base member is required, and a `new string? Name` hiding a required one is not.
     /// </summary>
-    public static EquatableArray<FormRequiredMember> Collect(ITypeSymbol formType)
+    public static EquatableArray<FormRequiredMember> Collect(ITypeSymbol formType, IAssemblySymbol within)
     {
         var chain = new List<INamedTypeSymbol>();
         for (var t = formType as INamedTypeSymbol; t is not null && t.SpecialType != SpecialType.System_Object; t = t.BaseType)
-            chain.Insert(0, t);
+            chain.Add(t);
+        if (chain.Count == 0)
+            return default;
 
-        var members = new List<FormRequiredMember>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var ctorParameters = ConstructorParameters(chain[0]);
+
+        // The deciding declaration of each name, the most-derived type first.
+        var deciding = new Dictionary<string, ISymbol>(StringComparer.Ordinal);
         foreach (var type in chain)
         {
-            var ctorParameters = new HashSet<string>(
-                type.InstanceConstructors
-                    .Where(static c => c.DeclaredAccessibility == Accessibility.Public)
-                    .SelectMany(static c => c.Parameters)
-                    .Select(static p => p.Name),
-                StringComparer.OrdinalIgnoreCase);
-
             foreach (var member in type.GetMembers())
             {
-                if (member is not IPropertySymbol prop ||
-                    prop.IsStatic || prop.IsIndexer || prop.IsOverride ||
-                    prop.DeclaredAccessibility != Accessibility.Public ||
-                    prop.GetMethod is not { DeclaredAccessibility: Accessibility.Public } ||
-                    !prop.Type.IsReferenceType ||
-                    prop.NullableAnnotation != NullableAnnotation.NotAnnotated)
+                if (member is not (IPropertySymbol or IFieldSymbol) || member.IsStatic || member.IsImplicitlyDeclared ||
+                    member is IPropertySymbol { IsIndexer: true } || deciding.ContainsKey(member.Name))
                     continue;
+                deciding[member.Name] = member;
+            }
+        }
 
-                var settable = prop.SetMethod is { DeclaredAccessibility: Accessibility.Public } || ctorParameters.Contains(prop.Name);
-                if (!settable || IsIgnored(prop) || !seen.Add(prop.Name))
+        // Output order: base type first, each name where it is first declared.
+        var members = new List<FormRequiredMember>();
+        var emitted = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = chain.Count - 1; i >= 0; i--)
+        {
+            foreach (var member in chain[i].GetMembers())
+            {
+                if (!deciding.TryGetValue(member.Name, out var symbol) || !emitted.Add(member.Name))
                     continue;
-
-                members.Add(new FormRequiredMember(prop.Name, JsonPropertyName(prop)));
+                if (IsRequired(symbol, ctorParameters, within))
+                    members.Add(new FormRequiredMember(symbol.Name, JsonPropertyName(symbol)));
             }
         }
 
         return new EquatableArray<FormRequiredMember>(members.ToArray());
     }
 
+    private static bool IsRequired(ISymbol symbol, HashSet<string> ctorParameters, IAssemblySymbol within)
+    {
+        var include = HasAttribute(symbol, JsonIncludeAttributeFqn);
+        if (IsIgnored(symbol) || (symbol.DeclaredAccessibility != Accessibility.Public && !include))
+            return false;
+
+        var byConstructor = ctorParameters.Contains(symbol.Name);
+        switch (symbol)
+        {
+            case IPropertySymbol prop:
+                if (!prop.Type.IsReferenceType || prop.NullableAnnotation != NullableAnnotation.NotAnnotated ||
+                    prop.GetMethod is not { } getter || !IsAccessible(getter, within))
+                    return false;
+                return byConstructor ||
+                       prop.SetMethod is { DeclaredAccessibility: Accessibility.Public } ||
+                       (include && prop.SetMethod is not null);
+            case IFieldSymbol field:
+                if (field.IsConst || !field.Type.IsReferenceType || field.NullableAnnotation != NullableAnnotation.NotAnnotated ||
+                    !IsAccessible(field, within))
+                    return false;
+                return byConstructor || !field.IsReadOnly;
+            default:
+                return false;
+        }
+    }
+
+    // A member the generated code (in the compilation's assembly) can read; a private [JsonInclude] member
+    // is set by JSON but the action cannot see it either.
+    private static bool IsAccessible(ISymbol symbol, IAssemblySymbol within)
+        => symbol.DeclaredAccessibility switch
+        {
+            Accessibility.Public => true,
+            Accessibility.Internal or Accessibility.ProtectedOrInternal => SymbolEqualityComparer.Default.Equals(symbol.ContainingAssembly, within) ||
+                                                                           symbol.ContainingAssembly.GivesAccessTo(within),
+            _ => false
+        };
+
+    // System.Text.Json binds parameters to members by name, ignoring case.
+    private static HashSet<string> ConstructorParameters(INamedTypeSymbol type)
+    {
+        var marked = type.InstanceConstructors.Where(static c => HasAttribute(c, JsonConstructorAttributeFqn)).ToList();
+        var constructors = marked.Count > 0
+            ? marked
+            : type.InstanceConstructors.Where(static c => c.DeclaredAccessibility == Accessibility.Public).ToList();
+        return new HashSet<string>(constructors.SelectMany(static c => c.Parameters).Select(static p => p.Name), StringComparer.OrdinalIgnoreCase);
+    }
+
     /// <summary>The member access for generated code, escaped when the name is a keyword.</summary>
     public static string Identifier(string name)
         => SyntaxFacts.GetKeywordKind(name) != SyntaxKind.None ? "@" + name : name;
 
-    private static string? JsonPropertyName(IPropertySymbol prop)
+    private static string? JsonPropertyName(ISymbol symbol)
     {
-        foreach (var attr in prop.GetAttributes())
+        foreach (var attr in Attributes(symbol))
         {
             if (attr.AttributeClass?.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) == JsonPropertyNameAttributeFqn &&
                 attr.ConstructorArguments.Length == 1 && attr.ConstructorArguments[0].Value is string name)
@@ -112,9 +136,9 @@ internal static class FormRequiredMembers
         return null;
     }
 
-    private static bool IsIgnored(IPropertySymbol prop)
+    private static bool IsIgnored(ISymbol symbol)
     {
-        foreach (var attr in prop.GetAttributes())
+        foreach (var attr in Attributes(symbol))
         {
             var name = attr.AttributeClass?.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
             if (name == JsonExtensionDataAttributeFqn)
@@ -127,5 +151,18 @@ internal static class FormRequiredMembers
                 return true;
         }
         return false;
+    }
+
+    private static bool HasAttribute(ISymbol symbol, string fqn)
+        => Attributes(symbol).Any(a => a.AttributeClass?.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) == fqn);
+
+    // Reflection reads a property's attributes with inheritance, so an override keeps its base declaration's.
+    private static IEnumerable<AttributeData> Attributes(ISymbol symbol)
+    {
+        for (var current = symbol; current is not null; current = (current as IPropertySymbol)?.OverriddenProperty)
+        {
+            foreach (var attr in current.GetAttributes())
+                yield return attr;
+        }
     }
 }

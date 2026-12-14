@@ -79,6 +79,88 @@ public sealed class M62FormsController(M62Calls calls)
     }
 }
 
+// ---- Review fixes: members System.Text.Json sets in other ways than a public setter (finding 1), and a
+// ---- `new` declaration that relaxes a base member (finding 5). None of their Validate() methods check Name.
+
+public sealed class M62IncludePrivateSetterForm : IFormRequest
+{
+    [JsonInclude] public string Name { get; private set; } = null!;
+    public Dictionary<string, string[]>? Validate() => null;
+}
+
+public sealed class M62PrivateConstructorForm : IFormRequest
+{
+    [JsonConstructor]
+    private M62PrivateConstructorForm(string name) => Name = name;
+    public string Name { get; }
+    public Dictionary<string, string[]>? Validate() => null;
+}
+
+public sealed class M62IncludeFieldForm : IFormRequest
+{
+    [JsonInclude] public string Name = null!;
+    public Dictionary<string, string[]>? Validate() => null;
+}
+
+// The web defaults do not include fields, so JSON never sets this one: it stays null, and that is a 422 too.
+public sealed class M62PublicFieldForm : IFormRequest
+{
+    public string Name = null!;
+    public Dictionary<string, string[]>? Validate() => null;
+}
+
+public abstract class M62LooseBaseForm : IFormRequest
+{
+    public abstract string? Name { get; set; }
+    public Dictionary<string, string[]>? Validate() => null;
+}
+
+public sealed class M62TightenedOverrideForm : M62LooseBaseForm
+{
+    // Tightening the setter is the case under test.
+#pragma warning disable CS8765
+    public override string Name { get; set; } = null!;
+#pragma warning restore CS8765
+}
+
+public class M62StrictBaseForm : IFormRequest
+{
+    public string Name { get; set; } = "";
+    public Dictionary<string, string[]>? Validate() => null;
+}
+
+public sealed class M62RelaxedHidingForm : M62StrictBaseForm
+{
+    public new string? Name { get; set; }
+}
+
+public sealed class M62ReviewFormsController(M62Calls calls)
+{
+    private Response Name(string? name)
+    {
+        Interlocked.Increment(ref calls.Count);
+        return Response.Text(name ?? "NULL");
+    }
+
+    [Post("/m62/review/private-setter")]
+    public Response PrivateSetter([FromBody] M62IncludePrivateSetterForm form) => Name(form.Name);
+
+    [Post("/m62/review/private-ctor")]
+    public Response PrivateCtor([FromBody] M62PrivateConstructorForm form) => Name(form.Name);
+
+    [Post("/m62/review/include-field")]
+    public Response IncludeField([FromBody] M62IncludeFieldForm form) => Name(form.Name);
+
+    [Post("/m62/review/public-field")]
+    public Response PublicField([FromBody] M62PublicFieldForm form) => Name(form.Name);
+
+    [Post("/m62/review/override")]
+    public Response Override([FromBody] M62TightenedOverrideForm form) => Name(form.Name);
+
+    [Post("/m62/review/hiding")]
+    public Response Hiding([FromBody] M62RelaxedHidingForm form) => Name(form.Name);
+}
+
 public sealed class FormNullabilityM62Tests
 {
     private static Application BuildApp() => Application.Configure()
@@ -93,6 +175,12 @@ public sealed class FormNullabilityM62Tests
             router.Post("/m62/summary", GeneratedDispatchers.M62FormsController_Summary);
             router.Post("/m62/snake", GeneratedDispatchers.M62FormsController_Snake);
             router.Post("/m62/plain", GeneratedDispatchers.M62FormsController_Plain);
+            router.Post("/m62/review/private-setter", GeneratedDispatchers.M62ReviewFormsController_PrivateSetter);
+            router.Post("/m62/review/private-ctor", GeneratedDispatchers.M62ReviewFormsController_PrivateCtor);
+            router.Post("/m62/review/include-field", GeneratedDispatchers.M62ReviewFormsController_IncludeField);
+            router.Post("/m62/review/public-field", GeneratedDispatchers.M62ReviewFormsController_PublicField);
+            router.Post("/m62/review/override", GeneratedDispatchers.M62ReviewFormsController_Override);
+            router.Post("/m62/review/hiding", GeneratedDispatchers.M62ReviewFormsController_Hiding);
         }))
         .Build();
 
@@ -245,19 +333,19 @@ public sealed class FormNullabilityM62Tests
         // Base type first, then declaration order. Skipped: nullable, value types, computed and get-only members,
         // [JsonIgnore] (Always), and the oblivious member.
         Assert.Contains("""
-                private static readonly global::LaraNet.Core.Http.FormRequiredMembers FormsController_Mixed_form_RequiredMembers = new(
-                    null,
-                    new string[] { "Tenant", "Title", "Tags", "ExternalRef", "WrittenWhenSet", "event" },
-                    new string?[] { null, null, null, "ext_ref", null, null });
+                    internal static readonly global::LaraNet.Core.Http.FormRequiredMembers F0_FormsController_Mixed_form = new(
+                        null,
+                        new string[] { "Tenant", "Title", "Tags", "ExternalRef", "WrittenWhenSet", "event" },
+                        new string?[] { null, null, null, "ext_ref", null, null });
             """.ReplaceLineEndings(), source.ReplaceLineEndings());
         Assert.Contains("""
                     if (FormRequest.Validate(p0) is { } p0Error) return p0Error;
                     if (p0.Tenant is null || p0.Title is null || p0.Tags is null || p0.ExternalRef is null || p0.WrittenWhenSet is null || p0.@event is null)
                     {
-                        var p0Missing = FormsController_Mixed_form_RequiredMembers.CreateErrors();
-                        if (p0.Tenant is null) FormsController_Mixed_form_RequiredMembers.Add(p0Missing, 0);
+                        var p0Missing = FormRequiredMembers.F0_FormsController_Mixed_form.CreateErrors();
+                        if (p0.Tenant is null) FormRequiredMembers.F0_FormsController_Mixed_form.Add(p0Missing, 0);
             """.ReplaceLineEndings(), source.ReplaceLineEndings());
-        Assert.Contains("if (p0.@event is null) FormsController_Mixed_form_RequiredMembers.Add(p0Missing, 5);", source);
+        Assert.Contains("if (p0.@event is null) FormRequiredMembers.F0_FormsController_Mixed_form.Add(p0Missing, 5);", source);
         Assert.Contains("return global::LaraNet.Core.Http.Response.ValidationFailed(p0Missing);", source);
 
         // Record positional properties are covered; the nullable and value-type parameters are not.
@@ -265,7 +353,127 @@ public sealed class FormNullabilityM62Tests
         Assert.Contains("if (p0.Name is null)", source);
 
         // A body that is not a form request gets no check.
-        Assert.DoesNotContain("FormsController_Plain_body_RequiredMembers", source);
+        Assert.DoesNotContain("FormsController_Plain_body", source);
+    }
+
+    [Theory]
+    [InlineData("private-setter")]
+    [InlineData("private-ctor")]
+    [InlineData("include-field")]
+    [InlineData("public-field")]
+    [InlineData("override")]
+    public async Task MembersJsonSetsWithoutAPublicSetterAreRequiredToo(string route)
+    {
+        await using var app = BuildApp();
+        var calls = app.Services.GetRequiredService<M62Calls>();
+        const string required = """{"errors":{"name":["The name field is required."]}}""";
+
+        Assert.Equal((422, required), await Post(app, $"/m62/review/{route}", "{}"));
+        Assert.Equal((422, required), await Post(app, $"/m62/review/{route}", """{"name":null}"""));
+        Assert.Equal(0, calls.Count);
+
+        // The public field is never read with the web defaults, so it can never pass; the others bind.
+        if (route != "public-field")
+            Assert.Equal((200, "Ada"), await Post(app, $"/m62/review/{route}", """{"name":"Ada"}"""));
+    }
+
+    [Fact]
+    public async Task NewDeclarationThatRelaxesABaseMemberIsOptional()
+    {
+        await using var app = BuildApp();
+        Assert.Equal((200, "NULL"), await Post(app, "/m62/review/hiding", "{}"));
+        Assert.Equal((200, "NULL"), await Post(app, "/m62/review/hiding", """{"name":null}"""));
+        Assert.Equal((200, "Ada"), await Post(app, "/m62/review/hiding", """{"name":"Ada"}"""));
+    }
+
+    [Fact]
+    public void GeneratorCollectsMembersTheWayJsonSetsThem()
+    {
+        var (diagnostics, source) = RunGenerator("""
+            using System.Collections.Generic;
+            using System.Text.Json.Serialization;
+            using LaraNet.Core.Http;
+            using LaraNet.Core.Routing;
+
+            public abstract class LooseBase : IFormRequest
+            {
+                public abstract string? Tightened { get; set; }
+                public string Relaxed { get; set; } = "";
+                [JsonPropertyName("inherited_name")] public virtual string? Renamed { get; set; }
+                public Dictionary<string, string[]>? Validate() => null;
+            }
+
+            public sealed class EveryWayForm : LooseBase
+            {
+                [JsonConstructor]
+                private EveryWayForm(string byConstructor, string readonlyField)
+                {
+                    ByConstructor = byConstructor;
+                    ReadonlyField = readonlyField;
+                }
+
+                public override string Tightened { get; set; } = null!;
+                public new string? Relaxed { get; set; }
+                public override string Renamed { get; set; } = null!;
+                [JsonInclude] public string PrivateSetter { get; private set; } = null!;
+                public string ByConstructor { get; }
+                [JsonInclude] public string IncludedField = null!;
+                public string PublicField = null!;
+                public readonly string ReadonlyField;
+                public readonly string UnsetReadonlyField = "x";
+                public string? NullableField;
+                public int ValueField;
+                [JsonInclude] private string PrivateIncluded { get; set; } = null!;
+                [JsonIgnore] public string IgnoredField = null!;
+                public const string Constant = "c";
+                public static string Shared = "";
+            }
+
+            public sealed class FormsController
+            {
+                [Post("/every-way")]
+                public Response EveryWay([FromBody] EveryWayForm form) => Response.Text("ok");
+            }
+            """);
+
+        Assert.Empty(diagnostics);
+        // Base declarations first; the override decides the annotation and keeps the base [JsonPropertyName].
+        Assert.Contains("""
+            new string[] { "Tightened", "Renamed", "PrivateSetter", "ByConstructor", "IncludedField", "PublicField", "ReadonlyField" },
+            """.Trim(), source);
+        Assert.Contains("""new string?[] { null, "inherited_name", null, null, null, null, null });""", source);
+    }
+
+    [Fact]
+    public void FieldNamesCannotCollideWithADispatcher()
+    {
+        // The old field name, {Controller}_{Method}_{param}_RequiredMembers, was the dispatcher name of the second action.
+        var (diagnostics, source) = RunGenerator("""
+            using System.Collections.Generic;
+            using LaraNet.Core.Http;
+            using LaraNet.Core.Routing;
+
+            public sealed record NoteForm(string Title) : IFormRequest
+            {
+                public Dictionary<string, string[]>? Validate() => null;
+            }
+
+            public sealed class C
+            {
+                [Post("/a")]
+                public Response Store([FromBody] NoteForm form) => Response.Text("ok");
+
+                [Post("/b")]
+                public Response Store_form_RequiredMembers([FromBody] NoteForm form) => Response.Text("ok");
+
+                [Post("/c")]
+                public Response Store_form([FromBody] NoteForm form) => Response.Text("ok");
+            }
+            """);
+
+        Assert.Empty(diagnostics);
+        Assert.Contains("FormRequiredMembers.F0_C_Store_form.CreateErrors()", source);
+        Assert.Contains("FormRequiredMembers.F1_C_Store_form_RequiredMembers_form.CreateErrors()", source);
     }
 
     [Fact]
