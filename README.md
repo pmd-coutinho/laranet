@@ -4,7 +4,7 @@ LaraNet is a Laravel-inspired web framework experiment for .NET 10. It combines 
 
 The [sample publishing API](LaraNet.PoC/src/PoC.App) takes a post from draft to publication. It validates input, checks who can edit a draft, and commits the published post and its pending notification in one PostgreSQL transaction. A background worker delivers notifications with retries and stable event IDs.
 
-**Project status** · The first six milestones are complete. [M6](LaraNet.PoC/docs/decisions/2026-12-14-m6-second-application.md) showed that a second application can be built from locally packed LaraNet packages by following only the README. A mismatched route parameter now fails the build or startup with the fix in the message. [M6.1](LaraNet.PoC/ROADMAP.md#m61--simplify-everyday-endpoint-development) removes more repeated steps from everyday endpoints.
+**Project status** · The feature milestones through M6.1 are complete. [M6](LaraNet.PoC/docs/decisions/2026-12-14-m6-second-application.md) showed that a second application can be built from locally packed LaraNet packages by following only the README. A mismatched route parameter now fails the build or startup with the fix in the message. [M6.1](LaraNet.PoC/docs/decisions/2026-12-14-m6.1-developer-experience.md) removed the user lookup, the policy plumbing and the binder and policy registrations from everyday endpoints. [M7](LaraNet.PoC/ROADMAP.md#m7--decide-whether-to-pilot-the-runtime) decides whether to pilot the runtime.
 
 ## Try it locally
 

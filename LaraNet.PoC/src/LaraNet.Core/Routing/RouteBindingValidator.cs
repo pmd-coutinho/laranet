@@ -119,6 +119,39 @@ public static class RouteBindingValidator
         }
     }
 
+    /// <summary>
+    /// Throws <see cref="InvalidOperationException"/> listing every mapped route that needs an authenticated user
+    /// but runs no middleware at all, so nothing can call <c>request.SetUser</c> and every request would get 401.
+    /// Called by <c>ApplicationBuilder.Build</c>.
+    /// </summary>
+    public static void ValidateAuthentication(IEnumerable<RouteEndpoint> endpoints, bool hasGlobalMiddleware)
+    {
+        ArgumentNullException.ThrowIfNull(endpoints);
+        if (hasGlobalMiddleware)
+            return;
+
+        var problems = new List<string>();
+        foreach (var endpoint in endpoints)
+        {
+            if (endpoint.RouteMiddlewares.Length > 0 ||
+                endpoint.Handler.Method.GetCustomAttribute<Auth.RequiresAuthenticatedUserAttribute>(inherit: false) is not { } marker)
+            {
+                continue;
+            }
+            problems.Add($"  {endpoint.Method} {endpoint.Template} ({marker.Action})");
+        }
+
+        if (problems.Count > 0)
+        {
+            throw new InvalidOperationException(
+                "Some routes need an authenticated user ([CurrentUser] or [Can]) but no middleware runs before them, " +
+                "so nothing calls request.SetUser and every request would get 401:" + Environment.NewLine +
+                string.Join(Environment.NewLine, problems) + Environment.NewLine +
+                "Add [Middleware<YourAuthentication>] to the action or controller, map the route in a router.Middleware<YourAuthentication>() group, " +
+                "or add global middleware with WithMiddleware. Declare [CurrentUser] parameters nullable on routes that also serve anonymous requests.");
+        }
+    }
+
     private static string Describe(RequiresServiceAttribute required)
     {
         var type = TypeName(required.ServiceType);
@@ -130,7 +163,18 @@ public static class RouteBindingValidator
         {
             var args = required.ServiceType.GetGenericArguments();
             return $"parameter '{required.Parameter}' needs a route model binder: {type} is not registered. " +
-                $"Call services.AddRouteModelBinder<{TypeName(args[0])}, {TypeName(args[1])}, YourBinder>().";
+                $"Call services.AddRouteModelBinder<{TypeName(args[0])}, {TypeName(args[1])}, YourBinder>(), or add a class that implements it " +
+                "to this project (GeneratedRouteRegistry.RegisterControllers registers it unless it is marked [RegisterExplicitly]).";
+        }
+        if (required.ServiceType.IsGenericType && required.ServiceType.GetGenericTypeDefinition() == typeof(Auth.IResourcePolicy<,>))
+        {
+            var args = required.ServiceType.GetGenericArguments();
+            var subject = required.Parameter.StartsWith("[Can] ", StringComparison.Ordinal)
+                ? $"[Can<{TypeName(args[0])}>] on '{required.Parameter[6..]}' needs a policy"
+                : $"parameter '{required.Parameter}' needs a policy";
+            return $"{subject}: {type} is not registered (the policy must implement exactly this interface). " +
+                $"Call services.AddPolicy<{TypeName(args[0])}, {TypeName(args[1])}, YourPolicy>(), or add a class that implements it " +
+                "to this project (GeneratedRouteRegistry.RegisterControllers registers it unless it is marked [RegisterExplicitly]).";
         }
         return $"parameter '{required.Parameter}' resolves {type} from DI, but it is not registered. " +
             "Register it, or if it should come from the route, check that the parameter and template segment names match.";

@@ -1,5 +1,4 @@
 using LaraNet.Core.Auth;
-using LaraNet.Core.Routing;
 using LaraNet.Data;
 using LaraNet.Generated;
 using Microsoft.EntityFrameworkCore;
@@ -7,7 +6,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using PoC.App.App.Http.Controllers;
 using PoC.App.App.Http.Middleware;
-using PoC.App.App.Policies;
 using PoC.App.App.Services;
 using PoC.Data;
 
@@ -42,6 +40,8 @@ public sealed class AppServiceProvider : LaraNet.Core.DependencyInjection.Servic
     {
         // Register source-generated controllers (zero reflection)
         GeneratedRouteRegistry.RegisterControllers(services);
+        // WWW-Authenticate: Bearer on the 401 from AuthorAuthenticationMiddleware and from [CurrentUser]/[Can].
+        services.AddAuthenticationChallenge("Bearer");
 
         // Register application services, route model binders & functional middlewares
         services.AddScoped<IUserService, InMemoryUserService>();
@@ -58,7 +58,7 @@ public sealed class AppServiceProvider : LaraNet.Core.DependencyInjection.Servic
 
         // Stateless adapters/controllers are resolved once per request. Avoid growing the
         // scope's service cache while keeping the store and DbContext request-scoped.
-        services.AddTransient<IRouteModelBinder<Post, string>, PostRouteModelBinder>();
+        // (Route model binders and DraftEditPolicy are registered transient by RegisterControllers.)
         services.Replace(ServiceDescriptor.Transient<PostController, PostController>());
         services.Replace(ServiceDescriptor.Transient<DirectPublishingController, DirectPublishingController>());
         services.Replace(ServiceDescriptor.Transient<HelperPublishingController, HelperPublishingController>());
@@ -71,9 +71,8 @@ public sealed class AppServiceProvider : LaraNet.Core.DependencyInjection.Servic
             Environment.GetEnvironmentVariable("LARANET_AUTH_SIGNING_KEY")));
         services.AddSingleton<AuthorAuthenticationMiddleware>();
 
-        // M4: Stateless policies & per-request authorizer (zero reflection, no ambient state)
+        // M4: per-request authorizer (zero reflection, no ambient state).
         services.AddAuthorizer();
-        services.AddPolicy<AuthenticatedAuthor, EditablePost, DraftEditPolicy>();
     }
 
     public override void Boot(IServiceProvider app)

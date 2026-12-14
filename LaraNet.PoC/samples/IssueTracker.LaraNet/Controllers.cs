@@ -29,26 +29,20 @@ public sealed class IssueController
 
     [Post("/issues")]
     [Middleware<Authenticate>]
-    public Response Store(Request request, [FromBody] CreateIssueRequest form, IIssueStore store)
+    public Response Store([CurrentUser] User user, [FromBody] CreateIssueRequest form, IIssueStore store)
     {
-        request.TryGetUser<User>(out var user);
-        var issue = store.Create(user!.Id, form.Title!, form.Description, form.Priority!);
+        var issue = store.Create(user.Id, form.Title, form.Description, form.Priority);
         return Response.Json(issue, AppJsonContext.Default.Issue, statusCode: 201)
             .WithHeader("Location", $"/issues/{issue.Id}");
     }
 
-    // [FromBody] before the bound issue: validation (422) wins over a missing issue (404).
+    // The dispatcher checks, in order: authentication, the body (422), the issue (404), then IssuePolicy (403).
     [Put("/issues/{issue:int}")]
     [Middleware<Authenticate>]
-    public Response Update(Request request, [FromBody] UpdateIssueRequest form, Issue issue,
-        IResourcePolicy<User, Issue> policy, IIssueStore store)
+    [Can<User>("update", nameof(issue))]
+    public Response Update([FromBody] UpdateIssueRequest form, Issue issue, IIssueStore store)
     {
-        request.TryGetUser<User>(out var user);
-        var decision = policy.Authorize(user!, issue, "update");
-        if (!decision.IsAllowed)
-            return Response.Error(decision.Reason ?? IssueMessages.NotOwner, decision.StatusCode);
-
-        var updated = store.Update(issue.Id, form.Title!, form.Description, form.Priority!, form.Status!);
+        var updated = store.Update(issue.Id, form.Title, form.Description, form.Priority, form.Status);
         return updated is null
             ? Response.Error(IssueMessages.NotFound, 404)
             : Response.Json(updated, AppJsonContext.Default.Issue);

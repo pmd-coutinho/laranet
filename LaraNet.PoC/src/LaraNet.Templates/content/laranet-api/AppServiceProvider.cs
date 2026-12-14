@@ -7,12 +7,11 @@ public sealed class AppServiceProvider : LaraNet.Core.DependencyInjection.Servic
 {
     public override void Register(IServiceCollection services)
     {
-        // Controllers and [Middleware<T>] types found by the source generator.
+        // Controllers and [Middleware<T>] types, plus every IRouteModelBinder<,> and IResourcePolicy<,>
+        // class in this project, found by the source generator. A registration of your own overrides them.
         GeneratedRouteRegistry.RegisterControllers(services);
 
-        // Register your services, route model binders and policies here, for example:
+        // Register your own services here, for example:
         // services.AddSingleton<IIssueStore, InMemoryIssueStore>();
-        // services.AddRouteModelBinder<Issue, int, IssueBinder>();
-        // services.AddPolicy<User, Issue, IssuePolicy>();
     }
 }

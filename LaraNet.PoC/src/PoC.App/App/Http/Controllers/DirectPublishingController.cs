@@ -19,16 +19,6 @@ public sealed class DirectPublishingController
         AlreadyPublishedError,
         AppJsonContext.Default.ErrorResponse,
         statusCode: 409).Freeze();
-    private static readonly Response MissingAuthResponse = Response.Json(
-        new ErrorResponse("Authentication required."),
-        AppJsonContext.Default.ErrorResponse,
-        statusCode: 401)
-        .WithHeader("WWW-Authenticate", "Bearer")
-        .Freeze();
-    private static readonly Response ForbiddenEditResponse = Response.Json(
-        new ErrorResponse(DraftEditPolicy.NotOwnerReason),
-        AppJsonContext.Default.ErrorResponse,
-        statusCode: 403).Freeze();
     private static readonly Response CannotEditPublishedResponse = Response.Json(
         new ErrorResponse(DraftEditPolicy.AlreadyPublishedReason),
         AppJsonContext.Default.ErrorResponse,
@@ -40,9 +30,6 @@ public sealed class DirectPublishingController
 
     private static readonly Expression<Func<PostEntity, bool>> IsPublished =
         static p => p.Status == PostStatus.Published;
-
-    private static readonly Expression<Func<PostEntity, EditablePost>> ToEditablePost =
-        static p => new EditablePost(p.Id, p.Slug, p.Title, p.Body, p.Status, p.AuthorId);
 
     private static readonly Expression<Func<PostEntity, PublishedPost>> ToPublishedPost =
         static p => new PublishedPost(
@@ -206,42 +193,17 @@ public sealed class DirectPublishingController
             : Response.Json(item, AppJsonContext.Default.NotificationRecord);
     }
 
-    [Put("/api/v1/posts/{slug}")]
+    // M6.1: the author, the policy and its denial responses are declared, not written in the action.
+    // Order: authentication (group middleware), body (415/400/422), post (404), policy (403/409), action.
+    [Put("/api/v1/posts/{post}")]
+    [Can<AuthenticatedAuthor>(PostAbilities.EditDraft, nameof(post))]
     public async Task<Response> UpdateDraft(
-        string slug,
+        [CurrentUser] AuthenticatedAuthor author,
         [FromBody] UpdateDraftRequest payload,
-        Request request,
+        EditablePost post,
         PublishingDbContext db,
-        IResourcePolicy<AuthenticatedAuthor, EditablePost> policy,
         CancellationToken ct)
     {
-        if (!request.TryGetUser<AuthenticatedAuthor>(out var author))
-            return MissingAuthResponse;
-
-        var post = await db.Posts
-            .AsNoTracking()
-            .Where(p => p.Slug == slug)
-            .Select(ToEditablePost)
-            .FirstOrDefaultAsync(ct)
-            .ConfigureAwait(false);
-
-        if (post is null)
-            return NotFoundResponse;
-
-        var decision = policy.Authorize(author, post, PostAbilities.EditDraft);
-        if (!decision.IsAllowed)
-        {
-            return decision.StatusCode switch
-            {
-                403 => ForbiddenEditResponse,
-                409 => CannotEditPublishedResponse,
-                _ => Response.Json(
-                    new ErrorResponse(decision.Reason ?? "Forbidden"),
-                    AppJsonContext.Default.ErrorResponse,
-                    decision.StatusCode)
-            };
-        }
-
         var updated = await db.Posts
             .Where(p => p.Id == post.Id && p.AuthorId == author.Id && p.Status == PostStatus.Draft)
             .ExecuteUpdateAsync(s => s

@@ -54,7 +54,7 @@ public static class ServerBootstrap
 
         var application = new FrameworkHttpApplication(kernel);
         await server.StartAsync(application, CancellationToken.None).ConfigureAwait(false);
-        Console.WriteLine($"LaraNet PoC running on http://localhost:{port} (Press Ctrl+C to stop)");
+        Console.WriteLine($"LaraNet listening on all interfaces, port {port}: http://localhost:{port} (Press Ctrl+C to stop)");
 
         var started = new List<IHostedService>(services.Length);
         Exception? startError = null;

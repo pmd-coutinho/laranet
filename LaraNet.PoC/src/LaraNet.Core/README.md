@@ -6,34 +6,30 @@ This package is a proof of concept. It is distributed as a local NuGet package, 
 
 ## Start a project
 
-Build the packages from the LaraNet repository. This writes `LaraNet.Core`, `LaraNet.Data` and `LaraNet.Templates` to `LaraNet.PoC/artifacts/packages`:
+You need a folder with the three packages: `LaraNet.Core`, `LaraNet.Data` and `LaraNet.Templates`, version 0.3.0-local. Install the project template from that folder once, then create an application. `--feed` takes the folder's absolute path:
 
 ```bash
-LaraNet.PoC/scripts/pack-local.sh
-```
-
-Install the project template once, then create an application:
-
-```bash
-dotnet new install LaraNet.PoC/artifacts/packages/LaraNet.Templates.0.2.0-local.nupkg
-dotnet new laranet-api -n MyApi --feed /absolute/path/to/LaraNet.PoC/artifacts/packages
+dotnet new install /path/to/packages/LaraNet.Templates.0.3.0-local.nupkg
+dotnet new laranet-api -n MyApi --feed /path/to/packages
 cd MyApi
 dotnet run -- --port 5080          # GET http://localhost:5080/health -> OK
 ```
+
+To build the packages yourself, run `LaraNet.PoC/scripts/pack-local.sh` in the LaraNet repository. It writes them to `LaraNet.PoC/artifacts/packages`.
 
 The template creates the project file, `Program.cs`, a service provider, a JSON context and a sample controller. `--feed` also writes a `nuget.config` that takes `LaraNet.*` only from the local folder, so a public package with the same name can never be restored. Leave `--feed` out if a `nuget.config` higher up already points at the folder. `--defaultPort` sets the port used when the app starts without `--port`, and `--laranetVersion` the package version.
 
 <details>
 <summary>Without the template</summary>
 
-Create `dotnet new console -n MyApi`, then `dotnet add package LaraNet.Core --version 0.2.0-local` with this `nuget.config` next to the project or solution:
+Create `dotnet new console -n MyApi`, then `dotnet add package LaraNet.Core --version 0.3.0-local` with this `nuget.config` next to the project or solution, with `value` set to the packages folder:
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
 <configuration>
   <packageSources>
     <clear />
-    <add key="laranet-local" value="path/to/LaraNet.PoC/artifacts/packages" />
+    <add key="laranet-local" value="/path/to/packages" />
     <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
   </packageSources>
   <packageSourceMapping>
@@ -82,7 +78,7 @@ public sealed class AppServiceProvider : LaraNet.Core.DependencyInjection.Servic
 {
     public override void Register(IServiceCollection services)
     {
-        GeneratedRouteRegistry.RegisterControllers(services); // controllers + [Middleware<T>] types
+        GeneratedRouteRegistry.RegisterControllers(services); // controllers, [Middleware<T>] types, binders, policies
         services.AddSingleton<IGreetingService, GreetingService>();
     }
 
@@ -117,8 +113,9 @@ public sealed class HelloController
 | `LaraNet.Core.Hosting` | `Application` |
 | `LaraNet.Core.Http` | `Request`, `Response`, `IMiddleware`, `NextMiddleware`, `IFormRequest` |
 | `LaraNet.Core.Routing` | `[Get]`/`[Post]`/`[Put]`/`[Patch]`/`[Delete]`, `[FromBody]`, `[Middleware<T>]`, `IRouter`, `IRouteModelBinder<,>`, `AddRouteModelBinder` |
-| `LaraNet.Core.Auth` | `SetUser`/`GetUser`/`TryGetUser`, `IResourcePolicy<,>`, `PolicyResult`, `AddPolicy`, `AddAuthorizer` |
+| `LaraNet.Core.Auth` | `[CurrentUser]`, `[Can<TUser>]`, `SetUser`/`GetUser`/`TryGetUser`, `IResourcePolicy<,>`, `PolicyResult`, `IAuthorizationResponses`, `AddPolicy`, `AddAuthorizer` |
 | `LaraNet.Core.Configuration` | `AppConfig` |
+| `LaraNet.Core.DependencyInjection` | `ServiceProvider` (base class for providers), `[RegisterExplicitly]` |
 | `LaraNet.Generated` (your project) | `GeneratedDispatchers`, `GeneratedRouteRegistry` (both `internal`) |
 
 ## Controllers and the source generator
@@ -126,7 +123,7 @@ public sealed class HelloController
 Mark a public method with `[Get]`, `[Post]`, `[Put]`, `[Patch]` or `[Delete]` (or `[Route("METHOD", "/template")]`). The generator emits two internal static classes into the `LaraNet.Generated` namespace of your project. A project without route attributes emits neither, and each project only sees its own:
 
 - `GeneratedDispatchers` has one method per action, named `{ControllerClassName}_{ActionName}`, for example `GeneratedDispatchers.HelloController_Show`. Controller class names and action names must therefore be unique as a pair (no overloads, no two `UsersController` classes in different namespaces).
-- `GeneratedRouteRegistry.RegisterControllers(IServiceCollection)` registers every controller and every `[Middleware<T>]` type as scoped services. `GeneratedRouteRegistry.MapRoutes(IRouter)` maps every attribute route with its attribute middleware.
+- `GeneratedRouteRegistry.RegisterControllers(IServiceCollection)` registers every controller and every `[Middleware<T>]` type as scoped services. It also registers, by convention, every [route model binder](#route-model-binding) and [resource policy](#resource-policies) class in the project (transient); see [Registration by convention](#registration-by-convention). `GeneratedRouteRegistry.MapRoutes(IRouter)` maps every attribute route with its attribute middleware.
 
 An action returns `Response`, `Task<Response>` or `ValueTask<Response>`. Its parameters are bound in declaration order:
 
@@ -134,6 +131,7 @@ An action returns `Response`, `Task<Response>` or `ValueTask<Response>`. Its par
 |---|---|
 | `Request` | The current request |
 | `CancellationToken` | `request.Aborted`, cancelled when the client disconnects |
+| `[CurrentUser] T` | The authenticated user (see [The current user](#the-current-user)) |
 | `[FromBody] T` | The JSON request body (see [Form requests](#form-requests)) |
 | A name that matches a `{parameter}` in the route template (case-insensitive) | The route value. `int`, `long`, `Guid` and `string` are parsed directly. A class type is loaded through [route model binding](#route-model-binding) |
 | Any other class or interface type | The request's DI scope (`GetRequiredService<T>()`) |
@@ -161,8 +159,15 @@ Route parameter names are written twice, once in the template and once as the ac
 | LN006 | Error | Two actions would generate the same dispatcher name |
 | LN007 | Warning | A route parameter is bound by no action parameter and the action takes no `Request`. Add the parameter, read it with `request.RouteParam`, or suppress LN007 (`#pragma warning disable LN007` or `<NoWarn>`) if middleware reads it |
 | LN008 | Error | One action has several route attributes that bind its parameters differently, for example `{issue:int}` and `{issue}`. An action has one dispatcher, so every template must bind the same way |
+| LN009 | Error | A `[CurrentUser]` parameter has a value type, is the `Request` or `CancellationToken`, or is also `[FromBody]` |
+| LN010 | Error | `[Can]` names a parameter the action does not have, for example after renaming `issue`. Write `nameof(issue)` so a rename updates both |
+| LN011 | Error | `[Can]` names a parameter it cannot authorize: a nullable one, the `Request`, the `CancellationToken` or the current user |
+| LN012 | Warning | Two classes in the project implement the same binder or policy and a route needs it, so neither is registered by convention. Register the one to use and mark the others `[RegisterExplicitly]` |
+| LN013 | Error | `[Can]` has a null ability or resource. The route is not generated, so it can never run without its check |
 
-`Build()` also checks that every service a mapped generated route resolves is registered: its controller, its DI parameters, its route model binders and its `[Middleware<T>]` types. A missing one throws `InvalidOperationException` listing each route, the missing service and the call that registers it, instead of failing on the first request. This means an application that maps every generated route must register what every route needs.
+`Build()` also checks that every service a mapped generated route resolves is registered: its controller, its DI parameters, its route model binders, its `[Can]` policies and its `[Middleware<T>]` types. A missing one throws `InvalidOperationException` listing each route, the missing service and the call that registers it, instead of failing on the first request. This means an application that maps every generated route must register what every route needs.
+
+`Build()` also rejects a route that needs a user (`[CurrentUser]` or `[Can]`) when no middleware at all runs before it: no `[Middleware<T>]` on the action or controller, no group middleware and no global middleware. Nothing could call `SetUser`, so every request would get 401. This is a coarse check: it cannot tell authentication middleware from any other, so any middleware on the route, or any global middleware, satisfies it. A route whose middleware does not authenticate still fails closed with 401 at request time.
 
 When a route is mapped explicitly (below), `router.Map`/`Get`/… checks that the template supplies every route value the dispatcher reads and throws `InvalidOperationException` at startup otherwise, naming the route, the action and the fix.
 
@@ -245,7 +250,7 @@ A `[FromBody]` type that implements `IFormRequest` is validated before the actio
 using LaraNet.Core.Http;
 using LaraNet.Core.Routing;
 
-public sealed record CreateIssueRequest(string? Title, string? Priority) : IFormRequest
+public sealed record CreateIssueRequest(string Title, string? Description) : IFormRequest
 {
     public Dictionary<string, string[]>? Validate()
     {
@@ -256,8 +261,11 @@ public sealed record CreateIssueRequest(string? Title, string? Priority) : IForm
 }
 
 [Post("/issues")]
-public Response Store([FromBody] CreateIssueRequest form, IIssueStore store) { ... }
+public Response Store([FromBody] CreateIssueRequest form, IIssueStore store)
+    => ... store.Create(form.Title.Trim(), form.Description) ...;
 ```
+
+Declare a field that `Validate()` requires as non-nullable (`string Title`), because that is what the action receives, so it needs no `!`. The annotation is not enforced while reading the JSON: a missing or `null` value still arrives as `null`, so `Validate()` must check for it (`string.IsNullOrWhiteSpace` does) and answers 422 with your message. Do not turn on `RespectNullableAnnotations` in the JSON options; with it, a missing required field becomes a 400 `Invalid JSON request payload.` instead of your 422.
 
 The generated dispatcher returns these responses without calling the action:
 
@@ -287,7 +295,7 @@ public sealed class IssueBinder(IIssueStore store) : IRouteModelBinder<Issue, in
     public Response NotFoundResponse => Missing;   // optional; the default is a plain-text 404
 }
 
-services.AddRouteModelBinder<Issue, int, IssueBinder>();
+// No registration needed: RegisterControllers registers IssueBinder by convention.
 
 [Get("/issues/{issue:int}")]
 public Response Show(Issue issue) => Response.Json(issue, AppJsonContext.Default.Issue);
@@ -326,12 +334,46 @@ LaraNet does not ship an authentication scheme. Authenticate in middleware and a
 
 ```csharp
 using LaraNet.Core.Auth;
+using LaraNet.Core.Http;
 
-request.SetUser(user);                            // in middleware
-var user = request.GetUser<User>();              // in an action that takes a Request; null when anonymous
-if (!request.TryGetUser<User>(out var current))  // same, as a try-pattern
-    return Response.Error("Authentication required.", 401).WithHeader("WWW-Authenticate", "Bearer");
+public sealed class Authenticate : IMiddleware
+{
+    public ValueTask<Response> HandleAsync(Request request, NextMiddleware next)
+    {
+        var user = Users.FromAuthorizationHeader(request.Header("Authorization"));
+        if (user is null)
+            return ValueTask.FromResult(request.Unauthenticated());
+
+        request.SetUser(user);
+        return next(request);
+    }
+}
 ```
+
+`request.Unauthenticated()` returns the same 401 that `[CurrentUser]` and `[Can]` return, so both are defined in one place. To add a challenge header to it, register the scheme in your service provider:
+
+```csharp
+services.AddAuthenticationChallenge("Bearer");   // 401 also carries WWW-Authenticate: Bearer
+```
+
+### The current user
+
+An action receives the user through a `[CurrentUser]` parameter:
+
+```csharp
+using LaraNet.Core.Auth;
+
+[Post("/issues")]
+[Middleware<Authenticate>]
+public Response Store([CurrentUser] User user, [FromBody] CreateIssueRequest form, IIssueStore store)
+    => ...;
+```
+
+The dispatcher reads the user before anything else, whatever the parameter order. When the request has no user it returns 401 `{"error":"Authentication required."}` without reading the body, resolving services or calling the action, so a route whose middleware did not authenticate the request fails closed. A route with no middleware at all is rejected when the application is built (see [Build and startup diagnostics](#build-and-startup-diagnostics)). Declare the parameter nullable (`User? user`) for an action that also serves anonymous requests. If the middleware stored a user of another type, the request fails with a 500 whose logged message names both types.
+
+`request.GetUser<User>()` and `request.TryGetUser<User>(out var user)` still work in actions that take a `Request`, and in middleware.
+
+### Resource policies
 
 A resource policy is a stateless class that decides whether a user may perform an ability on a resource:
 
@@ -343,12 +385,25 @@ public sealed class IssuePolicy : IResourcePolicy<User, Issue>
     public PolicyResult Authorize(User user, Issue issue, string ability)
         => issue.OwnerId == user.Id ? PolicyResult.Allow() : PolicyResult.Deny("Only the owner can update this issue.");
 }
-
-services.AddPolicy<User, Issue, IssuePolicy>();   // singleton IResourcePolicy<User, Issue>
-services.AddAuthorizer();                          // optional: scoped IAuthorizer that looks policies up by type
 ```
 
-Inject `IResourcePolicy<User, Issue>` (or `IAuthorizer`) into the action and map a denial to a response:
+`PolicyResult` has `IsAllowed`, `StatusCode` and `Reason`. `PolicyResult.Deny(reason, statusCode)` defaults to 403, and `PolicyResult.Conflict(reason)` uses 409. `RegisterControllers` registers the policy as transient by convention, so it can take scoped services such as a `DbContext` in its constructor. A policy is found by its exact interface: `[Can<User>]` on an `Issue` parameter needs a class that implements `IResourcePolicy<User, Issue>` itself, not `IResourcePolicy<object, Issue>`.
+
+Declare the check on the action with `[Can<TUser>(ability, nameof(parameter))]`:
+
+```csharp
+[Put("/issues/{issue:int}")]
+[Middleware<Authenticate>]
+[Can<User>("update", nameof(issue))]
+public Response Update([FromBody] UpdateIssueRequest form, Issue issue, IIssueStore store)
+    => ...;   // only runs when IssuePolicy allows "update"
+```
+
+The dispatcher binds every parameter, then calls `IResourcePolicy<User, Issue>` with the current user, the bound `issue` and `"update"`. A denial returns `{"error":"<reason>"}` with the policy's status code (403 when the policy returns a status below 400), and the action is not called. The order of checks is fixed: authentication (401), the body (415, 400, 422), route models (404), each `[Can]` in declaration order, then the action. Denial responses are cached per status code and reason, so a policy with constant reasons allocates nothing when it denies. `[Can]` needs a user, so an anonymous request gets the 401 above even without a `[CurrentUser]` parameter. The action can still take `[CurrentUser] User user` if it uses the user.
+
+`[Can]` can authorize a route model, a route value such as `int id`, a `[FromBody]` value or a service parameter. A nullable parameter is rejected at build time (LN011): make the route model non-nullable so a miss returns its 404 before the policy runs.
+
+To check a policy inside an action instead, inject `IResourcePolicy<User, Issue>` (or `IAuthorizer`, registered with `services.AddAuthorizer()`) and map the result yourself:
 
 ```csharp
 var decision = policy.Authorize(user, issue, "update");
@@ -356,7 +411,33 @@ if (!decision.IsAllowed)
     return Response.Error(decision.Reason ?? "Forbidden", decision.StatusCode);
 ```
 
-`PolicyResult` has `IsAllowed`, `StatusCode` and `Reason`. `PolicyResult.Deny(reason, statusCode)` defaults to 403, and `PolicyResult.Conflict(reason)` uses 409.
+### Changing the 401 and denial responses
+
+`services.AddAuthenticationChallenge(scheme)` only adds `WWW-Authenticate` to the default 401. To change the bodies or status codes, register your own `IAuthorizationResponses` singleton. `[CurrentUser]`, `[Can]` and `request.Unauthenticated()` all use it:
+
+```csharp
+public sealed class ProblemResponses : IAuthorizationResponses
+{
+    private static readonly Response Challenge = Response.Error("Sign in first.", 401)
+        .WithHeader("WWW-Authenticate", "Bearer").Freeze();
+
+    public Response Unauthenticated(Request request) => Challenge;
+    public Response Denied(Request request, PolicyResult decision)
+        => DefaultAuthorizationResponses.Instance.Denied(request, decision);
+}
+
+services.AddSingleton<IAuthorizationResponses, ProblemResponses>();
+```
+
+Freeze any response you cache, as with every shared response. Register only one: the last `IAuthorizationResponses` registration wins, including one from `AddAuthenticationChallenge`.
+
+### Registration by convention
+
+`GeneratedRouteRegistry.RegisterControllers` registers every class in your project that implements `IRouteModelBinder<TModel, TKey>` or `IResourcePolicy<TUser, TResource>`, as transient. Each one is resolved once per use from the request's scope, so scoped dependencies are the request's own. A class qualifies when it is concrete, not generic, accessible from the project (not `private` or `file`), has a public constructor and is not marked `[RegisterExplicitly]`. Classes in referenced projects are not registered.
+
+The registrations use `TryAdd`, so your own registration always wins: one made before `RegisterControllers` is kept, and one made after it is the one the container resolves. Use that to change a lifetime, for example `services.AddPolicy<User, Issue, IssuePolicy>()` for a singleton. When two classes implement the same service, neither is registered; if a route needs that service the build warns (LN012) and `Build()` reports the missing registration. Register the one to use and mark the other `[RegisterExplicitly]` (namespace `LaraNet.Core.DependencyInjection`), which also clears the warning. Mark a class `[RegisterExplicitly]` too when you register it only in some environments.
+
+`services.AddRouteModelBinder<TModel, TKey, TBinder>()` and `services.AddPolicy<TUser, TResource, TPolicy>()` remain available for explicit registration.
 
 ## Errors and logging
 
@@ -369,7 +450,7 @@ An unhandled exception in an action or middleware returns `500 {"error":"Interna
 
 ## Testing without a server
 
-`await app.Kernel.HandleAsync(Request.Create("GET", "/hello/ada"), CancellationToken.None)` runs the full pipeline in memory and returns the `Response`. `Request.Create` accepts a body, headers and query values.
+`await app.Kernel.HandleAsync(Request.Create("GET", "/hello/ada"), CancellationToken.None)` runs the full pipeline in memory and returns the `Response`. `Request.Create` accepts a body, headers and query values. To test routes that need a user, authenticate through middleware as in production, for example a test middleware that calls `request.SetUser` from a header. A route with no middleware at all fails the startup check above, even if the test sets the user on the `Request` before calling `HandleAsync`.
 
 `GeneratedRouteRegistry` is internal to your application, so a separate test project cannot call it. Put the configuration in a public method of your application and call that from both `Program.cs` and the tests:
 

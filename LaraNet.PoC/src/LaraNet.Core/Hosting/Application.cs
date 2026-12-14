@@ -168,6 +168,7 @@ public sealed class ApplicationBuilder
 
         // Fail at startup, not on the first request, when a generated dispatcher needs an unregistered service.
         RouteBindingValidator.ValidateServices(router.Endpoints, serviceProvider);
+        RouteBindingValidator.ValidateAuthentication(router.Endpoints, hasGlobalMiddleware: _globalMiddlewares.Count > 0);
 
         var kernel = new HttpKernel(serviceProvider, router, _globalMiddlewares.ToArray());
         return new Application(serviceProvider, router, kernel, config);
