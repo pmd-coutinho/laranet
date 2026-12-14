@@ -40,6 +40,12 @@ public sealed class GeneratorCachingM62Tests
             public ValueTask<Response> HandleAsync(Request request, NextMiddleware next) => next(request);
         }
 
+        public sealed record IssueListQuery(string? Status, [FromQuery(InvalidMessage = "Bad limit.")] int? Limit, IssueState State = IssueState.Open) : IFormRequest
+        {
+            public Dictionary<string, string[]>? Validate() => null;
+        }
+        public enum IssueState { Open, Closed }
+
         [JsonSerializable(typeof(IssueForm))]
         public sealed partial class IssueJsonContext : JsonSerializerContext;
 
@@ -52,6 +58,9 @@ public sealed class GeneratorCachingM62Tests
 
             [Get("/issues/{id:int}")]
             public Response Show(int id) => Response.Text("ok");
+
+            [Get("/issues")]
+            public Response Index([FromQuery] IssueListQuery query) => Response.Text("ok");
 
         }
         """;
@@ -92,6 +101,8 @@ public sealed class GeneratorCachingM62Tests
         driver = driver.RunGenerators(compilation);
         var first = driver.GetRunResult().Results[0];
         Assert.Contains(first.Diagnostics, static d => d.Id == "LN004");
+        // The [FromQuery] endpoint is generated, so its query model is part of what must stay cached.
+        Assert.Contains(first.GeneratedSources, static s => s.SourceText.ToString().Contains("IssueController_Index", StringComparison.Ordinal));
 
         // Edit another file, and an action body in the controller file: neither changes what is generated.
         var edited = compilation
