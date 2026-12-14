@@ -61,8 +61,10 @@ public sealed class Application : IAsyncDisposable, IDisposable
     /// Runs on the port given as <c>--port 5080</c> or <c>--port=5080</c> in <paramref name="args"/>, or on
     /// <paramref name="defaultPort"/>. Other arguments are ignored. An invalid port throws <see cref="ArgumentException"/>.
     /// With <c>--routes</c>, writes the route listing (<see cref="WriteRoutes"/>) to standard output and returns
-    /// without starting the server or any worker. When the application was built with <c>Build(args)</c> and
-    /// failed validation, the validation errors follow the listing on standard error and the exit code is 1.
+    /// without starting Kestrel or any <c>IHostedService</c> worker. The application was already built by then, so
+    /// every provider's <c>Register</c> and <c>Boot</c> has run (see <see cref="DependencyInjection.ServiceProvider.IsListingRoutes"/>
+    /// to skip expensive <c>Boot</c> work). When the application was built with <c>Build(args)</c> and failed
+    /// validation, the validation errors follow the listing on standard error and the exit code is 1.
     /// </summary>
     public Task RunAsync(string[] args, int defaultPort = 8080, CancellationToken ct = default)
     {
@@ -229,6 +231,9 @@ public sealed class ApplicationBuilder
     /// <c>--routes</c> the startup validation errors are kept in <see cref="Application.ValidationErrors"/> instead
     /// of thrown, so <c>RunAsync(args)</c> can list the routes, print the errors and exit with code 1.
     /// Exceptions from your own providers and route definitions still throw.
+    /// Under <c>--routes</c> the container is built and every provider's <c>Register</c> and <c>Boot</c> runs as usual,
+    /// with <see cref="DependencyInjection.ServiceProvider.IsListingRoutes"/> set to true so <c>Boot</c> can skip work the
+    /// listing does not need (migrations, warm-up, connections).
     /// </summary>
     public Application Build(string[] args) => Build(deferValidation: Application.IsRouteListingRequested(args));
 
@@ -245,6 +250,8 @@ public sealed class ApplicationBuilder
         services.AddSingleton<IRouter>(router);
 
         // Phase 1: Register all ServiceProviders and service bindings
+        foreach (var provider in _providers)
+            provider.IsListingRoutes = deferValidation;
         foreach (var provider in _providers)
             provider.Register(services);
 

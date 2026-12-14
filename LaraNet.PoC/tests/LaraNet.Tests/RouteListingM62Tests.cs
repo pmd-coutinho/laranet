@@ -39,6 +39,31 @@ public sealed class M62SingletonDocPolicy : IResourcePolicy<M61User, M61Doc>
     public PolicyResult Authorize(M61User user, M61Doc doc, string ability) => PolicyResult.Allow();
 }
 
+public interface IM62Repo<T>;
+
+public sealed class M62Outer<T>
+{
+    // Nested in a generic class: its name has no backtick, yet it is an open generic definition.
+    public sealed class Repo : IM62Repo<T>;
+}
+
+public interface IM62Store<T>;
+
+public sealed class M62Store<T> : IM62Store<T>;
+
+public sealed class M62SelfRepo<T>;
+
+/// <summary>Records what IsListingRoutes said in each phase.</summary>
+public sealed class M62RecordingProvider : LaraNet.Core.DependencyInjection.ServiceProvider
+{
+    public bool? ListingInRegister;
+    public bool? ListingInBoot;
+
+    public override void Register(IServiceCollection services) => ListingInRegister = IsListingRoutes;
+
+    public override void Boot(IServiceProvider app) => ListingInBoot = IsListingRoutes;
+}
+
 // The route listing (Application.DescribeRoutes, --routes) reuses the M6.1 document API: M61DocsController.Update has
 // [Middleware<M61Authenticate>], [Can<M61User>("update", nameof(doc))], a convention binder and an IFormRequest body.
 public sealed class RouteListingM62Tests
@@ -320,6 +345,51 @@ public sealed class RouteListingM62Tests
         var finished = await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(10)));
         Assert.Same(run, finished);
         await run;
+    }
+
+    // Listing metadata as the generator emits it, for services registered as open generics.
+    [RouteAction(typeof(M61DocsController), "Repos")]
+    [RouteParameter(0, "nested", typeof(IM62Repo<int>), "service", Service = typeof(IM62Repo<int>))]
+    [RouteParameter(1, "store", typeof(IM62Store<string>), "service", Service = typeof(IM62Store<string>))]
+    [RouteParameter(2, "self", typeof(M62SelfRepo<int>), "service", Service = typeof(M62SelfRepo<int>))]
+    [RouteParameter(3, "closedNested", typeof(M62Outer<long>.Repo), "service", Service = typeof(M62Outer<long>.Repo))]
+    private static ValueTask<Response> ReposDispatcher(IServiceProvider services, Request request)
+        => ValueTask.FromResult(Response.Text("never"));
+
+    [Fact]
+    public void OpenGenericRegistrationsAreNamedAsTheContainerClosesThem()
+    {
+        var router = new RadixRouter();
+        router.Get("/repos", ReposDispatcher);
+        var services = new ServiceCollection();
+        services.AddScoped<M61DocsController>();
+        services.AddScoped(typeof(IM62Repo<>), typeof(M62Outer<>.Repo));   // review #4: crashed the listing
+        services.AddScoped(typeof(IM62Store<>), typeof(M62Store<>));
+        services.AddScoped(typeof(M62SelfRepo<>));                          // review #14: listed as served by another class
+        services.AddSingleton<M62Outer<long>.Repo>();
+
+        var route = Assert.Single(RouteListing.Describe(router.Endpoints, services.ToList()));
+        var self = route.Parameters[2].Service!;
+        Assert.Equal((typeof(M62SelfRepo<int>), ServiceLifetime.Scoped), (self.ImplementationType, self.Lifetime));
+
+        var text = RouteListing.Format([route]);
+        Assert.Contains("nested        service  IM62Repo<int>        -> scoped M62Outer<int>.Repo", text);
+        Assert.Contains("store         service  IM62Store<string>    -> scoped M62Store<string>", text);
+        Assert.Contains("self          service  M62SelfRepo<int>     scoped", text);
+        Assert.Contains("closedNested  service  M62Outer<long>.Repo  singleton", text);
+    }
+
+    [Fact]
+    public void ProvidersSeeWhetherRoutesAreBeingListed()
+    {
+        // Register and Boot both run under --routes; IsListingRoutes lets Boot skip work the listing does not need.
+        foreach (var (args, expected) in new (string[]? Args, bool Expected)[] { (null, false), (["--port", "5080"], false), (["--routes"], true) })
+        {
+            var provider = new M62RecordingProvider();
+            var builder = Application.Configure().WithProviders(p => p.Add(provider));
+            using var app = args is null ? builder.Build() : builder.Build(args);
+            Assert.Equal((expected, expected), (provider.ListingInRegister, provider.ListingInBoot));
+        }
     }
 
     [Fact]

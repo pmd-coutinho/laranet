@@ -105,7 +105,7 @@ public sealed class HelloController
 }
 ```
 
-`Application.Configure()` builds the container in two phases. Every provider's `Register` runs first, then the container is built, then every provider's `Boot` runs. `WithServices(services => ...)` adds registrations without a provider class. `RunAsync(args, defaultPort)` starts Kestrel on all interfaces and any registered workers, and returns on Ctrl+C or SIGTERM. `RunAsync(port, cancellationToken)` takes the port directly.
+`Application.Configure()` builds the container in two phases. Every provider's `Register` runs first, then the container is built, then every provider's `Boot` runs. Both also run under `--routes` (see [Listing routes](#listing-routes), and `IsListingRoutes` to skip `Boot` work there). `WithServices(services => ...)` adds registrations without a provider class. `RunAsync(args, defaultPort)` starts Kestrel on all interfaces and any registered workers, and returns on Ctrl+C or SIGTERM. `RunAsync(port, cancellationToken)` takes the port directly.
 
 ### Namespaces
 
@@ -217,6 +217,23 @@ dotnet run -- --routes
 ```
 
 `RunAsync(args, ...)` prints the listing and returns without starting the server or any worker, so the process exits with code 0. The listing is most useful when the application fails its startup checks, so build it with `Build(args)` (the template does): with `--routes`, `Build(args)` keeps the validation errors instead of throwing them. `RunAsync(args)` then prints the listing, followed on standard error by the messages `Build()` would have thrown, and the process exits with code 1. Without `--routes`, `Build(args)` throws like `Build()`, and an application built with kept errors refuses `RunAsync(port)`. Exceptions thrown by your own providers or route definitions are not kept.
+
+`--routes` does not start Kestrel or any worker, but the application is still built: the container is created and every provider's `Register` and `Boot` runs, because the listing shows the real registrations. If `Boot` does work the listing does not need, such as migrating or warming a database or opening connections, skip it when `IsListingRoutes` is true. The property is set on every provider when `Build(args)` sees `--routes`, and is false with `Build()`:
+
+```csharp
+using LaraNet.Core.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection;
+
+public sealed class AppServiceProvider : ServiceProvider
+{
+    public override void Boot(IServiceProvider app)
+    {
+        if (IsListingRoutes)
+            return;   // dotnet run -- --routes: nothing to warm up
+        app.GetRequiredService<Database>().Migrate();
+    }
+}
+```
 
 One block per route, in mapping order, covering routes from `MapRoutes`, explicit maps and groups:
 

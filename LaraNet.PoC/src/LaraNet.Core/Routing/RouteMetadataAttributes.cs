@@ -48,7 +48,7 @@ public sealed class RouteParameterAttribute(int position, string name, Type type
     /// <summary>The service the dispatcher resolves for this parameter: the service itself, or the route model binder.</summary>
     public Type? Service { get; set; }
 
-    /// <summary>The parameter is nullable: an optional current user, or a route model that receives null instead of 404.</summary>
+    /// <summary>The parameter is declared nullable: an optional current user (null when anonymous), a route model that receives null instead of 404, or a nullable service, body or query parameter.</summary>
     public bool IsNullable { get; set; }
 
     /// <summary>The body type implements <c>IFormRequest</c>, so it is validated (422) before the action runs.</summary>

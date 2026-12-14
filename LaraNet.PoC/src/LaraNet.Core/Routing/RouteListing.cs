@@ -66,7 +66,7 @@ public sealed record RouteMiddlewareDescription(
 /// <param name="Type">The parameter type.</param>
 /// <param name="Source">Where the value comes from: <c>route</c>, <c>route model</c>, <c>body</c>, <c>query</c>, <c>service</c>, <c>current user</c>, <c>request</c>, <c>cancellation token</c>.</param>
 /// <param name="RouteKey">The route value it reads, for route values and route models.</param>
-/// <param name="IsNullable">An optional current user, or a route model that receives null instead of 404.</param>
+/// <param name="IsNullable">The parameter is declared nullable: an optional current user (null when anonymous), a route model that receives null instead of 404, or a nullable service, body or query parameter.</param>
 /// <param name="IsFormRequest">A body or query object that implements <c>IFormRequest</c> and is validated before the action.</param>
 /// <param name="Service">The service resolved for it (the service itself or the route model binder) and its registration.</param>
 public sealed record RouteParameterDescription(
@@ -360,10 +360,23 @@ public static class RouteListing
         };
     }
 
-    internal static string TypeName(Type type)
+    internal static string TypeName(Type type) => TypeName(type, substitute: null);
+
+    /// <summary>
+    /// A C#-like name. <paramref name="substitute"/> closes an open generic definition without MakeGenericType
+    /// (not trim-safe): its type parameters are replaced by position, including those inherited from a generic
+    /// containing class, so <c>Outer&lt;&gt;.Repo</c> closed over <c>int</c> reads <c>Outer&lt;int&gt;.Repo</c>.
+    /// </summary>
+    private static string TypeName(Type type, Type[]? substitute)
     {
+        if (type.IsGenericParameter)
+        {
+            return substitute is not null && type.DeclaringMethod is null && type.GenericParameterPosition < substitute.Length
+                ? TypeName(substitute[type.GenericParameterPosition])
+                : type.Name;
+        }
         if (Nullable.GetUnderlyingType(type) is { } underlying)
-            return TypeName(underlying) + "?";
+            return TypeName(underlying, substitute) + "?";
         var alias = Type.GetTypeCode(type) switch
         {
             TypeCode.Int32 => "int",
@@ -374,13 +387,29 @@ public static class RouteListing
         };
         if (alias is not null)
             return alias;
-        var prefix = type.IsNested && !type.IsGenericParameter && type.DeclaringType is { } outer ? TypeName(outer) + "." : string.Empty;
-        if (!type.IsGenericType)
-            return prefix + type.Name;
+
+        // A nested type's generic arguments start with those of its containing types; the rest are its own.
+        var args = type.IsGenericType ? type.GetGenericArguments() : [];
+        var prefix = string.Empty;
+        var inherited = 0;
+        if (type.IsNested && type.DeclaringType is { } outer)
+        {
+            inherited = outer.IsGenericType ? Math.Min(outer.GetGenericArguments().Length, args.Length) : 0;
+            prefix = TypeName(outer, args[..inherited].Select(a => Resolve(a, substitute)).ToArray()) + ".";
+        }
+
         var tick = type.Name.IndexOf('`');
         var name = tick < 0 ? type.Name : type.Name[..tick];
-        return $"{prefix}{name}<{string.Join(", ", type.GetGenericArguments().Select(TypeName))}>";
+        var own = args[inherited..];
+        return own.Length == 0
+            ? prefix + name
+            : $"{prefix}{name}<{string.Join(", ", own.Select(a => TypeName(a, substitute)))}>";
     }
+
+    private static Type Resolve(Type type, Type[]? substitute)
+        => type.IsGenericParameter && type.DeclaringMethod is null && substitute is not null && type.GenericParameterPosition < substitute.Length
+            ? substitute[type.GenericParameterPosition]
+            : type;
 
     /// <summary>Answers "which registration does GetRequiredService(type) use?" the way Microsoft.Extensions.DependencyInjection does: the last one wins.</summary>
     private sealed class RegistrationLookup(IReadOnlyList<ServiceDescriptor> registrations, IServiceProviderIsService? isService)
@@ -424,9 +453,15 @@ public static class RouteListing
             {
                 // An open generic registration (AddScoped(typeof(IRepo<>), typeof(Repo<>))): name the closed type
                 // without MakeGenericType, which is not trim-safe.
-                if (closedOver is not null && type.IsGenericTypeDefinition)
+                if (closedOver is not null && type == descriptor.ServiceType)
                 {
-                    text = $"{type.Name[..type.Name.IndexOf('`')]}<{string.Join(", ", closedOver.Select(TypeName))}>";
+                    // AddScoped(typeof(Repo<>)): the class serves itself, closed exactly as requested.
+                    implementation = serviceType;
+                    text = TypeName(serviceType);
+                }
+                else if (closedOver is not null && type.IsGenericTypeDefinition)
+                {
+                    text = TypeName(type, closedOver);
                 }
                 else
                 {
