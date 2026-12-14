@@ -17,8 +17,9 @@ public static class QueryBinding
     ];
 
     /// <summary>
-    /// Reads one query value. Returns false for a missing key or an empty value (the member keeps its default),
-    /// and for a repeated key, which also records <paramref name="repeatedMessage"/> under <paramref name="key"/>.
+    /// Reads one query value. Returns false for a missing key (the member keeps its default) and for a repeated
+    /// key, which also records <paramref name="repeatedMessage"/> under <paramref name="key"/>. An empty value
+    /// (<c>?limit=</c>) is a value: a string member receives it, and every other kind fails to parse it.
     /// </summary>
     public static bool TryGet(
         Request request,
@@ -34,12 +35,7 @@ public static class QueryBinding
                 value = null;
                 return false;
             case 1:
-                value = values[0];
-                if (string.IsNullOrEmpty(value))
-                {
-                    value = null;
-                    return false;
-                }
+                value = values[0] ?? string.Empty;
                 return true;
             default:
                 AddError(ref errors, key, repeatedMessage);
@@ -90,20 +86,56 @@ public static class QueryBinding
         return value.Equals("false", StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>Digits with an optional leading '-'. No '+', whitespace, decimals or thousands separators.</summary>
     public static bool TryParseInt32(string value, out int result)
-        => int.TryParse(value.AsSpan(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out result);
+    {
+        if (HasLeadingPlus(value))
+        {
+            result = 0;
+            return false;
+        }
+        return int.TryParse(value.AsSpan(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out result);
+    }
 
+    /// <summary>Digits with an optional leading '-'. No '+', whitespace, decimals or thousands separators.</summary>
     public static bool TryParseInt64(string value, out long result)
-        => long.TryParse(value.AsSpan(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out result);
+    {
+        if (HasLeadingPlus(value))
+        {
+            result = 0;
+            return false;
+        }
+        return long.TryParse(value.AsSpan(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out result);
+    }
 
+    /// <summary>Digits, an optional leading '-' and a decimal point. No '+', exponent or whitespace.</summary>
     public static bool TryParseDecimal(string value, out decimal result)
-        => decimal.TryParse(value.AsSpan(), NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+    {
+        if (HasLeadingPlus(value))
+        {
+            result = 0;
+            return false;
+        }
+        return decimal.TryParse(value.AsSpan(), NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
             CultureInfo.InvariantCulture, out result);
+    }
 
-    /// <summary>Accepts a sign, a decimal point and an exponent. NaN and infinities are rejected.</summary>
+    /// <summary>
+    /// Accepts an optional leading '-', a decimal point and an exponent (whose own sign may be '+': 1e+3).
+    /// A leading '+', NaN and infinities are rejected.
+    /// </summary>
     public static bool TryParseDouble(string value, out double result)
-        => double.TryParse(value.AsSpan(), NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent,
+    {
+        if (HasLeadingPlus(value))
+        {
+            result = 0;
+            return false;
+        }
+        return double.TryParse(value.AsSpan(), NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent,
                CultureInfo.InvariantCulture, out result) && double.IsFinite(result);
+    }
+
+    private static bool HasLeadingPlus(string value) => value.Length > 0 && value[0] == '+';
 
     public static bool TryParseGuid(string value, out Guid result) => Guid.TryParse(value.AsSpan(), out result);
 

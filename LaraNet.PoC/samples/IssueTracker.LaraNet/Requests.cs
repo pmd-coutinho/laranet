@@ -19,8 +19,9 @@ public sealed record UpdateIssueRequest(string Title, string? Description, strin
         => IssueRules.ValidateUpdate(Title, Description, Priority, Status);
 }
 
-// GET /issues?status=&limit=. The dispatcher parses limit as an integer (limit=abc gets the contract's message instead
-// of the default "The limit field must be a whole number."), then runs Validate() for the range and the status.
+// GET /issues?status=&limit=. The dispatcher parses limit as an integer (limit=abc, limit= and limit=+5 get the
+// contract's message instead of the default "The limit field must be a whole number."), then runs Validate() for the
+// range and the status (status= arrives as "" and is rejected there).
 public sealed record IssueListQuery(
     string? Status,
     [FromQuery(InvalidMessage = IssueRules.LimitInvalid)] int? Limit) : IFormRequest

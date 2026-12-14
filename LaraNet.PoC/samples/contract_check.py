@@ -96,6 +96,11 @@ expect("limit=0 -> 422", call("GET", "/issues?limit=0"), 422, errors=limit_err)
 expect("limit=101 -> 422", call("GET", "/issues?limit=101"), 422, errors=limit_err)
 expect("limit=abc -> 422", call("GET", "/issues?limit=abc"), 422, errors=limit_err)
 expect("status=bogus -> 422", call("GET", "/issues?status=bogus"), 422, errors=status_err)
+# An empty value is a value, not a missing parameter, and an integer takes no leading '+'.
+expect("limit= -> 422", call("GET", "/issues?limit="), 422, errors=limit_err)
+expect("status= -> 422", call("GET", "/issues?status="), 422, errors=status_err)
+expect("limit=+5 -> 422", call("GET", "/issues?limit=%2B5"), 422, errors=limit_err)
+expect("limit=-5 -> 422", call("GET", "/issues?limit=-5"), 422, errors=limit_err)
 expect("limit=100 ok", call("GET", "/issues?limit=100"), 200)
 
 # Show

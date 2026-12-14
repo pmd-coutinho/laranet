@@ -320,11 +320,11 @@ public Response Index([FromQuery] IssueListQuery query, IIssueStore store)
 
 | Member type | Accepts | Default 422 message |
 |---|---|---|
-| `string` | any non-empty value | (never fails) |
+| `string` | any value, including the empty string | (never fails) |
 | `bool` | `true`, `false`, any case | `The {key} field must be true or false.` |
-| `int`, `long` | digits with an optional sign: no spaces, decimals or thousands separators | `The {key} field must be a whole number.` |
-| `decimal` | digits, a sign and a decimal point | `The {key} field must be a number.` |
-| `double` | digits, a sign, a decimal point and an exponent (`1.5e3`). Not `NaN` or infinities | `The {key} field must be a number.` |
+| `int`, `long` | digits with an optional leading `-`: no `+`, spaces, decimals or thousands separators | `The {key} field must be a whole number.` |
+| `decimal` | digits, an optional leading `-` and a decimal point. No `+` or exponent | `The {key} field must be a number.` |
+| `double` | digits, an optional leading `-`, a decimal point and an exponent (`1.5e3`, `1e-3`). No leading `+`, `NaN` or infinities | `The {key} field must be a number.` |
 | `Guid` | any format `Guid.TryParse` accepts | `The {key} field must be a GUID.` |
 | `DateOnly` | `yyyy-MM-dd` | `The {key} field must be a date (yyyy-MM-dd).` |
 | `DateTimeOffset` | `yyyy-MM-ddTHH:mm[:ss[.fffffff]]` with `Z` or an offset; without one it is UTC. Send `+` as `%2B`: a raw `+` decodes to a space | `The {key} field must be a date and time (yyyy-MM-ddTHH:mm:ssZ).` |
@@ -334,7 +334,8 @@ The nullable form of each (`int?`, `IssueSort?`) is supported too. Any other mem
 
 **Missing, empty and repeated keys.**
 
-- A missing key and an empty value (`?limit=`) are the same: the member keeps its default. That is `null` for a nullable member, `default` for a non-nullable one, the constructor parameter's default value when it has one (`IssueSort Sort = IssueSort.Newest`), and the property's initializer for a `{ get; set; }` property. A settable property is assigned only when its key has a value. An `init` property is always assigned, so its initializer is lost (warning LN019).
+- Leave the key out to use the default. Only an absent key keeps the member's default: `null` for a nullable member, `default` for a non-nullable one, the constructor parameter's default value when it has one (`IssueSort Sort = IssueSort.Newest`), and the property's initializer for a `{ get; set; }` property. A settable property is assigned only when its key is present. An `init` property is always assigned, so its initializer is lost (warning LN019).
+- An empty value (`?limit=`) is a value, not a missing key. A string member receives `""`, and `Validate()` decides whether that is allowed. Every other kind fails to parse it and answers 422 with the member's message.
 - A repeated key (`?limit=5&limit=6`) is a 422: `The {key} field may only be given once.` Use `request.QueryValues` in an action that takes a `Request` if you need every value.
 - A string member that is declared non-nullable still receives `null` for a missing key, as a JSON body does. Declare it `string?`.
 

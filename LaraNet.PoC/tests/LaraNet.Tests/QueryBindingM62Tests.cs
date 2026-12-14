@@ -191,14 +191,12 @@ public sealed class QueryBindingM62Tests(ITestOutputHelper output)
     }
 
     [Fact]
-    public async Task MissingAndEmptyKeysKeepDefaultsAndConstructorDefaults()
+    public async Task MissingKeysKeepDefaultsAndConstructorDefaults()
     {
         await using var app = BuildApp();
 
         var expected = (200, "-|-|-|-|-|-|-|-|-|-|0|-|1|new|DarkBlue");
         Assert.Equal(expected, await Get(app, "/m62/kinds", ""));
-        // An empty value is the same as a missing key, also for strings and non-nullable members.
-        Assert.Equal(expected, await Get(app, "/m62/kinds", "?text=&count=&plain=&page=&sort=&color=&shade="));
         // A key that matches no member is ignored. Keys are case-insensitive, as in ASP.NET Core's query collection.
         Assert.Equal((200, "-|-|5|-|-|-|-|-|-|-|0|-|1|new|DarkBlue"), await Get(app, "/m62/kinds", "?COUNT=5&unknown=x"));
         // The renamed member reads only its own key.
@@ -208,7 +206,49 @@ public sealed class QueryBindingM62Tests(ITestOutputHelper output)
             await Get(app, "/m62/kinds", "?at=2026-12-14T10:30:00Z"));
     }
 
+    [Fact]
+    public async Task AnEmptyValueIsAValueNotAMissingKey()
+    {
+        await using var app = BuildApp();
+
+        // A string member receives "" (its constructor default "new" does not apply); Validate() would decide.
+        Assert.Equal((200, "|-|-|-|-|-|-|-|-|-|0|-|1||DarkBlue"), await Get(app, "/m62/kinds", "?text=&sort="));
+        Assert.Equal((200, "|1|-|computed"), await Get(app, "/m62/settable", "?q="));
+        // Every other kind fails to parse it, with the member's message, even where a default exists.
+        Assert.Equal(
+            (422, """{"errors":{"plain":["The plain field must be a whole number."],"page":["The page field must be a whole number."],"shade":["The shade field must be one of: red, darkBlue."]}}"""),
+            await Get(app, "/m62/kinds", "?plain=&page=&shade="));
+        Assert.Equal((422, """{"errors":{"size":["Pick a real page size."]}}"""), await Get(app, "/m62/settable", "?size="));
+        // In a test request built from a dictionary too.
+        var request = Request.Create("GET", "/m62/settable", query: new Dictionary<string, string> { ["page"] = "" });
+        Assert.Equal((422, """{"errors":{"page":["The page field must be a whole number."]}}"""), await Send(app, request));
+    }
+
+    [Fact]
+    public async Task NumbersAcceptALeadingMinusButNotAPlus()
+    {
+        await using var app = BuildApp();
+
+        Assert.Equal((200, "-|-|-5|-9000000000|-1.25|-0.5|-|-|-|-|0|-|1|new|DarkBlue"),
+            await Get(app, "/m62/kinds", "?count=-5&big=-9000000000&price=-1.25&ratio=-5e-1"));
+        // An exponent keeps its own sign rules.
+        Assert.Equal((200, "-|-|-|-|-|1000|-|-|-|-|0|-|1|new|DarkBlue"), await Get(app, "/m62/kinds", "?ratio=1e%2B3"));
+    }
+
     [Theory]
+    [InlineData("flag=", "flag", "The flag field must be true or false.")]
+    [InlineData("count=", "count", "The count field must be a whole number.")]
+    [InlineData("count=%2B5", "count", "The count field must be a whole number.")]
+    [InlineData("big=%2B5", "big", "The big field must be a whole number.")]
+    [InlineData("price=%2B1.5", "price", "The price field must be a number.")]
+    [InlineData("ratio=%2B1.5", "ratio", "The ratio field must be a number.")]
+    [InlineData("count=--5", "count", "The count field must be a whole number.")]
+    [InlineData("count=5-", "count", "The count field must be a whole number.")]
+    [InlineData("id=", "id", "The id field must be a GUID.")]
+    [InlineData("day=", "day", "The day field must be a date (yyyy-MM-dd).")]
+    [InlineData("at=", "at", "The at field must be a date and time (yyyy-MM-ddTHH:mm:ssZ).")]
+    [InlineData("color=", "color", "The color field must be one of: red, darkBlue.")]
+    [InlineData("page_size=", "page_size", "The page_size field must be a whole number.")]
     [InlineData("flag=yes", "flag", "The flag field must be true or false.")]
     [InlineData("flag=1", "flag", "The flag field must be true or false.")]
     [InlineData("count=abc", "count", "The count field must be a whole number.")]
@@ -607,6 +647,33 @@ public sealed class QueryBindingM62Tests(ITestOutputHelper output)
         Assert.Contains("global::IssueSort p0m2 = (global::IssueSort)(0);", source);
         Assert.Contains("global::System.DateOnly? p0m3 = default;", source);
         Assert.Contains("""QueryBinding.TryGet(request, "created_after", """, source);
+    }
+
+    [Fact]
+    public void TypeDiagnosticsAreReportedOncePerTypeAndParameterDiagnosticsPerParameter()
+    {
+        var (diagnostics, source) = RunGenerator("""
+            public sealed record Bad(object Anything, int? Other)
+            {
+                public int Page { get; init; } = 1;
+            }
+            public sealed class Two { public Two() { } public Two(int? page) { } }
+            public sealed class C
+            {
+                [Get("/a")] public Response A([FromQuery] Bad query) => Response.Text("ok");
+                [Get("/b")] public Response B([FromQuery] Bad q) => Response.Text("ok");
+                [Get("/c")] public Response D([FromQuery] Two query) => Response.Text("ok");
+                [Get("/d")] public Response E([FromQuery] Two other) => Response.Text("ok");
+                [Get("/e")] public Response F([FromQuery] int x) => Response.Text("ok");
+                [Get("/f")] public Response G([FromQuery] int x) => Response.Text("ok");
+            }
+            """);
+
+        // Bad: LN016 on Anything and LN019 on Page, once although two actions use it. Two: LN015 once.
+        // LN014 names the parameter and its action, so each action reports its own.
+        Assert.Equal(new[] { "LN014", "LN014", "LN015", "LN016", "LN019" }, diagnostics.Select(static d => d.Id).Order().ToArray());
+        Assert.DoesNotContain("C_A", source);
+        Assert.DoesNotContain("C_B", source);
     }
 
     [Fact]

@@ -99,6 +99,24 @@ public sealed partial class RouteDispatcherGenerator
     };
 
     /// <summary>
+    /// Reports a [FromQuery] diagnostic. LN015-LN019 describe the query type, not the action, so a type used by
+    /// several actions reports each of them once, naming the first action. Returns false for other diagnostics.
+    /// </summary>
+    private static bool ReportQueryDiagnostic(SourceProductionContext spc, DiagnosticInfo d, HashSet<string> reported)
+    {
+        if (QueryDiagnosticDescriptor(d.Kind) is not { } descriptor)
+            return false;
+
+        var span = d.Location.GetLineSpan();
+        if (d.Kind == DiagnosticKind.InvalidFromQueryParameter ||
+            reported.Add($"{d.Kind}|{span.Path}|{d.Location.SourceSpan}|{d.Arg0}"))
+        {
+            spc.ReportDiagnostic(Diagnostic.Create(descriptor, d.Location, d.Arg0, d.Arg1, d.Arg2, d.Arg3, d.Arg4, d.Arg5));
+        }
+        return true;
+    }
+
+    /// <summary>
     /// Analyses every [FromQuery] parameter of the action. The value is null, after reporting LN014-LN018,
     /// when the parameter cannot be bound.
     /// </summary>
@@ -177,7 +195,8 @@ public sealed partial class RouteDispatcherGenerator
             .ToList();
         if (constructors.Count != 1)
         {
-            diagnostics.Add(new DiagnosticInfo(DiagnosticKind.NoQueryConstructor, paramLocation,
+            // At the type when it is in source, so a type used by several actions reports it once.
+            diagnostics.Add(new DiagnosticInfo(DiagnosticKind.NoQueryConstructor, type.Locations.FirstOrDefault(static l => l.IsInSource) ?? paramLocation,
                 typeName, param.Name, controllerShortName, methodName,
                 constructors.Count == 0 ? "it has no public constructor" : $"it has {constructors.Count} public constructors, so the binder cannot choose"));
             return null;

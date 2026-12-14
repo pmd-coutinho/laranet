@@ -822,15 +822,13 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
         }
 
         var allEndpoints = new List<EndpointModel>();
+        var reportedQueryDiagnostics = new HashSet<string>(StringComparer.Ordinal);
         foreach (var r in results)
         {
             foreach (var d in r.Diagnostics)
             {
-                if (QueryDiagnosticDescriptor(d.Kind) is { } queryDescriptor)
-                {
-                    spc.ReportDiagnostic(Diagnostic.Create(queryDescriptor, d.Location, d.Arg0, d.Arg1, d.Arg2, d.Arg3, d.Arg4, d.Arg5));
+                if (ReportQueryDiagnostic(spc, d, reportedQueryDiagnostics))
                     continue;
-                }
 
                 var descriptor = d.Kind switch
                 {
