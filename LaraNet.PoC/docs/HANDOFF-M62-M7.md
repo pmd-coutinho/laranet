@@ -2,6 +2,8 @@
 
 **14 December 2026, 16:34 Lisbon time** · M6.2 corrections are complete. M7 remains open pending the adapter endurance test and final hosting decision.
 
+> **Update, 17:45.** Superseded. The adapter and a raw control completed 30-minute endurance and restart runs on a Linux machine. See the [Linux evidence](evidence/m7/linux/). The [M7 record](decisions/2026-12-14-m7-pilot.md#decision) now holds the decision, a limited pilot on raw Kestrel with the adapter kept as an opt-in alternative. The roadmap and both READMEs are updated. The steps below are complete.
+
 ## Stopped run
 
 The adapter run was stopped on request. The [partial evidence](evidence/m7/interrupted-adapter.jsonl) ends at 680 seconds of measured traffic. It has no final delivery verification or shutdown and restart result. The host, load runner and sleep inhibitor exited, and the temporary database schema was removed.

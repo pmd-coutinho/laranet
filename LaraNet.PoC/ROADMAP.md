@@ -1,6 +1,6 @@
 # LaraNet feasibility roadmap
 
-**Next decision — is owning the HTTP runtime worth the ongoing cost (M7)?** Build one small publishing API and evolve it through the milestones. A developer creates a draft, edits it, publishes it and sends one notification. Each step should leave a working application and enough evidence to decide what to keep.
+**M7 decided — pilot the runtime on raw Kestrel, with the ASP.NET Core hosting adapter kept as an opt-in alternative ([decision](docs/decisions/2026-12-14-m7-pilot.md)).** Build one small publishing API and evolve it through the milestones. A developer creates a draft, edits it, publishes it and sends one notification. Each step should leave a working application and enough evidence to decide what to keep.
 
 ## Where we are
 
@@ -34,6 +34,10 @@ The [M6.2 changes](docs/decisions/2026-12-14-m6.2-developer-experience.md) are k
 
 A fresh developer on 0.4 passed the contract on the first run in 0.9 minutes, with no build errors, and wrote the list endpoint without parsing `Request`. An adversarial review found 2 major issues (ways around the null guarantee); all 18 findings and the verification pass's 8 follow-ups are fixed. Benchmarks: the issue tracker's median throughput was 110.3–130.1% of Minimal API and the policy routes' 97.1–105.1%, with the highest median P99 at 1.056×. Form paths allocate exactly what they did in M6.1, after a +328 B/request regression on invalid creates, found in the first run, was fixed. SQL per request is unchanged.
 
+The [M6.2 correction pass](docs/decisions/2026-12-14-m62-correction.md) restricted query binding to public setters, checked required values after validation, fixed JSON override handling and made packaging portable. Six issue pairs and six policy pairs passed. Strict query binding stays **provisional** until a second application needs the same strict contract. The publishing API keeps its lenient parsing.
+
+The [M7 pilot decision](docs/decisions/2026-12-14-m7-pilot.md) compared raw Kestrel, an ASP.NET Core adapter running the same kernel and controllers, and Minimal API. In the 90-second paired retest both LaraNet hosts passed. The highest median P99 ratios were 0.962× for raw (publish) and 1.079× for the adapter (rejected drafts), with throughput at parity at about 694 requests/s. Raw Kestrel passed a 30-minute endurance and restart run on the M1 Pro. The adapter passed one on a Linux machine next to a raw control on the same machine. That machine's database held both to about a fifth of the offered rate. Neither host showed retained-memory or connection growth, and each recovered its interrupted delivery once after restart. The adapter costs about 0.8–1.1 KB/request and 0.3–0.4 MB of retained heap more than raw. In return the Generic Host owns signals, worker lifecycle, logging and configuration. The pilot uses raw Kestrel, the only host with a complete full-rate endurance run, and LaraNet keeps owning that lifecycle work. The adapter stays available with `--aspnet-host`.
+
 | Milestone | What we decide | Status |
 |---|---|---|
 | M0 · HTTP baseline | Is the comparison repeatable? | Passed ([M2 control runs](docs/decisions/2026-12-13-m2-form-requests.md#results-after-the-changes)) |
@@ -45,7 +49,7 @@ A fresh developer on 0.4 passed the contract on the first run in 0.9 minutes, wi
 | M6 · Second application | Can someone use LaraNet outside this repository? | Passed ([decision](docs/decisions/2026-12-14-m6-second-application.md)) |
 | M6.1 · Developer experience | Which repeated steps can we remove from both applications? | Kept current user, declared policies and registration by convention ([decision](docs/decisions/2026-12-14-m6.1-developer-experience.md)) |
 | M6.2 · Query strings, form fields, route listing | Can we remove the last repeated step and make the generated wiring visible? | Kept `[FromQuery]`, guaranteed form fields and `--routes` ([decision](docs/decisions/2026-12-14-m6.2-developer-experience.md)) |
-| M7 · Pilot | Is owning the HTTP runtime worth the ongoing cost? | Next decision |
+| M7 · Pilot | Is owning the HTTP runtime worth the ongoing cost? | Limited pilot on raw Kestrel. ASP.NET Core adapter kept as an opt-in alternative ([decision](docs/decisions/2026-12-14-m7-pilot.md)) |
 
 Update each status with a link to a [decision record](#decision-record) when the evidence is in. M3 is optional. M4 onward can use plain EF Core even if the data API experiment stops.
 
@@ -145,8 +149,8 @@ M6.1 left typed query-string binding as the one item both developer rounds raise
 
 ## M7 · Decide whether to pilot the runtime
 
-- [ ] Run a 30-minute mixed workload with reads, writes, validation failures and cancellations. Track P99, Gen2 collections, total GC pause time, live heap after GC, pool waits, errors and worker backlog. Exercise graceful shutdown and restart.
-- [ ] Run the same application through a small ASP.NET Core hosting adapter if raw hosting has recurring integration costs. Keep application behavior and data access fixed. Record which lifecycle, logging and deployment responsibilities each approach owns.
+- [x] Run a 30-minute mixed workload with reads, writes, validation failures and cancellations. Track P99, Gen2 collections, total GC pause time, live heap after GC, pool waits, errors and worker backlog. Exercise graceful shutdown and restart.
+- [x] Run the same application through a small ASP.NET Core hosting adapter if raw hosting has recurring integration costs. Keep application behavior and data access fixed. Record which lifecycle, logging and deployment responsibilities each approach owns.
 
 **Pilot** when the application passes the earlier correctness checks, meets the performance budget, drains its backlog and shows no sustained growth in retained memory or connections after warmup. If a hosted adapter preserves the developer experience and simplifies operations, choose it. If neither approach improves the second application, stop expanding the framework and keep the useful libraries.
 
