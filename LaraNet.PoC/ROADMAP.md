@@ -26,6 +26,14 @@ The changes remove each write action's user lookup and policy mapping in both ap
 
 Benchmarks: the issue tracker's median throughput was 111.7–141.7% of Minimal API and the policy routes' 99.3–104.8%, with the highest median P99 at 1.033×. SQL per request was unchanged, and denials allocate 176 B/request less. After round 3, the 401 is defined once (`AddAuthenticationChallenge`, `request.Unauthenticated()`), and validated form fields are declared non-nullable. Typed query-string binding remains open.
 
+The [M6.2 changes](docs/decisions/2026-12-14-m6.2-developer-experience.md) are kept:
+
+- `[FromQuery]` binds a typed, validated query object, so no action parses `Request` for its query string.
+- A non-nullable member of an `IFormRequest` body or query object is never `null` in the action. A missing one is a 422 that names the field, in the same response as `Validate()`'s errors.
+- `dotnet run -- --routes` lists each route's middleware, user check, `[Can]` checks, binders and services, with the registered class and lifetime. A failed startup check prints a clean error, names any class the convention skipped, and exits with code 1.
+
+A fresh developer on 0.4 passed the contract on the first run in 0.9 minutes, with no build errors, and wrote the list endpoint without parsing `Request`. An adversarial review found 2 major issues (ways around the null guarantee); all 18 findings and the verification pass's 8 follow-ups are fixed. Benchmarks: the issue tracker's median throughput was 110.3–130.1% of Minimal API and the policy routes' 97.1–105.1%, with the highest median P99 at 1.056×. Form paths allocate exactly what they did in M6.1, after a +328 B/request regression on invalid creates, found in the first run, was fixed. SQL per request is unchanged.
+
 | Milestone | What we decide | Status |
 |---|---|---|
 | M0 · HTTP baseline | Is the comparison repeatable? | Passed ([M2 control runs](docs/decisions/2026-12-13-m2-form-requests.md#results-after-the-changes)) |
@@ -36,6 +44,7 @@ Benchmarks: the issue tracker's median throughput was 111.7–141.7% of Minimal 
 | M5 · Publishing | Can a background worker deliver an effect reliably? | Passed for M6. Track backlog and P99 ([retest](docs/evidence/m5-review/summary.md)) |
 | M6 · Second application | Can someone use LaraNet outside this repository? | Passed ([decision](docs/decisions/2026-12-14-m6-second-application.md)) |
 | M6.1 · Developer experience | Which repeated steps can we remove from both applications? | Kept current user, declared policies and registration by convention ([decision](docs/decisions/2026-12-14-m6.1-developer-experience.md)) |
+| M6.2 · Query strings, form fields, route listing | Can we remove the last repeated step and make the generated wiring visible? | Kept `[FromQuery]`, guaranteed form fields and `--routes` ([decision](docs/decisions/2026-12-14-m6.2-developer-experience.md)) |
 | M7 · Pilot | Is owning the HTTP runtime worth the ongoing cost? | Next decision |
 
 Update each status with a link to a [decision record](#decision-record) when the evidence is in. M3 is optional. M4 onward can use plain EF Core even if the data API experiment stops.
@@ -122,6 +131,17 @@ Keep the first M6 issue tracker as a baseline. Compare it with the publishing AP
 - [x] If service registration still repeats across both apps, try a convention with explicit overrides. Revisit the M6 template before considering CLI scaffolding.
 
 **Keep a change** when it removes a repeated step in both applications, preserves actionable diagnostics and passes the [comparison rules](#comparison-rules) for affected endpoints. Record any new concepts or harder debugging steps. If M6 finds no recurring friction, document that finding and proceed to M7.
+
+## M6.2 · Typed query strings, guaranteed form fields and visible wiring
+
+M6.1 left typed query-string binding as the one item both developer rounds raised. It also turned the round-3 fix for validated form fields into a documented pattern, not a guarantee. And it moved the user check, the policy call and the registrations out of sight.
+
+- [x] Bind a typed, validated query object with `[FromQuery]`. Keep the issue tracker's contract byte for byte, and add the SPEC's empty, signed and repeated values to the checker.
+- [x] Guarantee that a non-nullable member of an `IFormRequest` is never `null` in the action, without changing `Validate()`'s messages.
+- [x] List the generated wiring (`--routes`), and make startup errors readable and specific.
+- [x] Repeat the M6 task on the revised packages (round 4), review the change adversarially, and benchmark with three policy pairs.
+
+**Keep a change** under the same rules as M6.1.
 
 ## M7 · Decide whether to pilot the runtime
 
