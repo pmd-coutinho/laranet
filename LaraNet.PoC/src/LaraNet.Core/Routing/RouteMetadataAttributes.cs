@@ -51,7 +51,7 @@ public sealed class RouteParameterAttribute(int position, string name, Type type
     /// <summary>The parameter is declared nullable: an optional current user (null when anonymous), a route model that receives null instead of 404, or a nullable service, body or query parameter.</summary>
     public bool IsNullable { get; set; }
 
-    /// <summary>The body type implements <c>IFormRequest</c>, so it is validated (422) before the action runs.</summary>
+    /// <summary>The body or query object type implements <c>IFormRequest</c>, so it is validated (422) before the action runs.</summary>
     public bool IsFormRequest { get; set; }
 }
 

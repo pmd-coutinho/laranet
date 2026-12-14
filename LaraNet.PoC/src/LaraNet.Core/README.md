@@ -114,7 +114,7 @@ public sealed class HelloController
 | `LaraNet.Core.Hosting` | `Application` |
 | `LaraNet.Core.Http` | `Request`, `Response`, `IMiddleware`, `NextMiddleware`, `IFormRequest` |
 | `LaraNet.Core.Routing` | `[Get]`/`[Post]`/`[Put]`/`[Patch]`/`[Delete]`, `[FromBody]`, `[Middleware<T>]`, `IRouter`, `IRouteModelBinder<,>`, `AddRouteModelBinder` |
-| `LaraNet.Core.Auth` | `[CurrentUser]`, `[Can<TUser>]`, `SetUser`/`GetUser`/`TryGetUser`, `IResourcePolicy<,>`, `PolicyResult`, `IAuthorizationResponses`, `AddPolicy`, `AddAuthorizer` |
+| `LaraNet.Core.Auth` | `[CurrentUser]`, `[Can<TUser>]`, `SetUser`/`GetUser`/`TryGetUser`, `IResourcePolicy<,>`, `PolicyResult`, `IAuthorizationResponses`, `AddPolicy`, `AddAuthorizer`, `AddAuthenticationChallenge`, `request.Unauthenticated()` |
 | `LaraNet.Core.Configuration` | `AppConfig` |
 | `LaraNet.Core.DependencyInjection` | `ServiceProvider` (base class for providers), `[RegisterExplicitly]` |
 | `LaraNet.Generated` (your project) | `GeneratedDispatchers`, `GeneratedRouteRegistry` (both `internal`) |
@@ -221,10 +221,9 @@ dotnet run -- --routes
 `--routes` does not start Kestrel or any worker, but the application is still built: the container is created and every provider's `Register` and `Boot` runs, because the listing shows the real registrations. If `Boot` does work the listing does not need, such as migrating or warming a database or opening connections, skip it when `IsListingRoutes` is true. The property is set on every provider when `Build(args)` sees `--routes`, and is false with `Build()`:
 
 ```csharp
-using LaraNet.Core.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection;
 
-public sealed class AppServiceProvider : ServiceProvider
+public sealed class AppServiceProvider : LaraNet.Core.DependencyInjection.ServiceProvider
 {
     public override void Boot(IServiceProvider app)
     {
@@ -389,7 +388,7 @@ public Response Index([FromQuery] IssueListQuery query, IIssueStore store)
 
 | Member type | Accepts | Default 422 message |
 |---|---|---|
-| `string` | any value, including the empty string | (never fails) |
+| `string` | any value, including the empty string. Only a repeated key fails | `The {key} field may only be given once.` (repeated key) |
 | `bool` | `true`, `false`, any case | `The {key} field must be true or false.` |
 | `int`, `long` | digits with an optional leading `-`: no `+`, spaces, NUL characters, decimals or thousands separators | `The {key} field must be a whole number.` |
 | `decimal` | digits, an optional leading `-` and a decimal point. No `+` or exponent | `The {key} field must be a number.` |
@@ -406,9 +405,9 @@ The nullable form of each (`int?`, `IssueSort?`) is supported too. Any other mem
 - Leave the key out to use the default. Only an absent key keeps the member's default: `null` for a nullable member, `default` for a non-nullable one, the constructor parameter's default value when it has one (`IssueSort Sort = IssueSort.Newest`), and the property's initializer for a `{ get; set; }` property. A settable property is assigned only when its key is present. An `init` property is always assigned, so its initializer is lost (warning LN019).
 - An empty value (`?limit=`) is a value, not a missing key. A string member receives `""`, and `Validate()` decides whether that is allowed. Every other kind fails to parse it and answers 422 with the member's message.
 - A repeated key (`?limit=5&limit=6`) is a 422: `The {key} field may only be given once.` Use `request.QueryValues` in an action that takes a `Request` if you need every value.
-- A non-nullable `string` member of a type that implements `IFormRequest` is never `null` in the action: when its key is missing, and `Validate()` returns no errors, the dispatcher answers 422 `{"errors":{"term":["The term field is required."]}}`, keyed by the query key, as it does for [form request](#form-requests) bodies. A query type that does not implement `IFormRequest` has no such check, so its non-nullable string receives `null` for a missing key: declare it `string?`, or implement `IFormRequest`.
+- A non-nullable `string` member of a type that implements `IFormRequest` is never `null` in the action: when its key is missing, and `Validate()` returns no errors, the dispatcher answers 422 `{"errors":{"term":["The term field is required."]}}`, keyed by the query key, as it does for [form request](#form-requests) bodies. The check tests the value the binder passes, so a constructor that supplies its own default (`Sort = sort ?? "new"`) still gets the 422 for a missing key: declare that parameter `string?`. A query type that does not implement `IFormRequest` has no such check, so its non-nullable string receives `null` for a missing key: declare it `string?`, or implement `IFormRequest`.
 
-**Errors.** A value that does not parse, or a repeated key, is a 422 in the shape of `Response.ValidationFailed`, keyed by the query key: `{"errors":{"limit":["The limit field must be a whole number."]}}`. Every member is read first, so one response lists every bad value. `[FromQuery(InvalidMessage = "...")]` on a member replaces both of its messages. Use it to keep an existing contract, as above, where `limit=abc` and `limit=0` give the same message.
+**Errors.** A value that does not parse, or a repeated key, is a 422 in the shape of `Response.ValidationFailed`, keyed by the query key: `{"errors":{"limit":["The limit field must be a whole number."]}}`. Every member is read first, so one response lists every bad value. `[FromQuery(InvalidMessage = "...")]` on a member replaces both of its messages, the invalid-value one and the repeated-key one, for every member type including `string`. Use it to keep an existing contract, as above, where `limit=abc` and `limit=0` give the same message.
 
 **Validation.** When the type implements `IFormRequest`, `Validate()` runs after binding, **even if binding failed**. A member that did not parse keeps its default, exactly as if its key were missing, which `Validate()` must handle anyway: like a body's `Validate()`, it can see `null` in a non-nullable `string` member (`string.IsNullOrEmpty` handles it) and `default` in a value-type one, so do not dereference a member before testing it. The required-member check above runs only after `Validate()` passes. The response then holds the keys `Validate()` returned, in its order, followed by the binding errors; a binding error replaces `Validate()`'s message for the same key. So `?status=bogus&limit=abc` reports both fields, and the action is never called with an invalid query.
 
@@ -496,6 +495,8 @@ public sealed class Authenticate : IMiddleware
 `request.Unauthenticated()` returns the same 401 that `[CurrentUser]` and `[Can]` return, so both are defined in one place. To add a challenge header to it, register the scheme in your service provider:
 
 ```csharp
+using LaraNet.Core.Auth;
+
 services.AddAuthenticationChallenge("Bearer");   // 401 also carries WWW-Authenticate: Bearer
 ```
 
