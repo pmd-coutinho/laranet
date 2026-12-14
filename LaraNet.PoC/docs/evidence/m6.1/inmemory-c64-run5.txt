@@ -1,0 +1,27 @@
+=== LaraNet PoC Sustained Load Benchmark ===
+Suite: inmemory | Order: LaraNet PoC -> Minimal API Baseline
+Concurrency: 64 | Warmup: 3s | Duration: 8s per scenario
+
+--- Starting LaraNet PoC on port 18080 ---
+LaraNet PoC running on http://localhost:18080 (Press Ctrl+C to stop)
+  LaraNet PoC passed all response checks.
+  Running Scenario 1 (GET /health) (warmup 3s + load 8s)... 278,590 req/s | P99=1.25ms | 360 B/req | GC=316/0/0 | GC pause=245.19ms | err=0
+  Running Scenario 2 (GET /api/v1/users/42) (warmup 3s + load 8s)... 376,784 req/s | P99=0.91ms | 666 B/req | GC=268/1/1 | GC pause=123.39ms | err=0
+  Running Scenario 3 (POST /api/v1/users + 3 MW) (warmup 3s + load 8s)... 240,719 req/s | P99=1.42ms | 1,112 B/req | GC=284/0/0 | GC pause=172.81ms | err=0
+--- Starting Minimal API Baseline on port 18081 ---
+Minimal API Baseline running on http://localhost:18081
+  Minimal API Baseline passed all response checks.
+  Running Scenario 1 (GET /health) (warmup 3s + load 8s)... 389,980 req/s | P99=0.91ms | 844 B/req | GC=366/1/1 | GC pause=168.38ms | err=0
+  Running Scenario 2 (GET /api/v1/users/42) (warmup 3s + load 8s)... 361,293 req/s | P99=0.97ms | 712 B/req | GC=272/0/0 | GC pause=158.74ms | err=0
+  Running Scenario 3 (POST /api/v1/users + 3 MW) (warmup 3s + load 8s)... 242,864 req/s | P99=1.43ms | 2,077 B/req | GC=361/2/1 | GC pause=215.77ms | err=0
+
+=== SIDE-BY-SIDE COMPARISON ===
+
+| Scenario | Engine | Req/sec | Lara/Ref | P50 (ms) | P95 (ms) | P99 (ms) | P99 Ratio | Alloc/Req (B) | Alloc Delta | GC (G0/G1/G2) | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|
+| Scenario 1 (GET /health) | Minimal API | 389,980 | baseline | 0.11 | 0.47 | 0.91 | baseline | 844 | baseline | 366/1/1 | 0 |
+| Scenario 1 (GET /health) | **LaraNet PoC** | **278,590** | **71.4%** | 0.16 | 0.63 | 1.25 | 1.378x | 360 | -484 B (-57.3%) | 316/0/0 | 0 |
+| Scenario 2 (GET /api/v1/users/42) | Minimal API | 361,293 | baseline | 0.12 | 0.51 | 0.97 | baseline | 712 | baseline | 272/0/0 | 0 |
+| Scenario 2 (GET /api/v1/users/42) | **LaraNet PoC** | **376,784** | **104.3%** | 0.11 | 0.47 | 0.91 | 0.929x | 666 | -46 B (-6.5%) | 268/1/1 | 0 |
+| Scenario 3 (POST /api/v1/users + 3 MW) | Minimal API | 242,864 | baseline | 0.18 | 0.70 | 1.43 | baseline | 2,077 | baseline | 361/2/1 | 0 |
+| Scenario 3 (POST /api/v1/users + 3 MW) | **LaraNet PoC** | **240,719** | **99.1%** | 0.18 | 0.70 | 1.42 | 0.993x | 1,112 | -965 B (-46.5%) | 284/0/0 | 0 |

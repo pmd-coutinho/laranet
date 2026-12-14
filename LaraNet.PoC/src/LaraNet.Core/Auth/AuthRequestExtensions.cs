@@ -25,6 +25,17 @@ public static class AuthRequestExtensions
         return request.GetItem<TUser>(UserItemKey);
     }
 
+    /// <summary>
+    /// The application's 401: the registered <see cref="IAuthorizationResponses"/> (for example from
+    /// <c>services.AddAuthenticationChallenge("Bearer")</c>), or the default. Return it from authentication
+    /// middleware so its 401 and the one <c>[CurrentUser]</c> and <c>[Can]</c> return are defined in one place.
+    /// </summary>
+    public static Response Unauthenticated(this Request request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return RouteAuthorization.Unauthenticated(request.Services, request);
+    }
+
     public static bool TryGetUser<TUser>(this Request request, out TUser user)
         where TUser : class
     {

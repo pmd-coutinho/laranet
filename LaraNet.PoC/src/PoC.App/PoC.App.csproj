@@ -2,6 +2,7 @@
   <Import Project="..\LaraNet.Core\buildTransitive\LaraNet.Core.props" />
 
   <PropertyGroup>
+    <IsPackable>false</IsPackable>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
     <LangVersion>latest</LangVersion>

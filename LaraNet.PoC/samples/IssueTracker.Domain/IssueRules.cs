@@ -1,0 +1,93 @@
+namespace IssueTracker.Domain;
+
+/// <summary>Validation and ownership rules. Both samples must use these instead of re-implementing them.</summary>
+public static class IssueRules
+{
+    public const int TitleMinLength = 3;
+    public const int TitleMaxLength = 120;
+    public const int DescriptionMaxLength = 2000;
+    public const int DefaultListLimit = 20;
+    public const int MaxListLimit = 100;
+
+    public const string TitleRequired = "The title field is required.";
+    public const string TitleLength = "The title must be between 3 and 120 characters.";
+    public const string DescriptionLength = "The description may not be greater than 2000 characters.";
+    public const string PriorityInvalid = "The priority must be one of: low, normal, high.";
+    public const string StatusInvalid = "The status must be one of: open, closed.";
+    public const string LimitInvalid = "The limit must be an integer between 1 and 100.";
+
+    /// <summary>Errors for a create request, or null when valid. <paramref name="priority"/> is required.</summary>
+    public static Dictionary<string, string[]>? ValidateCreate(string? title, string? description, string? priority)
+    {
+        Dictionary<string, string[]>? errors = null;
+        CheckCommon(ref errors, title, description, priority);
+        return errors;
+    }
+
+    /// <summary>Errors for a full update (PUT) request, or null when valid. Every field except description is required.</summary>
+    public static Dictionary<string, string[]>? ValidateUpdate(string? title, string? description, string? priority, string? status)
+    {
+        Dictionary<string, string[]>? errors = null;
+        CheckCommon(ref errors, title, description, priority);
+        if (!IssueStatus.IsValid(status))
+            Add(ref errors, "status", StatusInvalid);
+        return errors;
+    }
+
+    /// <summary>
+    /// Validates the <c>GET /issues</c> query string. A missing value uses the default. Returns errors or null.
+    /// </summary>
+    public static Dictionary<string, string[]>? ValidateListQuery(string? status, string? limit, out int parsedLimit)
+    {
+        Dictionary<string, string[]>? errors = null;
+        parsedLimit = DefaultListLimit;
+        if (status is not null && !IssueStatus.IsValid(status))
+            Add(ref errors, "status", StatusInvalid);
+        if (limit is not null && (!int.TryParse(limit, System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out parsedLimit) ||
+            parsedLimit is < 1 or > MaxListLimit))
+        {
+            parsedLimit = DefaultListLimit;
+            Add(ref errors, "limit", LimitInvalid);
+        }
+        return errors;
+    }
+
+    /// <summary>
+    /// Validates an already-parsed <c>GET /issues</c> query, for frameworks that bind the query string to types.
+    /// A null value is a missing one (the default applies). A limit that did not parse as an integer is the
+    /// caller's to report with <see cref="LimitInvalid"/>. Returns errors or null.
+    /// </summary>
+    public static Dictionary<string, string[]>? ValidateListQuery(string? status, int? limit)
+    {
+        Dictionary<string, string[]>? errors = null;
+        if (status is not null && !IssueStatus.IsValid(status))
+            Add(ref errors, "status", StatusInvalid);
+        if (limit is < 1 or > MaxListLimit)
+            Add(ref errors, "limit", LimitInvalid);
+        return errors;
+    }
+
+    public static bool CanUpdate(User user, Issue issue) => issue.OwnerId == user.Id;
+
+    /// <summary>Trims the title the way the store saves it. Call after validation.</summary>
+    public static string NormalizeTitle(string title) => title.Trim();
+
+    private static void CheckCommon(ref Dictionary<string, string[]>? errors, string? title, string? description, string? priority)
+    {
+        var trimmed = title?.Trim();
+        if (string.IsNullOrEmpty(trimmed))
+            Add(ref errors, "title", TitleRequired);
+        else if (trimmed.Length is < TitleMinLength or > TitleMaxLength)
+            Add(ref errors, "title", TitleLength);
+
+        if (description is { Length: > DescriptionMaxLength })
+            Add(ref errors, "description", DescriptionLength);
+
+        if (!IssuePriority.IsValid(priority))
+            Add(ref errors, "priority", PriorityInvalid);
+    }
+
+    private static void Add(ref Dictionary<string, string[]>? errors, string field, string message)
+        => (errors ??= new Dictionary<string, string[]>(StringComparer.Ordinal))[field] = [message];
+}

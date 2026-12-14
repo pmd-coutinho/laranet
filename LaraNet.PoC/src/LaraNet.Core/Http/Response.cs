@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Buffers;
 using System.Text;
 using System.Text.Json;
@@ -87,6 +88,8 @@ public sealed class Response
     public static Response Utf8(ReadOnlyMemory<byte> utf8Content, string contentType = "text/plain; charset=utf-8", int statusCode = 200) =>
         new(statusCode, contentType, BodyKind.Utf8Bytes, utf8Bytes: utf8Content);
 
+    [RequiresUnreferencedCode("Reflection-based JSON. Pass a source-generated JsonTypeInfo for trimmed or Native AOT apps.")]
+    [RequiresDynamicCode("Reflection-based JSON. Pass a source-generated JsonTypeInfo for trimmed or Native AOT apps.")]
     public static Response Json<T>(T payload, int statusCode = 200) =>
         new(statusCode, "application/json; charset=utf-8", BodyKind.JsonObject, jsonPayload: payload, jsonType: typeof(T));
 
@@ -96,6 +99,20 @@ public sealed class Response
     public static Response Custom(int statusCode, string contentType, Func<HttpResponse, CancellationToken, Task> writer) =>
         new(statusCode, contentType, BodyKind.Custom, customWriter: writer);
 
+    /// <summary>
+    /// A JSON error, <c>{"error":"message"}</c>, the same shape the framework uses for 400, 415 and 500.
+    /// Freeze the result before caching it in a static field.
+    /// </summary>
+    public static Response Error(string message, int statusCode) =>
+        Json(new RequestError(message), RequestJsonContext.Default.RequestError, statusCode);
+
+    /// <summary>
+    /// A JSON validation failure, <c>{"errors":{"field":["message"]}}</c>, the same shape form requests return.
+    /// </summary>
+    public static Response ValidationFailed(Dictionary<string, string[]> errors, int statusCode = 422) =>
+        Json(new FormErrors(errors), RequestJsonContext.Default.FormErrors, statusCode);
+
+    /// <summary>A plain-text 404. Use <see cref="Error"/> for a JSON body.</summary>
     public static Response NotFound(string message = "Not Found") =>
         Text(message, statusCode: 404);
 
@@ -272,7 +289,7 @@ public sealed class Response
                 return JsonSerializer.SerializeAsync(httpResponse.BodyWriter, _jsonPayload, _jsonTypeInfo!, ct);
 
             case BodyKind.JsonObject:
-                return JsonSerializer.SerializeAsync(httpResponse.BodyWriter, _jsonPayload, _jsonType!, DefaultJsonOptions, ct);
+                return SerializeWithReflectionAsync(httpResponse, ct);
 
             case BodyKind.Custom:
                 return _customWriter!(httpResponse, ct);
@@ -281,6 +298,12 @@ public sealed class Response
                 return Task.CompletedTask;
         }
     }
+
+    // Only Json<T>(T, int), which carries the trimming and AOT warnings for its callers, creates a JsonObject body.
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Reached only through Response.Json<T>(T, int), which is annotated.")]
+    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Reached only through Response.Json<T>(T, int), which is annotated.")]
+    private Task SerializeWithReflectionAsync(HttpResponse httpResponse, CancellationToken ct)
+        => JsonSerializer.SerializeAsync(httpResponse.BodyWriter, _jsonPayload, _jsonType!, DefaultJsonOptions, ct);
 
     private static Task WriteTextDirectAsync(HttpResponse httpResponse, string text, CancellationToken ct)
     {

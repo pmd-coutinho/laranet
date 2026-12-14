@@ -79,7 +79,7 @@ public sealed class ApiRoutes : IRouteDefinition
                    .Middleware<AuthorAuthenticationMiddleware>()
                    .Group(authored =>
                    {
-                       authored.Put("posts/{slug}", GeneratedDispatchers.DirectPublishingController_UpdateDraft);
+                       authored.Put("posts/{post}", GeneratedDispatchers.DirectPublishingController_UpdateDraft);
                    });
             }
 

@@ -6,12 +6,43 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <!-- Local package metadata. scripts/pack-local.sh overrides LaraNetPackageVersion. -->
+  <PropertyGroup>
+    <LaraNetPackageVersion Condition="'$(LaraNetPackageVersion)' == ''">0.4.0-local</LaraNetPackageVersion>
+    <IsPackable>true</IsPackable>
+    <PackageId>LaraNet.Core</PackageId>
+    <Version>$(LaraNetPackageVersion)</Version>
+    <Authors>LaraNet contributors</Authors>
+    <Description>Laravel-inspired HTTP framework on raw Kestrel: radix router, middleware, form requests, policies and a source generator for controller dispatch.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>laranet;kestrel;web;source-generator</PackageTags>
+    <IncludeSymbols>false</IncludeSymbols>
+    <!-- Ship XML docs so IDE hovers work for package consumers. Not every member is documented yet. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <!-- Keeps the library free of trimming warnings. Reflection-based JSON helpers are annotated for callers. -->
+    <IsTrimmable>true</IsTrimmable>
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
+  </PropertyGroup>
+
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 
+  <!-- The generator ships inside this package so consumers install one package.
+       The reference only orders the build; it adds no runtime or package dependency. -->
   <ItemGroup>
-    <None Include="buildTransitive\LaraNet.Core.props" Pack="true" PackagePath="buildTransitive\" />
-    <None Include="buildTransitive\LaraNet.Core.props" Pack="true" PackagePath="build\" />
+    <ProjectReference Include="..\LaraNet.Generators\LaraNet.Generators.csproj"
+                      ReferenceOutputAssembly="false"
+                      PrivateAssets="all" />
+    <None Include="..\LaraNet.Generators\bin\$(Configuration)\netstandard2.0\LaraNet.Generators.dll"
+          Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    <None Include="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="buildTransitive\LaraNet.Core.props" Pack="true" PackagePath="buildTransitive/" />
+    <None Include="buildTransitive\LaraNet.Core.props" Pack="true" PackagePath="build/" />
   </ItemGroup>
 </Project>

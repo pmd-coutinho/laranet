@@ -1,6 +1,10 @@
+using System.ComponentModel;
+
 namespace LaraNet.Core.Http;
 
-internal static class MiddlewareChain
+/// <summary>Composes middleware around a handler. Used by the router and by generated dispatchers.</summary>
+[EditorBrowsable(EditorBrowsableState.Never)]
+public static class MiddlewareChain
 {
     // Compose once at registration. Only the factories and continuations are shared.
     public static NextMiddleware Build(

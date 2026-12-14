@@ -26,6 +26,20 @@ public sealed class TestDbPostBinder(IPostStore posts) : IRouteModelBinder<Post,
         => posts.FindBySlugAsync(slug, ct);
 }
 
+/// <summary>
+/// Tests that map every generated route of this assembly must register what every route resolves,
+/// because Build() checks it. These are the services of routes the tests do not call.
+/// </summary>
+internal static class UnusedRouteServices
+{
+    public static void Register(IServiceCollection services)
+    {
+        services.AddScoped<IPostStore>(static _ => throw new NotSupportedException("Not used by this test."));
+        services.AddRouteModelBinder<Post, string, TestDbPostBinder>();
+        services.AddSingleton<M61Docs>();
+    }
+}
+
 public sealed class TestM1PostController
 {
     private static readonly ErrorResponse DuplicateSlugError = new("Post slug already exists.");

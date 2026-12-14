@@ -1,0 +1,49 @@
+# LaraNet.Data
+
+Optional EF Core helpers for [LaraNet.Core](https://www.nuget.org/packages/LaraNet.Core) applications. Referencing this package also brings in LaraNet.Core and its source generator. Everything is in the `LaraNet.Data` namespace.
+
+```csharp
+using LaraNet.Data;
+
+services.AddDbContext<AppDb>(o => o.UseNpgsql(connectionString));
+services.AddLaraNetData<AppDb>(); // registers ITransactionRunner<AppDb>
+```
+
+## Query scopes
+
+`IQueryScope<TEntity>` is a reusable filter applied to an `IQueryable<TEntity>`. The query stays a normal EF Core query: projections, SQL translation and change tracking are unchanged.
+
+```csharp
+public sealed class Published : IQueryScope<Post>
+{
+    public IQueryable<Post> Apply(IQueryable<Post> query) => query.Where(p => p.PublishedAt != null);
+}
+
+var posts = db.Posts.Apply(new Published()).WhereIf(authorId is not null, p => p.AuthorId == authorId);
+```
+
+## Pagination
+
+`PageRequest.FromQuery(request.Query("page"), request.Query("pageSize"))` parses and clamps the values (default size 20, maximum 100). `ToPageAsync` runs a count query and a page query on an **ordered** query and returns `PagedResult<TDto>` (`Items`, `Page`, `PageSize`, `TotalCount`, `TotalPages`, `HasPrevious`, `HasNext`). Include a unique tie-breaker in the ordering.
+
+```csharp
+var page = await db.Posts.OrderByDescending(p => p.Id)
+    .ToPageAsync(p => new PostSummary(p.Id, p.Title), PageRequest.FromQuery(request.Query("page"), request.Query("pageSize")), ct);
+```
+
+## Transactions
+
+`ITransactionRunner<TDbContext>` owns one transaction on the scoped context. The callback saves its own changes. Return `TransactionOutcome<T>.Rollback(value)` to roll back (tracked entities are detached), or `Commit(value)`; the overload that returns a plain value commits. The context must have no pending edits when it starts.
+
+```csharp
+var result = await transactions.ExecuteAsync(async (db, ct) =>
+{
+    db.Posts.Add(post);
+    await db.SaveChangesAsync(ct);
+    return TransactionOutcome<int>.Commit(post.Id);
+}, ct);
+```
+
+## Responses
+
+`query.FirstOrNotFoundAsync(AppJsonContext.Default.Post, ct)` returns a 200 JSON `Response` for the first row, or a shared plain-text 404.

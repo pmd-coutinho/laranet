@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
@@ -14,7 +15,7 @@ namespace LaraNet.Core.Http;
 /// </summary>
 public sealed class Request
 {
-    private static readonly JsonSerializerOptions DefaultJsonOptions = new(JsonSerializerDefaults.Web);
+    internal static readonly JsonSerializerOptions DefaultJsonOptions = new(JsonSerializerDefaults.Web);
 
     private string _method = string.Empty;
     private string _path = string.Empty;
@@ -123,6 +124,21 @@ public sealed class Request
         return null;
     }
 
+    /// <summary>
+    /// Every value of a query-string key, without joining them. Empty when the key is absent.
+    /// The strings are the ones the query parser already allocated.
+    /// </summary>
+    public Microsoft.Extensions.Primitives.StringValues QueryValues(string name)
+    {
+        if (Raw is not null)
+            return Raw.Query.TryGetValue(name, out var val) ? val : Microsoft.Extensions.Primitives.StringValues.Empty;
+
+        if (_testQuery is not null && _testQuery.TryGetValue(name, out var testVal))
+            return new Microsoft.Extensions.Primitives.StringValues(testVal);
+
+        return Microsoft.Extensions.Primitives.StringValues.Empty;
+    }
+
     public string? RouteParam(string name) => RouteValues.GetString(name);
     public int RouteInt(string name) => RouteValues.GetInt(name);
     public long RouteLong(string name) => RouteValues.GetLong(name);
@@ -179,6 +195,8 @@ public sealed class Request
     /// <summary>
     /// Deferred JSON deserialization using System.Text.Json (web defaults).
     /// </summary>
+    [RequiresUnreferencedCode("Reflection-based JSON. Pass a source-generated JsonTypeInfo for trimmed or Native AOT apps.")]
+    [RequiresDynamicCode("Reflection-based JSON. Pass a source-generated JsonTypeInfo for trimmed or Native AOT apps.")]
     public ValueTask<T?> JsonAsync<T>(CancellationToken ct = default)
     {
         var token = ct == default ? Aborted : ct;

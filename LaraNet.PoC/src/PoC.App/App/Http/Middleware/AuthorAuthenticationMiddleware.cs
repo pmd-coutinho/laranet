@@ -12,13 +12,6 @@ namespace PoC.App.App.Http.Middleware;
 /// </summary>
 public sealed class AuthorAuthenticationMiddleware(AuthorTokenAuthenticator authenticator) : IMiddleware
 {
-    private static readonly Response MissingAuthResponse = Response.Json(
-        new ErrorResponse("Authentication required."),
-        AppJsonContext.Default.ErrorResponse,
-        statusCode: 401)
-        .WithHeader("WWW-Authenticate", "Bearer")
-        .Freeze();
-
     private static readonly Response InvalidAuthResponse = Response.Json(
         new ErrorResponse("Invalid authentication token."),
         AppJsonContext.Default.ErrorResponse,
@@ -32,7 +25,7 @@ public sealed class AuthorAuthenticationMiddleware(AuthorTokenAuthenticator auth
         if (!result.IsAuthenticated)
         {
             return result.Failure == AuthorAuthFailure.Missing
-                ? MissingAuthResponse
+                ? request.Unauthenticated() // the same 401 as [CurrentUser] and [Can]: see AppServiceProvider
                 : InvalidAuthResponse;
         }
 

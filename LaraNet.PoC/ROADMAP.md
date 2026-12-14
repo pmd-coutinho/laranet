@@ -1,6 +1,6 @@
 # LaraNet feasibility roadmap
 
-**Next decision — can someone use LaraNet outside this repository?** Build one small publishing API and evolve it through the milestones. A developer creates a draft, edits it, publishes it and sends one notification. Each step should leave a working application and enough evidence to decide what to keep.
+**Next decision — is owning the HTTP runtime worth the ongoing cost (M7)?** Build one small publishing API and evolve it through the milestones. A developer creates a draft, edits it, publishes it and sends one notification. Each step should leave a working application and enough evidence to decide what to keep.
 
 ## Where we are
 
@@ -14,6 +14,26 @@ The [M4 access-policy evaluation](docs/decisions/2026-12-14-m4-access-policies.m
 
 The [original M5 publish-and-notify evaluation](docs/decisions/2026-12-14-m5-publish-notify.md) passed its HTTP checks but most deliveries finished after traffic stopped. The [review retest](docs/evidence/m5-review/summary.md) covered the edit/publish race, cancellation and lease recovery. All 95 Release tests passed. Median additional drain time fell from 28.4 to 2.9 seconds at 16 workers and from 36.1 to 9.0 seconds at 32 workers. All measured publishes drained without duplicate deliveries. The first four 32-worker pairs missed the publish P99 target at 1.103×. The six-pair median was 1.019×. The [backlog follow-up](docs/evidence/m5-backlog/summary.md) reduced the median outstanding count to 14 across three eight-second runs at 32 workers. In a 30-second run, 35 of 211,492 events remained at cutoff and drained in 98 ms. Recheck tail latency and backlog in M7 with a realistic receiver.
 
+The [M6 second application](docs/decisions/2026-12-14-m6-second-application.md) was built from local packages by developers who followed only the README, with no framework edits. In round 1 a mismatched route parameter built and started, then failed at runtime. It now stops at build (LN004/LN005) or at startup with the fix in the message. The `laranet-api` template and the 0.2 API cut handwritten setup from 7 steps to 4. Time to a passing contract went from 1.8 to 1.5 minutes; the Minimal API twin took 5.1. An adversarial review found three major issues (generated types shadowing across assemblies, a stale package cache, LN005 false positives), all fixed. Across six pairs, the issue tracker's median throughput was 106–133% of Minimal API, with the highest median P99 at 1.073×. A trimmed publish passes the contract; Native AOT is untested. M6.1 starts with injecting the current user and a policy helper.
+
+The [M6.1 developer-experience changes](docs/decisions/2026-12-14-m6.1-developer-experience.md) are kept:
+
+- `[CurrentUser]` injects the authenticated user and fails closed with 401.
+- `[Can<User>("update", nameof(issue))]` declares a resource policy and reuses cached denial responses.
+- `RegisterControllers` registers binders and policies by convention, and explicit registrations override it.
+
+The changes remove each write action's user lookup and policy mapping in both applications. The publishing API's draft edit shrank from 43 to 20 lines, and the issue tracker's registrations from 3 to 1. A fresh developer on 0.3 passed the contract in 1.0 minute, with no build errors. An adversarial review found 3 major issues, including a `[Can]` with a null ability that silently skipped authorization, all fixed. A route that needs a user but runs no middleware now fails at startup.
+
+Benchmarks: the issue tracker's median throughput was 111.7–141.7% of Minimal API and the policy routes' 99.3–104.8%, with the highest median P99 at 1.033×. SQL per request was unchanged, and denials allocate 176 B/request less. After round 3, the 401 is defined once (`AddAuthenticationChallenge`, `request.Unauthenticated()`), and validated form fields are declared non-nullable. Typed query-string binding remains open.
+
+The [M6.2 changes](docs/decisions/2026-12-14-m6.2-developer-experience.md) are kept:
+
+- `[FromQuery]` binds a typed, validated query object, so no action parses `Request` for its query string.
+- A non-nullable member of an `IFormRequest` body or query object is never `null` in the action. A missing one is a 422 that names the field, in the same response as `Validate()`'s errors.
+- `dotnet run -- --routes` lists each route's middleware, user check, `[Can]` checks, binders and services, with the registered class and lifetime. A failed startup check prints a clean error, names any class the convention skipped, and exits with code 1.
+
+A fresh developer on 0.4 passed the contract on the first run in 0.9 minutes, with no build errors, and wrote the list endpoint without parsing `Request`. An adversarial review found 2 major issues (ways around the null guarantee); all 18 findings and the verification pass's 8 follow-ups are fixed. Benchmarks: the issue tracker's median throughput was 110.3–130.1% of Minimal API and the policy routes' 97.1–105.1%, with the highest median P99 at 1.056×. Form paths allocate exactly what they did in M6.1, after a +328 B/request regression on invalid creates, found in the first run, was fixed. SQL per request is unchanged.
+
 | Milestone | What we decide | Status |
 |---|---|---|
 | M0 · HTTP baseline | Is the comparison repeatable? | Passed ([M2 control runs](docs/decisions/2026-12-13-m2-form-requests.md#results-after-the-changes)) |
@@ -22,9 +42,10 @@ The [original M5 publish-and-notify evaluation](docs/decisions/2026-12-14-m5-pub
 | M3 · Data access | Is an Eloquent-style API worth maintaining? | GO for direct EF and optional reads. Recheck helper publish P99 ([decision](docs/decisions/2026-12-13-m3-data-access.md#comparison-with-minimal-api)) |
 | M4 · Access policies | Can different users safely share a long-running process? | Passed ([decision](docs/decisions/2026-12-14-m4-access-policies.md)) |
 | M5 · Publishing | Can a background worker deliver an effect reliably? | Passed for M6. Track backlog and P99 ([retest](docs/evidence/m5-review/summary.md)) |
-| M6 · Second application | Can someone use LaraNet outside this repository? | Next experiment |
-| M6.1 · Developer experience | Which repeated steps can we remove from both applications? | After the M6 comparison |
-| M7 · Pilot | Is owning the HTTP runtime worth the ongoing cost? | Decision |
+| M6 · Second application | Can someone use LaraNet outside this repository? | Passed ([decision](docs/decisions/2026-12-14-m6-second-application.md)) |
+| M6.1 · Developer experience | Which repeated steps can we remove from both applications? | Kept current user, declared policies and registration by convention ([decision](docs/decisions/2026-12-14-m6.1-developer-experience.md)) |
+| M6.2 · Query strings, form fields, route listing | Can we remove the last repeated step and make the generated wiring visible? | Kept `[FromQuery]`, guaranteed form fields and `--routes` ([decision](docs/decisions/2026-12-14-m6.2-developer-experience.md)) |
+| M7 · Pilot | Is owning the HTTP runtime worth the ongoing cost? | Next decision |
 
 Update each status with a link to a [decision record](#decision-record) when the evidence is in. M3 is optional. M4 onward can use plain EF Core even if the data API experiment stops.
 
@@ -89,9 +110,9 @@ Start with typed query extensions and scoped dependencies. Leave SQL translation
 
 ## M6 · Build a second application from packages
 
-- [ ] Package the core and generator locally. Have a developer follow only the README to create a small issue tracker with listing, creation, validation and an owner-only update.
-- [ ] Repeat the feature in Minimal API. Record time to first working endpoint, handwritten setup, duplicated route declarations, diagnostic quality and workarounds. Include a deliberately mismatched route parameter.
-- [ ] Try a minimal project template only after identifying repeated setup. Test a trimmed or Native AOT publish separately before advertising support.
+- [x] Package the core and generator locally. Have a developer follow only the README to create a small issue tracker with listing, creation, validation and an owner-only update.
+- [x] Repeat the feature in Minimal API. Record time to first working endpoint, handwritten setup, duplicated route declarations, diagnostic quality and workarounds. Include a deliberately mismatched route parameter.
+- [x] Try a minimal project template only after identifying repeated setup. Test a trimmed or Native AOT publish separately before advertising support.
 
 **Pass** when a fresh consumer builds and runs without source edits to the framework, the bad route produces an actionable diagnostic and at least two repeated setup steps disappear without more workarounds. If setup dominates, improve the template or generator before adding CLI commands.
 
@@ -106,10 +127,21 @@ Keep the first M6 issue tracker as a baseline. Compare it with the publishing AP
 | 3 | Validate form requests before resolving persistence services regardless of parameter order. | Swap the body and store parameters. Malformed or invalid requests must return the same errors without constructing the store or running SQL. |
 | 4 | Let an action declare its resource policy and reuse denial responses. | Exercise anonymous, owner, non-owner and missing-resource cases. Preserve the existing status codes, headers, query counts and zero writes on denial. |
 
-- [ ] Repeat the M6 tasks using the revised packages. Compare time to first working endpoint, handwritten setup, files changed and time to diagnose the bad route against the original LaraNet and Minimal API versions.
-- [ ] If service registration still repeats across both apps, try a convention with explicit overrides. Revisit the M6 template before considering CLI scaffolding.
+- [x] Repeat the M6 tasks using the revised packages. Compare time to first working endpoint, handwritten setup, files changed and time to diagnose the bad route against the original LaraNet and Minimal API versions.
+- [x] If service registration still repeats across both apps, try a convention with explicit overrides. Revisit the M6 template before considering CLI scaffolding.
 
 **Keep a change** when it removes a repeated step in both applications, preserves actionable diagnostics and passes the [comparison rules](#comparison-rules) for affected endpoints. Record any new concepts or harder debugging steps. If M6 finds no recurring friction, document that finding and proceed to M7.
+
+## M6.2 · Typed query strings, guaranteed form fields and visible wiring
+
+M6.1 left typed query-string binding as the one item both developer rounds raised. It also turned the round-3 fix for validated form fields into a documented pattern, not a guarantee. And it moved the user check, the policy call and the registrations out of sight.
+
+- [x] Bind a typed, validated query object with `[FromQuery]`. Keep the issue tracker's contract byte for byte, and add the SPEC's empty, signed and repeated values to the checker.
+- [x] Guarantee that a non-nullable member of an `IFormRequest` is never `null` in the action, without changing `Validate()`'s messages.
+- [x] List the generated wiring (`--routes`), and make startup errors readable and specific.
+- [x] Repeat the M6 task on the revised packages (round 4), review the change adversarially, and benchmark with three policy pairs.
+
+**Keep a change** under the same rules as M6.1.
 
 ## M7 · Decide whether to pilot the runtime
 

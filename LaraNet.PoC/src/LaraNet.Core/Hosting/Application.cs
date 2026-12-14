@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using LaraNet.Core.Configuration;
 using LaraNet.Core.Http;
 using LaraNet.Core.Routing;
@@ -15,21 +16,157 @@ public sealed class Application : IAsyncDisposable, IDisposable
 {
     public IServiceProvider Services { get; }
     public IRouter Router { get; }
-    public IHttpKernel Kernel { get; }
+    /// <summary>
+    /// The request pipeline. Throws <see cref="InvalidOperationException"/> when the application failed its startup
+    /// checks (<see cref="ValidationErrors"/> is not empty), so an invalid application can never handle a request.
+    /// </summary>
+    public IHttpKernel Kernel => _validationErrors.Count == 0 ? _kernel : throw StartupChecksFailed();
+
+    private readonly IHttpKernel _kernel;
     public AppConfig Config { get; }
 
-    internal Application(IServiceProvider services, IRouter router, IHttpKernel kernel, AppConfig config)
+    private readonly IReadOnlyList<ServiceDescriptor> _registrations;
+    private readonly Func<IServiceProvider, IMiddleware>[] _globalMiddleware;
+    private readonly IReadOnlyList<string> _validationErrors;
+
+    internal Application(
+        IServiceProvider services,
+        IRouter router,
+        IHttpKernel kernel,
+        AppConfig config,
+        IReadOnlyList<ServiceDescriptor> registrations,
+        Func<IServiceProvider, IMiddleware>[] globalMiddleware,
+        IReadOnlyList<string> validationErrors)
     {
         Services = services;
         Router = router;
-        Kernel = kernel;
+        _kernel = kernel;
         Config = config;
+        _registrations = registrations;
+        _globalMiddleware = globalMiddleware;
+        _validationErrors = validationErrors;
     }
+
+    /// <summary>
+    /// The startup validation errors that <see cref="ApplicationBuilder.Build(string[])"/> kept instead of throwing, so
+    /// <c>RunAsync(args)</c> can print them and exit with code 1. Always empty for an application built with <c>Build()</c>,
+    /// which throws instead. While it is not empty, <see cref="Kernel"/> and <c>RunAsync(port)</c> throw; <see cref="Services"/>
+    /// and <see cref="Router"/> stay usable.
+    /// </summary>
+    public IReadOnlyList<string> ValidationErrors => _validationErrors;
+
+    private InvalidOperationException StartupChecksFailed()
+        => new(Header() + Environment.NewLine + Environment.NewLine + string.Join(Environment.NewLine + Environment.NewLine, _validationErrors));
+
+    private string Header() => _validationErrors.Count == 1
+        ? "1 startup check failed, so the application cannot start:"
+        : $"{_validationErrors.Count} startup checks failed, so the application cannot start:";
 
     public static ApplicationBuilder Configure() => new();
 
+    /// <summary>Starts Kestrel and the workers. Throws when <see cref="ValidationErrors"/> is not empty.</summary>
     public Task RunAsync(int port = 8080, CancellationToken ct = default)
         => ServerBootstrap.RunAsync(Kernel, port, Services.GetServices<IHostedService>(), ct);
+
+    /// <summary>
+    /// Runs on the port given as <c>--port 5080</c> or <c>--port=5080</c> in <paramref name="args"/>, or on
+    /// <paramref name="defaultPort"/>. Other arguments are ignored. An invalid port throws <see cref="ArgumentException"/>.
+    /// With <c>--routes</c>, writes the route listing (<see cref="WriteRoutes"/>) to standard output and returns
+    /// without starting Kestrel or any <c>IHostedService</c> worker. The application was already built by then, so
+    /// every provider's <c>Register</c> and <c>Boot</c> has run (see <see cref="DependencyInjection.ServiceProvider.IsListingRoutes"/>
+    /// to skip expensive <c>Boot</c> work). When the application was built with <c>Build(args)</c> and failed
+    /// validation, the validation errors follow the listing on standard error and the exit code is 1.
+    /// Without <c>--routes</c>, an application with <see cref="ValidationErrors"/> writes them to standard error, sets the
+    /// exit code to 1 and returns without starting anything: a configuration error, not a crash with a stack trace.
+    /// </summary>
+    public Task RunAsync(string[] args, int defaultPort = 8080, CancellationToken ct = default)
+    {
+        if (IsRouteListingRequested(args))
+        {
+            if (WriteRoutes(Console.Out, Console.Error) != 0)
+                Environment.ExitCode = 1;
+            return Task.CompletedTask;
+        }
+        if (WriteValidationErrors(Console.Error) != 0)
+        {
+            Environment.ExitCode = 1;
+            return Task.CompletedTask;
+        }
+        return RunAsync(ParsePort(args, defaultPort), ct);
+    }
+
+    /// <summary>
+    /// Writes <see cref="ValidationErrors"/>, each message as <c>Build()</c> would have thrown it, without a stack trace.
+    /// Returns 0 when there are none (and writes nothing), otherwise 1.
+    /// </summary>
+    public int WriteValidationErrors(TextWriter errors)
+    {
+        ArgumentNullException.ThrowIfNull(errors);
+        if (_validationErrors.Count == 0)
+            return 0;
+        errors.WriteLine(Header());
+        foreach (var error in _validationErrors)
+        {
+            errors.WriteLine();
+            errors.WriteLine(error);
+        }
+        errors.Flush();
+        return 1;
+    }
+
+    /// <summary>True when <paramref name="args"/> contains <c>--routes</c>.</summary>
+    public static bool IsRouteListingRequested(string[] args)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        return Array.IndexOf(args, "--routes") >= 0;
+    }
+
+    /// <summary>
+    /// Describes every mapped route: method, template, action, middleware in the order it runs, whether it needs a user,
+    /// its <c>[Can]</c> checks, its parameters and the class and lifetime registered for each service it resolves.
+    /// Uses reflection over the metadata the source generator emits; call it from tooling, not per request.
+    /// </summary>
+    public IReadOnlyList<RouteDescription> DescribeRoutes()
+        => RouteListing.Describe(Router.Endpoints, _registrations, Services, _globalMiddleware);
+
+    /// <summary>
+    /// Writes <see cref="DescribeRoutes"/> as plain text, one block per route, then any <see cref="ValidationErrors"/>
+    /// to <paramref name="errors"/> (or to <paramref name="output"/> when it is null). Returns 0, or 1 when there are validation errors.
+    /// </summary>
+    public int WriteRoutes(TextWriter output, TextWriter? errors = null)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        output.Write(RouteListing.Format(DescribeRoutes()));
+        output.Flush();
+        if (_validationErrors.Count == 0)
+            return 0;
+
+        errors ??= output;
+        errors.WriteLine();
+        return WriteValidationErrors(errors);
+    }
+
+    /// <summary>Reads <c>--port N</c> or <c>--port=N</c> from command-line arguments.</summary>
+    public static int ParsePort(string[] args, int defaultPort = 8080)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        var port = defaultPort;
+        for (var i = 0; i < args.Length; i++)
+        {
+            string? value = null;
+            if (args[i] == "--port")
+                value = i + 1 < args.Length ? args[++i] : throw new ArgumentException("--port requires a value.", nameof(args));
+            else if (args[i].StartsWith("--port=", StringComparison.Ordinal))
+                value = args[i]["--port=".Length..];
+            else
+                continue;
+
+            if (!int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out port) ||
+                port is < 1 or > 65535)
+                throw new ArgumentException($"--port must be a number from 1 to 65535 (got '{value}').", nameof(args));
+        }
+        return port;
+    }
 
     public ValueTask DisposeAsync()
         => Services is IAsyncDisposable asyncDisposable
@@ -76,7 +213,7 @@ public sealed class ApplicationBuilder
         return this;
     }
 
-    public ApplicationBuilder WithWorker<TWorker>() where TWorker : class, IHostedService
+    public ApplicationBuilder WithWorker<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TWorker>() where TWorker : class, IHostedService
     {
         _serviceConfigurators.Add(static services =>
         {
@@ -110,16 +247,45 @@ public sealed class ApplicationBuilder
         return this;
     }
 
-    public Application Build()
+    /// <summary>
+    /// Builds the application. Throws <see cref="InvalidOperationException"/> when a route fails startup validation:
+    /// a missing service or middleware registration, a route that needs a user but runs no middleware, or an explicit
+    /// template that cannot supply a route value.
+    /// </summary>
+    public Application Build() => Build(deferValidation: false);
+
+    /// <summary>
+    /// Builds the application for a command line, like <see cref="Build()"/> except that startup validation errors are
+    /// kept in <see cref="Application.ValidationErrors"/> instead of thrown. <c>RunAsync(args)</c> then prints them to
+    /// standard error (after the route listing with <c>--routes</c>) and exits with code 1, without a stack trace.
+    /// On such an application <see cref="Application.Kernel"/> and <c>RunAsync(port)</c> throw; code you run between
+    /// <c>Build(args)</c> and <c>RunAsync(args)</c> still runs, so check <see cref="Application.ValidationErrors"/>
+    /// before doing work there. Exceptions from your own providers and route definitions still throw.
+    /// Under <c>--routes</c> the container is built and every provider's <c>Register</c> and <c>Boot</c> runs as usual,
+    /// with <see cref="DependencyInjection.ServiceProvider.IsListingRoutes"/> set to true so <c>Boot</c> can skip work the
+    /// listing does not need (migrations, warm-up, connections).
+    /// </summary>
+    public Application Build(string[] args)
+    {
+        var listing = Application.IsRouteListingRequested(args);
+        return Build(deferValidation: true, listing);
+    }
+
+    private Application Build(bool deferValidation, bool listing = false)
     {
         var config = _config ?? AppConfig.Load();
         var services = new ServiceCollection();
         var router = new RadixRouter();
+        var validationErrors = new List<string>();
+        if (deferValidation)
+            router.DeferredValidationErrors = validationErrors;
 
         services.AddSingleton(config);
         services.AddSingleton<IRouter>(router);
 
         // Phase 1: Register all ServiceProviders and service bindings
+        foreach (var provider in _providers)
+            provider.IsListingRoutes = listing;
         foreach (var provider in _providers)
             provider.Register(services);
 
@@ -136,8 +302,33 @@ public sealed class ApplicationBuilder
         foreach (var configureRoutes in _routeConfigurators)
             configureRoutes(router);
 
-        var kernel = new HttpKernel(serviceProvider, router, _globalMiddlewares.ToArray());
-        return new Application(serviceProvider, router, kernel, config);
+        router.DeferredValidationErrors = null;
+        var globalMiddlewares = _globalMiddlewares.ToArray();
+
+        // Fail at startup, not on the first request, when a route needs an unregistered service or middleware.
+        Validate(() => RouteBindingValidator.ValidateServices(router.Endpoints, serviceProvider));
+        Validate(() => RouteBindingValidator.ValidateMiddleware(router.Endpoints, globalMiddlewares, serviceProvider));
+        Validate(() => RouteBindingValidator.ValidateAuthentication(router.Endpoints, hasGlobalMiddleware: globalMiddlewares.Length > 0));
+
+        var kernel = new HttpKernel(serviceProvider, router, globalMiddlewares);
+        return new Application(serviceProvider, router, kernel, config, services.ToArray(), globalMiddlewares, validationErrors);
+
+        void Validate(Action check)
+        {
+            if (!deferValidation)
+            {
+                check();
+                return;
+            }
+            try
+            {
+                check();
+            }
+            catch (InvalidOperationException error)
+            {
+                validationErrors.Add(error.Message);
+            }
+        }
     }
 }
 
@@ -160,17 +351,17 @@ public sealed class MiddlewareRegistry(
     List<Func<IServiceProvider, IMiddleware>> globalMiddlewares,
     List<Action<IServiceCollection>> serviceConfigurators)
 {
-    public MiddlewareRegistry Use<TMiddleware>() where TMiddleware : class, IMiddleware
+    public MiddlewareRegistry Use<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TMiddleware>() where TMiddleware : class, IMiddleware
     {
         serviceConfigurators.Add(static s => s.AddScoped<TMiddleware>());
-        globalMiddlewares.Add(static sp => sp.GetRequiredService<TMiddleware>());
+        globalMiddlewares.Add(MiddlewareFactory.For<TMiddleware>());
         return this;
     }
 
-    public MiddlewareRegistry UseSingleton<TMiddleware>() where TMiddleware : class, IMiddleware
+    public MiddlewareRegistry UseSingleton<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TMiddleware>() where TMiddleware : class, IMiddleware
     {
         serviceConfigurators.Add(static s => s.AddSingleton<TMiddleware>());
-        globalMiddlewares.Add(static sp => sp.GetRequiredService<TMiddleware>());
+        globalMiddlewares.Add(MiddlewareFactory.For<TMiddleware>());
         return this;
     }
 }

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LaraNet.Core.Auth;
@@ -37,7 +38,18 @@ public static class AuthServiceCollectionExtensions
         return services;
     }
 
-    public static IServiceCollection AddPolicy<TUser, TResource, TPolicy>(this IServiceCollection services)
+    /// <summary>
+    /// Adds <c>WWW-Authenticate: <paramref name="scheme"/></c> to the 401 that <c>[CurrentUser]</c>, <c>[Can]</c> and
+    /// <c>request.Unauthenticated()</c> return. Keeps the default JSON body and denial responses.
+    /// </summary>
+    public static IServiceCollection AddAuthenticationChallenge(this IServiceCollection services, string scheme)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(scheme);
+        services.AddSingleton<IAuthorizationResponses>(new DefaultAuthorizationResponses(scheme));
+        return services;
+    }
+
+    public static IServiceCollection AddPolicy<TUser, TResource, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TPolicy>(this IServiceCollection services)
         where TPolicy : class, IResourcePolicy<TUser, TResource>
     {
         services.AddSingleton<IResourcePolicy<TUser, TResource>, TPolicy>();
