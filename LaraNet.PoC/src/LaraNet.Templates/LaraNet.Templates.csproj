@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- dotnet new template package: `dotnet new install LaraNet.Templates.<version>.nupkg`, then `dotnet new laranet-api`. -->
   <PropertyGroup>
-    <LaraNetPackageVersion Condition="'$(LaraNetPackageVersion)' == ''">0.3.0-local</LaraNetPackageVersion>
+    <LaraNetPackageVersion Condition="'$(LaraNetPackageVersion)' == ''">0.4.0-local</LaraNetPackageVersion>
     <PackageType>Template</PackageType>
     <PackageId>LaraNet.Templates</PackageId>
     <Version>$(LaraNetPackageVersion)</Version>

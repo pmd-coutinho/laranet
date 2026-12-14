@@ -208,7 +208,7 @@ public static class RouteListing
         ArgumentNullException.ThrowIfNull(routes);
         var sb = new StringBuilder();
         sb.Append(routes.Count == 1 ? "1 route" : $"{routes.Count} routes")
-            .Append(". Middleware runs top to bottom; a generated route then checks the user (401), the body (415/400/422), route models (404) and each [Can] in order.")
+            .Append(". Middleware runs top to bottom; a generated route then checks the user (401), then the body (415/400/422), query (422) and route models (404) in parameter order, then each [Can].")
             .AppendLine();
 
         foreach (var route in routes)

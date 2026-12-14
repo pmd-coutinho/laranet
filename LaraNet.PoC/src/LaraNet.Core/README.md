@@ -6,10 +6,10 @@ This package is a proof of concept. It is distributed as a local NuGet package, 
 
 ## Start a project
 
-You need a folder with the three packages: `LaraNet.Core`, `LaraNet.Data` and `LaraNet.Templates`, version 0.3.0-local. Install the project template from that folder once, then create an application. `--feed` takes the folder's absolute path:
+You need a folder with the three packages: `LaraNet.Core`, `LaraNet.Data` and `LaraNet.Templates`, version 0.4.0-local. Install the project template from that folder once, then create an application. `--feed` takes the folder's absolute path:
 
 ```bash
-dotnet new install /path/to/packages/LaraNet.Templates.0.3.0-local.nupkg
+dotnet new install /path/to/packages/LaraNet.Templates.0.4.0-local.nupkg
 dotnet new laranet-api -n MyApi --feed /path/to/packages
 cd MyApi
 dotnet run -- --port 5080          # GET http://localhost:5080/health -> OK
@@ -23,7 +23,7 @@ The template creates the project file, `Program.cs`, a service provider, a JSON 
 <details>
 <summary>Without the template</summary>
 
-Create `dotnet new console -n MyApi`, then `dotnet add package LaraNet.Core --version 0.3.0-local` with this `nuget.config` next to the project or solution, with `value` set to the packages folder:
+Create `dotnet new console -n MyApi`, then `dotnet add package LaraNet.Core --version 0.4.0-local` with this `nuget.config` next to the project or solution, with `value` set to the packages folder:
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>

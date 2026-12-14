@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Packs LaraNet.Core (with the bundled source generator), LaraNet.Data and the LaraNet.Templates
 # project template into artifacts/packages.
-# Usage: scripts/pack-local.sh [version]   (default 0.3.0-local)
+# Usage: scripts/pack-local.sh [version]   (default 0.4.0-local)
 # NuGet caches packages by id and version, so repacking the same version clears the cached copies
 # of it (samples/.packages and ~/.nuget/packages). Remove a consumer's obj/ to restore again.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
-version="${1:-0.3.0-local}"
+version="${1:-0.4.0-local}"
 template_json="$root/src/LaraNet.Templates/content/laranet-api/.template.config/template.json"
 # The laranetVersion symbol's own defaultValue, not any symbol's.
 template_default="$(grep -A6 '"laranetVersion"' "$template_json" | grep -m1 '"defaultValue"' | sed -E 's/.*"defaultValue": *"([^"]*)".*/\1/')"

@@ -235,7 +235,7 @@ dotnet benchmarks/LaraNet.LoadRunner/bin/Release/net10.0/LaraNet.LoadRunner.dll 
 To try the template without changing your machine's template list, install it into a custom hive:
 
 ```bash
-dotnet new install artifacts/packages/LaraNet.Templates.0.3.0-local.nupkg --debug:custom-hive /tmp/laranet-hive
+dotnet new install artifacts/packages/LaraNet.Templates.0.4.0-local.nupkg --debug:custom-hive /tmp/laranet-hive
 dotnet new laranet-api -n MyApi --feed "$PWD/artifacts/packages" --debug:custom-hive /tmp/laranet-hive
 ```
 
