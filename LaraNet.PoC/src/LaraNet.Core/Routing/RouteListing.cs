@@ -64,10 +64,10 @@ public sealed record RouteMiddlewareDescription(
 /// <summary>One action parameter of a generated route.</summary>
 /// <param name="Name">The parameter name.</param>
 /// <param name="Type">The parameter type.</param>
-/// <param name="Source">Where the value comes from: <c>route</c>, <c>route model</c>, <c>body</c>, <c>service</c>, <c>current user</c>, <c>request</c>, <c>cancellation token</c>.</param>
+/// <param name="Source">Where the value comes from: <c>route</c>, <c>route model</c>, <c>body</c>, <c>query</c>, <c>service</c>, <c>current user</c>, <c>request</c>, <c>cancellation token</c>.</param>
 /// <param name="RouteKey">The route value it reads, for route values and route models.</param>
 /// <param name="IsNullable">An optional current user, or a route model that receives null instead of 404.</param>
-/// <param name="IsFormRequest">A body that implements <c>IFormRequest</c> and is validated before the action.</param>
+/// <param name="IsFormRequest">A body or query object that implements <c>IFormRequest</c> and is validated before the action.</param>
 /// <param name="Service">The service resolved for it (the service itself or the route model binder) and its registration.</param>
 public sealed record RouteParameterDescription(
     string Name,
@@ -257,6 +257,7 @@ public static class RouteListing
                 {
                     RouteModelSource or "route" when p.RouteKey is not null => $"{p.Source} {{{p.RouteKey}}}",
                     BodySource when p.IsFormRequest => "body, IFormRequest",
+                    "query" when p.IsFormRequest => "query, IFormRequest",
                     CurrentUserSource when p.IsNullable => "current user, optional",
                     _ => p.Source,
                 };

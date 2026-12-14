@@ -132,6 +132,25 @@ public sealed class QueryBindingM62Tests(ITestOutputHelper output)
         }))
         .Build();
 
+    [Fact]
+    public async Task RouteListingShowsQueryObjects()
+    {
+        await using var app = BuildApp();
+        var routes = app.DescribeRoutes();
+
+        var range = Assert.Single(routes, r => r.Template == "/m62/range");
+        var query = Assert.Single(range.Parameters);
+        Assert.Equal("query", query.Source);
+        Assert.True(query.IsFormRequest);
+        var settable = Assert.Single(Assert.Single(routes, r => r.Template == "/m62/settable").Parameters);
+        Assert.Equal("query", settable.Source);
+        Assert.False(settable.IsFormRequest);
+
+        var text = new StringWriter();
+        Assert.Equal(0, app.WriteRoutes(text));
+        Assert.Contains("query, IFormRequest", text.ToString());
+    }
+
     /// <summary>A request with a real query string, so repeated and empty keys behave as they do over HTTP.</summary>
     private static Request Http(string method, string path, string query, string? body = null, string? user = null)
     {

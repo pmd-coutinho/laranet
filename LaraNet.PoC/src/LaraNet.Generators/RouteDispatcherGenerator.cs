@@ -1249,7 +1249,7 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
                 named.Add($"Service = typeof({service})");
             if (p.IsNullable)
                 named.Add("IsNullable = true");
-            if (p.IsForm)
+            if (p.IsForm || p.Query is { IsForm: true })
                 named.Add("IsFormRequest = true");
             var namedText = named.Count == 0 ? string.Empty : ", " + string.Join(", ", named);
             attributes.Add($"    [global::LaraNet.Core.Routing.RouteParameter({i}, {SymbolDisplay.FormatLiteral(p.Name, true)}, typeof({p.TypeFqn}), " +
@@ -1274,6 +1274,7 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
         ParamSource.Body => "body",
         ParamSource.Service => "service",
         ParamSource.CurrentUser => "current user",
+        ParamSource.Query => "query",
         _ => source.ToString().ToLowerInvariant(),
     };
 
