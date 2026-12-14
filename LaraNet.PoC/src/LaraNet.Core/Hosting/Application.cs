@@ -16,7 +16,13 @@ public sealed class Application : IAsyncDisposable, IDisposable
 {
     public IServiceProvider Services { get; }
     public IRouter Router { get; }
-    public IHttpKernel Kernel { get; }
+    /// <summary>
+    /// The request pipeline. Throws <see cref="InvalidOperationException"/> when the application failed its startup
+    /// checks (<see cref="ValidationErrors"/> is not empty), so an invalid application can never handle a request.
+    /// </summary>
+    public IHttpKernel Kernel => _validationErrors.Count == 0 ? _kernel : throw StartupChecksFailed();
+
+    private readonly IHttpKernel _kernel;
     public AppConfig Config { get; }
 
     private readonly IReadOnlyList<ServiceDescriptor> _registrations;
@@ -34,7 +40,7 @@ public sealed class Application : IAsyncDisposable, IDisposable
     {
         Services = services;
         Router = router;
-        Kernel = kernel;
+        _kernel = kernel;
         Config = config;
         _registrations = registrations;
         _globalMiddleware = globalMiddleware;
@@ -42,20 +48,25 @@ public sealed class Application : IAsyncDisposable, IDisposable
     }
 
     /// <summary>
-    /// The startup validation errors that <see cref="ApplicationBuilder.Build(string[])"/> kept instead of throwing,
-    /// because the process was started with <c>--routes</c>. Always empty for an application built with <c>Build()</c>.
+    /// The startup validation errors that <see cref="ApplicationBuilder.Build(string[])"/> kept instead of throwing, so
+    /// <c>RunAsync(args)</c> can print them and exit with code 1. Always empty for an application built with <c>Build()</c>,
+    /// which throws instead. While it is not empty, <see cref="Kernel"/> and <c>RunAsync(port)</c> throw; <see cref="Services"/>
+    /// and <see cref="Router"/> stay usable.
     /// </summary>
     public IReadOnlyList<string> ValidationErrors => _validationErrors;
 
+    private InvalidOperationException StartupChecksFailed()
+        => new(Header() + Environment.NewLine + Environment.NewLine + string.Join(Environment.NewLine + Environment.NewLine, _validationErrors));
+
+    private string Header() => _validationErrors.Count == 1
+        ? "1 startup check failed, so the application cannot start:"
+        : $"{_validationErrors.Count} startup checks failed, so the application cannot start:";
+
     public static ApplicationBuilder Configure() => new();
 
+    /// <summary>Starts Kestrel and the workers. Throws when <see cref="ValidationErrors"/> is not empty.</summary>
     public Task RunAsync(int port = 8080, CancellationToken ct = default)
-    {
-        // Built with Build(args) and --routes: the validation errors were kept for the listing, never serve requests.
-        if (_validationErrors.Count > 0)
-            throw new InvalidOperationException(string.Join(Environment.NewLine + Environment.NewLine, _validationErrors));
-        return ServerBootstrap.RunAsync(Kernel, port, Services.GetServices<IHostedService>(), ct);
-    }
+        => ServerBootstrap.RunAsync(Kernel, port, Services.GetServices<IHostedService>(), ct);
 
     /// <summary>
     /// Runs on the port given as <c>--port 5080</c> or <c>--port=5080</c> in <paramref name="args"/>, or on
@@ -65,6 +76,8 @@ public sealed class Application : IAsyncDisposable, IDisposable
     /// every provider's <c>Register</c> and <c>Boot</c> has run (see <see cref="DependencyInjection.ServiceProvider.IsListingRoutes"/>
     /// to skip expensive <c>Boot</c> work). When the application was built with <c>Build(args)</c> and failed
     /// validation, the validation errors follow the listing on standard error and the exit code is 1.
+    /// Without <c>--routes</c>, an application with <see cref="ValidationErrors"/> writes them to standard error, sets the
+    /// exit code to 1 and returns without starting anything: a configuration error, not a crash with a stack trace.
     /// </summary>
     public Task RunAsync(string[] args, int defaultPort = 8080, CancellationToken ct = default)
     {
@@ -74,7 +87,31 @@ public sealed class Application : IAsyncDisposable, IDisposable
                 Environment.ExitCode = 1;
             return Task.CompletedTask;
         }
+        if (WriteValidationErrors(Console.Error) != 0)
+        {
+            Environment.ExitCode = 1;
+            return Task.CompletedTask;
+        }
         return RunAsync(ParsePort(args, defaultPort), ct);
+    }
+
+    /// <summary>
+    /// Writes <see cref="ValidationErrors"/>, each message as <c>Build()</c> would have thrown it, without a stack trace.
+    /// Returns 0 when there are none (and writes nothing), otherwise 1.
+    /// </summary>
+    public int WriteValidationErrors(TextWriter errors)
+    {
+        ArgumentNullException.ThrowIfNull(errors);
+        if (_validationErrors.Count == 0)
+            return 0;
+        errors.WriteLine(Header());
+        foreach (var error in _validationErrors)
+        {
+            errors.WriteLine();
+            errors.WriteLine(error);
+        }
+        errors.Flush();
+        return 1;
     }
 
     /// <summary>True when <paramref name="args"/> contains <c>--routes</c>.</summary>
@@ -106,16 +143,7 @@ public sealed class Application : IAsyncDisposable, IDisposable
 
         errors ??= output;
         errors.WriteLine();
-        errors.WriteLine(_validationErrors.Count == 1
-            ? "Build() would have thrown this startup validation error:"
-            : $"Build() would have thrown on these {_validationErrors.Count} startup validation errors:");
-        foreach (var error in _validationErrors)
-        {
-            errors.WriteLine();
-            errors.WriteLine(error);
-        }
-        errors.Flush();
-        return 1;
+        return WriteValidationErrors(errors);
     }
 
     /// <summary>Reads <c>--port N</c> or <c>--port=N</c> from command-line arguments.</summary>
@@ -227,17 +255,23 @@ public sealed class ApplicationBuilder
     public Application Build() => Build(deferValidation: false);
 
     /// <summary>
-    /// Builds the application like <see cref="Build()"/>, except that when <paramref name="args"/> contains
-    /// <c>--routes</c> the startup validation errors are kept in <see cref="Application.ValidationErrors"/> instead
-    /// of thrown, so <c>RunAsync(args)</c> can list the routes, print the errors and exit with code 1.
-    /// Exceptions from your own providers and route definitions still throw.
+    /// Builds the application for a command line, like <see cref="Build()"/> except that startup validation errors are
+    /// kept in <see cref="Application.ValidationErrors"/> instead of thrown. <c>RunAsync(args)</c> then prints them to
+    /// standard error (after the route listing with <c>--routes</c>) and exits with code 1, without a stack trace.
+    /// On such an application <see cref="Application.Kernel"/> and <c>RunAsync(port)</c> throw; code you run between
+    /// <c>Build(args)</c> and <c>RunAsync(args)</c> still runs, so check <see cref="Application.ValidationErrors"/>
+    /// before doing work there. Exceptions from your own providers and route definitions still throw.
     /// Under <c>--routes</c> the container is built and every provider's <c>Register</c> and <c>Boot</c> runs as usual,
     /// with <see cref="DependencyInjection.ServiceProvider.IsListingRoutes"/> set to true so <c>Boot</c> can skip work the
     /// listing does not need (migrations, warm-up, connections).
     /// </summary>
-    public Application Build(string[] args) => Build(deferValidation: Application.IsRouteListingRequested(args));
+    public Application Build(string[] args)
+    {
+        var listing = Application.IsRouteListingRequested(args);
+        return Build(deferValidation: true, listing);
+    }
 
-    private Application Build(bool deferValidation)
+    private Application Build(bool deferValidation, bool listing = false)
     {
         var config = _config ?? AppConfig.Load();
         var services = new ServiceCollection();
@@ -251,7 +285,7 @@ public sealed class ApplicationBuilder
 
         // Phase 1: Register all ServiceProviders and service bindings
         foreach (var provider in _providers)
-            provider.IsListingRoutes = deferValidation;
+            provider.IsListingRoutes = listing;
         foreach (var provider in _providers)
             provider.Register(services);
 

@@ -72,3 +72,26 @@ public sealed class RoutePolicyAttribute(int order, string ability, string resou
     /// <summary>The policy service the dispatcher resolves: <c>IResourcePolicy&lt;TUser, TResource&gt;</c>.</summary>
     public Type Policy { get; } = policy;
 }
+
+/// <summary>
+/// Emitted by LaraNet.Generators on <c>GeneratedDispatchers</c>: a binder or policy class in the project that implements a
+/// service some route needs, but that <c>GeneratedRouteRegistry.RegisterControllers</c> does not register by convention.
+/// Read only when that service is missing, by <c>Build()</c>'s startup check and by the route listing, so the error
+/// names the class that exists and why it was skipped.
+/// </summary>
+[EditorBrowsable(EditorBrowsableState.Never)]
+[AttributeUsage(AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
+public sealed class ConventionCandidateAttribute(Type service, string implementation, string reason) : Attribute
+{
+    /// <summary>The service the class implements, for example <c>IResourcePolicy&lt;User, Issue&gt;</c>.</summary>
+    public Type Service { get; } = service;
+
+    /// <summary>The class name as written in C#, for example <c>IssuePolicy</c>.</summary>
+    public string Implementation { get; } = implementation;
+
+    /// <summary>
+    /// Why it was skipped: <c>RegisterExplicitly</c>, <c>Ambiguous</c> (several classes implement the service, LN012),
+    /// <c>NoPublicConstructor</c>, <c>Generic</c> or <c>NotAccessible</c> (private or file-local).
+    /// </summary>
+    public string Reason { get; } = reason;
+}

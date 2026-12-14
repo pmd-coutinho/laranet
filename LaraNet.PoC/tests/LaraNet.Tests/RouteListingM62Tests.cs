@@ -64,6 +64,26 @@ public sealed class M62RecordingProvider : LaraNet.Core.DependencyInjection.Serv
     public override void Boot(IServiceProvider app) => ListingInBoot = IsListingRoutes;
 }
 
+/// <summary>
+/// What the generator emits for M61DocsController.Update in an app whose binder is marked [RegisterExplicitly] and whose
+/// policy has two implementations (LN012): candidates on the class, the services on the dispatcher.
+/// </summary>
+[ConventionCandidate(typeof(IRouteModelBinder<M61Doc, int>), "M61DocBinder", "RegisterExplicitly")]
+[ConventionCandidate(typeof(IResourcePolicy<M61User, M61Doc>), "DocPolicyA", "Ambiguous")]
+[ConventionCandidate(typeof(IResourcePolicy<M61User, M61Doc>), "DocPolicyB", "Ambiguous")]
+public static class M62CandidateDispatchers
+{
+    [RouteAction(typeof(M61DocsController), "Update", typeof(M61Authenticate))]
+    [RouteParameter(0, "doc", typeof(M61Doc), "route model", RouteKey = "doc", Service = typeof(IRouteModelBinder<M61Doc, int>))]
+    [RoutePolicy(0, "update", "doc", typeof(IResourcePolicy<M61User, M61Doc>))]
+    [RouteValueBinding("doc", "M61DocsController.Update", "/docs/{doc:int}")]
+    [RequiresService(typeof(IRouteModelBinder<M61Doc, int>), "doc", "M61DocsController.Update")]
+    [RequiresService(typeof(IResourcePolicy<M61User, M61Doc>), "[Can] doc", "M61DocsController.Update")]
+    [RequiresService(typeof(M61DocsController), "(controller)", "M61DocsController.Update")]
+    [RequiresService(typeof(M61Authenticate), "(middleware)", "M61DocsController.Update")]
+    public static ValueTask<Response> Update(IServiceProvider services, Request request) => ValueTask.FromResult(Response.Text("never"));
+}
+
 // The route listing (Application.DescribeRoutes, --routes) reuses the M6.1 document API: M61DocsController.Update has
 // [Middleware<M61Authenticate>], [Can<M61User>("update", nameof(doc))], a convention binder and an IFormRequest body.
 public sealed class RouteListingM62Tests
@@ -236,9 +256,8 @@ public sealed class RouteListingM62Tests
     [Fact]
     public async Task RoutesFlagListsAnApplicationThatFailsValidation()
     {
-        // Without --routes, Build() and Build(args) throw as before.
+        // Build() without args throws as before (tests, embedders); Build(args) keeps the errors for the command line.
         Assert.Throws<InvalidOperationException>(() => BrokenApp().Build());
-        Assert.Throws<InvalidOperationException>(() => BrokenApp().Build(["--port", "5080"]));
 
         await using var app = BrokenApp().Build(["--routes"]);
         Assert.Equal(4, app.ValidationErrors.Count);
@@ -262,7 +281,7 @@ public sealed class RouteListingM62Tests
         Assert.Contains("IResourcePolicy<M61User, M61Doc>  NOT REGISTERED", output.ToString());
         Assert.Contains("via IRouteModelBinder<M61Doc, int>  NOT REGISTERED", output.ToString());
         Assert.Contains("M62UnregisteredMiddleware  route  NOT REGISTERED", output.ToString());
-        Assert.StartsWith(Environment.NewLine + "Build() would have thrown on these 4 startup validation errors:", errors.ToString());
+        Assert.StartsWith(Environment.NewLine + "4 startup checks failed, so the application cannot start:", errors.ToString());
         foreach (var error in app.ValidationErrors)
             Assert.Contains(error, errors.ToString());
 
@@ -289,8 +308,10 @@ public sealed class RouteListingM62Tests
     public async Task UnregisteredGroupOrGlobalMiddlewareFailsAtStartup()
     {
         // Before M6.2 this built, and every request through the group failed in GetRequiredService: a logged 500.
+        // app.Kernel refuses an invalid application, so build a kernel over its router to show the old behaviour.
         await using var deferred = BrokenApp().Build(["--routes"]);
-        var response = await deferred.Kernel.HandleAsync(Request.Create("GET", "/ping"), CancellationToken.None);
+        var kernel = new HttpKernel(deferred.Services, deferred.Router);
+        var response = await kernel.HandleAsync(Request.Create("GET", "/ping"), CancellationToken.None);
         Assert.Equal(500, response.StatusCode);
 
         var group = Assert.Throws<InvalidOperationException>(() => Application.Configure()
@@ -390,6 +411,127 @@ public sealed class RouteListingM62Tests
             using var app = args is null ? builder.Build() : builder.Build(args);
             Assert.Equal((expected, expected), (provider.ListingInRegister, provider.ListingInBoot));
         }
+    }
+
+    [Fact]
+    public async Task CommandLineBuildPrintsStartupErrorsAndExitsWithoutAStackTrace()
+    {
+        // Round 4: a failed startup check ended in "Unhandled exception", framework frames and a core dump.
+        await using var app = BrokenApp().Build(["--port", "5080"]);
+        Assert.Equal(4, app.ValidationErrors.Count);
+
+        var errors = new StringWriter();
+        Assert.Equal(1, app.WriteValidationErrors(errors));
+        var text = errors.ToString();
+        Assert.StartsWith("4 startup checks failed, so the application cannot start:" + Environment.NewLine + Environment.NewLine, text);
+        foreach (var error in app.ValidationErrors)
+            Assert.Contains(error, text);
+        Assert.DoesNotContain("   at ", text);
+        Assert.DoesNotContain("Exception", text);
+
+        // Nothing can serve requests: the kernel and RunAsync(port) refuse, with the same messages.
+        var kernel = Assert.Throws<InvalidOperationException>(() => app.Kernel);
+        Assert.Equal(text.TrimEnd(), kernel.Message.ReplaceLineEndings().TrimEnd());
+        Assert.Throws<InvalidOperationException>(() => { _ = app.RunAsync(5080); });
+
+        // RunAsync(args) prints and returns with exit code 1 without binding its port.
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        try
+        {
+            var run = app.RunAsync(["--port", port]);
+            Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(10))));
+            await run;
+            Assert.Equal(1, Environment.ExitCode);
+        }
+        finally
+        {
+            Environment.ExitCode = 0;
+        }
+
+        // The kept message is the one Build() throws.
+        var single = Application.Configure()
+            .WithServices(s => s.AddScoped<M61DocsController>().AddScoped<M61Authenticate>().AddSingleton<M61Docs>()
+                .AddPolicy<M61User, M61Doc, M62SingletonDocPolicy>())
+            .WithRoutes(r => r.Map(router => router.Put("/docs/{doc:int}", GeneratedDispatchers.M61DocsController_Update)));
+        var thrown = Assert.Throws<InvalidOperationException>(() => single.Build());
+        using var kept = single.Build([]);
+        Assert.Equal(thrown.Message, Assert.Single(kept.ValidationErrors));
+
+        // Round 4: one spelling, the C# keyword, as in --routes and the README.
+        Assert.Contains("IRouteModelBinder<M61Doc, int> is not registered. Call services.AddRouteModelBinder<M61Doc, int, YourBinder>()", thrown.Message);
+        Assert.DoesNotContain("Int32", thrown.Message);
+    }
+
+    [Fact]
+    public void StartupErrorNamesTheBinderOrPolicyTheConventionSkipped()
+    {
+        var builder = Application.Configure()
+            .WithServices(s => s.AddScoped<M61DocsController>().AddScoped<M61Authenticate>().AddSingleton<M61Docs>())
+            .WithRoutes(r => r.Map(router => router.Put("/docs/{doc:int}", M62CandidateDispatchers.Update)));
+        var message = Assert.Throws<InvalidOperationException>(() => builder.Build()).Message;
+
+        Assert.Contains(
+            "parameter 'doc' needs a route model binder: IRouteModelBinder<M61Doc, int> is not registered. " +
+            "M61DocBinder implements it but is marked [RegisterExplicitly], so RegisterControllers skips it. " +
+            "Register it with services.AddRouteModelBinder<M61Doc, int, M61DocBinder>(), or remove [RegisterExplicitly] from M61DocBinder.",
+            message);
+        Assert.Contains(
+            "[Can<M61User>] on 'doc' needs a policy: IResourcePolicy<M61User, M61Doc> is not registered. " +
+            "DocPolicyA and DocPolicyB both implement it, so RegisterControllers registers none of them (warning LN012). " +
+            "Register the one to use, for example services.AddPolicy<M61User, M61Doc, DocPolicyA>(), and mark the others [RegisterExplicitly].",
+            message);
+        Assert.DoesNotContain("add a class that implements it", message);
+
+        using var app = builder.Build(["--routes"]);
+        var listing = RouteListing.Format(app.DescribeRoutes());
+        Assert.Contains("NOT REGISTERED (M61DocBinder implements it but is marked [RegisterExplicitly], so RegisterControllers skips it)", listing);
+        Assert.Contains("NOT REGISTERED (DocPolicyA and DocPolicyB both implement it, so RegisterControllers registers none of them (warning LN012))", listing);
+    }
+
+    [Fact]
+    public void GeneratorEmitsTheClassesTheConventionSkipped()
+    {
+        var (diagnostics, source) = RunGenerator("""
+            public sealed class Note { }
+            [LaraNet.Core.DependencyInjection.RegisterExplicitly]
+            public sealed class NoteBinder : IRouteModelBinder<Note, int>
+            {
+                public ValueTask<Note?> BindAsync(int key, CancellationToken ct = default) => new((Note?)null);
+            }
+            public sealed class PolicyA : IResourcePolicy<User, Note> { public PolicyResult Authorize(User u, Note n, string a) => PolicyResult.Allow(); }
+            public sealed class PolicyB : IResourcePolicy<User, Note> { public PolicyResult Authorize(User u, Note n, string a) => PolicyResult.Allow(); }
+            public sealed class Hidden : IRouteModelBinder<User, int>
+            {
+                private Hidden() { }
+                public ValueTask<User?> BindAsync(int key, CancellationToken ct = default) => new((User?)null);
+            }
+            public sealed class Registered { public sealed class Binder : IRouteModelBinder<Note, string> { public ValueTask<Note?> BindAsync(string key, CancellationToken ct = default) => new((Note?)null); } }
+            public sealed class NotesController
+            {
+                [Put("/notes/{note:int}")]
+                [Middleware<Auth>]
+                [Can<User>("update", nameof(note))]
+                public Response Update(Note note) => Response.Text("ok");
+
+                [Get("/users/{user:int}")]
+                public Response Show(User user) => Response.Text("ok");
+
+                [Get("/notes/{slug}")]
+                public Response BySlug(Note slug) => Response.Text("ok");
+            }
+            public sealed class Auth : IMiddleware { public ValueTask<Response> HandleAsync(Request r, NextMiddleware n) => n(r); }
+            """);
+
+        Assert.DoesNotContain(diagnostics, static d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Contains("[global::LaraNet.Core.Routing.ConventionCandidate(typeof(global::LaraNet.Core.Routing.IRouteModelBinder<global::Note, int>), \"NoteBinder\", \"RegisterExplicitly\")]", source);
+        Assert.Contains("[global::LaraNet.Core.Routing.ConventionCandidate(typeof(global::LaraNet.Core.Auth.IResourcePolicy<global::User, global::Note>), \"PolicyA\", \"Ambiguous\")]", source);
+        Assert.Contains("[global::LaraNet.Core.Routing.ConventionCandidate(typeof(global::LaraNet.Core.Auth.IResourcePolicy<global::User, global::Note>), \"PolicyB\", \"Ambiguous\")]", source);
+        Assert.Contains("[global::LaraNet.Core.Routing.ConventionCandidate(typeof(global::LaraNet.Core.Routing.IRouteModelBinder<global::User, int>), \"Hidden\", \"NoPublicConstructor\")]", source);
+        // A service the convention registers has no candidates.
+        Assert.DoesNotContain("Registered.Binder\"", source);
+        Assert.Contains("internal static class GeneratedDispatchers", source[source.IndexOf("ConventionCandidate", StringComparison.Ordinal)..]);
     }
 
     [Fact]

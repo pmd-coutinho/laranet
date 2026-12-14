@@ -12,6 +12,6 @@ var app = Application.Configure()
         if (BenchmarkDiagnostics.Enabled)
             router.Get(BenchmarkDiagnostics.Path, static (_, _) => ValueTask.FromResult(Response.Text(BenchmarkDiagnostics.GcSnapshotJson())));
     }))
-    .Build(args);   // args: with --routes, validation errors are listed instead of thrown
+    .Build(args);   // a failed startup check is printed by RunAsync(args), which then exits with code 1
 
 await app.RunAsync(args, defaultPort: 5080);
