@@ -1,0 +1,7 @@
+--- PoC.App/public/css/app.css
++++ PoC.App/public/css/app.css
+@@ -4,3 +4,4 @@
+ label { display: block; margin: .75rem 0; }
+ .flash { background: #e6f4ea; padding: .5rem 1rem; }
+ .error { color: #b3261e; }
++.panel { border: 1px solid #ccc; border-radius: .5rem; padding: 1rem; }

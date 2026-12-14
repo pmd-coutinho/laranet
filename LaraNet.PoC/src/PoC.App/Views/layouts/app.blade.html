@@ -1,0 +1,27 @@
+{{-- The publishing app's layout: navigation, the signed-in author, the flash message and the page title. --}}
+@use(PoC.Data)
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>@yield('title') · LaraNet Publishing</title>
+<link rel="stylesheet" href="/css/app.css">
+@stack('head')
+</head>
+<body>
+<nav>
+<a href="{{ route("home") }}">Home</a> <a href="/posts">Posts</a>
+@auth
+<a href="/posts/create">New draft</a> <span class="user" data-user-id="{{ user<AuthenticatedAuthor>()!.IdText }}">{{ user<AuthenticatedAuthor>()!.Name }}</span>
+<form method="post" action="{{ route("logout") }}" class="inline">@csrf<button type="submit">Sign out</button></form>
+@else
+<a href="{{ route("login") }}">Sign in</a>
+@endauth
+</nav>
+<main>
+<x-flash />
+<h1>@yield('title')</h1>
+@yield('content')
+</main>
+</body>
+</html>

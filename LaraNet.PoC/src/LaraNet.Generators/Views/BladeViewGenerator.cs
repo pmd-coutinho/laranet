@@ -44,6 +44,7 @@ public sealed class BladeViewGenerator : IIncrementalGenerator
     private static readonly DiagnosticDescriptor NameCollisionDiagnostic = Descriptor("LN107", "Two templates generate the same class");
     private static readonly DiagnosticDescriptor UnknownModelTypeDiagnostic = Descriptor("LN108", "Unknown view model type");
     private static readonly DiagnosticDescriptor UnsafeContextDiagnostic = Descriptor("LN109", "Output in an unsafe HTML context");
+    private static readonly DiagnosticDescriptor UnknownRouteDiagnostic = Descriptor("LN110", "Unknown route name");
 
     private static DiagnosticDescriptor Descriptor(string id, string title) => new(
         id: id,
@@ -55,13 +56,16 @@ public sealed class BladeViewGenerator : IIncrementalGenerator
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        var options = context.AnalyzerConfigOptionsProvider.Select(static (provider, _) =>
+        // A bool, so a new compilation with the same optimization level keeps every template cached.
+        var debug = context.CompilationProvider.Select(static (compilation, _) => compilation.Options.OptimizationLevel == OptimizationLevel.Debug);
+        var options = context.AnalyzerConfigOptionsProvider.Combine(debug).Select(static (pair, _) =>
         {
-            provider.GlobalOptions.TryGetValue("build_property.RootNamespace", out var ns);
-            provider.GlobalOptions.TryGetValue("build_property.LaraNetViewsRoot", out var root);
+            pair.Left.GlobalOptions.TryGetValue("build_property.RootNamespace", out var ns);
+            pair.Left.GlobalOptions.TryGetValue("build_property.LaraNetViewsRoot", out var root);
             return new ViewOptions(
                 string.IsNullOrWhiteSpace(ns) ? ViewOptions.DefaultNamespace : ns!.Trim(),
-                root?.Trim() ?? string.Empty);
+                root?.Trim() ?? string.Empty,
+                HotReloadLiterals: pair.Right);
         });
 
         var templates = context.AdditionalTextsProvider
@@ -130,6 +134,7 @@ public sealed class BladeViewGenerator : IIncrementalGenerator
             ViewDiagnosticKind.NameCollision => NameCollisionDiagnostic,
             ViewDiagnosticKind.UnknownModelType => UnknownModelTypeDiagnostic,
             ViewDiagnosticKind.UnsafeContext => UnsafeContextDiagnostic,
+            ViewDiagnosticKind.UnknownRoute => UnknownRouteDiagnostic,
             _ => SyntaxDiagnostic,
         };
         var location = Location.Create(diagnostic.Path, new TextSpan(diagnostic.Start, diagnostic.Length), diagnostic.Lines);

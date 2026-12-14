@@ -1,8 +1,8 @@
 # M10 · Blade-style server-rendered views
 
-14 December 2026 · Base `5e348cb` (`main`), uncommitted worktree. Revised the same day after an independent review: see [Review](#review).
+14 December 2026 · Phase 1 on `main` as `9b54743` (revised after an independent review: see [Review](#review)). Phase 2 is an uncommitted worktree on top of it, for review.
 
-**Status: phase 1 implemented: dialect, generator and renderer; integration pending.** Phase 2 (forms, CSRF, `old()`, `route()`, `@auth`/`@guest`/`@can`, `@vite`, the publishing app's pages, the browser contract test, the developer-loop measurement and the fresh-developer task) waits for M9 on `main`.
+**Status: implemented, benchmarks pending.** Phase 1 built the dialect, the generator and the renderer. [Phase 2](#phase-2-browser-directives-and-the-publishing-apps-pages) added the browser directives on M9, the publishing app's pages and error pages as views, a browser contract test, the developer-loop timings, editor checks and a fresh-developer run. The Razor Pages benchmark runs with the others at the end.
 
 ## Question and scope
 
@@ -122,7 +122,119 @@ The diagnostic tests check the exact file, line and column of every LaraNet diag
 
 ## Next smallest experiment
 
-When M9 lands: switch `Render` to M9's HTML response, add `@csrf`, `@method`, `@error`, `old()` and a build-checked `route()`, then build the publishing app's sign-in page and run the browser contract test against it.
+Phase 2 is done: see below. Next: the reviewer reviews phase 2. Then the owner runs the page benchmark against Razor Pages (throughput, P99, allocations per page) with the other benchmarks.
+
+## Phase 2: browser directives and the publishing app's pages
+
+### What was built
+
+| Part | Files |
+|---|---|
+| Runtime | `src/LaraNet.Core/Views/ViewEnvironment.cs` (new): what a view may read from the request (CSRF token, old input, errors, session values, user, policies, routes, Vite tags); `ViewEnvironment.None` without a request. `ViewContext` takes an environment and writes `@csrf` and `@vite`. `src/LaraNet.Core/Web/WebViews.cs` (new): `request.View(template, status)`, `WebViewEnvironment` over M9, `AddViewUser<TUser>()` for `@can`, and `ErrorPage` for error views. |
+| Generator | `BladeSyntax`/`BladeParser`: `@csrf`, `@method`, `@error`/`@enderror`, `@auth`/`@endauth`, `@guest`/`@endguest`, `@can`/`@endcan`, `@cannot`/`@endcannot`, `@vite`. `BladeEmitter`: their code; the helpers `old()`, `route()`, `session()`, `user<T>()`; `Render(request, model, status)` on every view; string literals in Debug builds. `BladeSemanticCheck`: LN110 for unknown route names. `BladeModels`: the helper names are reserved as props. |
+| M9 files touched | `Web/Vite.cs` (CSS entries, defect 1 below), `Web/Html.cs` (`DefaultHtmlErrorPages.Title` and `Detail` made `internal` for `ErrorPage`). No other M9 file changed. |
+| Publishing app | `src/PoC.App/Views/`: `layouts/app`; components `field`, `textarea` and `flash`; pages `home`, `auth/login`, `uploads/create`, `uploads/show`, `posts/index`, `posts/create`, `posts/edit`; and `errors/error`. `App/Http/Views/ViewModels.cs` replaces `Pages.cs`, with the view models and `ViewErrorPages`. The controllers return `Views_….Render(request, model)`. `AppServiceProvider` adds `AddViewUser<AuthenticatedAuthor>()` and replaces `IHtmlErrorPages`. The csproj imports `LaraNet.Core.targets`. |
+| Tests | `BladeWebDirectivesM10Tests` (84 after the review), `BrowserContractM10Tests` (1), `BladeHotReloadM10Tests` (1), `BladeFuzzM10Tests` (2 seeds); 12 new constructs in the output-context matrix (204 cells). |
+| AOT proof | A web route that renders a view with `@csrf`, `@method`, `route()`, `old()`, `@error` and `@auth` through `request.View`, and a POST without a token that must get 419. |
+| Docs | The [dialect specification](../views/blade-dialect.md): rendering with the request, error pages, the development loop, the verified editor table, "Forms, sessions and the signed-in user", LN110 and the left-out table. Also the Core README's views section and the PoC README. |
+
+The routes, behaviour and security properties of M9's pages did not change. All M9 browser tests pass unchanged against the views: 24 in `BrowserM9Tests`, 5 in `BrowserM9DatabaseTests` and 56 unit tests. The markup they read is the same: `span.user[data-user-id]`, `p.flash[role=status]`, `p.error[data-field]`, the `<li>Title by Author</li>` rows and the `N | Title` error headings.
+
+### Decisions
+
+| # | Decision | Reason |
+|---|---|---|
+| 25 | **`Render(request, model)` renders the view at once, inside the route's middleware, into a pooled buffer.** The response writes the buffer to the pipe with a `Content-Length` when the kernel sends it, then returns the buffer to the pool, so it is written once. `request.View(template)` is the same for any template. `Render(model)` without a request still renders into the pipe at write time, and a view that reads the request does not offer it (decision 34). | The kernel writes a response after `StartSession` has saved the session. A view rendered then would read the session too late: a flash value would already be gone, and a new CSRF token would not be saved. An exception in the template must also reach `RenderWebErrors` to become the 500 page, which only happens inside the pipeline. M9's HTML response and error pages are reused: there is no second response path. The page is buffered either way, so the cost is one copy into the pipe; the buffer comes from the pool, so no page-sized array is allocated per request. |
+| 26 | **`ViewEnvironment` is an abstract class in `LaraNet.Core.Views`, implemented over M9 by `WebViewEnvironment` in `LaraNet.Core.Web`.** Without a request (`ViewEnvironment.None`), `old()` returns the fallback, `session()`, `@error` and `user<T>()` find nothing, `@auth` and `@can` are false, and `@csrf`, `route()` and `@vite` throw with the fix. | The renderer stays independent of HTTP. Tests and the output-context matrix use a fake environment that returns the attack payload as every value. A page rendered without a request fails loudly where a value would otherwise be silently missing, such as a form without its CSRF field. |
+| 27 | **`old`, `route`, `session`, `user<T>` and `message` are `protected static` members of `Template`, the generated classes' base class** (changed in the phase 2 review, P2-1; they were local functions of `ExecuteCore`). They read the render's `ViewContext`, which `Template.Execute` keeps in a `[ThreadStatic]` field for the duration of the synchronous render and restores after it, so a nested template call reads its own. `message` reads the current `@error` message, which each `@error` sets and restores, and which a section or slot written inside the block sets again when it runs. A template local of the same name hides the member, as in any C# method. A prop with one of these names is still LN100. | Laravel's helpers keep their names and call shape, `old("title", Model.Title)`, and stay typed C#: no globals, no reflection. As local functions they took the names from the template: `@foreach (var user in ...)` and a nested `@error` did not compile, with an error in the generated file. Members take no name from the template. Props stay reserved because a prop is a property of the same generated class: a prop `old` would hide the helper `old` in the whole template (CS0108), which is the silent change of meaning this rule exists to prevent. |
+| 28 | **`@csrf`, `@method` and `@vite` are allowed only in text (LN109 elsewhere).** `@method` accepts `PUT`, `PATCH` or `DELETE`. | They write elements. In an attribute or a script, the element's markup would become part of the value, or code. A form cannot send `GET` with `_method`, and a POST needs no spoofing. |
+| 29 | **`@can` runs through `IViewAuthorizer`, registered by `services.AddViewUser<TUser>()`.** | M9's session user is an `object`, and `IAuthorizer.Authorize<TUser, TResource>` needs the user's type at compile time. Registering the type once gives `@can` the same policies as `[Can]`, without reflection. Without the registration, `@can` throws and names the fix. |
+| 30 | **LN110 checks `route("literal")` against the constant names given to routes in the project's own code.** Every call that binds to `RouteNaming.Name` or `ScopedRouter.Name` counts, whatever its syntax (extension, static `RouteNaming.Name(r, "x")`, named arguments, `?.`); the name is the argument of the parameter `name`. Nothing is checked when the project names no route, when a name is not a constant or `Name` is used as a method group, or when a referenced assembly other than LaraNet.Core and LaraNet.Data may map routes (its public API takes or returns a `LaraNet.Core.Routing` or `LaraNet.Core.Hosting` type, or implements a routing interface). | The roadmap asks for an unknown route name to fail the build. A false LN110 would block a correct build, while a missed one still throws at render, so every doubt turns the check off. Names are known at build time only when they are literals in this compilation, and another project's routes are not in it (P2-3). The check is by name, not by registration: a name mapped only with a database still counts. `dotnet_diagnostic.LN110.severity = none` turns it off. |
+| 31 | **Debug builds write the template's text as string literals; Release keeps UTF-8 literals.** | With UTF-8 literals, hot reload applied the first template edit and refused the second. After that, `dotnet watch` reported every change as applied while the app served the old page (defect 2). String literals are what Razor emits, and hot reload applies their edits. Debug pays a UTF-8 encode per literal per render; published (Release) apps do not. |
+| 32 | **Error pages are a view behind M9's `IHtmlErrorPages`, with an `ErrorPage` model, outside the app layout.** For a 500, `ErrorPage.For` keeps M9's rule: the message is always the generic one. | The 404 for an unmatched URL is rendered outside the web group, without a session or user, and a 500 must still render when the layout is what failed. |
+| 33 | **`@vite` takes quoted entries, as arguments or as Laravel's array.** | `@vite(['resources/css/app.css', 'resources/js/app.js'])` is how Laravel apps write it. |
+| 34 | **A view that reads the request, itself or through its layout, partials and components, marks its request-less `Render(model)` `[Obsolete(..., error: true)]`** (phase 2 review, P2-4). Each template's signature records whether it uses `@csrf`, `@vite`, `@error`, `@auth`, `@guest`, `@can`, `@cannot` or calls `old`, `route`, `session` or `user`, and the templates it renders; the emitter follows them. | `Render(model)` renders when the kernel writes the response, after `RenderWebErrors`, so a request directive there failed on the first request without the HTML 500 page. The two overloads differ by one argument, so the mistake has to be a build error. Rendering `Render(model)` eagerly would also have reached the 500 page, but the page would still be wrong on every request: a build error is earlier. `ViewRenderer.RenderToString` stays for tests. A helper call is found by its text, so the error can be too strict (a local delegate named `old`), never too lenient for these names. |
+| 35 | **`@csrf`, `@method` and `@vite` are LN109 in `<textarea>`, `<title>` and `<style>` too, and `@vite` throws when inserted into a quoted attribute** (phase 2 review, P2-6 and P2-2). | Those elements hold text, so the directive's element would not exist. In an attribute value the tags would be encoded into a useless value, or end the attribute if written raw; `@stack` already throws there. `@csrf` and `@method` inserted into an attribute are encoded like any inserted markup. |
+
+### Defects found while building phase 2
+
+1. **M9's `Vite.Tags` wrote a CSS entry as `<script type="module">`**, in dev-server mode and from the manifest. Laravel writes a `<link rel="stylesheet">`. Found by `WebView_ViteWritesDevServerTags_ThenManifestTags`. Fixed in `Vite.cs` with Laravel's list of stylesheet extensions.
+2. **Hot reload stopped after one template edit.** See decision 31 and the [timings](../evidence/m10-blade/dev-loop.md). `BladeHotReloadM10Tests` checks both literal forms and that they render the same page.
+3. **Two `@error` blocks in one scope did not compile** (CS0128), and `{{ message }}` after an `@error` gave CS0165 instead of "not defined". Found by `Error_ShowsTheFirstMessageAsMessage_AndOldInputWinsOverTheValue`. Each `@error` now has its own block.
+4. **`@vite()` reported two errors for one mistake.** It now reports only the parser's "needs arguments".
+
+### Browser contract test
+
+`BrowserContractM10Tests.PublishingFlow_ThroughTheRenderedPages` runs the publishing app over Kestrel and PostgreSQL and parses every page with AngleSharp. It clicks links by their text. It submits forms from the DOM: their action, method, hidden `_token` and `_method`, and the current field values, with the current page as `Referer`. A view that loses a CSRF field, a method field, an old value or a link therefore breaks the test. The flow:
+
+1. Home as a guest.
+2. Sign in with a wrong password: the error under the field, the email kept, the password not.
+3. Sign in: the welcome flash, the author in the layout, the sign-out form. The flash is gone on the next page.
+4. Post list: 20 published rows, and the draft links.
+5. Create with invalid fields: redirected back, one error per field, the old input, encoded, in the fields.
+6. Create: the edit page with "Draft created." and a `PUT` form.
+7. Save with an empty title: the error, and the submitted body shown instead of the stored one. Then save.
+8. As another author: the 403 page for the edit page and for the replayed publish form, the 404 page for an unknown post and for an unknown URL.
+9. Ada's form submitted with the other author's cookies: the 419 page.
+10. Publish: the flash on the post list, the post among the published and gone from the drafts, and the 409 page for editing it again.
+11. Sign out from the layout's form: the flash and the guest layout. The draft pages then redirect to sign-in.
+
+Mutation check: with `@csrf` removed from the publish form, or `old()` removed from the field component, the test fails.
+
+### Developer loop
+
+[Timings](../evidence/m10-blade/dev-loop.md) under `dotnet watch` (Debug, warm, i9-14900HX), from saving the file to the first response with the change:
+
+| Edit | Time | How |
+|---|---|---|
+| Template text | 0.11–0.46 s | hot reload |
+| C# method body (a value in a controller) | 0.11 s | hot reload |
+| New property on the view model, used in the template | 7.5–8.0 s | restart after a rude edit |
+| Startup | 5.0 s | |
+
+Before decision 31, the second template edit was never applied (see defect 2).
+
+**Editor support** was checked on the development machine; the [specification's table](../views/blade-dialect.md#editor-support) has the details:
+
+- **VS Code with either common Blade extension:** Blade highlighting after the setting `"files.associations": { "*.blade.html": "blade" }`. This was verified by tokenizing the app's views with the extensions' own grammars. Every directive used, `{{ }}` and `{{-- --}}` get Blade scopes. C# generics and `:prop` values are not highlighted correctly.
+- **Rider 2026.2:** HTML only. It has no Blade plugin.
+- **Neovim:** the filetype setting works, but the parser was not installed.
+- **Go-to-definition from a template to C#:** not feasible with these editors. Compiler errors and stack traces point at the template.
+
+### Fresh developer
+
+An AI agent with no prior context read only the Core README, the dialect specification and the publishing app's own code (not the generator, the framework source, the tests or the decision records). It worked in a copy of the repository. The task: add a "Report a problem" page at `/feedback`, a form with email, message and a category `<select>`, validated with errors and old input, and a flash on success; a new `<x-panel>` component with a title prop, slot and merged `class`; and a named-route link in the layout. [Log](../evidence/m10-blade/fresh-dev/FRESH-DEV-LOG.md), [code](../evidence/m10-blade/fresh-dev/app/).
+
+| Measure | Result |
+|---|---|
+| Time to task complete | 1.4 min (21:26:55 to 21:28:17), mostly reading; first render at 0.6 min |
+| Build errors | 0; the first build succeeded with no warnings |
+| Code written | 66 lines in 4 new files (form request 25, controller 17, page 18, component 6), plus 2 route lines, 1 nav link and 1 CSS rule |
+| Checks | All passed, and re-run independently: the page and component render; an invalid submit redirects back with the errors, the old input (encoded) and the chosen category selected; 419 without a token; a valid submit shows the flash once |
+
+What it found unclear, with the change made after the run:
+
+1. No example of a `<select>` that keeps old input; it guessed `@selected(old("category") == "bug")`, which was right. **Fixed:** the specification's form example now has a `<select>` and a checkbox.
+2. That a failed validation never reaches the action was only in a code comment. **Fixed:** the specification says so next to the form example.
+3. The Core README's "HTML responses and error pages" still said "LaraNet has no view engine yet (M10)". **Fixed**, with a link to rendering error pages as views.
+4. Where to add routes so they work without a database, and that attribute routes are inert unless mapped. That is the app's and M9's routing, not views; not changed.
+5. `@enderror` drops the newline after it, as documented (cosmetic).
+
+### Results
+
+| Check | Result |
+|---|---|
+| Release build of `LaraNet.PoC.sln` | 0 warnings, 0 errors |
+| Test suite | **1415 passed of 1415** after the phase 2 review (1358 before it). The output-context matrix has 36 constructs × 17 places, in 614 tests. |
+| Native AOT publish of the extended proof | 0 warnings with `TreatWarningsAsErrors` ([log](../evidence/m10-blade/aot-publish.log)), rerun after the phase 2 review. One 12,767,856-byte binary; it was 9,165,664 bytes before, and the difference is M9's web stack (sessions, data protection, CSRF), now linked because the proof uses a web route. |
+| Native AOT run | The phase 1 checks, plus the web view and the 419 ([output](../evidence/m10-blade/aot-run.txt)); exit code 0 |
+
+### Not done in phase 2
+
+- The Razor Pages benchmark (the owner runs it at the end).
+- `@canany`, named error bags and guards ([left out](../views/blade-dialect.md#blade-features-left-out)).
+- Go-to-definition from templates.
+- Editors other than VS Code and Rider were not checked by hand.
 
 ## Review
 
@@ -318,3 +430,29 @@ The fifth re-review (the "Verification 5" section of the same report) gave a **P
 **Output-context matrix, extended.** There are 6 foreign-content places: `<svg><title><a data-x="…">`, `<svg><style><rect data-x="…">`, `<svg><script><a data-x=…>`, `<math><style><mi data-x='…'>`, `<svg><foreignObject><style>…` and `<math><mtext>…`. The hole is put in an attribute of an element *inside* the foreign title, style or script, because only there does reading them as raw text change the context. Each place follows the rules of the HTML place it is equivalent to (double-quoted, unquoted, single-quoted, `<style>`, text). The matrix now has 24 constructs × 17 places = 408 cells, in 410 tests.
 
 **Mutation.** With foreign content not recognized (`InForeignContent` always false), 37 tests fail: the 5 V5-1 tests that depend on it and 32 matrix cells in the SVG title, style and script places and the MathML style place.
+
+## Phase 2 review
+
+An independent review of the phase 2 diff is in [`docs/evidence/m10-review/phase2-findings.md`](../evidence/m10-review/phase2-findings.md): no critical or major findings, 4 minor and 6 nits. All ten are fixed. Each fix has a test that fails without it: the fix was mutated out, or the test exercises a case that did not build or behaved differently before (noted per row).
+
+| Finding | Fix | Tests |
+|---|---|---|
+| **P2-1** (minor): the helpers were local functions, so `@foreach (var user/old/route/session ...)` and a nested `@error` did not compile, with the error in the `.g.cs` | The helpers and `message` are members of `Template` (decision 27). `@error` declares a numbered local, sets `ViewContext.ErrorMessage` and restores the outer one after the block; a section or slot body inside the block sets it again when it runs. No name is reserved beyond the props, which must stay reserved (decision 27). | `HelperNames_CanBeTemplateLocals_WhichShadowTheHelper` (5 names), `HelperNames_CanBeLocalsOfAnErrorBlockOrASection`, `Error_Nests_AndEachBlockSeesItsOwnMessage`, `Error_ASlotOrSectionInsideTheBlock_SeesTheBlocksMessage`, `Message_IsEmptyOutsideAnErrorBlock`, `ACSharpErrorNearAHelper_IsReportedAtTheTemplate` (LN104 and a mapped CS0029 at `page.blade.html`). The first three did not compile with local functions. |
+| **P2-2** (minor): `@vite` inserted into a quoted attribute wrote raw tags into it | `ViewContext.WriteVite` throws `InvalidOperationException` in attribute-value mode, as `@stack` does (decision 35). | Output-context matrix construct `@vite through @yield` (17 cells: throws in quoted attributes, LN109 between attributes or unquoted). With the throw removed, 5 cells fail. |
+| **P2-3** (minor): LN110 missed `RouteNaming.Name(r, "x")` and reported false errors for routes named in another project | Names are taken from every call that binds to `RouteNaming.Name`/`ScopedRouter.Name`, through the parameter `name`. The check is off when a name or call is not a constant call, or a referenced assembly may map routes (decision 30). The local `route` is now found as the member `Template.route`. | `RouteNames_AreFoundWhateverTheCallSyntax` (static form, named arguments in both orders, `?.`), `RouteNames_AreNotCheckedWhenANameIsNotAConstantCall` (method group, computed name), `RouteNames_AreNotCheckedWhenAReferencedAssemblyMayMapRoutes` (a compiled library with `Map(IRouter)`; a library without routing surface keeps the check). The test harness no longer references the PoC app, and the LN110 tests use `RunWithoutTestTypes`, without the test assembly, because both map routes and would turn the check off. In PoC.App, `route("login.stor")` is still LN110. |
+| **P2-4** (minor): `Render(model)` on a web route bypassed the HTML 500 page | Build time: a view that reads the request marks its request-less `Render` obsolete-as-error, with a message that names the view that reads it and says to use `Render(request, ...)` (decision 34). | `RenderWithoutTheRequest_IsACompileError_ForAViewThatReadsIt` (7 cases: in the view, through a layout, a partial, a component, `route ( ... )`, `user<T>()`, `@error`), `RenderWithoutTheRequest_StaysForAViewThatDoesNotReadIt` (2 cases). |
+| **P2-5** (nit): `Content-Length` never asserted | Test only. | `WebView_ReadsTheSessionToken_TheSessionUser_AndNamedRoutes` renders a 3,000-row page with `é€😀` (over 16 KiB) and asserts no chunked encoding and `Content-Length` = body bytes. With `response.ContentLength = ...` removed, it fails. |
+| **P2-6** (nit): `@csrf`, `@method`, `@vite` accepted in `<textarea>`, `<title>`, `<style>` | The parser records the raw-text element a directive is in; an element-writing directive there is LN109 (decision 35). | `ElementWritingDirectives_OnlyGoInText` (4 new cases, including upper-case `<TEXTAREA>`), `ElementWritingDirectives_InsideSvgTitle_AreText`; the matrix's `OnlyInText` rule now expects LN109 in the style, textarea and title places. |
+| **P2-7** (nit): `old('email')` gave a bare C# error | LN100 at the quote: "C# strings take double quotes, as in old("email"); single quotes hold one character", for a multi-character literal anywhere (CS1012) and for a one-character literal passed to `old`, `route` or `session`. Blade's single quotes stay valid in directive names. Spec updated. | `HelperArguments_InSingleQuotes_AreABuildErrorThatSaysToUseDoubleQuotes` (4 cases, with columns). |
+| **P2-8** (nit): CSS detection in `Vite.Tags` was case-sensitive | Extensions compared with `OrdinalIgnoreCase`. | `Vite_EmitsManifestTagsInProductionAndProxiedTagsInDevelopment`: `App.CSS` and `x.Scss?inline` are `<link>` tags. |
+| **P2-9** (nit): a `.` or `..` route value became a dot segment | `UrlGenerator.Route` throws `ArgumentException` for a path parameter that is `.` or `..`. Encoding was not enough: URL parsers treat `%2E` and `%2E%2E` as dot segments too. In the query string the value is kept. | `UrlGenerator_FillsTemplatesEncodesValuesAndAppendsTheRest`: `..` and `.` throw, `... ` and `?q=..` are kept. |
+| **P2-10** (nit): the review fuzzer did not know the phase 2 directives | The fuzzer was in the review scratchpad, so a fuzzer is now in the repository: `BladeFuzzM10Tests`, with the phase 2 directives and helpers, raw-text elements, single-quoted helper calls and helper-named locals in its alphabet, against a fixed layout, partial and component. It checks for generator exceptions, hangs (10 s) and compiler errors outside the templates. | Seeds 1 and 7: 150 pages each in the suite; with `LARANET_FUZZ_ITERATIONS=3000`, 3,000 each: 0 crashes, 0 hangs, 0 errors outside the templates. |
+| **V1-N1** (nit, verification 1): the request-use scan matched helper names in strings and comments, so `{{ "the route(name) helper" }}` removed a view's `Render(model)` | The scan reads the C# tokens (`SyntaxFactory.ParseTokens`): strings, characters and comments are skipped, and an interpolated string is parsed as an expression and searched for helper invocations. A member access such as `x.route(` is not a helper call. | `RenderWithoutTheRequest_StaysForAViewThatDoesNotReadIt` (2 new cases: helper names in regular, verbatim and interpolated strings, a character, comments and a component attribute), `RenderWithoutTheRequest_IsACompileError_ForAViewThatReadsIt` (2 new cases: a call inside `$"..."` and `$@"..."`). With the regex put back, the 2 new cases fail. |
+| **V1-N2** (nit, verification 1): a component inside the caller's `@error` saw the caller's `message` | `Template.Execute` clears `ErrorMessage` for a `ComponentTemplate` and restores it afterwards. Each component call captures the caller's message, and its slots set it while they run, so slot content shows the message of the `@error` it was written in, inside or outside the component's own `@error`, as in Blade. Spec updated. | `Error_AComponentDoesNotSeeTheCallersMessage_ButItsSlotDoes` (a component with no `@error`, a slot inside and outside the component's `@error`). With the clear removed, it fails. |
+
+| Check after the fixes | Result |
+|---|---|
+| Release build of `LaraNet.PoC.sln` (`--no-incremental`) | 0 warnings, 0 errors |
+| Test suite | 1415 passed of 1415 |
+| Native AOT proof | published with 0 warnings ([log](../evidence/m10-blade/aot-publish.log)); 12,767,856 bytes; exit 0 ([output](../evidence/m10-blade/aot-run.txt)) |
+| `git diff --check` | clean |

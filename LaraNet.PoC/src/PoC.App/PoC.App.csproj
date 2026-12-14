@@ -26,4 +26,7 @@
                       OutputItemType="Analyzer"
                       ReferenceOutputAssembly="false" />
   </ItemGroup>
+
+  <!-- M10: compiles Views/**/*.blade.html (a package reference imports this from buildTransitive). -->
+  <Import Project="..\LaraNet.Core\buildTransitive\LaraNet.Core.targets" />
 </Project>

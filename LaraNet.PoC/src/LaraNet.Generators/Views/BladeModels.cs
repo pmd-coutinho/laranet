@@ -3,14 +3,20 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
 
 namespace LaraNet.Generators.Views;
 
-/// <summary>MSBuild settings: the namespace of the generated classes and the folder view names are relative to.</summary>
-internal readonly record struct ViewOptions(string Namespace, string ViewsRoot)
+/// <summary>
+/// MSBuild settings: the namespace of the generated classes and the folder view names are relative to. A Debug build
+/// (<see cref="HotReloadLiterals"/>) writes the template's text as string literals instead of UTF-8 literals: hot reload
+/// applies an edited string literal, but each edited <c>"..."u8</c> adds a data field, and the runtime refuses the
+/// second such edit ("The assembly update failed"), after which dotnet watch stops applying changes to the process.
+/// </summary>
+internal readonly record struct ViewOptions(string Namespace, string ViewsRoot, bool HotReloadLiterals = false)
 {
     public const string DefaultNamespace = "LaraNet.Generated";
 }
@@ -32,10 +38,12 @@ internal readonly record struct TemplateSignature(
     bool IsComponent,
     bool HasModel,
     EquatableArray<PropSignature> Props,
-    string? Extends);
+    string? Extends,
+    bool UsesRequest = false,
+    EquatableArray<string> References = default);
 
 /// <summary>One template file. Compared by value, so an unchanged file keeps its outputs cached.</summary>
-internal sealed record ParsedTemplate(string Path, string Namespace, string Text, TemplateSignature Signature)
+internal sealed record ParsedTemplate(string Path, string Namespace, string Text, TemplateSignature Signature, bool HotReloadLiterals = false)
 {
     public static ParsedTemplate Create(string path, string text, ViewOptions options)
     {
@@ -57,8 +65,10 @@ internal sealed record ParsedTemplate(string Path, string Namespace, string Text
             isComponent,
             !isComponent && document.Model is not null,
             props.ToEquatableArray(),
-            extends);
-        return new ParsedTemplate(path, options.Namespace, text, signature);
+            extends,
+            RequestUse.Reads(document, out var references),
+            references.ToEquatableArray());
+        return new ParsedTemplate(path, options.Namespace, text, signature, options.HotReloadLiterals);
     }
 }
 
@@ -83,6 +93,7 @@ internal enum ViewDiagnosticKind
     NameCollision,
     UnknownModelType,
     UnsafeContext,
+    UnknownRoute,
 }
 
 /// <summary>The generated source of one template, the stubs used when it has errors, and its diagnostics.</summary>
@@ -160,6 +171,12 @@ internal sealed class PropDeclaration
             if (name is "Attributes" or "Slot" or "loop" or "Execute" or "Model")
             {
                 errors.Add(new BladeError(BladeErrorKind.Syntax, $"'{name}' is reserved: every component already has it. Rename the prop",
+                    nameStart, parameter.Identifier.Span.Length));
+                continue;
+            }
+            if (name is "old" or "route" or "session" or "user" or "message")
+            {
+                errors.Add(new BladeError(BladeErrorKind.Syntax, $"'{name}' is reserved: it is a template helper ({name}{(name == "message" ? " in @error" : "()")}), which a prop of that name would hide in the whole template. Rename the prop",
                     nameStart, parameter.Identifier.Span.Length));
                 continue;
             }
@@ -269,4 +286,141 @@ internal static class ViewNames
         }
         return builder.ToString();
     }
+}
+
+/// <summary>
+/// Whether a template reads the web request itself, and the templates it renders (layout, partials, components), so
+/// that the generator can withhold the request-less <c>Render(model)</c> from a view whose output needs the request
+/// (decision 34). Request use: <c>@csrf</c>, <c>@vite</c>, <c>@error</c>, <c>@auth</c>, <c>@guest</c>, <c>@can</c>,
+/// <c>@cannot</c>, and a call of <c>old</c>, <c>route</c>, <c>session</c> or <c>user</c> in any C# the template holds.
+/// The call is found in the C# tokens, so a local delegate named like a helper counts too: the cost is that
+/// <c>Render(request, ...)</c> is required for that view, never a wrong render.
+/// </summary>
+internal static class RequestUse
+{
+    private static class HelperCall
+    {
+        /// <summary>
+        /// Whether C# <paramref name="code"/> calls a helper. It works on the C# tokens, so a helper name in a string,
+        /// a character or a comment is not a call (V1-N1), while one in an interpolation is: an interpolated string
+        /// is parsed as an expression and searched for invocations.
+        /// </summary>
+        public static bool IsMatch(string code)
+        {
+            var tokens = SyntaxFactory.ParseTokens(code).ToList();
+            for (var i = 0; i < tokens.Count; i++)
+            {
+                var token = tokens[i];
+                if (token.IsKind(SyntaxKind.InterpolatedStringToken) || token.Text.StartsWith("$", StringComparison.Ordinal))
+                {
+                    if (SyntaxFactory.ParseExpression(token.Text).DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Any(IsHelperInvocation))
+                        return true;
+                    continue;
+                }
+                if (!token.IsKind(SyntaxKind.IdentifierToken) || !IsHelperName(token.ValueText))
+                    continue;
+                if (i > 0 && (tokens[i - 1].IsKind(SyntaxKind.DotToken) || tokens[i - 1].IsKind(SyntaxKind.MinusGreaterThanToken) || tokens[i - 1].IsKind(SyntaxKind.QuestionToken)))
+                    continue;
+                var next = i + 1;
+                if (next < tokens.Count && tokens[next].IsKind(SyntaxKind.LessThanToken))
+                {
+                    // user<Author>(): skip the type arguments.
+                    var depth = 0;
+                    for (; next < tokens.Count; next++)
+                    {
+                        if (tokens[next].IsKind(SyntaxKind.LessThanToken))
+                            depth++;
+                        else if (tokens[next].IsKind(SyntaxKind.GreaterThanToken) && --depth == 0)
+                            break;
+                        else if (tokens[next].IsKind(SyntaxKind.OpenParenToken) || tokens[next].IsKind(SyntaxKind.CloseParenToken))
+                            break;
+                    }
+                    next++;
+                }
+                if (next < tokens.Count && tokens[next].IsKind(SyntaxKind.OpenParenToken))
+                    return true;
+            }
+            return false;
+        }
+
+        private static bool IsHelperName(string name) => name is "old" or "route" or "session" or "user";
+
+        private static bool IsHelperInvocation(InvocationExpressionSyntax call) => call.Expression switch
+        {
+            IdentifierNameSyntax name => IsHelperName(name.Identifier.ValueText),
+            GenericNameSyntax name => IsHelperName(name.Identifier.ValueText),
+            _ => false,
+        };
+    }
+
+    /// <param name="references">View names (<c>layouts.app</c>) and, for components, <c>&lt;x-</c> + the tag name.</param>
+    public static bool Reads(BladeDocument document, out List<string> references)
+    {
+        references = [];
+        var reads = false;
+        if (document.Extends?.Arguments is { } extends && BladeParser.TrySplitName(extends, "extends", [], out var layout, out var data))
+        {
+            references.Add(layout);
+            reads |= data is { } d && HelperCall.IsMatch(d.Text);
+        }
+        reads |= document.Props?.Arguments is { } props && HelperCall.IsMatch(props.Text);
+        foreach (var node in document.Nodes)
+            reads |= Walk(node, references);
+        return reads;
+    }
+
+    public const string ComponentPrefix = "<x-";
+
+    private static bool Walk(BladeNode node, List<string> references)
+    {
+        switch (node)
+        {
+            case EchoNode echo:
+                return HelperCall.IsMatch(echo.Expression.Text);
+            case DirectiveNode directive:
+            {
+                var reads = directive.Name is "csrf" or "vite" || directive.Arguments is { } a && HelperCall.IsMatch(a.Text);
+                if (directive.Name == "include" && directive.Arguments is { } args && BladeParser.TrySplitName(args, "include", [], out var view, out _))
+                    references.Add(view);
+                return reads;
+            }
+            case ConditionalNode conditional:
+            {
+                var reads = false;
+                foreach (var branch in conditional.Branches)
+                {
+                    reads |= branch.Kind is "error" or "auth" or "guest" or "can" or "cannot"
+                        || branch.Condition is { } c && HelperCall.IsMatch(c.Text);
+                    reads |= WalkAll(branch.Body, references);
+                }
+                return reads;
+            }
+            case ForeachNode loop:
+                return HelperCall.IsMatch(loop.Header.Text) | WalkAll(loop.Body, references) | (loop.Empty is { } empty && WalkAll(empty, references));
+            case LoopNode loop:
+                return HelperCall.IsMatch(loop.Header.Text) | WalkAll(loop.Body, references);
+            case SectionNode section:
+                return (section.Inline is { } inline && HelperCall.IsMatch(inline.Text)) | WalkAll(section.Body, references);
+            case PushNode push:
+                return WalkAll(push.Body, references);
+            case ComponentNode component:
+                references.Add(ComponentPrefix + component.Name);
+                return Attributes(component.Attributes) | WalkAll(component.Children, references);
+            case SlotNode slot:
+                return Attributes(slot.Attributes) | WalkAll(slot.Body, references);
+            default:
+                return false;
+        }
+    }
+
+    private static bool WalkAll(List<BladeNode> nodes, List<string> references)
+    {
+        var reads = false;
+        foreach (var node in nodes)
+            reads |= Walk(node, references);
+        return reads;
+    }
+
+    private static bool Attributes(List<ComponentAttribute> attributes)
+        => attributes.Any(static a => a.Kind == AttributeKind.Bound ? HelperCall.IsMatch(a.Value.Text) : a.Parts.Any(static p => p is Code c && HelperCall.IsMatch(c.Text)));
 }

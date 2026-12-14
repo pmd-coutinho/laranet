@@ -2,7 +2,9 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text.Json.Serialization;
 using LaraNet.Core.Hosting;
+using LaraNet.Core.Http;
 using LaraNet.Core.Views;
+using LaraNet.Core.Web;
 using LaraNet.Views.AotProof;
 
 // Renders the page twice: to a string, and through LaraNet's kernel and Kestrel into the response PipeWriter.
@@ -30,7 +32,17 @@ Check("string render", rendered);
 
 var port = FreePort();
 var app = Application.Configure()
-    .WithRoutes(routes => routes.Map(router => router.Get("/", (_, _) => ValueTask.FromResult(Views_Pages_Home.Render(page)))))
+    .WithServices(services => services.AddWeb())
+    .WithRoutes(routes => routes.Map(router =>
+    {
+        router.Get("/", (_, _) => ValueTask.FromResult(Views_Pages_Home.Render(page)));
+        // M10 phase 2: a view rendered for a web request (session, CSRF token, named route, old input, auth).
+        router.Web().Group(web =>
+        {
+            web.Get("/form", static (_, request) => ValueTask.FromResult(Views_Pages_Form.Render(request))).Name("form");
+            web.Put("/form", static (_, _) => ValueTask.FromResult(Response.Text("saved")));
+        });
+    }))
     .Build();
 using var stop = new CancellationTokenSource();
 var server = app.RunAsync(port, stop.Token);
@@ -50,9 +62,30 @@ for (var attempt = 0; attempt < 100 && body is null; attempt++)
     }
 }
 Check("HTTP render", body ?? string.Empty);
+
+using (var form = await client.GetAsync($"http://127.0.0.1:{port}/form"))
+{
+    var html = await form.Content.ReadAsStringAsync();
+    var token = System.Text.RegularExpressions.Regex.Match(html, "name=\"_token\" value=\"([^\"]+)\"");
+    var expectedForm = $"<form method=\"post\" action=\"/form\"><input type=\"hidden\" name=\"_token\" value=\"{token.Groups[1].Value}\">" +
+        "<input type=\"hidden\" name=\"_method\" value=\"PUT\"><input name=\"title\" value=\"Untitled\"></form>\n<p>guest</p>";
+    if ((int)form.StatusCode != 200 || !token.Success || token.Groups[1].Value.Length < 20 || html.TrimEnd() != expectedForm)
+    {
+        Console.Error.WriteLine($"web view differs: HTTP {(int)form.StatusCode}\n{html}");
+        return 1;
+    }
+}
+using (var forged = await client.PostAsync($"http://127.0.0.1:{port}/form", new FormUrlEncodedContent([new("_method", "PUT")])))
+{
+    if ((int)forged.StatusCode != 419)
+    {
+        Console.Error.WriteLine($"POST without a CSRF token: HTTP {(int)forged.StatusCode}, expected 419");
+        return 1;
+    }
+}
 stop.Cancel();
 await server;
-Console.WriteLine("OK: layout, component, loop, stack and @json rendered under " +
+Console.WriteLine("OK: layout, component, loop, stack and @json rendered, and a web view with @csrf, @method, route(), old(), @error and @auth (419 without a token), under " +
     // dotnet run of a PublishAot project already reports no dynamic code, so look for the managed assemblies instead.
     (File.Exists(Path.Combine(AppContext.BaseDirectory, "LaraNet.Core.dll")) ? "JIT (managed assemblies)" : "Native AOT (single native binary)"));
 return 0;

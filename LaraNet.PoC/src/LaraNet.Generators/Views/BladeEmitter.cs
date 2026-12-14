@@ -31,6 +31,9 @@ internal sealed class BladeEmitter
     private bool _modelValid = true;
     private int _counter;
 
+    /// <summary>The locals holding the message of each enclosing @error, innermost last (for lambdas inside them).</summary>
+    private readonly List<string> _errorScopes = [];
+
     private BladeEmitter(ParsedTemplate template, EquatableArray<TemplateSignature> signatures)
     {
         _template = template;
@@ -215,7 +218,7 @@ internal sealed class BladeEmitter
             var skipped = expression.DescendantTrivia(descendIntoTrivia: true).FirstOrDefault(static t => t.IsKind(SyntaxKind.SkippedTokensTrivia));
             var at = skipped.IsKind(SyntaxKind.SkippedTokensTrivia) ? skipped.SpanStart : error.Location.SourceSpan.Start;
             Report(ViewDiagnosticKind.Syntax, code.Start + Math.Min(at, code.Text.Length), Math.Max(error.Location.SourceSpan.Length, 1),
-                $"{what} must be one C# expression: {error.GetMessage(CultureInfo.InvariantCulture)}");
+                $"{what} must be one C# expression: {error.GetMessage(CultureInfo.InvariantCulture)}{QuoteHint(error)}");
             return false;
         }
         return CheckCode(expression, code.Start, 0);
@@ -228,11 +231,16 @@ internal sealed class BladeEmitter
         if (FirstError(list) is { } error)
         {
             Report(ViewDiagnosticKind.Syntax, code.Start + Math.Max(0, Math.Min(error.Location.SourceSpan.Start - 1, code.Text.Length)), Math.Max(error.Location.SourceSpan.Length, 1),
-                $"The arguments of @{directive} must be C# arguments: {error.GetMessage(CultureInfo.InvariantCulture)}");
+                $"The arguments of @{directive} must be C# arguments: {error.GetMessage(CultureInfo.InvariantCulture)}{QuoteHint(error)}");
             return false;
         }
         return CheckCode(list, code.Start, 1);
     }
+
+    private const string DoubleQuotes = "C# strings take double quotes, as in old(\"email\"); single quotes hold one character";
+
+    /// <summary>P2-7: Blade's <c>old('email')</c> is a C# character literal with too many characters (CS1012).</summary>
+    private static string QuoteHint(Diagnostic error) => error.Id == "CS1012" ? ". " + DoubleQuotes : string.Empty;
 
     private static Diagnostic? FirstError(SyntaxNode node)
         => node.GetDiagnostics().FirstOrDefault(static d => d.Severity == DiagnosticSeverity.Error);
@@ -256,6 +264,13 @@ internal sealed class BladeEmitter
         }
         foreach (var token in node.DescendantTokens(descendIntoTrivia: true))
         {
+            // old('e'): a one-character literal parses, then fails to convert to string far from the cause.
+            if (token.IsKind(SyntaxKind.CharacterLiteralToken) && token.Parent?.Parent is ArgumentSyntax { Parent.Parent: InvocationExpressionSyntax call }
+                && call.Expression is IdentifierNameSyntax { Identifier.ValueText: "old" or "route" or "session" })
+            {
+                Report(ViewDiagnosticKind.Syntax, start + token.SpanStart - shift, token.Span.Length, $"{token.Text} is a character: {DoubleQuotes}");
+                ok = false;
+            }
             if (token.IsKind(SyntaxKind.IdentifierToken) && token.ValueText.StartsWith("__", StringComparison.Ordinal))
             {
                 Report(ViewDiagnosticKind.Syntax, start + token.SpanStart - shift, token.Span.Length,
@@ -264,6 +279,51 @@ internal sealed class BladeEmitter
             }
         }
         return ok;
+    }
+
+    /// <summary>
+    /// P2-4: the request-less <c>Render</c> renders when the response is written, after the web middleware, where a
+    /// request directive would fail without the HTML 500 page. A view that reads the request, itself or through its
+    /// layout, partials and components, gets it as a compile error that names the overload to use.
+    /// </summary>
+    private void EmitRequestOnly(CodeBuilder code)
+    {
+        if (ReadsRequest() is not { } reader)
+            return;
+        var through = reader == Signature.ViewName ? string.Empty : $" through '{reader}'";
+        var message = $"The view '{Signature.ViewName}' reads the request{through} (@csrf, @error, @auth, @can, @vite, old(), route(), session() or user()). " +
+            "Render it with Render(request, ...) from a web route; ViewRenderer.RenderToString(new " + Signature.ClassName + "(...)) renders it without one.";
+        code.Line($"[global::System.Obsolete({Literal(message)}, true)]");
+    }
+
+    /// <summary>The first template, in this view's closure of layouts, partials and components, that reads the request.</summary>
+    private string? ReadsRequest()
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var pending = new Stack<TemplateSignature>();
+        pending.Push(Signature);
+        while (pending.Count > 0)
+        {
+            var view = pending.Pop();
+            if (!seen.Add(view.ViewName))
+                continue;
+            if (view.UsesRequest)
+                return view.ViewName;
+            foreach (var reference in view.References)
+            {
+                if (reference.StartsWith(RequestUse.ComponentPrefix, StringComparison.Ordinal))
+                {
+                    var tag = reference.Substring(RequestUse.ComponentPrefix.Length);
+                    if (_views.TryGetValue("components." + tag, out var component) || _views.TryGetValue("components." + tag + ".index", out component))
+                        pending.Push(component);
+                }
+                else if (_views.TryGetValue(reference, out var target))
+                {
+                    pending.Push(target);
+                }
+            }
+        }
+        return null;
     }
 
     private TemplateSignature? ResolveView(string name, Code at, string directive)
@@ -339,14 +399,22 @@ internal sealed class BladeEmitter
             code.Line($"public {cls}(object? model = null) : base(model) {{ }}");
             code.Line(string.Empty);
             code.Line("/// <summary>A response that renders this view.</summary>");
+            EmitRequestOnly(code);
             code.Line($"public static global::LaraNet.Core.Http.Response Render(int statusCode = 200) => {ViewsNs}.ViewRenderer.ToResponse(new {cls}(null), statusCode);");
+            code.Line(string.Empty);
+            code.Line("/// <summary>Renders this view for a web request: @csrf, old(), @error, @auth, route() and @vite read the request.</summary>");
+            code.Line($"public static global::LaraNet.Core.Http.Response Render(global::LaraNet.Core.Http.Request request, int statusCode = 200) => global::LaraNet.Core.Web.WebViews.View(request, new {cls}(null), statusCode);");
         }
         else
         {
             code.Line($"public {cls}({modelType} model) : base(model) {{ }}");
             code.Line(string.Empty);
             code.Line("/// <summary>A response that renders this view.</summary>");
+            EmitRequestOnly(code);
             code.Line($"public static global::LaraNet.Core.Http.Response Render({modelType} model, int statusCode = 200) => {ViewsNs}.ViewRenderer.ToResponse(new {cls}(model), statusCode);");
+            code.Line(string.Empty);
+            code.Line("/// <summary>Renders this view for a web request: @csrf, old(), @error, @auth, route() and @vite read the request.</summary>");
+            code.Line($"public static global::LaraNet.Core.Http.Response Render(global::LaraNet.Core.Http.Request request, {modelType} model, int statusCode = 200) => global::LaraNet.Core.Web.WebViews.View(request, new {cls}(model), statusCode);");
         }
 
         code.Line(string.Empty);
@@ -375,6 +443,8 @@ internal sealed class BladeEmitter
     private void EmitTopLevel(CodeBuilder code)
     {
         code.Line("var __w = __ctx.Writer;");
+        // Blade's helpers (old, route, session, user, and message inside @error) are members of Template, so a
+        // template local with the same name shadows them instead of colliding with them.
         // Blade's $loop. A local, so each render has its own; slots and sections are lambdas and capture it.
         if (ContainsForeach(_document.Nodes))
             code.Line($"var loop = new {ViewsNs}.LoopScope();");
@@ -565,6 +635,15 @@ internal sealed class BladeEmitter
 
     private void EmitConditional(CodeBuilder code, ConditionalNode node, bool extending)
     {
+        // @error sets the context's error message, which the `message` member reads, and restores the outer one
+        // afterwards, so @error blocks nest and a template local named `message` does not collide with anything.
+        var scoped = node.Branches.Count > 0 && node.Branches[0].Kind == "error";
+        string? errorLocal = null;
+        if (scoped)
+        {
+            errorLocal = $"__error{_counter++}";
+            code.Line("{");
+        }
         foreach (var branch in node.Branches)
         {
             switch (branch.Kind)
@@ -581,6 +660,48 @@ internal sealed class BladeEmitter
                 case "isset":
                     code.Mapped(Condition(branch), "if ((", ") is not null)");
                     break;
+                case "auth":
+                    code.Line("if (__ctx.Environment.IsAuthenticated)");
+                    break;
+                case "guest":
+                    code.Line("if (!__ctx.Environment.IsAuthenticated)");
+                    break;
+                case "can":
+                case "cannot":
+                    if (branch.Condition is { } ability && CheckArguments(ability, branch.Kind, out _))
+                        code.Mapped(ability, branch.Kind == "can" ? "if (__ctx.Environment.Can(" : "if (!__ctx.Environment.Can(", "))");
+                    else
+                        code.Line("if (false)");
+                    break;
+                case "error":
+                {
+                    // Blade's $message: the field's first error, a local of the block. The field is a quoted name, or a
+                    // C# string expression (a component's prop: @error(name)).
+                    var errors = new List<BladeError>();
+                    if (branch.Condition is { } expression && expression.Trim().Text is { Length: > 0 } text && text[0] is not ('\'' or '"'))
+                    {
+                        if (CheckArguments(expression, "error", out _))
+                            code.Mapped(expression.Trim(), $"var {errorLocal} = __ctx.Environment.Error(", ");");
+                        else
+                            code.Line($"string? {errorLocal} = null;");
+                        BeginError(code, errorLocal!);
+                    }
+                    else if (branch.Condition is { } args && BladeParser.TrySplitName(args, "error", errors, out var field, out var rest))
+                    {
+                        if (rest is not null)
+                            Report(ViewDiagnosticKind.Syntax, rest.Value.Start, rest.Value.Text.Length, "'@error' takes only a field name");
+                        code.Line($"var {errorLocal} = __ctx.Environment.Error({Literal(field)});");
+                        BeginError(code, errorLocal!);
+                    }
+                    else
+                    {
+                        code.Line($"string? {errorLocal} = null;");
+                        BeginError(code, errorLocal!);
+                    }
+                    foreach (var error in errors)
+                        Report(ViewDiagnosticKind.Syntax, error.Start, error.Length, error.Message);
+                    break;
+                }
                 case "hasSection":
                 case "sectionMissing":
                 {
@@ -610,6 +731,40 @@ internal sealed class BladeEmitter
             code.Indent--;
             code.Line("}");
         }
+        if (scoped)
+        {
+            _errorScopes.RemoveAt(_errorScopes.Count - 1);
+            code.Line($"__ctx.ErrorMessage = {errorLocal}_outer;");
+            code.Line("}");
+        }
+    }
+
+    private void BeginError(CodeBuilder code, string local)
+    {
+        code.Line($"var {local}_outer = __ctx.ErrorMessage;");
+        code.Line($"__ctx.ErrorMessage = {local};");
+        code.Line($"if ({local} is not null)");
+        _errorScopes.Add(local);
+    }
+
+    /// <summary>
+    /// A section inside @error is a lambda that may run after the block, when the layout yields it, possibly inside
+    /// the layout's own @error: it sets the message of the @error it was written in while it runs. (Slots always set
+    /// the caller's message: see EmitSlot.)
+    /// </summary>
+    private void BeginLambdaErrorScope(CodeBuilder code, int id)
+    {
+        if (_errorScopes.Count == 0)
+            return;
+        code.Line($"var __lambdaOuter{id} = __ctx.ErrorMessage;");
+        code.Line($"__ctx.ErrorMessage = {_errorScopes[_errorScopes.Count - 1]};");
+    }
+
+    private void EndLambdaErrorScope(CodeBuilder code, int id)
+    {
+        if (_errorScopes.Count == 0)
+            return;
+        code.Line($"__ctx.ErrorMessage = __lambdaOuter{id};");
     }
 
     private Code Condition(Branch branch)
@@ -668,6 +823,7 @@ internal sealed class BladeEmitter
         code.Line($"__ctx.DefineSection({Literal(section.Name)}, __section =>");
         code.Line("{");
         code.Indent++;
+        var lambdaId = _counter++;
         if (section.Inline is { } inline)
         {
             CheckExpression(inline, $"The content of @section('{section.Name}')");
@@ -675,7 +831,9 @@ internal sealed class BladeEmitter
         }
         else
         {
+            BeginLambdaErrorScope(code, lambdaId);
             EmitNodes(code, section.Body, extending: false);
+            EndLambdaErrorScope(code, lambdaId);
         }
         code.Indent--;
         code.Line("});");
@@ -732,7 +890,7 @@ internal sealed class BladeEmitter
             return;
         }
         var args = directive.Arguments;
-        if (args is null && name is not ("break" or "continue" or "parent"))
+        if (args is null && name is not ("break" or "continue" or "parent" or "csrf"))
             return; // The parser reported the missing arguments.
         switch (name)
         {
@@ -828,8 +986,37 @@ internal sealed class BladeEmitter
                 if (!WritesAttributes(directive, name))
                     return;
                 CheckExpression(args!.Value, $"The condition of @{name}");
-                code.Mapped(args!.Value, $"__w.WriteBooleanAttribute(\"{name}\"u8, ", ");");
+                code.Mapped(args!.Value, $"__w.WriteBooleanAttribute({Utf8Literal(name)}, ", ");");
                 return;
+            case "csrf":
+                if (WritesElement(directive, name))
+                    code.Line("__ctx.WriteCsrfField();");
+                return;
+            case "method":
+            {
+                if (!WritesElement(directive, name) || !SplitName(args!.Value, name, out var method, out var rest))
+                    return;
+                var verb = method.ToUpperInvariant();
+                if (rest is not null || verb is not ("PUT" or "PATCH" or "DELETE"))
+                {
+                    Report(ViewDiagnosticKind.Syntax, args!.Value.Start, args.Value.Text.Length,
+                        "@method takes one of 'PUT', 'PATCH' or 'DELETE': an HTML form can only POST, and _method turns the POST into one of these");
+                    return;
+                }
+                code.Line($"__w.WriteLiteral({Utf8Literal($"<input type=\"hidden\" name=\"_method\" value=\"{verb}\">")});");
+                return;
+            }
+            case "vite":
+            {
+                // Without arguments the parser has already reported the error.
+                if (!WritesElement(directive, name) || args is not { IsBlank: false })
+                    return;
+                var entries = ViteEntries(args.Value);
+                if (entries is null)
+                    return;
+                code.Line($"__ctx.WriteVite({string.Join(", ", entries.Select(Literal))});");
+                return;
+            }
             case "json":
                 CheckArguments(args!.Value, name, out _);
                 switch (directive.Context)
@@ -848,6 +1035,62 @@ internal sealed class BladeEmitter
                         code.Mapped(args!.Value, "__w.WriteJson(", ");");
                         return;
                 }
+        }
+    }
+
+    /// <summary>
+    /// @csrf, @method and @vite write elements (a hidden input, script and link tags), so they are only valid in text.
+    /// Inside a tag they would add markup to it; in a script or a comment the element would not be one.
+    /// </summary>
+    private bool WritesElement(DirectiveNode directive, string name)
+    {
+        if (directive.Context == HtmlContext.Text && directive.RawElement is null)
+            return true;
+        var where = directive.RawElement is { } element && directive.Context == HtmlContext.Text
+            ? $"inside <{element}>, whose content is text, so no element would be created"
+            : directive.Context.Describe();
+        Report(ViewDiagnosticKind.UnsafeContext, directive.Start, directive.End - directive.Start,
+            $"@{name} writes an element, so it must be in text (inside <form> or <head>), not {where}");
+        return false;
+    }
+
+    /// <summary>The entry points of @vite('a.js', "b.css"): quoted names separated by commas.</summary>
+    private List<string>? ViteEntries(Code args)
+    {
+        var entries = new List<string>();
+        var text = args.Text;
+        var i = 0;
+        // Laravel's array form, @vite(['resources/css/app.css', 'resources/js/app.js']), lists the same entries.
+        var trimmed = text.Trim();
+        if (trimmed.Length >= 2 && trimmed[0] == '[' && trimmed[trimmed.Length - 1] == ']')
+            text = trimmed.Substring(1, trimmed.Length - 2);
+        while (true)
+        {
+            while (i < text.Length && char.IsWhiteSpace(text[i]))
+                i++;
+            if (i >= text.Length || text[i] is not ('\'' or '"'))
+                break;
+            var quote = text[i];
+            var close = text.IndexOf(quote, i + 1);
+            if (close < 0)
+                break;
+            entries.Add(text.Substring(i + 1, close - i - 1));
+            i = close + 1;
+            while (i < text.Length && char.IsWhiteSpace(text[i]))
+                i++;
+            if (i >= text.Length)
+                return entries.Count > 0 && entries.TrueForAll(static e => e.Length > 0) ? entries : Invalid();
+            if (text[i] != ',')
+                break;
+            i++;
+        }
+        return Invalid();
+
+        List<string>? Invalid()
+        {
+            Report(ViewDiagnosticKind.Syntax, args.Start, args.Text.Length,
+                "@vite takes the entry points as quoted paths, for example @vite('resources/js/app.js') or @vite(['resources/css/app.css', 'resources/js/app.js'])");
+            return null;
         }
     }
 
@@ -969,6 +1212,8 @@ internal sealed class BladeEmitter
         if (!ok)
             return;
 
+        var callerError = $"__callerError{_counter++}";
+        code.Line($"var {callerError} = __ctx.ErrorMessage;");
         code.Line($"new global::{_template.Namespace}.{target.ClassName}");
         code.Line("{");
         code.Indent++;
@@ -1001,22 +1246,28 @@ internal sealed class BladeEmitter
         }
         var defaultEmpty = defaultContent.All(static n => n is TextNode t && string.IsNullOrWhiteSpace(t.Text));
         if (!defaultEmpty)
-            EmitSlot(code, "Slot", defaultContent, [], isEmpty: false);
+            EmitSlot(code, "Slot", defaultContent, [], isEmpty: false, callerError);
         foreach (var (slot, prop) in slots)
         {
             var empty = slot.Body.All(static n => n is TextNode t && string.IsNullOrWhiteSpace(t.Text));
-            EmitSlot(code, Identifier(prop), slot.Body, slot.Attributes, empty);
+            EmitSlot(code, Identifier(prop), slot.Body, slot.Attributes, empty, callerError);
         }
         code.Indent--;
         code.Line("}.Execute(__ctx);");
     }
 
-    private void EmitSlot(CodeBuilder code, string member, List<BladeNode> body, List<ComponentAttribute> attributes, bool isEmpty)
+    /// <param name="callerError">The local holding the caller's @error message at the component call: the slot is the
+    /// caller's content, so it shows the caller's message wherever the component writes it (V1-N2).</param>
+    private void EmitSlot(CodeBuilder code, string member, List<BladeNode> body, List<ComponentAttribute> attributes, bool isEmpty, string callerError)
     {
         code.Line($"{member} = new {ViewsNs}.Slot(() =>");
         code.Line("{");
         code.Indent++;
+        var lambdaId = _counter++;
+        code.Line($"var __lambdaOuter{lambdaId} = __ctx.ErrorMessage;");
+        code.Line($"__ctx.ErrorMessage = {callerError};");
         EmitNodes(code, TrimSlot(body), extending: false);
+        code.Line($"__ctx.ErrorMessage = __lambdaOuter{lambdaId};");
         code.Indent--;
         if (attributes.Count == 0)
         {
@@ -1156,7 +1407,9 @@ internal sealed class BladeEmitter
         return builder.ToString();
     }
 
-    private static string Utf8Literal(string value) => Literal(value) + "u8";
+    /// <summary>A UTF-8 literal; in a Debug build a string literal encoded at run time (see <see cref="ViewOptions"/>).</summary>
+    private string Utf8Literal(string value)
+        => _template.HotReloadLiterals ? "global::System.Text.Encoding.UTF8.GetBytes(" + Literal(value) + ")" : Literal(value) + "u8";
 
     private static uint StableHash(string value)
     {

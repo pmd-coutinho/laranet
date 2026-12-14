@@ -2,7 +2,6 @@ using LaraNet.Core.Http;
 using LaraNet.Core.Routing;
 using LaraNet.Core.Web;
 using PoC.App.App.Http.Requests;
-using PoC.App.App.Http.Views;
 using PoC.App.App.Services;
 
 namespace PoC.App.App.Http.Controllers.Web;
@@ -16,12 +15,7 @@ public sealed class SessionController
     };
 
     [Get("/login")]
-    public Response Create(Request request)
-        => Pages.Layout(request, "Sign in",
-            "<form method=\"post\" action=\"/login\">" + Html.CsrfField(request) +
-            Pages.Field(request, "email", "Email", null, "email") +
-            Pages.Field(request, "password", "Password", null, "password") +
-            "<button type=\"submit\">Sign in</button></form>");
+    public Response Create(Request request) => Views_Pages_Auth_Login.Render(request);
 
     // A failed Validate() never reaches here: the web group redirects back with the errors and the email.
     [Post("/login")]

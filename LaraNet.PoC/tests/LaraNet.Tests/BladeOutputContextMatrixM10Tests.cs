@@ -132,6 +132,16 @@ public sealed class BladeOutputContextMatrixM10Tests
 
     private static Rule EncodedUnlessInTag(Place place, Rule inTag) => InTag.Contains(place) ? inTag : Rule.Encoded;
 
+    /// <summary>Like <c>{{ }}</c>: encoded everywhere except an unquoted value or between attributes.</summary>
+    private static Rule Echo(Place place) => place is Place.Unquoted or Place.BetweenAttributes ? Rule.BuildError : Rule.Encoded;
+
+    /// <summary>
+    /// Directives that write an element (@csrf, @method, @vite): only in text. Inside a script, a comment, or the
+    /// raw text of style, textarea and title, no element would be created (phase 2 review P2-6).
+    /// </summary>
+    private static Rule OnlyInText(Place place)
+        => InTag.Contains(place) || place is Place.Script or Place.Comment or Place.Style or Place.Textarea or Place.Title ? Rule.BuildError : Rule.Encoded;
+
     private static Rule OnlyBetweenAttributes(Place place) => place == Place.BetweenAttributes ? Rule.Encoded : Rule.BuildError;
 
     /// <summary>Insertions: encoded in a quoted attribute (attribute-value mode), LN109 or CS0619 unquoted or between attributes.</summary>
@@ -218,6 +228,57 @@ public sealed class BladeOutputContextMatrixM10Tests
         new("@push at the hole", ["push", "endpush"],
             wrap => [("page", Page + wrap("@push('st')" + Inner + "@endpush") + "<section>@stack('st')</section>")],
             _ => Rule.Encoded),
+        // Browser directives and helpers (phase 2). The test environment returns the payload as the CSRF token, old
+        // input, validation error, session value and route, and has a signed-in user who passes every policy.
+        new("@csrf", ["csrf"],
+            wrap => [("page", Page + wrap("@csrf"))],
+            OnlyInText,
+            (document, place, payload) =>
+            {
+                if (place == Place.Text)
+                    Assert.Equal(payload, document.QuerySelector("input[name=_token]")!.GetAttribute("value"));
+            }),
+        new("@method", ["method"],
+            wrap => [("page", Page + wrap("@method('PUT')"))],
+            OnlyInText),
+        new("@vite", ["vite"],
+            wrap => [("page", Page + wrap("@vite('resources/js/app.js')"))],
+            OnlyInText),
+        // @vite in a section that a layout yields at the hole (phase 2 review P2-2): its tags are trusted raw markup,
+        // so inside a quoted attribute value it throws instead of ending the attribute.
+        new("@vite through @yield", ["vite", "yield"],
+            wrap => [("layouts.l", wrap("@yield('s')")), ("page", Page + "@extends('layouts.l')\n@section('s')@vite('resources/js/app.js')@endsection")],
+            place => place switch
+            {
+                Place.Unquoted or Place.BetweenAttributes => Rule.BuildError,
+                Place.DoubleQuoted or Place.SingleQuoted => Rule.Throws,
+                _ => Rule.Encoded,
+            }),
+        new("@error", ["error", "enderror"],
+            wrap => [("page", Page + wrap("@error('f'){{ message }}@enderror"))],
+            Echo, CheckEcho),
+        new("@auth", ["auth", "endauth"],
+            wrap => [("page", Page + wrap("@auth{{ Model }}@else{{ Model.Length }}@endauth"))],
+            Echo, CheckEcho),
+        new("@guest", ["guest", "endguest"],
+            wrap => [("page", Page + wrap("@guest{{ Model.Length }}@else{{ Model }}@endguest"))],
+            Echo, CheckEcho),
+        new("@can", ["can", "endcan"],
+            wrap => [("page", Page + wrap("@can(\"edit\", Model){{ Model }}@endcan"))],
+            Echo, CheckEcho),
+        new("@cannot", ["cannot", "endcannot"],
+            wrap => [("page", Page + wrap("@cannot(\"edit\", Model){{ Model.Length }}@else{{ Model }}@endcannot"))],
+            Echo, CheckEcho),
+        new("old()", [],
+            wrap => [("page", Page + wrap("{{ old(\"f\") }}"))],
+            Echo, CheckEcho),
+        new("session()", [],
+            wrap => [("page", Page + wrap("{{ session(\"status\") }}"))],
+            Echo, CheckEcho),
+        new("route()", [],
+            wrap => [("page", Page + wrap("{{ route(\"posts.show\", (\"post\", Model)) }}"))],
+            Echo,
+            (document, place, payload) => CheckEcho(document, place, "/posts/" + payload)),
         new("@prepend at the hole", ["prepend", "endprepend"],
             wrap => [("page", Page + wrap("@prepend('st')" + Inner + "@endprepend") + "<section>@stack('st')</section>")],
             _ => Rule.Encoded),
@@ -286,7 +347,10 @@ public sealed class BladeOutputContextMatrixM10Tests
     /// <c>AttributeBag</c> (<c>WriteAttributes&lt;T&gt;</c> is obsolete-as-error), LN109 everywhere else.
     /// </summary>
     private static string ExpectedError(Construct construct, Place place)
-        => place == Place.BetweenAttributes && construct.Name is "{{ }}" or "{{ Slot }}" ? "CS0619" : "LN109";
+        => place == Place.BetweenAttributes && construct.Name is "{{ }}" or "{{ Slot }}" or "@error" or "@auth" or "@guest" or "@can"
+            or "@cannot" or "old()" or "session()" or "route()"
+            ? "CS0619"
+            : "LN109";
 
     internal static void AssertBuildError(BladeGeneratorHarness.Result result, string id, string cell)
     {
@@ -373,7 +437,28 @@ public sealed class BladeOutputContextMatrixM10Tests
         => Cache.GetOrAdd(string.Join("\u0001", templates.Select(static t => t.Name + "\u0002" + t.Text)), _ => Compile(templates));
 
     private static string Render(Assembly assembly, string model)
-        => ViewRenderer.RenderToString(View(assembly, "Views_Page", model));
+    {
+        var output = new System.Buffers.ArrayBufferWriter<byte>();
+        using (var context = new ViewContext(output, new HostileEnvironment(model)))
+        {
+            View(assembly, "Views_Page", model).Execute(context);
+            context.Complete();
+        }
+        return Encoding.UTF8.GetString(output.WrittenSpan);
+    }
+
+    /// <summary>A request whose every value is the payload, with a signed-in user who passes every policy.</summary>
+    private sealed class HostileEnvironment(string payload) : ViewEnvironment
+    {
+        public override string CsrfToken => payload;
+        public override string? Old(string field, string? fallback) => payload;
+        public override string? Error(string field) => payload;
+        public override string? Session(string key) => payload;
+        public override object? User => payload;
+        public override bool Can<TResource>(string ability, TResource resource) => true;
+        public override string Route(string name, (string Name, object? Value)[] values) => "/posts/" + values[0].Value;
+        public override string ViteTags(string[] entries) => "<script type=\"module\" src=\"/build/assets/app.js\"></script>";
+    }
 
     private static IDocument Parse(string html) => Parser.ParseDocument(html);
 

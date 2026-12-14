@@ -1,4 +1,3 @@
-using System.Text;
 using LaraNet.Core.Auth;
 using LaraNet.Core.Http;
 using LaraNet.Core.Routing;
@@ -21,43 +20,27 @@ public sealed class DraftPageController
     [Get("/posts")]
     public async Task<Response> Index(Request request, PublishingDbContext db, CancellationToken ct)
     {
-        var html = new StringBuilder("<h2>Published</h2><ul class=\"published\">");
         var published = await db.Posts.AsNoTracking()
             .Where(p => p.Status == PostStatus.Published)
             .OrderByDescending(p => p.CreatedAtUtc).ThenByDescending(p => p.Id)
             .Take(20)
-            .Select(p => new { p.Slug, p.Title, Author = p.Author.Name })
+            .Select(p => new PublishedPostRow(p.Slug, p.Title, p.Author.Name))
             .ToListAsync(ct).ConfigureAwait(false);
-        foreach (var post in published)
-            html.Append("<li>").Append(Html.Encode(post.Title)).Append(" by ").Append(Html.Encode(post.Author)).Append("</li>");
-        html.Append("</ul>");
 
+        List<DraftRow>? drafts = null;
         if (request.GetUser<AuthenticatedAuthor>() is { } author)
         {
-            html.Append("<h2>Your drafts</h2><ul class=\"drafts\">");
-            var drafts = await db.Posts.AsNoTracking()
+            drafts = await db.Posts.AsNoTracking()
                 .Where(p => p.AuthorId == author.Id && p.Status == PostStatus.Draft)
                 .OrderBy(p => p.Id)
-                .Select(p => new { p.Slug, p.Title })
+                .Select(p => new DraftRow(p.Slug, p.Title))
                 .ToListAsync(ct).ConfigureAwait(false);
-            foreach (var draft in drafts)
-            {
-                html.Append("<li><a href=\"/posts/").Append(Html.Encode(Uri.EscapeDataString(draft.Slug))).Append("/edit\">")
-                    .Append(Html.Encode(draft.Title)).Append("</a></li>");
-            }
-            html.Append("</ul>");
         }
-        return Pages.Layout(request, "Posts", html.ToString());
+        return Views_Pages_Posts_Index.Render(request, new PostListPage(published, drafts));
     }
 
     [Get("/posts/create")]
-    public Response Create([CurrentUser] AuthenticatedAuthor author, Request request)
-        => Pages.Layout(request, "New draft",
-            "<form method=\"post\" action=\"/posts\">" + Html.CsrfField(request) +
-            Pages.Field(request, "slug", "Slug", null) +
-            Pages.Field(request, "title", "Title", null) +
-            Pages.TextArea(request, "body", "Body", null) +
-            "<button type=\"submit\">Create draft</button></form>");
+    public Response Create([CurrentUser] AuthenticatedAuthor author, Request request) => Views_Pages_Posts_Create.Render(request);
 
     [Post("/posts")]
     public async Task<Response> Store(
@@ -95,15 +78,7 @@ public sealed class DraftPageController
 
     [Get("/posts/{post}/edit")]
     [Can<AuthenticatedAuthor>(PostAbilities.EditDraft, nameof(post))]
-    public Response Edit(EditablePost post, Request request, UrlGenerator urls)
-        => Pages.Layout(request, "Edit draft",
-            $"<form method=\"post\" action=\"{Html.Encode(urls.Route("posts.update", ("post", post.Slug)))}\">" +
-            Html.CsrfField(request) + Html.MethodField("PUT") +
-            Pages.Field(request, "title", "Title", post.Title) +
-            Pages.TextArea(request, "body", "Body", post.Body) +
-            "<button type=\"submit\">Save draft</button></form>" +
-            $"<form method=\"post\" action=\"{Html.Encode(urls.Route("posts.publish", ("post", post.Slug)))}\">" +
-            Html.CsrfField(request) + "<button type=\"submit\">Publish</button></form>");
+    public Response Edit(EditablePost post, Request request) => Views_Pages_Posts_Edit.Render(request, post);
 
     [Put("/posts/{post}")]
     [Can<AuthenticatedAuthor>(PostAbilities.EditDraft, nameof(post))]

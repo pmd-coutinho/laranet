@@ -1,0 +1,18 @@
+@extends('layouts.app')
+@section('title', "Report a problem")
+@section('content')
+<x-panel title="Tell us what went wrong" class="feedback">
+<form method="post" action="{{ route("feedback.store") }}">
+@csrf
+<x-field name="email" label="Email" type="email" />
+<x-textarea name="message" label="Message" maxlength="500" />
+<label>Category <select name="category">
+<option value="bug" @selected(old("category") == "bug")>Bug</option>
+<option value="idea" @selected(old("category") == "idea")>Idea</option>
+<option value="other" @selected(old("category") == "other")>Other</option>
+</select></label>
+@error('category')<p class="error" data-field="category">{{ message }}</p>@enderror
+<button type="submit">Send report</button>
+</form>
+</x-panel>
+@endsection

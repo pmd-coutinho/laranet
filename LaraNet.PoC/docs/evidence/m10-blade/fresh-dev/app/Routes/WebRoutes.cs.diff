@@ -1,0 +1,11 @@
+--- PoC.App/Routes/WebRoutes.cs
++++ PoC.App/Routes/WebRoutes.cs
+@@ -22,6 +22,8 @@
+             web.Post("/logout", GeneratedDispatchers.SessionController_Destroy).Name("logout");
+             web.Get("/uploads", GeneratedDispatchers.HomeController_CreateUpload).Name("uploads.create");
+             web.Post("/uploads", GeneratedDispatchers.HomeController_StoreUpload).Name("uploads.store");
++            web.Get("/feedback", GeneratedDispatchers.FeedbackController_Create).Name("feedback.create");
++            web.Post("/feedback", GeneratedDispatchers.FeedbackController_Store).Name("feedback.store");
+ 
+             if (!withDatabase)
+                 return;

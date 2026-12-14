@@ -1,0 +1,11 @@
+@extends('layouts.app')
+@section('title', "Upload")
+@section('content')
+<form method="post" action="{{ route("uploads.store") }}" enctype="multipart/form-data">
+@csrf
+<label>File <input type="file" name="attachment"></label>
+@error('attachment')<p class="error" data-field="attachment">{{ message }}</p>@enderror
+<x-field name="note" label="Note" />
+<button type="submit">Upload</button>
+</form>
+@endsection

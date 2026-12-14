@@ -1,0 +1,19 @@
+@model(EditablePost)
+@use(PoC.Data)
+@extends('layouts.app')
+@section('title', "Edit draft")
+@section('content')
+<form method="post" action="{{ route("posts.update", ("post", Model.Slug)) }}">
+@csrf
+@method('PUT')
+<x-field name="title" label="Title" :value="Model.Title" />
+<x-textarea name="body" label="Body" :value="Model.Body" />
+<button type="submit">Save draft</button>
+</form>
+@can(PostAbilities.EditDraft, Model)
+<form method="post" action="{{ route("posts.publish", ("post", Model.Slug)) }}">
+@csrf
+<button type="submit">Publish</button>
+</form>
+@endcan
+@endsection

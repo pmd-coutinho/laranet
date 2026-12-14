@@ -145,6 +145,9 @@ internal sealed class HtmlContextTracker
 
     public HtmlContext Context => ContextOf(_state, _rawIsScript);
 
+    /// <summary>The raw-text or RCDATA element (style, textarea, title, script) the position is inside, if any.</summary>
+    public string? RawTextElement => _state == State.RawText ? _rawTextEnd : null;
+
     /// <summary>Where the tracker is, for messages: the context, or the open SVG or MathML element in text.</summary>
     public string DescribePosition()
     {

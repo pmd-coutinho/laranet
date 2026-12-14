@@ -1,0 +1,22 @@
+@model(PostListPage)
+@use(PoC.App.App.Http.Views)
+@extends('layouts.app')
+@section('title', "Posts")
+@section('content')
+<h2>Published</h2>
+<ul class="published">
+@foreach (var post in Model.Published)
+<li>{{ post.Title }} by {{ post.Author }}</li>
+@endforeach
+</ul>
+@isset(Model.Drafts)
+<h2>Your drafts</h2>
+<ul class="drafts">
+@forelse (var draft in Model.Drafts!)
+<li><a href="{{ route("posts.edit", ("post", draft.Slug)) }}">{{ draft.Title }}</a></li>
+@empty
+<li class="none">No drafts yet.</li>
+@endforelse
+</ul>
+@endisset
+@endsection

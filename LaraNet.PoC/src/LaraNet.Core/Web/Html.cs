@@ -41,7 +41,7 @@ public sealed class DefaultHtmlErrorPages : IHtmlErrorPages
             statusCode);
     }
 
-    private static string Title(int statusCode) => statusCode switch
+    internal static string Title(int statusCode) => statusCode switch
     {
         400 => "Bad Request",
         401 => "Unauthorized",
@@ -59,7 +59,7 @@ public sealed class DefaultHtmlErrorPages : IHtmlErrorPages
         _ => "Error"
     };
 
-    private static string Detail(int statusCode) => statusCode switch
+    internal static string Detail(int statusCode) => statusCode switch
     {
         401 => "Please sign in to continue.",
         403 => "You are not allowed to do that.",

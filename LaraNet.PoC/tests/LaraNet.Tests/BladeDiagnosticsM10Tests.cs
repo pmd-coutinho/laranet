@@ -54,10 +54,10 @@ public sealed class BladeDiagnosticsM10Tests
     }
 
     [Fact]
-    public void BladeDirectiveLeftForPhaseTwo()
+    public void BladeDirectiveLeftOut()
     {
-        var error = Single(Run(("page", "<form>@csrf</form>")), "LN101", "page", 1, 7);
-        Assert.Contains("second phase of M10", error.GetMessage());
+        var error = Single(Run(("page", "<form>@canany(x)</form>")), "LN101", "page", 1, 7);
+        Assert.Contains("use @can with ||", error.GetMessage());
     }
 
     [Fact]

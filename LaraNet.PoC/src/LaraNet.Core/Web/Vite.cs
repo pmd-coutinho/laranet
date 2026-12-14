@@ -76,7 +76,11 @@ public sealed class Vite(ViteOptions options)
         {
             html.Append("<script type=\"module\" src=\"/@vite/client\"></script>");
             foreach (var entry in entries)
-                html.Append("<script type=\"module\" src=\"/").Append(Html.Encode(entry.TrimStart('/'))).Append("\"></script>");
+            {
+                // A stylesheet entry is a <link> in both modes, as in Laravel (Vite serves it as CSS to a link).
+                var url = "/" + Html.Encode(entry.TrimStart('/'));
+                html.Append(IsStylesheet(entry) ? $"<link rel=\"stylesheet\" href=\"{url}\">" : $"<script type=\"module\" src=\"{url}\"></script>");
+            }
             return html.ToString();
         }
 
@@ -87,12 +91,37 @@ public sealed class Vite(ViteOptions options)
         {
             if (!manifest.TryGetValue(entry, out var chunk))
                 throw new InvalidOperationException($"'{entry}' is not in the Vite manifest. Run the Vite build, or add it to the build's input.");
+            if (IsStylesheet(chunk.File))
+            {
+                if (styled.Add(chunk.File))
+                    html.Append("<link rel=\"stylesheet\" href=\"").Append(Html.Encode(Asset(chunk.File))).Append("\">");
+                continue;
+            }
             AppendCss(html, manifest, chunk, styled, []);
             foreach (var import in chunk.Imports ?? [])
                 AppendPreload(html, manifest, import, preloaded);
             html.Append("<script type=\"module\" src=\"").Append(Html.Encode(Asset(chunk.File))).Append("\"></script>");
         }
         return html.ToString();
+    }
+
+    private static readonly string[] StylesheetExtensions = [".css", ".less", ".sass", ".scss", ".styl", ".stylus", ".pcss", ".postcss"];
+
+    /// <summary>Laravel's <c>isCssPath</c>: the stylesheet extensions Vite compiles to CSS.</summary>
+    private static bool IsStylesheet(string path)
+    {
+        var query = path.AsSpan();
+        if (query.IndexOfAny('?', '#') is >= 0 and var end)
+            query = query[..end];
+        // Case-insensitive: Laravel's pattern is /\.(css|less|sass|scss|styl|stylus|pcss|postcss)$/ and a file named
+        // App.CSS is still a stylesheet that a <script> tag would not load.
+        var extension = Path.GetExtension(query);
+        foreach (var known in StylesheetExtensions)
+        {
+            if (extension.Equals(known, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
     }
 
     /// <summary>The public URL of a built file, for example <c>/build/assets/app-4ed993c7.js</c>.</summary>

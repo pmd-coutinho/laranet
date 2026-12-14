@@ -165,6 +165,11 @@ public sealed class BrowserM9UnitTests
 
         Assert.Equal("/posts/my-draft/edit", urls.Route("posts.edit", ("post", "my-draft")));
         Assert.Equal("/posts/a%20b%2F..%2Fc/edit", urls.Route("posts.edit", ("post", "a b/../c")));
+        // P2-9: a value that is a whole dot segment would be removed by the browser (also as %2E), changing the path.
+        Assert.Throws<ArgumentException>(() => urls.Route("posts.edit", ("post", "..")));
+        Assert.Throws<ArgumentException>(() => urls.Route("posts.edit", ("post", ".")));
+        Assert.Equal("/posts/...%20/edit", urls.Route("posts.edit", ("post", "... ")));
+        Assert.Equal("/users/42?q=..", urls.Route("users.show", ("id", "42"), ("q", "..")));
         Assert.Equal("/users/42?tab=posts&q=a%26b", urls.Route("users.show", ("id", "42"), ("tab", "posts"), ("q", "a&b")));
         Assert.Equal("/", urls.Route("home"));
         Assert.True(urls.Has("home"));
@@ -381,6 +386,9 @@ public sealed class BrowserM9UnitTests
             Assert.Equal("http://localhost:5173", vite.DevServerUrl);
             Assert.Equal("<script type=\"module\" src=\"/@vite/client\"></script><script type=\"module\" src=\"/resources/js/app.ts\"></script>",
                 vite.Tags("resources/js/app.ts"));
+            // P2-8: the stylesheet extensions are matched without case, as Laravel's isCssPath does.
+            Assert.Equal("<script type=\"module\" src=\"/@vite/client\"></script><link rel=\"stylesheet\" href=\"/resources/css/App.CSS\"><link rel=\"stylesheet\" href=\"/resources/css/x.Scss?inline\">",
+                vite.Tags("resources/css/App.CSS", "resources/css/x.Scss?inline"));
         }
         finally
         {

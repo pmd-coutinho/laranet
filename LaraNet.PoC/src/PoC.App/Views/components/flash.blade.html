@@ -1,0 +1,5 @@
+{{-- The one-request status message that a redirect left in the session (Laravel's ->with('status', ...)). --}}
+@props(string key = "status")
+@if (session(key) is { } message)
+<p class="flash" role="status">{{ message }}</p>
+@endif

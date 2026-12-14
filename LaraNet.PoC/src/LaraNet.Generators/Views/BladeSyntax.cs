@@ -87,6 +87,9 @@ internal sealed class DirectiveNode : BladeNode
 
     /// <summary>Where in the HTML the directive is written (for @json).</summary>
     public HtmlContext Context { get; init; }
+
+    /// <summary>The raw-text element (style, textarea, title, script) the directive is inside, if any.</summary>
+    public string? RawElement { get; init; }
 }
 
 internal sealed class Branch
@@ -357,28 +360,28 @@ internal static class BladeDirectives
         ["json"] = Arguments.Required,
         ["verbatim"] = Arguments.None,
         ["endverbatim"] = Arguments.None,
+        // Browser (M9): forms, validation errors, the session user and Vite
+        ["csrf"] = Arguments.None,
+        ["method"] = Arguments.Required,
+        ["error"] = Arguments.Required,
+        ["enderror"] = Arguments.None,
+        ["auth"] = Arguments.None,
+        ["endauth"] = Arguments.None,
+        ["guest"] = Arguments.None,
+        ["endguest"] = Arguments.None,
+        ["can"] = Arguments.Required,
+        ["endcan"] = Arguments.None,
+        ["cannot"] = Arguments.Required,
+        ["endcannot"] = Arguments.None,
+        ["vite"] = Arguments.Required,
     };
 
-    private const string Phase2 = "it is planned for the second phase of M10, once browser support (M9) lands";
 
     /// <summary>Blade directives the dialect does not support, with the reason the build error gives.</summary>
     public static readonly Dictionary<string, string> LeftOut = new(StringComparer.Ordinal)
     {
-        ["csrf"] = Phase2,
-        ["method"] = Phase2,
-        ["error"] = Phase2,
-        ["enderror"] = Phase2,
-        ["auth"] = Phase2,
-        ["endauth"] = Phase2,
-        ["guest"] = Phase2,
-        ["endguest"] = Phase2,
-        ["can"] = Phase2,
-        ["endcan"] = Phase2,
-        ["cannot"] = Phase2,
-        ["endcannot"] = Phase2,
-        ["canany"] = Phase2,
-        ["endcanany"] = Phase2,
-        ["vite"] = Phase2,
+        ["canany"] = "use @can with || inside one condition, or @if",
+        ["endcanany"] = "use @can with || inside one condition, or @if",
         ["php"] = "templates do not run statements; compute values in the view model",
         ["endphp"] = "templates do not run statements; compute values in the view model",
         ["switch"] = "use @if/@elseif or a C# switch expression inside {{ }}",
@@ -425,6 +428,7 @@ internal static class BladeDirectives
     public static readonly HashSet<string> Closers = new(StringComparer.Ordinal)
     {
         "elseif", "else", "endif", "endunless", "endisset", "endforeach", "empty", "endforelse", "endfor",
-        "endwhile", "endsection", "show", "stop", "endpush", "endprepend",
+        "endwhile", "endsection", "show", "stop", "endpush", "endprepend", "enderror", "endauth", "endguest", "endcan",
+        "endcannot",
     };
 }

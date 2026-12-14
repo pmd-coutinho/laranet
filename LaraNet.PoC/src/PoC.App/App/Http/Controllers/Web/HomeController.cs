@@ -11,17 +11,10 @@ namespace PoC.App.App.Http.Controllers.Web;
 public sealed class HomeController
 {
     [Get("/")]
-    public Response Index(Request request)
-        => Pages.Layout(request, "LaraNet Publishing",
-            "<p>A small publishing app on LaraNet. Sign in as any seeded author (for example <code>ada@laranet.dev</code>) " +
-            "with the sample password.</p><p><a href=\"/uploads\">Upload a file</a></p>");
+    public Response Index(Request request) => Views_Pages_Home.Render(request);
 
     [Get("/uploads")]
-    public Response CreateUpload(Request request)
-        => Pages.Layout(request, "Upload",
-            "<form method=\"post\" action=\"/uploads\" enctype=\"multipart/form-data\">" + Html.CsrfField(request) +
-            "<label>File <input type=\"file\" name=\"attachment\"></label>" + Pages.ErrorFor(request, "attachment") +
-            Pages.Field(request, "note", "Note", null) + "<button type=\"submit\">Upload</button></form>");
+    public Response CreateUpload(Request request) => Views_Pages_Uploads_Create.Render(request);
 
     /// <summary>Reads the multipart body within the web limits (413 past them) and reports the file without keeping it.</summary>
     [Post("/uploads")]
@@ -42,10 +35,6 @@ public sealed class HomeController
         await using (var stream = file.OpenReadStream())
             sha256 = Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, request.Aborted).ConfigureAwait(false));
 
-        return Pages.Layout(request, "Uploaded",
-            $"<dl><dt>Name</dt><dd class=\"file-name\">{Html.Encode(file.FileName)}</dd>" +
-            $"<dt>Size</dt><dd class=\"file-size\">{file.Length.ToString(CultureInfo.InvariantCulture)}</dd>" +
-            $"<dt>SHA-256</dt><dd class=\"file-sha256\">{sha256}</dd>" +
-            $"<dt>Note</dt><dd class=\"note\">{Html.Encode(read.Form["note"].ToString())}</dd></dl>");
+        return Views_Pages_Uploads_Show.Render(request, new UploadedFilePage(file.FileName, file.Length, sha256, read.Form["note"].ToString()));
     }
 }

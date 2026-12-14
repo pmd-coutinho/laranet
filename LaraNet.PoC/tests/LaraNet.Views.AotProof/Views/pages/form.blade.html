@@ -1,0 +1,2 @@
+<form method="post" action="{{ route("form") }}">@csrf@method('PUT')<input name="title" value="{{ old("title", "Untitled") }}">@error('title')<p>{{ message }}</p>@enderror</form>
+@auth<p>signed in</p>@else<p>guest</p>@endauth

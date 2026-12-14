@@ -61,6 +61,7 @@ internal static class BladeParser
         public List<ComponentAttribute>? Attributes;
         public bool SelfClosing;
         public HtmlContext Context;
+        public string? RawElement;
     }
 
     // ---------------------------------------------------------------------------------------------- lexer
@@ -206,6 +207,11 @@ internal static class BladeParser
                 case "isset":
                 case "hasSection":
                 case "sectionMissing":
+                case "error":
+                case "auth":
+                case "guest":
+                case "can":
+                case "cannot":
                     OpenFrame(FrameKind.Conditional, name, start);
                     return;
                 case "foreach":
@@ -247,6 +253,11 @@ internal static class BladeParser
                 case "endif":
                 case "endunless":
                 case "endisset":
+                case "enderror":
+                case "endauth":
+                case "endguest":
+                case "endcan":
+                case "endcannot":
                 {
                     var frame = FindFrame(static f => f.Kind == FrameKind.Conditional);
                     if (frame is null)
@@ -479,7 +490,7 @@ internal static class BladeParser
                         Error(BladeErrorKind.Syntax, $"'@{name}' needs arguments", i, end - i);
                 }
             }
-            _tokens.Add(new Token { Kind = TokenKind.Directive, Start = i, End = end, Name = name, NameStart = i + 1, Arguments = arguments, Context = _html.Context });
+            _tokens.Add(new Token { Kind = TokenKind.Directive, Start = i, End = end, Name = name, NameStart = i + 1, Arguments = arguments, Context = _html.Context, RawElement = _html.RawTextElement });
             if (name is "json" or "yield" or "include" or "stack" or "parent")
                 _html.AfterOutput();
             TrackBlocks(name, arguments, i, end);
@@ -1164,6 +1175,11 @@ internal static class BladeParser
                 case "isset":
                 case "hasSection":
                 case "sectionMissing":
+                case "error":
+                case "auth":
+                case "guest":
+                case "can":
+                case "cannot":
                     return ParseConditional(token, open);
                 case "foreach":
                 case "forelse":
@@ -1204,7 +1220,7 @@ internal static class BladeParser
                 case "use":
                 case "extends":
                 {
-                    var node = new DirectiveNode(token.Name, args, token.Start, token.End) { Context = token.Context };
+                    var node = new DirectiveNode(token.Name, args, token.Start, token.End) { Context = token.Context, RawElement = token.RawElement };
                     if (!topLevel)
                     {
                         Error(BladeErrorKind.Placement, $"'@{token.Name}' must be at the top level of the template, outside any block", token.Start, token.End - token.Start);
@@ -1239,18 +1255,18 @@ internal static class BladeParser
                 case "parent":
                     if (_sectionDepth == 0)
                         Error(BladeErrorKind.Placement, "'@parent' is only valid inside @section", token.Start, token.End - token.Start);
-                    return new DirectiveNode(token.Name, args, token.Start, token.End) { Context = token.Context };
+                    return new DirectiveNode(token.Name, args, token.Start, token.End) { Context = token.Context, RawElement = token.RawElement };
                 case "break":
                 case "continue":
                     if (_loopDepth == 0)
                         Error(BladeErrorKind.Placement, $"'@{token.Name}' is only valid inside a loop of the same template block", token.Start, token.End - token.Start);
-                    return new DirectiveNode(token.Name, args, token.Start, token.End) { Context = token.Context };
+                    return new DirectiveNode(token.Name, args, token.Start, token.End) { Context = token.Context, RawElement = token.RawElement };
                 case "stack":
                     if (_pushDepth > 0)
                         Error(BladeErrorKind.Placement, "'@stack' cannot be used inside @push or @prepend: a stack cannot contain another stack", token.Start, token.End - token.Start);
-                    return new DirectiveNode(token.Name, args, token.Start, token.End) { Context = token.Context };
+                    return new DirectiveNode(token.Name, args, token.Start, token.End) { Context = token.Context, RawElement = token.RawElement };
                 default:
-                    return new DirectiveNode(token.Name, args, token.Start, token.End) { Context = token.Context };
+                    return new DirectiveNode(token.Name, args, token.Start, token.End) { Context = token.Context, RawElement = token.RawElement };
             }
         }
 
@@ -1268,6 +1284,11 @@ internal static class BladeParser
             {
                 "unless" => "endunless",
                 "isset" => "endisset",
+                "error" => "enderror",
+                "auth" => "endauth",
+                "guest" => "endguest",
+                "can" => "endcan",
+                "cannot" => "endcannot",
                 _ => "endif",
             };
             var branch = new Branch(token.Name, token.Arguments, token.Start);

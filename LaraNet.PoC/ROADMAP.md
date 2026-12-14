@@ -52,7 +52,7 @@ The [M7 pilot decision](docs/decisions/2026-12-14-m7-pilot.md) compared raw Kest
 | M7 · Pilot | Is owning the HTTP runtime worth the ongoing cost? | Limited pilot on raw Kestrel. ASP.NET Core adapter kept as an opt-in alternative ([decision](docs/decisions/2026-12-14-m7-pilot.md)) |
 | M8 · Pilot run | Does owning hosting stay cheap with real traffic and a real provider? | Next. Thresholds to agree ([plan](#m8--run-the-pilot-and-measure-the-cost-of-owning-hosting)) |
 | M9 · Browser foundations | Can LaraNet serve a browser safely: forms, sessions, CSRF, redirects, cookie login? | Implemented, benchmarks pending ([decision](docs/decisions/2026-12-14-m9-browser-foundations.md)) |
-| M10 · Blade-style views | Is a source-generated Blade dialect worth it compared with Razor? | Phase 1 on main, phase 2 in progress ([plan](#m10--blade-style-server-rendered-views)) |
+| M10 · Blade-style views | Is a source-generated Blade dialect worth it compared with Razor? | Implemented, benchmarks pending ([decision](docs/decisions/2026-12-14-m10-blade-views.md)) |
 | M11 · Inertia v3 | Can LaraNet pass the full Inertia v3 protocol with Vue? | Planned, after M9 and M10 ([plan](#m11--full-inertia-v3-support)) |
 | M12 · Broadcasting and live props | Can LaraNet push live updates to Inertia pages? | Planned, after M11 ([plan](#m12--broadcasting-and-inertia-live-props)) |
 
@@ -198,9 +198,9 @@ LaraNet serves only JSON and plain text today. It has no HTML responses, static 
 
 Use a Blade-syntax template dialect compiled to C# by LaraNet's source generator. This keeps rendering reflection-free and checked at build time, like the rest of the framework. Template expressions are C#, not PHP.
 
-**Phase 1 implemented** (14 December 2026): the [dialect specification](docs/views/blade-dialect.md), the generator and the renderer, with a Native AOT proof, revised after an [independent review](docs/evidence/m10-review/phase1-findings.md). See the [decision record](docs/decisions/2026-12-14-m10-blade-views.md). Phase 1 is on main. Phase 2 (forms, auth, `@vite`, the publishing app's pages and the measurements) is in progress on top of M9.
+**Implemented, benchmarks pending** (14 December 2026). Phase 1 (on main) built the [dialect specification](docs/views/blade-dialect.md), the generator and the renderer, with a Native AOT proof, revised after an [independent review](docs/evidence/m10-review/phase1-findings.md). Phase 2 added the browser directives on M9 (`@csrf`, `@method`, `@error`, `old()`, `session()`, a build-checked `route()`, `@auth`/`@guest`/`@can`, `@vite`), rendering through M9's web group with `Render(request, model)`, the publishing app's pages and error pages as views, a browser contract test over Kestrel, the developer-loop timings and a fresh-developer run. See the [decision record](docs/decisions/2026-12-14-m10-blade-views.md). The Razor Pages benchmark runs with the others at the end.
 
-- [ ] Write the dialect specification before building it. Cover:
+- [x] Write the dialect specification before building it. Cover:
   - output: `{{ }}` HTML-encoded by default, `{!! !!}` raw, `@{{ }}` and `@verbatim` for Vue templates;
   - control flow: `@if`/`@elseif`/`@else`/`@unless`, `@foreach`/`@forelse`/`@empty`/`@for`/`@while` with a `loop` variable, `@isset`;
   - layouts: `@extends`/`@section`/`@yield`/`@parent`, `@include`, `@push`/`@stack`;
@@ -211,10 +211,10 @@ Use a Blade-syntax template dialect compiled to C# by LaraNet's source generator
   - `@json` and `@vite`.
 
   List every Blade feature left out.
-- [ ] Generate one class per template file. Each view declares a typed model. An unknown directive, component, model member or route name fails the build with a diagnostic at the template's file and line. Use `#line` mapping so runtime stack traces point at templates.
-- [ ] Render straight to the response stream. Use no reflection, and stay clean under trimming and Native AOT.
-- [ ] Rebuild the publishing app's browser UI with these views: sign in, post list, create draft, edit draft (owner only, 403 otherwise), publish with a flash message, and the error pages. Use M9 for forms, CSRF, validation errors and old input.
-- [ ] Measure the developer loop. Repeat the M6 fresh-developer task: add a page with a form and a component, following only the README. Record the edit-to-refresh time under `dotnet watch`. Check editor support: Blade highlighting from existing editor extensions, and go-to-definition from template to C# if feasible.
+- [x] Generate one class per template file. Each view declares a typed model. An unknown directive, component, model member or route name fails the build with a diagnostic at the template's file and line. Use `#line` mapping so runtime stack traces point at templates.
+- [x] Render straight to the response stream. Use no reflection, and stay clean under trimming and Native AOT.
+- [x] Rebuild the publishing app's browser UI with these views: sign in, post list, create draft, edit draft (owner only, 403 otherwise), publish with a flash message, and the error pages. Use M9 for forms, CSRF, validation errors and old input.
+- [x] Measure the developer loop. Repeat the M6 fresh-developer task: add a page with a form and a component, following only the README. Record the edit-to-refresh time under `dotnet watch`. Check editor support: Blade highlighting from existing editor extensions, and go-to-definition from template to C# if feasible.
 - [ ] Benchmark the same pages against ASP.NET Core Razor Pages: throughput, P99 and allocations per page.
 
 **Keep** when the pages pass a browser contract test, escaping and CSRF tests pass, page benchmarks meet the comparison rules against Razor Pages, and a fresh developer adds a page without reading generator internals. **Revise** if build-time errors point at generated C# instead of the template, or if the edit-to-refresh loop is much slower than Razor's.

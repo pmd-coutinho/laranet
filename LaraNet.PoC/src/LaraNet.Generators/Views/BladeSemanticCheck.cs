@@ -16,7 +16,8 @@ namespace LaraNet.Generators.Views;
 /// into LaraNet diagnostics at the template position: a member that does not exist (CS1061, CS0117) becomes LN104,
 /// and an unknown <c>@model</c> type becomes LN108. A template with either error is then emitted as a stub, so the
 /// build reports the LaraNet diagnostic once instead of the compiler error as well. Every other C# error is left
-/// to the compiler, which reports it at the template through the #line directives.
+/// to the compiler, which reports it at the template through the #line directives. It also checks the names in
+/// <c>route("name")</c> against the routes the project names with <c>.Name("...")</c> (LN110).
 /// </summary>
 internal static class BladeSemanticCheck
 {
@@ -39,6 +40,7 @@ internal static class BladeSemanticCheck
 
         var probe = csharp.AddSyntaxTrees(trees.Select(static t => t.Tree));
         var findings = new List<TemplateDiagnostic>();
+        var routeNames = RouteNames(csharp, cancellationToken);
         foreach (var (template, tree) in trees)
         {
             if (template.HasErrors)
@@ -92,8 +94,152 @@ internal static class BladeSemanticCheck
                 }
                 findings.Add(new TemplateDiagnostic(kind, template.Path, span.Start, span.Length, mapped.Span, message));
             }
+            if (routeNames is not null)
+                CheckRoutes(template, tree, model, routeNames, findings, cancellationToken);
         }
         return findings.ToEquatableArray();
+    }
+
+    private const string ScopedRouterTypeName = "LaraNet.Core.Routing.ScopedRouter";
+    private const string RouteNamingTypeName = "LaraNet.Core.Web.RouteNaming";
+
+    /// <summary>
+    /// The names given to routes in the project's own code, or null when the set may be incomplete, in which case
+    /// LN110 is not reported at all (a missed error is acceptable; a false one is not):
+    /// <list type="bullet">
+    /// <item>no route is named in this project;</item>
+    /// <item>a name is not a constant, or <c>Name</c> is used other than by calling it (a method group);</item>
+    /// <item>a referenced assembly other than LaraNet.Core and LaraNet.Data may map routes: it references LaraNet.Core and its public
+    /// API takes or returns a routing or hosting type, or implements a routing interface.</item>
+    /// </list>
+    /// Every call that binds to <c>RouteNaming.Name</c> or <c>ScopedRouter.Name</c> counts, whatever its syntax
+    /// (<c>r.Get(...).Name("x")</c>, <c>RouteNaming.Name(r, "x")</c>, named arguments, <c>?.</c>); the name is
+    /// taken from the parameter called <c>name</c>.
+    /// </summary>
+    private static HashSet<string>? RouteNames(CSharpCompilation compilation, CancellationToken cancellationToken)
+    {
+        var naming = compilation.GetTypeByMetadataName(RouteNamingTypeName);
+        var scoped = compilation.GetTypeByMetadataName(ScopedRouterTypeName);
+        if (naming is null && scoped is null)
+            return null;
+        if (ReferencesMayNameRoutes(compilation, cancellationToken))
+            return null;
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var tree in compilation.SyntaxTrees)
+        {
+            SemanticModel? model = null;
+            foreach (var simpleName in tree.GetRoot(cancellationToken).DescendantNodes().OfType<SimpleNameSyntax>())
+            {
+                if (simpleName.Identifier.ValueText != "Name")
+                    continue;
+                model ??= compilation.GetSemanticModel(tree);
+                var info = model.GetSymbolInfo(simpleName, cancellationToken);
+                var candidates = info.Symbol is { } bound ? [bound] : info.CandidateSymbols;
+                if (!candidates.Any(c => IsRouteNaming(c, naming, scoped)))
+                    continue;
+                if (info.Symbol is null)
+                    return null;
+                ExpressionSyntax expression = simpleName.Parent switch
+                {
+                    MemberAccessExpressionSyntax access when access.Name == simpleName => access,
+                    MemberBindingExpressionSyntax binding => binding,
+                    _ => simpleName,
+                };
+                if (expression.Parent is not InvocationExpressionSyntax invocation || invocation.Expression != expression ||
+                    model.GetOperation(invocation, cancellationToken) is not Microsoft.CodeAnalysis.Operations.IInvocationOperation operation)
+                    return null;
+                var argument = operation.Arguments.FirstOrDefault(static a => a.Parameter?.Name == "name");
+                if (argument?.Value.ConstantValue is not { HasValue: true, Value: string name })
+                    return null;
+                names.Add(name);
+            }
+        }
+        return names.Count == 0 ? null : names;
+    }
+
+    private static bool IsRouteNaming(ISymbol symbol, INamedTypeSymbol? naming, INamedTypeSymbol? scoped)
+    {
+        if (symbol is not IMethodSymbol method)
+            return false;
+        var type = (method.ReducedFrom ?? method).OriginalDefinition.ContainingType;
+        return SymbolEqualityComparer.Default.Equals(type, naming) || SymbolEqualityComparer.Default.Equals(type, scoped);
+    }
+
+    private static bool ReferencesMayNameRoutes(CSharpCompilation compilation, CancellationToken cancellationToken)
+    {
+        foreach (var assembly in compilation.SourceModule.ReferencedAssemblySymbols)
+        {
+            // LaraNet's own assemblies define routing but map no application routes.
+            if (assembly.Identity.Name is "LaraNet.Core" or "LaraNet.Data")
+                continue;
+            if (!assembly.Modules.Any(static m => m.ReferencedAssemblies.Any(static r => r.Name == "LaraNet.Core")))
+                continue;
+            if (MayNameRoutes(assembly.GlobalNamespace, cancellationToken))
+                return true;
+        }
+        return false;
+    }
+
+    private static bool MayNameRoutes(INamespaceSymbol ns, CancellationToken cancellationToken)
+    {
+        foreach (var member in ns.GetMembers())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (member is INamespaceSymbol child ? MayNameRoutes(child, cancellationToken) : member is INamedTypeSymbol type && TypeMayNameRoutes(type))
+                return true;
+        }
+        return false;
+    }
+
+    private static bool TypeMayNameRoutes(INamedTypeSymbol type)
+    {
+        if (type.DeclaredAccessibility != Accessibility.Public)
+            return false;
+        if (type.AllInterfaces.Any(static i => IsRoutingType(i)))
+            return true;
+        foreach (var member in type.GetMembers())
+        {
+            if (member is IMethodSymbol method && (IsRoutingType(method.ReturnType) || method.Parameters.Any(static p => IsRoutingType(p.Type))))
+                return true;
+            if (member is INamedTypeSymbol nested && TypeMayNameRoutes(nested))
+                return true;
+        }
+        return false;
+    }
+
+    private static bool IsRoutingType(ITypeSymbol type)
+    {
+        if (type is INamedTypeSymbol { IsGenericType: true } generic && generic.TypeArguments.Any(IsRoutingType))
+            return true;
+        var ns = type.ContainingNamespace?.ToDisplayString();
+        return ns is "LaraNet.Core.Routing" or "LaraNet.Core.Hosting";
+    }
+
+    /// <summary>LN110 for <c>route("literal", ...)</c> in a template when no route has that name.</summary>
+    private static void CheckRoutes(GeneratedTemplate template, SyntaxTree tree, SemanticModel model, HashSet<string> names, List<TemplateDiagnostic> findings, CancellationToken cancellationToken)
+    {
+        foreach (var invocation in tree.GetRoot(cancellationToken).DescendantNodes().OfType<InvocationExpressionSyntax>())
+        {
+            if (invocation.Expression is not IdentifierNameSyntax { Identifier.ValueText: "route" } || invocation.ArgumentList.Arguments.Count == 0)
+                continue;
+            if (invocation.ArgumentList.Arguments[0].Expression is not LiteralExpressionSyntax literal || !literal.IsKind(SyntaxKind.StringLiteralExpression))
+                continue;
+            // Only the template helper: a method of the application's own named route() is its business.
+            if (model.GetSymbolInfo(invocation, cancellationToken).Symbol is not IMethodSymbol { Name: "route" } helper ||
+                helper.ContainingType.ToDisplayString() != TemplateTypeName)
+                continue;
+            var name = literal.Token.ValueText;
+            if (names.Contains(name))
+                continue;
+            var mapped = tree.GetMappedLineSpan(literal.Span, cancellationToken);
+            if (!mapped.HasMappedPath || !string.Equals(mapped.Path, template.Path, StringComparison.Ordinal))
+                continue;
+            var text = SourceText.From(template.Text);
+            var span = ToTextSpan(text, mapped.Span);
+            var known = string.Join(", ", names.OrderBy(static n => n, StringComparer.Ordinal).Take(12));
+            findings.Add(new TemplateDiagnostic(ViewDiagnosticKind.UnknownRoute, template.Path, span.Start, span.Length, mapped.Span,
+                $"No route is named '{name}'. Name it with .Name(\"{name}\") where the route is mapped. Named routes: {known}{(names.Count > 12 ? ", ..." : string.Empty)}"));
+        }
     }
 
     private static bool ReceiverIsPartial(SemanticModel model, SyntaxTree tree, TextSpan span, CancellationToken cancellationToken)

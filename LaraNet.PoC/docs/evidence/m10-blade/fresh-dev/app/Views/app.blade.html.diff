@@ -1,0 +1,11 @@
+--- PoC.App/Views/layouts/app.blade.html
++++ PoC.App/Views/layouts/app.blade.html
+@@ -10,7 +10,7 @@
+ </head>
+ <body>
+ <nav>
+-<a href="{{ route("home") }}">Home</a> <a href="/posts">Posts</a>
++<a href="{{ route("home") }}">Home</a> <a href="/posts">Posts</a> <a href="{{ route("feedback.create") }}">Report a problem</a>
+ @auth
+ <a href="/posts/create">New draft</a> <span class="user" data-user-id="{{ user<AuthenticatedAuthor>()!.IdText }}">{{ user<AuthenticatedAuthor>()!.Name }}</span>
+ <form method="post" action="{{ route("logout") }}" class="inline">@csrf<button type="submit">Sign out</button></form>

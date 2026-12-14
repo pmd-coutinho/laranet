@@ -43,6 +43,10 @@ public sealed class UrlGenerator
             if (index < 0 || string.IsNullOrEmpty(values[index].Value))
                 throw new InvalidOperationException($"Route '{name}' ({endpoint.Template}) needs a value for '{key}'.");
             used[index] = true;
+            // A path segment that is "." or ".." (or %2E, %2E%2E: URL parsers decode those as dots too) is removed by
+            // the browser with the segment before it, so the link would go to another route.
+            if (values[index].Value is "." or "..")
+                throw new ArgumentException($"Route '{name}' ({endpoint.Template}): '{key}' is \"{values[index].Value}\", a dot segment that browsers remove from a URL path.", nameof(values));
             path.Append(Uri.EscapeDataString(values[index].Value!));
             template = template[(close + 1)..];
         }

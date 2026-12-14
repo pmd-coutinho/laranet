@@ -89,6 +89,9 @@ public sealed class AppServiceProvider : LaraNet.Core.DependencyInjection.Servic
         // M9: the web group. API routes never resolve any of it.
         services.AddWeb(options => options.KeysDirectory = Environment.GetEnvironmentVariable("LARANET_KEYS_DIRECTORY"));
         services.AddSessionUsers<SessionAuthors>();
+        // M10: the pages and error pages are Blade-style views; @can runs the policies for the session author.
+        services.AddViewUser<AuthenticatedAuthor>();
+        services.Replace(ServiceDescriptor.Singleton<IHtmlErrorPages, PoC.App.App.Http.Views.ViewErrorPages>());
         if (_sessionStore == "database")
             services.AddPostgresSessions(static sp => sp.GetRequiredService<Npgsql.NpgsqlDataSource>());
         var publicDirectory = Path.Combine(AppContext.BaseDirectory, "public");

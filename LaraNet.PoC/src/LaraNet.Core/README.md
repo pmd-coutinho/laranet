@@ -631,9 +631,9 @@ router.Web().Group(web =>
 
 ### HTML responses and error pages
 
-`Response.Html(html, status)` returns `text/html; charset=utf-8`. LaraNet has no view engine yet (M10); encode every value with `Html.Encode`. `Html.CsrfField(request)` and `Html.MethodField("PUT")` write the hidden `_token` and `_method` fields.
+Pages are normally [views](#server-rendered-views): `Views_Posts_Index.Render(request, model)`. For a small hand-written page, `Response.Html(html, status)` returns `text/html; charset=utf-8`; encode every value with `Html.Encode`. `Html.CsrfField(request)` and `Html.MethodField("PUT")` write the hidden `_token` and `_method` fields.
 
-On web routes `RenderWebErrors` turns an error response (status 400 or above that is not already HTML) into an HTML page, and an unhandled exception into a 500 page with an `X-Correlation-Id`. The 500 page never shows the exception message. It keeps the JSON response when the request expects JSON (`Accept: application/json`, or an `X-Requested-With: XMLHttpRequest` request without a specific `Accept`), as Laravel's `expectsJson()` does. Register your own `IHtmlErrorPages` to change the pages. A request that matches no route gets an HTML 404 only when the app has web routes and the request is a `GET` or `HEAD` that accepts `text/html`; API clients still get the plain-text `404 Not Found`.
+On web routes `RenderWebErrors` turns an error response (status 400 or above that is not already HTML) into an HTML page, and an unhandled exception into a 500 page with an `X-Correlation-Id`. The 500 page never shows the exception message. It keeps the JSON response when the request expects JSON (`Accept: application/json`, or an `X-Requested-With: XMLHttpRequest` request without a specific `Accept`), as Laravel's `expectsJson()` does. Register your own `IHtmlErrorPages` to change the pages, for example to render them with a view (see [Error pages](../../docs/views/blade-dialect.md#error-pages) in the dialect specification). A request that matches no route gets an HTML 404 only when the app has web routes and the request is a `GET` or `HEAD` that accepts `text/html`; API clients still get the plain-text `404 Not Found`.
 
 ### Sessions
 
@@ -751,25 +751,55 @@ Alternatively, add `<InternalsVisibleTo Include="MyApi.Tests" />` to the applica
 
 A trimmed self-contained publish (`-p:PublishTrimmed=true`) of the M6 issue tracker builds with no trim warnings and passes its HTTP contract. Core is marked trimmable and annotated: `Response.Json<T>(T, int)` and `Request.JsonAsync<T>` without a `JsonTypeInfo` use reflection and warn under trimming, so pass generated metadata (`AppJsonContext.Default.X`) instead. A Native AOT publish (`-p:PublishAot=true`, linux-x64) of the same sample also builds with no warnings and passes the contract. It starts in about 16 ms and is a single 9 MB file. Publishing needs a native toolchain (clang and `objcopy`), and the binary needs a glibc at least as new as the one it was linked against. A binary linked on NixOS also records a Nix store loader path. LaraNet.Data does not make EF Core AOT-ready: an EF Core application needs a compiled model and must not run migrations from the AOT binary.
 
-## Server-rendered views (preview)
+## Server-rendered views
 
-Templates in `Views/**/*.blade.html` use Blade's syntax with C# expressions. The generator in this package compiles each one to a class, so a typo in a view fails the build with a diagnostic at the template's line (`LN100`–`LN109`). Rendering writes into the response pipe and sends the page once it has fully rendered, so a failing template gives an empty 500, never half a page. `{{ }}` encodes by default, and the generator refuses output it cannot make safe, such as `{{ }}` in an unquoted attribute value. Views work with Native AOT.
+Templates in `Views/**/*.blade.html` use Blade's syntax with C# expressions. The generator in this package compiles each one to a class, so a typo in a view fails the build with a diagnostic at the template's line (`LN100`–`LN110`), including an unknown model member, component or route name. `{{ }}` encodes by default, and the generator refuses output it cannot make safe, such as `{{ }}` in an unquoted attribute value. Views use no reflection and work with Native AOT.
+
+An application project references the package (or, inside this repository, imports `buildTransitive/LaraNet.Core.targets`, as `src/PoC.App/PoC.App.csproj` does). Each file becomes a class named after its path: `Views/posts/index.blade.html` is `Views_Posts_Index` in the project's root namespace.
 
 ```blade
-{{-- Views/posts/index.blade.html --}}
-@model(PostListPage)
-@extends('layouts.app')
+{{-- Views/layouts/app.blade.html --}}
+<!DOCTYPE html>
+<html lang="en">
+<head><title>@yield('title')</title>@vite('resources/js/app.js')</head>
+<body>
+<nav>
+@auth
+    <span>{{ user<Author>()!.Name }}</span>
+    <form method="post" action="{{ route("logout") }}">@csrf<button>Sign out</button></form>
+@else
+    <a href="{{ route("login") }}">Sign in</a>
+@endauth
+</nav>
+@if (session("status") is { } status)<p role="status">{{ status }}</p>@endif
+@yield('content')
+</body>
+</html>
+```
 
+```blade
+{{-- Views/posts/create.blade.html --}}
+@model(NewPostPage)
+@extends('layouts.app')
+@section('title', "New post")
 @section('content')
-    @foreach (var post in Model.Posts)
-        <x-post-card :post="post" class="mb-2" />
-    @endforeach
+<form method="post" action="{{ route("posts.store") }}">
+    @csrf
+    <x-field name="title" label="Title" />
+    @error('title')<p class="error">{{ message }}</p>@enderror
+    <button type="submit">Create</button>
+</form>
 @endsection
 ```
 
 ```csharp
-[Get("/posts")]
-public Response Index() => Views_Posts_Index.Render(new PostListPage(...));
+// On a web route (router.Web()): render with the request, like Laravel's view().
+[Get("/posts/create")]
+public Response Create(Request request) => Views_Posts_Create.Render(request, new NewPostPage());
 ```
 
-The [dialect specification](../../docs/views/blade-dialect.md) lists every directive, the component rules and the Blade features left out. Forms, CSRF, `old()`, `route()` and `@auth` arrive with browser support.
+`Render(request, model)` (or `request.View(template)`) renders the page inside the route's middleware and returns it as an HTML response. That is what gives `@csrf`, `@error`, `old()`, `session()`, `route()`, `@auth`, `@can` and `@vite` the request's session, user, routes and assets, and it turns an exception in a template into the web group's 500 page. `Render(model)` without a request is for pages that need none of these: a view that uses one, itself or through its layout, partials or components, has it marked obsolete-as-error, and tests render it with `ViewRenderer.RenderToString`. `@can` needs `services.AddViewUser<TUser>()` with your session user type; `@vite` needs `services.AddVite(...)`. To render the HTML error pages (403, 404, 419, 500, ...) with a view, register an `IHtmlErrorPages` that calls your error view with `ErrorPage.For(status, message)`.
+
+Under `dotnet watch`, a template edit appears in the running app in under half a second, without a restart.
+
+The [dialect specification](../../docs/views/blade-dialect.md) lists every directive, the component rules, where output may go, the build errors and the Blade features left out. The publishing app's views in `src/PoC.App/Views/` are a complete example: a layout, components for form fields and the flash message, forms with validation errors and old input, and the error pages.

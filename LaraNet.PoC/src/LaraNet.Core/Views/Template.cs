@@ -15,11 +15,34 @@ namespace LaraNet.Core.Views;
 /// </remarks>
 public abstract class Template
 {
+    // The context of the render running on this thread, for the template helpers below. Rendering is synchronous
+    // (sections and slots run inside the render that defines them), so a thread-static is exact; Execute restores
+    // the previous value, so a view rendered from inside another render (RenderToString in a model) nests.
+    [ThreadStatic]
+    private static ViewContext? t_current;
+
     /// <summary>Renders this template, and its layout if it has one, into <paramref name="context"/>.</summary>
     public void Execute(ViewContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        ExecuteCore(context);
+        var previous = t_current;
+        t_current = context;
+        // A component does not see the @error message of the template that calls it, as in Blade; its slots set
+        // the caller's message again while they run (the generator captures it at the call).
+        var component = this is ComponentTemplate;
+        var callerError = context.ErrorMessage;
+        if (component)
+            context.ErrorMessage = null;
+        try
+        {
+            ExecuteCore(context);
+        }
+        finally
+        {
+            t_current = previous;
+            if (component)
+                context.ErrorMessage = callerError;
+        }
     }
 
     /// <summary>
@@ -33,7 +56,7 @@ public abstract class Template
         var writer = response.BodyWriter;
         using (var context = new ViewContext(writer))
         {
-            ExecuteCore(context);
+            Execute(context);
             context.Complete();
         }
         var flush = writer.FlushAsync(cancellationToken);
@@ -43,6 +66,31 @@ public abstract class Template
     /// <summary>The generated template body.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     protected abstract void ExecuteCore(ViewContext context);
+
+    // Template helpers, Laravel's names. They are members, not locals of the generated method, so a template local
+    // with the same name (@foreach (var user in Model.Users)) shadows the helper instead of failing to compile.
+#pragma warning disable IDE1006 // Laravel's lower-case helper names are the point.
+    private static ViewEnvironment CurrentEnvironment
+        => (t_current ?? throw new InvalidOperationException("Template helpers such as old() and route() work only while a template renders.")).Environment;
+
+    /// <summary>
+    /// <c>old("field")</c>: the value the user submitted before a failed validation redirected back, else
+    /// <paramref name="fallback"/>.
+    /// </summary>
+    protected static string? old(string field, string? fallback = null) => CurrentEnvironment.Old(field, fallback);
+
+    /// <summary><c>route("posts.edit", ("post", slug))</c>: the URL of a named route.</summary>
+    protected static string route(string name, params (string Name, object? Value)[] values) => CurrentEnvironment.Route(name, values);
+
+    /// <summary><c>session("status")</c>: a session value, such as a flash message.</summary>
+    protected static string? session(string key) => CurrentEnvironment.Session(key);
+
+    /// <summary><c>user&lt;Author&gt;()</c>: the signed-in user as <typeparamref name="TUser"/>, or null.</summary>
+    protected static TUser? user<TUser>() where TUser : class => CurrentEnvironment.User as TUser;
+
+    /// <summary>Inside <c>@error('field') ... @enderror</c>: the field's first error. Empty elsewhere.</summary>
+    protected static string message => t_current?.ErrorMessage ?? string.Empty;
+#pragma warning restore IDE1006
 }
 
 /// <summary>A view: a template with a typed model, declared with <c>@model(Type)</c>.</summary>

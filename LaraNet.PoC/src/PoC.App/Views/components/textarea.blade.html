@@ -1,0 +1,4 @@
+{{-- A labelled textarea with old input and the field's first error. --}}
+@props(string name, string label, string? value = null)
+<label>{{ label }} <textarea name="{{ name }}" {{ Attributes }}>{{ old(name, value) }}</textarea></label>
+@error(name)<p class="error" data-field="{{ name }}">{{ message }}</p>@enderror

@@ -27,13 +27,55 @@ public sealed class ViewContext : IDisposable
 
     /// <summary>Creates a context that writes to <paramref name="output"/>, for example a response's <c>BodyWriter</c>.</summary>
     public ViewContext(IBufferWriter<byte> output)
+        : this(output, null)
+    {
+    }
+
+    /// <summary>
+    /// Creates a context that writes to <paramref name="output"/> and reads the request through
+    /// <paramref name="environment"/> (<c>@csrf</c>, <c>old()</c>, <c>@error</c>, <c>@auth</c>, <c>route()</c>, <c>@vite</c>).
+    /// </summary>
+    public ViewContext(IBufferWriter<byte> output, ViewEnvironment? environment)
     {
         _output = output ?? throw new ArgumentNullException(nameof(output));
         Writer = new HtmlWriter(output);
+        Environment = environment ?? ViewEnvironment.None;
     }
 
     /// <summary>The writer generated templates write to.</summary>
     public HtmlWriter Writer { get; }
+
+    /// <summary>The request the view renders for, or <see cref="ViewEnvironment.None"/>.</summary>
+    public ViewEnvironment Environment { get; }
+
+    /// <summary>The message of the innermost <c>@error</c> block being rendered; set and restored by generated code.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public string? ErrorMessage { get; set; }
+
+    /// <summary><c>@csrf</c>: the hidden <c>_token</c> field, with the session's token encoded.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public void WriteCsrfField()
+    {
+        var token = Environment.CsrfToken;
+        Writer.WriteLiteral("<input type=\"hidden\" name=\"_token\" value=\""u8);
+        Writer.Write(token);
+        Writer.WriteLiteral("\">"u8);
+    }
+
+    /// <summary><c>@vite('resources/js/app.js')</c>: the entry points' tags, built by the Vite integration from its manifest.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public void WriteVite(params string[] entries)
+    {
+        // The tags are trusted markup from the manifest, written raw, so they cannot go into an attribute value
+        // (a section with @vite yielded into title="..."): encoding them would break them, writing them raw would
+        // end the attribute.
+        if (Writer.InAttributeValue)
+        {
+            throw new InvalidOperationException(
+                "@vite writes <script> and <link> elements, but this content is being written inside an attribute value (through @yield, @include, @parent or a slot placed in a quoted attribute). Put @vite in text, in <head>.");
+        }
+        Writer.WriteRaw(Environment.ViteTags(entries));
+    }
 
     /// <summary>True when a view or layout defined the section.</summary>
     public bool HasSection(string name) => _sections?.ContainsKey(name) == true;

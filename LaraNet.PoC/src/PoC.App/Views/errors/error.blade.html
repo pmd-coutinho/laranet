@@ -1,0 +1,17 @@
+{{--
+  Every HTML error page of the web group: 403, 404, 419, 413, 500 and the rest. It does not use the app layout: a 404
+  for an unmatched URL runs outside the web group (no session), and a 500 must render even when the layout is broken.
+--}}
+@model(ErrorPage)
+@use(LaraNet.Core.Web)
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>{{ Model.StatusCode }} {{ Model.Title }}</title><link rel="stylesheet" href="/css/app.css"></head>
+<body>
+<main class="error-page">
+<h1>{{ Model.StatusCode }} | {{ Model.Title }}</h1>
+<p>{{ Model.Message }}</p>
+<p><a href="/">Home</a></p>
+</main>
+</body>
+</html>

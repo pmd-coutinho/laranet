@@ -1,0 +1,11 @@
+@extends('layouts.app')
+@section('title', "New draft")
+@section('content')
+<form method="post" action="{{ route("posts.store") }}">
+@csrf
+<x-field name="slug" label="Slug" />
+<x-field name="title" label="Title" />
+<x-textarea name="body" label="Body" />
+<button type="submit">Create draft</button>
+</form>
+@endsection

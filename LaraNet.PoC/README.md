@@ -82,6 +82,7 @@ The sample app also serves browser pages ([WebRoutes.cs](src/PoC.App/Routes/WebR
 - Sessions live in PostgreSQL when a connection string is given (run `--migrate` once for the `laranet_sessions` table) and in the encrypted cookie otherwise. Choose with `--session-store cookie|database` or `LARANET_SESSION_STORE`.
 - Cookie keys are in memory unless `LARANET_KEYS_DIRECTORY` names a directory, so sessions end when the process restarts.
 - Static files come from `src/PoC.App/public`.
+- The pages are Blade-style views in [`src/PoC.App/Views`](src/PoC.App/Views): `layouts/app` (navigation, signed-in author, flash message), components `field`, `textarea` and `flash`, the pages under `pages/`, and `errors/error` for every HTML error page. Controllers return `Views_Pages_Posts_Index.Render(request, model)`. View models are in [`ViewModels.cs`](src/PoC.App/App/Http/Views/ViewModels.cs). See [Server-rendered views](src/LaraNet.Core/README.md#server-rendered-views) and the [dialect specification](docs/views/blade-dialect.md). For a fast loop, run `dotnet watch --project src/PoC.App` (Debug): template edits show without a restart.
 
 ## Validating draft requests
 

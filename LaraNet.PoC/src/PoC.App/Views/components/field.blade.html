@@ -1,0 +1,4 @@
+{{-- A labelled input that shows the old input after a failed submit, and the field's first error. --}}
+@props(string name, string label, string? value = null, string type = "text")
+<label>{{ label }} <input type="{{ type }}" name="{{ name }}" value="{{ type == "password" ? null : old(name, value) }}" {{ Attributes }}></label>
+@error(name)<p class="error" data-field="{{ name }}">{{ message }}</p>@enderror

@@ -1,6 +1,6 @@
 # LaraNet Blade dialect
 
-14 December 2026, revised after the [phase 1 review](../evidence/m10-review/phase1-findings.md) · M10 phase 1 · Status: implemented for the directives marked **phase 1**. The directives marked **phase 2** need browser support (M9) and are build errors until then.
+14 December 2026, revised after the [phase 1 review](../evidence/m10-review/phase1-findings.md) · M10 phases 1 and 2 · Status: implemented. Phase 2 added the browser directives (forms, CSRF, validation errors, old input, flash, named routes, the signed-in user, policies, Vite) on top of M9's browser support.
 
 LaraNet views use Blade's syntax with C# expressions in place of PHP. The source generator compiles each template to a C# class at build time, so a typo in a view fails the build instead of a request. Rendering writes UTF-8 into the response's `PipeWriter` and sends the page when it has fully rendered. It encodes HTML by default and uses no reflection, so views work with trimming and Native AOT.
 
@@ -22,30 +22,58 @@ The package's `buildTransitive/LaraNet.Core.targets` adds every `Views/**/*.blad
 ### Rendering a view
 
 ```csharp
-// A controller action or route handler
-return Views_Posts_Index.Render(new PostListPage(...));          // 200, text/html; charset=utf-8
-return Views_Errors_NotFound.Render(model, statusCode: 404);
+// A web route (in router.Web()): Laravel's view()
+[Get("/posts")]
+public Response Index(Request request) => Views_Posts_Index.Render(request, new PostListPage(...)); // 200, text/html; charset=utf-8
+return Views_Errors_Error.Render(request, ErrorPage.For(404, null), statusCode: 404);
+return request.View(new Views_Posts_Index(page));                 // the same, from a view instance
 
-// Tests, e-mail bodies
+// No request: tests, e-mail bodies
+return Views_Posts_Index.Render(new PostListPage(...));
 string html = ViewRenderer.RenderToString(new Views_Posts_Index(page));
 ViewRenderer.Render(new Views_Posts_Index(page), bufferWriter);
 ```
 
-`Render` returns a `Response`. The kernel writes it inside the request scope, after middleware, by running the template into the response body. A view without `@model` gets `Render(int statusCode = 200)`.
+Each generated class has both `Render(request, model, statusCode = 200)` and `Render(model, statusCode = 200)`; a view without `@model` has them without the model. Use the overload with the request on web routes: it is what gives the [browser directives](#forms-sessions-and-the-signed-in-user) their CSRF token, old input, errors, flash values, user, routes and Vite tags. It renders the view inside the route's middleware into a pooled buffer and returns the HTML response, so:
+
+- an exception in the template becomes the web group's 500 page (with an `X-Correlation-Id`), never part of a page;
+- the session is read before `StartSession` saves it, so a flash value is shown once and then gone.
+
+`Render(model)` without a request writes the template into the response body when the kernel writes the response, with no copy. That is after the web middleware, where a failure has no HTML 500 page. So a view that reads the request (`@csrf`, `@error`, `@auth`, `@guest`, `@can`, `@cannot`, `@vite`, or a call of `old`, `route`, `session` or `user`), itself or through its layout, an `@include` or a component, has no usable `Render(model)`: calling it is compile error CS0619, whose message names the view that reads the request and says to use `Render(request, ...)`. The check finds a helper call in the C# tokens (not in strings or comments), so a local delegate named `old` counts too; such a view then needs the request, it is never rendered wrongly. For a view that reads the request, use `ViewRenderer.RenderToString(new Views_X(model))` in tests and e-mail bodies. There, `old()` returns its fallback, `session()`, `@error` and `user<T>()` find nothing, `@auth` and `@can` are false, and `@csrf`, `route()` and `@vite` throw `InvalidOperationException` with a message that says to use `request.View(...)`.
+
+### Error pages
+
+M9's web group renders an HTML page for every error response (400 and above) and every exception: `IHtmlErrorPages.Render(status, request, message)`. To render them with a view, implement it and replace the default:
+
+```csharp
+public sealed class ViewErrorPages : IHtmlErrorPages
+{
+    public Response Render(int statusCode, Request request, string? message)
+        => Views_Errors_Error.Render(request, ErrorPage.For(statusCode, message), statusCode);
+}
+
+services.Replace(ServiceDescriptor.Singleton<IHtmlErrorPages, ViewErrorPages>());   // after services.AddWeb()
+```
+
+`ErrorPage` has `StatusCode`, `Title` ("Forbidden", "Page Expired", ...) and `Message`. For a 500 the message is always "Something went wrong on our side.", whatever the exception said. Keep the error view free of the app layout's session and auth: a 404 for a URL that matches no route is rendered outside the web group, without a session, and a 500 must still render when the layout itself is what failed.
+
+### Development loop
+
+Under `dotnet watch`, a template edit is applied to the running app by hot reload: about 0.1–0.5 s from saving the file to the new page, with no restart. In a Debug build the generator writes the template's text as string literals, because hot reload cannot apply a second edit of a UTF-8 literal; Release builds write UTF-8 literals. A change to a C# method body (a controller, a value in a model) is also hot reloaded. A change that hot reload cannot apply, such as a new property on a view model, restarts the app (about 8 s in the publishing app). `dotnet watch` asks before it restarts; set `DOTNET_WATCH_RESTART_ON_RUDE_EDIT=1` to restart without asking.
 
 A view instance holds only its model: the render state, including `loop`, is local to each render. A view or its `Response` can be cached and rendered by several requests at once.
 
 ### Editor support
 
-| Editor | Highlighting of `.blade.html` | Notes |
+| Editor | Highlighting of `.blade.html` | How it was checked |
 |---|---|---|
 | Any editor, no setup | HTML | Directives and `{{ }}` show as plain text inside HTML. |
-| VS Code with a Blade extension, for example *Laravel Blade Snippets* | Blade, after mapping the extension: `"files.associations": { "*.blade.html": "blade" }` | The extensions register only `*.blade.php`. Expressions are highlighted as PHP, which mostly works for C# member access and calls. |
-| PhpStorm (Blade plugin) | Blade, after adding `*.blade.html` to the Blade file type | Same caveat on expressions. |
-| Rider, Visual Studio | HTML only | Neither has Blade support. Rider cannot install the PhpStorm Blade plugin. |
-| Neovim with `tree-sitter-blade` | Blade, after `vim.filetype.add({ pattern = { ['.*%.blade%.html'] = 'blade' } })` | |
+| VS Code 1.150 with *Laravel Blade Snippets* (`onecentlin.laravel-blade` 1.38) or *Laravel Blade formatter and syntax* (`amirmarmul.laravel-blade-vscode` 2.0.4) | Blade, after one setting: `"files.associations": { "*.blade.html": "blade" }` | **Verified**: both extensions register the language `blade` for `*.blade.php` only, so the setting is needed. Tokenizing the publishing app's views with each extension's own grammar gives Blade scopes to every directive used (`@extends`, `@section`, `@csrf`, `@method`, `@error`, `@auth`, `@can`, `@props`, `@yield`, `@stack`, and `@model` and `@use` as unknown directives), to `{{ }}` and to `{{-- --}}`. Expressions are tokenized as PHP: member access and calls look right; generics (`user<Author>()`) and `:prop="..."` values on component tags do not. |
+| PhpStorm (Blade plugin) | Blade, after adding `*.blade.html` to the Blade file type | From the documentation; not installed on the development machine. Same caveat on expressions. |
+| Rider 2026.2, Visual Studio | HTML only | Rider checked: no Blade or PHP plugin is bundled, and the PhpStorm Blade plugin does not install in Rider. Visual Studio from the documentation. |
+| Neovim with `tree-sitter-blade` | Blade, after `vim.filetype.add({ pattern = { ['.*%.blade%.html'] = 'blade' } })` | The setting checked: Neovim gives `.blade.html` the filetype `html` by default and `blade` with it. The parser itself was not installed on the development machine. |
 
-None of these was verified on the development machine: it has no Blade extension installed. The rows come from each tool's documentation. Phase 2 checks them while measuring the developer loop. Go-to-definition from a template to C# does not exist in any editor. The `#line` mapping does make compiler errors and stack traces point at the template.
+Go-to-definition from a template to C# does not exist in any editor. The `#line` mapping does make compiler errors and stack traces point at the template, and `dotnet build` prints them at the template's file, line and column, which editors with a build task can follow.
 
 `.blade.php` was rejected: it would give Blade highlighting with no setup, but it marks the files as PHP, so PHP tooling, linters and GitHub's language statistics would treat C# templates as PHP.
 
@@ -66,6 +94,7 @@ None of these was verified on the development machine: it has no Blade extension
 
 - A `//` comment is LN100: it would comment out the generated code after it. `/* */` comments are allowed, and a `}}` or `)` inside one does not end the echo.
 - Names starting with `__` are reserved for the generated code (`__w`, `__ctx`), and using one is LN100. Template code therefore cannot reach the writer, so `{!! !!}` stays the only raw output.
+- A string takes double quotes, as in C#: Blade's `old('email')` is a character literal with too many characters, and `old('e')` is a character. Both are LN100 at the quote, with a message that says to write `old("email")`. Directive names such as `@error('email')`, `@section('title')` and `@vite('resources/js/app.js')` keep Blade's single quotes, because the generator reads them, not the C# compiler.
 
 ### Where output may go
 
@@ -266,7 +295,7 @@ A component is a template under `Views/components/`. It declares its props:
 | Named slots | Declare a `Slot?` prop, fill it with `<x-slot:name>...</x-slot>` or `<x-slot name="name">`. A slot can carry attributes: `<x-slot:footer class="muted">` is `footer.Attributes`. An unknown slot is LN105. |
 | Nesting | Components can contain components. A slot renders lazily each time the component writes it. |
 
-The names `Attributes`, `Slot`, `Model`, `loop` and `Execute` cannot be props.
+The names `Attributes`, `Slot`, `Model`, `loop` and `Execute` cannot be props, nor the helper names `old`, `route`, `session`, `user` and `message`.
 
 ## Helpers
 
@@ -281,6 +310,53 @@ The names `Attributes`, `Slot`, `Model`, `loop` and `Execute` cannot be props.
 `@class`, `@style` and the boolean helpers go between a tag's attributes; anywhere else they are LN109 (see [Where output may go](#where-output-may-go)).
 
 `@json` escapes `<`, `>`, `&`, quotes and non-ASCII inside strings as `\uXXXX`, so in a `<script>` element its output cannot close the element. The quotes that delimit JSON strings are literal, so inside a quoted attribute value (`x-data="{ user: @json(...) }"`) the generator HTML-encodes the JSON as well; in an unquoted value or between attributes `@json` is LN109. See [Where output may go](#where-output-may-go).
+
+## Forms, sessions and the signed-in user
+
+These read the request through M9's web group: render the view with `Render(request, ...)` or `request.View(...)` (see [Rendering a view](#rendering-a-view)).
+
+| Syntax | Behavior |
+|---|---|
+| `@csrf` | `<input type="hidden" name="_token" value="...">` with the session's CSRF token, which M9's `VerifyCsrfToken` checks on every POST, PUT, PATCH and DELETE (419 otherwise). |
+| `@method('PUT')` | `<input type="hidden" name="_method" value="PUT">`. `PUT`, `PATCH` or `DELETE`, in any case; anything else is LN100, since a form can only send GET and POST. |
+| `@error('field')` ... `@else` ... `@enderror` | The first validation error of the field, as `message` inside the block. The field is a quoted name or a C# string expression (`@error(name)` in a component). `@error` blocks nest: each sees its own field's message, and the outer message is back after the inner `@enderror`. A section or slot written inside the block sees that block's message wherever it is rendered. A component's own template does not see its caller's message, as in Blade, and its slots always show the caller's message, not the component's. An `@include` sees the message of the block it is in. Outside every `@error`, `message` is empty. |
+| `old("field")`, `old("field", fallback)` | The value the user submitted before a failed validation redirected back; otherwise `fallback` (or `null`). Use it in `value="{{ old("title", Model.Title) }}"` and in `<textarea>{{ old("body", Model.Body) }}</textarea>`. M9 never keeps passwords as old input. |
+| `session("key")` | A session value, typically a flash message from `.With(request, "status", "Saved.")`: `@if (session("status") is { } status)<p>{{ status }}</p>@endif`. |
+| `route("name")`, `route("posts.edit", ("post", post.Slug))` | The URL of a named route (M9's `UrlGenerator`), with each `(name, value)` filling a route parameter or else the query string, URL-escaped. A parameter value of `.` or `..` throws `ArgumentException`: the browser would remove that path segment and go to another URL. A literal name that no route in the project has is LN110 at the template. |
+| `user<TUser>()` | The signed-in user as `TUser`, or `null` for a guest or another type. |
+| `@auth` ... `@else` ... `@endauth`, `@guest` ... `@endguest` | Whether a user is signed in (M9's session user). |
+| `@can("ability", resource)` ... `@else` ... `@endcan`, `@cannot(...)` ... `@endcannot` | Runs the application's policy for the signed-in user, as `[Can]` does on an action. A guest cannot. Needs `services.AddViewUser<TUser>()`, with the user type the `ISessionUserProvider` returns; without it `@can` throws and says so. |
+| `@vite('resources/js/app.js')`, `@vite(['resources/css/app.css', 'resources/js/app.js'])` | M9's Vite tags: the dev server's client and entries while `public/hot` exists, otherwise the built files from the manifest (CSS as `<link rel="stylesheet">`, imports as `modulepreload`). Needs `services.AddVite(...)`. |
+
+`@csrf`, `@method` and `@vite` write elements, so they are only allowed in text (LN109 inside a tag, an attribute value, a comment, `<script>`, `<style>`, `<textarea>` or `<title>`). Inside a section, partial or slot that is then written into a quoted attribute, `@vite` throws `InvalidOperationException` at render, as `@stack` does; `@csrf` and `@method` are encoded there. The other helpers are C# expressions, so they go anywhere `{{ }}` does and are encoded the same way.
+
+`old`, `route`, `session`, `user` and `message` are members of the generated class, like `Model`. A local of the same name hides the helper, as in any C# method: `@foreach (var user in Model.Users)` works, and `user` in the loop is the loop variable. A prop with one of these names is LN100, because a prop is a property of the same class and would hide the helper in the whole template.
+
+A form with old input and errors, as a component:
+
+```blade
+{{-- Views/components/field.blade.html --}}
+@props(string name, string label, string? value = null, string type = "text")
+<label>{{ label }} <input type="{{ type }}" name="{{ name }}" value="{{ type == "password" ? null : old(name, value) }}" {{ Attributes }}></label>
+@error(name)<p class="error" data-field="{{ name }}">{{ message }}</p>@enderror
+```
+
+```blade
+<form method="post" action="{{ route("posts.update", ("post", Model.Slug)) }}">
+    @csrf
+    @method('PUT')
+    <x-field name="title" label="Title" :value="Model.Title" />
+    <label>Status <select name="status">
+        @foreach (var status in Model.Statuses)
+            <option value="{{ status }}" @selected(old("status", Model.Status) == status)>{{ status }}</option>
+        @endforeach
+    </select></label>
+    @error('status')<p class="error">{{ message }}</p>@enderror
+    <button type="submit">Save draft</button>
+</form>
+```
+
+The action that receives the form takes the form request as `[FromBody] UpdatePostRequest form` on a web route. When its `Validate()` returns errors, M9 redirects back to the form with the errors and the old input before the action runs, so the action handles only valid input. A checkbox keeps its old state the same way: `<input type="checkbox" name="notify" value="1" @checked(old("notify") == "1")>`.
 
 ## Build errors
 
@@ -297,7 +373,8 @@ Template errors stop the build with a diagnostic at the template's file, line an
 | LN106 | A directive in the wrong place: `@parent` outside a section, `@break` outside a loop, `@props` in a view, `@model` in a component, content outside sections in a view that `@extends`, a `@section` inside a loop, section, component, slot or push, `@stack` inside `@push`, an `@extends` cycle. |
 | LN107 | Two templates generate the same class name. |
 | LN108 | The `@model` type was not found. |
-| LN109 | Output in a place where encoding cannot make it safe: `{{ }}` in an unquoted attribute value; `@json` in an unquoted value or between attributes; `@yield`, `@show`, `@parent`, `@include` or a slot between attributes or unquoted; `@stack` or a component tag anywhere inside a tag; `@class`, `@style`, `@checked`, `@selected`, `@disabled`, `@readonly` or `@required` anywhere except between a tag's attributes; branches or a loop body that end in a different context; a section, push, component, slot body or template that ends inside a tag, attribute, comment or raw-text element. |
+| LN109 | Output in a place where encoding cannot make it safe: `{{ }}` in an unquoted attribute value; `@json` in an unquoted value or between attributes; `@yield`, `@show`, `@parent`, `@include` or a slot between attributes or unquoted; `@stack` or a component tag anywhere inside a tag; `@class`, `@style`, `@checked`, `@selected`, `@disabled`, `@readonly` or `@required` anywhere except between a tag's attributes; `@csrf`, `@method` or `@vite` anywhere except in text; branches or a loop body that end in a different context; a section, push, component, slot body or template that ends inside a tag, attribute, comment or raw-text element. |
+| LN110 | `route("name")` with a literal name that no `.Name("name")` in the project gives a route. The message lists the named routes. LN110 is never reported for a name that exists, so it is checked only when the project's own code is known to give every name. A name counts from every call that binds to `RouteNaming.Name` or `ScopedRouter.Name`: `r.Get(...).Name("x")`, `RouteNaming.Name(r, "x")`, named arguments and `?.`, including routes mapped only under a condition. Nothing is checked, and a wrong name throws at render, when the project names no route; when a name is not a constant or `Name` is used as a method group; or when a referenced assembly other than LaraNet.Core and LaraNet.Data may map routes (its public API takes or returns a `LaraNet.Core.Routing` or `LaraNet.Core.Hosting` type, or implements a routing interface). Routes named through a helper method of your own, `void Named(IRouter r, string n) => r.Name(n)`, turn the check off too. To turn LN110 off, set `dotnet_diagnostic.LN110.severity = none` in `.editorconfig`. |
 
 Every other C# error in a template expression (a type mismatch, a wrong argument) is reported by the compiler. The `#line` directives place it at the template's file, line and column. Runtime exceptions thrown from a template expression have a stack frame at the template's file and line, for example `at MyApp.Views_Posts_Show.ExecuteCore(ViewContext) in Views/posts/show.blade.html:line 12`.
 
@@ -309,11 +386,10 @@ Using one of these directives is LN101, with the reason in the message.
 
 | Blade feature | Status and reason |
 |---|---|
-| `@csrf`, `@method` | **Phase 2.** Needs M9's CSRF tokens and method spoofing. |
-| `@error` / `@enderror`, `old()` | **Phase 2.** Needs M9's session, validation errors and old input. |
-| `route()` | **Phase 2.** Needs M9's named-route URL generation. Planned as a build-checked route name. |
-| `@auth`, `@guest`, `@can`, `@cannot`, `@canany` | **Phase 2.** Needs M9's session user. |
-| `@vite` | **Phase 2.** Needs M9's Vite manifest support. |
+| `@canany` / `@endcanany` | Left out. Use `@can` with `||` inside one condition, or `@if`. |
+| `@error('field', 'bag')`, `$errors`, named error bags | Left out. M9 keeps one error bag per request; read it with `@error`. |
+| Guards: `@auth('admin')`, `@guest('admin')` | Left out. M9 has one session user. |
+| `csrf_token()`, `csrf_field()`, `method_field()`, `auth()`, `request()` | Left out. Use `@csrf`, `@method`, `user<T>()`, and pass other request values in the view model. |
 | `@php` / `@endphp`, `@inject` | Left out. Templates do not run statements or resolve services: compute values in the view model. This keeps templates readable and testable. |
 | `@switch`, `@case`, `@default` | Left out. Use `@if`/`@elseif` or a C# `switch` expression in `{{ }}`. |
 | `@includeIf`, `@includeFirst` | Left out. Views are checked at build time, so an include cannot be missing. |
@@ -321,7 +397,8 @@ Using one of these directives is LN101, with the reason in the message.
 | `@empty(expression)` as a conditional, `@endempty` | Left out. `@empty` only separates the empty branch of `@forelse`. Use `@if`. |
 | `@once`, `@pushOnce`, `@prependOnce`, `@pushIf`, `@hasstack` | Not yet. Can be added when a page needs them. |
 | `@append`, `@overwrite` (old section endings) | Left out. Use `@endsection` and `@parent`. |
-| `@env`, `@production`, `@session` | Left out. Pass environment- or session-dependent values in the view model. |
+| `@env`, `@production` | Left out. Pass environment-dependent values in the view model. |
+| `@session('key')` | Left out. Use `@if (session("key") is { } value)`. |
 | `@lang`, `@choice`, `__()` | Left out. LaraNet has no localization. |
 | `@dd`, `@dump`, `@fragment`, `@aware`, `@livewire` | Left out. |
 | `@inertia`, `@inertiaHead` | M11. |

@@ -1,0 +1,6 @@
+{{-- A titled box around its slot. Extra attributes (class, ...) are merged onto the box. --}}
+@props(string title)
+<section {{ Attributes.Merge(("class", "panel")) }}>
+<h2 class="panel-title">{{ title }}</h2>
+{{ Slot }}
+</section>

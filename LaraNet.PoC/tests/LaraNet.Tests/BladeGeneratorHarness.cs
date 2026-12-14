@@ -29,14 +29,26 @@ internal static class BladeGeneratorHarness
         }
         """;
 
-    public static CSharpCompilation Compilation(string csharp = DefaultModels) => CSharpCompilation.Create(
+    /// <param name="withTestTypes">Whether the test assembly is referenced, for its view models. It maps routes itself, so
+    /// it turns LN110 off (see <see cref="RunWithoutTestTypes"/>).</param>
+    public static CSharpCompilation Compilation(string csharp = DefaultModels, bool withTestTypes = true) => CSharpCompilation.Create(
         "BladeViews",
         [CSharpSyntaxTree.ParseText(csharp, ParseOptions, path: "/app/Models.cs")],
         AppDomain.CurrentDomain.GetAssemblies()
-            .Where(static a => !a.IsDynamic && !string.IsNullOrEmpty(a.Location))
+            .Where(a => !a.IsDynamic && !string.IsNullOrEmpty(a.Location) && !IsApplication(a, withTestTypes))
             .Select(static a => MetadataReference.CreateFromFile(a.Location))
             .Append(MetadataReference.CreateFromFile(typeof(Template).Assembly.Location)),
-        new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+        // Release, as published apps are: the generator writes UTF-8 literals. A Debug build writes string literals
+        // for hot reload (BladeHotReloadM10Tests).
+        new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable,
+            optimizationLevel: OptimizationLevel.Release));
+
+    // Assemblies that map routes (the PoC app, the tests): a compilation referencing one may take route names from it,
+    // which turns LN110 off (BladeSemanticCheck.RouteNames).
+    private static bool IsApplication(Assembly assembly, bool withTestTypes)
+        => assembly.GetName().Name is not ("LaraNet.Core" or "LaraNet.Data")
+            && !(withTestTypes && assembly == typeof(BladeGeneratorHarness).Assembly)
+            && assembly.GetReferencedAssemblies().Any(static r => r.Name == "LaraNet.Core");
 
     public static ImmutableArray<AdditionalText> Templates(params (string Name, string Text)[] templates)
         => [.. templates.Select(static t => (AdditionalText)new InMemoryText(Root + t.Name.Replace('.', '/') + ".blade.html", t.Text))];
@@ -48,9 +60,15 @@ internal static class BladeGeneratorHarness
         driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true));
 
     /// <summary>Generator diagnostics and the errors of the compilation with the generated sources.</summary>
-    public static Result Run(string csharp, params (string Name, string Text)[] templates)
+    public static Result Run(string csharp, params (string Name, string Text)[] templates) => Run(Compilation(csharp), templates);
+
+    /// <summary><see cref="Run(string, ValueTuple{string, string}[])"/> without the test assembly referenced, so that
+    /// the route names in <paramref name="csharp"/> are the only ones (LN110).</summary>
+    public static Result RunWithoutTestTypes(string csharp, params (string Name, string Text)[] templates)
+        => Run(Compilation(csharp, withTestTypes: false), templates);
+
+    public static Result Run(CSharpCompilation compilation, params (string Name, string Text)[] templates)
     {
-        var compilation = Compilation(csharp);
         var driver = Driver(Templates(templates)).RunGeneratorsAndUpdateCompilation(compilation, out var output, out var generatorDiagnostics);
         var compileErrors = output.GetDiagnostics().Where(static d => d.Severity == DiagnosticSeverity.Error).ToImmutableArray();
         var sources = driver.GetRunResult().Results[0].GeneratedSources.ToDictionary(static s => s.HintName, static s => s.SourceText.ToString());
