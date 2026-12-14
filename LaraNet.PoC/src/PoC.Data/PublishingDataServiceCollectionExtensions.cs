@@ -51,6 +51,13 @@ public static class PublishingDataServiceCollectionExtensions
 
         services.AddScoped<IPostStore, EfPostStore>();
         services.TryAddSingleton<IPublishFailureInjector>(NoOpPublishFailureInjector.Instance);
+        services.TryAddSingleton<INotificationWorkerFailureInjector>(NoOpNotificationWorkerFailureInjector.Instance);
+        services.TryAddSingleton<DeduplicatingNotificationReceiver>();
+        services.TryAddSingleton<INotificationReceiver>(static sp => sp.GetRequiredService<DeduplicatingNotificationReceiver>());
+        services.TryAddSingleton<NotificationWorkerSignal>();
+        services.TryAddSingleton<NotificationWorkerOptions>();
+        services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton<PublicationNotificationWorker>();
         return services;
     }
 
@@ -59,6 +66,10 @@ public static class PublishingDataServiceCollectionExtensions
         services.AddSingleton(_ => new DbDiagnosticsTracker(enabled: false, maxPoolSize: 0));
         services.AddSingleton<IPostStore, InMemoryPostStore>();
         services.TryAddSingleton<IPublishFailureInjector>(NoOpPublishFailureInjector.Instance);
+        services.TryAddSingleton<INotificationWorkerFailureInjector>(NoOpNotificationWorkerFailureInjector.Instance);
+        services.TryAddSingleton<DeduplicatingNotificationReceiver>();
+        services.TryAddSingleton<INotificationReceiver>(static sp => sp.GetRequiredService<DeduplicatingNotificationReceiver>());
+        services.TryAddSingleton<NotificationWorkerSignal>();
         return services;
     }
 }

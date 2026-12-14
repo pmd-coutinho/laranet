@@ -41,6 +41,9 @@ if (!options.ValidateOnly)
     Console.WriteLine($"Concurrency: {options.Concurrency} | Warmup: {options.WarmupSeconds}s | Duration: {options.DurationSeconds}s per scenario");
 Console.WriteLine();
 
+if (options.MaxNotifyBacklog is int backlogLimit)
+    Console.WriteLine($"Maximum outstanding receiver effects at HTTP cutoff: {backlogLimit:N0}");
+
 var scenarios = BuildScenarios(options);
 var results = new Dictionary<EngineSpec, List<RunResult>>();
 foreach (var engine in engines)
@@ -287,6 +290,28 @@ static Scenario[] BuildScenarios(RunnerOptions options)
             CommandsPerRequest: 1));
     }
 
+    if (options.Suite == "notify")
+    {
+        list.Add(new Scenario(
+            "M5 1 (publish + outbox + worker 200)",
+            ScenarioKind.NotifyPublishPost,
+            HttpMethod.Post,
+            "/api/v1/posts/notify-draft-000001/publish",
+            null,
+            200,
+            CommandsPerRequest: 5,
+            EnforceExactCommandCount: false));
+        list.Add(new Scenario(
+            "M5 2 (inspect delivered notifications 200)",
+            ScenarioKind.NotifyInspectDelivered,
+            HttpMethod.Get,
+            "/api/v1/notifications?status=delivered&limit=20",
+            null,
+            200,
+            CommandsPerRequest: 1,
+            EnforceExactCommandCount: false));
+    }
+
     return list.ToArray();
 }
 
@@ -315,12 +340,20 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
     psi.ArgumentList.Add(engine.Port.ToString());
     psi.Environment.Remove("LARANET_CONNECTION_STRING");
     psi.Environment.Remove("LARANET_DATA_MODE");
-    psi.Environment.Remove("LARANET_AUTH_SIGNING_KEY");
+    psi.Environment["LARANET_AUTH_SIGNING_KEY"] = PolicyTokens.SigningKey;
+    psi.Environment.Remove("LARANET_ENABLE_WORKER");
+    psi.Environment.Remove("LARANET_WORKER_POLL_MS");
     if (hasDb)
     {
         psi.Environment["LARANET_CONNECTION_STRING"] = options.ConnectionString;
         psi.ArgumentList.Add("--db-max-pool-size");
         psi.ArgumentList.Add(options.DbMaxPoolSize.ToString());
+        if (options.Suite == "notify")
+        {
+            psi.ArgumentList.Add("--enable-worker");
+            psi.ArgumentList.Add("--worker-poll-ms");
+            psi.ArgumentList.Add("25");
+        }
     }
     if (engine.DataMode is "direct" or "helper")
     {
@@ -382,6 +415,10 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
             {
                 await ValidatePolicyBehaviorAsync(client, baseUrl, engine.Label, options.ConnectionString!, PolicyTokens.ByAuthorId);
             }
+            else if (options.Suite == "notify")
+            {
+                await ValidateNotifyBehaviorAsync(client, engine.Label, options.ConnectionString!);
+            }
             else
             {
                 await ValidateDatabaseBehaviorAsync(client, engine.Label, options.ConnectionString!);
@@ -425,6 +462,16 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
                 await PostDatabaseInitializer.ResetAndSeedAsync(options.ConnectionString!);
                 await PostDatabaseInitializer.SeedBenchmarkDraftsAsync(options.ConnectionString!, publishDraftSeedCount);
             }
+            else if (scenario.Kind == ScenarioKind.NotifyPublishPost)
+            {
+                await PostDatabaseInitializer.ResetAndSeedAsync(options.ConnectionString!);
+                await PostDatabaseInitializer.SeedBenchmarkDraftsAsync(options.ConnectionString!, publishDraftSeedCount, "notify-draft");
+            }
+            else if (scenario.Kind == ScenarioKind.NotifyInspectDelivered)
+            {
+                await PostDatabaseInitializer.ResetAndSeedAsync(options.ConnectionString!);
+                await SeedInspectNotificationsAsync(options.ConnectionString!, deliveredCount: 500, failedCount: 20);
+            }
             else if (scenario.Kind is ScenarioKind.PolicyOwnerEdit or ScenarioKind.PolicyOtherAuthorDenied)
             {
                 await PostDatabaseInitializer.ResetAndSeedAsync(options.ConnectionString!);
@@ -435,7 +482,7 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
             // Warmup
             var warmupSeq = new SharedSequence();
             var (_, warmupErrors, _) = await ExecuteLoadAsync(client, scenario, options.Concurrency, TimeSpan.FromSeconds(options.WarmupSeconds), recordLatencies: false, runTag: $"{runTag}w", sharedSeq: warmupSeq, authorTokens: PolicyTokens.ByAuthorId);
-            if (scenario.Kind == ScenarioKind.DataPublishPost && warmupSeq.Current > publishDraftSeedCount)
+            if (scenario.Kind is ScenarioKind.DataPublishPost or ScenarioKind.NotifyPublishPost && warmupSeq.Current > publishDraftSeedCount)
                 throw new InvalidOperationException($"{engine.Label} {scenario.Name} warmup exhausted {publishDraftSeedCount:N0} seeded drafts ({warmupSeq.Current:N0} issued).");
             if (warmupErrors != 0)
                 throw new InvalidOperationException($"{engine.Label} {scenario.Name}: {warmupErrors} warmup errors.");
@@ -450,11 +497,22 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
                 await PostDatabaseInitializer.ResetAndSeedAsync(options.ConnectionString!);
                 await PostDatabaseInitializer.SeedBenchmarkDraftsAsync(options.ConnectionString!, publishDraftSeedCount);
             }
+            else if (scenario.Kind == ScenarioKind.NotifyPublishPost)
+            {
+                await WaitForNotificationsDrainedAsync(options.ConnectionString!, expectedDelivered: null, timeout: TimeSpan.FromSeconds(30));
+                await PostDatabaseInitializer.ResetAndSeedAsync(options.ConnectionString!);
+                await PostDatabaseInitializer.SeedBenchmarkDraftsAsync(options.ConnectionString!, publishDraftSeedCount, "notify-draft");
+            }
             else if (scenario.Kind == ScenarioKind.PolicyOwnerEdit)
             {
                 await PostDatabaseInitializer.ResetAndSeedAsync(options.ConnectionString!);
                 await PostDatabaseInitializer.SeedBenchmarkDraftsAsync(options.ConnectionString!, 500, "policy-draft");
             }
+
+            var notifyBefore = scenario.Kind == ScenarioKind.NotifyPublishPost
+                ? await client.GetFromJsonAsync<NotificationDiagnosticsSnapshot>("/_diagnostics/notifications")
+                    ?? throw new InvalidOperationException("Failed to read notification diagnostics before")
+                : null;
 
             var gcBefore = await client.GetFromJsonAsync<GcSnapshot>("/_diagnostics/gc")
                 ?? throw new InvalidOperationException("Failed to read GC snapshot before");
@@ -464,10 +522,10 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
                 : null;
 
             var measureSeq = new SharedSequence();
-            var sw = Stopwatch.StartNew();
+            var loadStart = Stopwatch.GetTimestamp();
             var (count, errors, latenciesUs) = await ExecuteLoadAsync(client, scenario, options.Concurrency, TimeSpan.FromSeconds(options.DurationSeconds), recordLatencies: true, runTag: $"{runTag}m", sharedSeq: measureSeq, authorTokens: PolicyTokens.ByAuthorId);
-            sw.Stop();
-            if (scenario.Kind == ScenarioKind.DataPublishPost && measureSeq.Current > publishDraftSeedCount)
+            var loadTime = Stopwatch.GetElapsedTime(loadStart);
+            if (scenario.Kind is ScenarioKind.DataPublishPost or ScenarioKind.NotifyPublishPost && measureSeq.Current > publishDraftSeedCount)
                 throw new InvalidOperationException($"{engine.Label} {scenario.Name} measurement exhausted {publishDraftSeedCount:N0} seeded drafts ({measureSeq.Current:N0} issued).");
 
             var gcAfter = await client.GetFromJsonAsync<GcSnapshot>("/_diagnostics/gc")
@@ -476,11 +534,15 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
                 ? await client.GetFromJsonAsync<DbDiagnosticsSnapshot>("/_diagnostics/db")
                     ?? throw new InvalidOperationException("Failed to read DB snapshot after")
                 : null;
+            var notifyImmediatelyAfter = scenario.Kind == ScenarioKind.NotifyPublishPost
+                ? await client.GetFromJsonAsync<NotificationDiagnosticsSnapshot>("/_diagnostics/notifications")
+                    ?? throw new InvalidOperationException("Failed to read notification diagnostics immediately after")
+                : null;
 
             if (count == 0 || errors != 0)
                 throw new InvalidOperationException($"{engine.Label} {scenario.Name}: {count} responses, {errors} errors. Comparison invalid.");
 
-            var elapsedSec = sw.Elapsed.TotalSeconds;
+            var elapsedSec = loadTime.TotalSeconds;
             var rps = count / elapsedSec;
             var allocBytes = Math.Max(0, gcAfter.TotalAllocatedBytes - gcBefore.TotalAllocatedBytes);
             var bytesPerReq = (double)allocBytes / count;
@@ -498,11 +560,15 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
             var dbPoolWaitMs = dbBefore is not null && dbAfter is not null ? Math.Max(0.0, dbAfter.TotalPoolWaitDurationMs - dbBefore.TotalPoolWaitDurationMs) : 0.0;
             var dbTimeouts = dbBefore is not null && dbAfter is not null ? Math.Max(0, dbAfter.ConnectionTimeouts - dbBefore.ConnectionTimeouts) : 0;
 
+            var invalidCommands = scenario.EnforceExactCommandCount
+                ? dbCmds != count * scenario.CommandsPerRequest
+                : dbCmds < count * scenario.CommandsPerRequest;
+
             if (dbAfter is not null &&
-                (dbCmds != count * scenario.CommandsPerRequest || dbTimeouts != 0 || dbAfter.PendingRequests != 0))
+                (invalidCommands || dbTimeouts != 0 || dbAfter.PendingRequests != 0))
                 throw new InvalidOperationException(
                     $"{engine.Label} {scenario.Name}: {count} responses, {dbCmds} commands " +
-                    $"(expected {scenario.CommandsPerRequest} per request), {dbTimeouts} timeouts, " +
+                    $"(expected {(scenario.EnforceExactCommandCount ? "" : ">=")}{scenario.CommandsPerRequest} per request), {dbTimeouts} timeouts, " +
                     $"{dbAfter.PendingRequests} still queued. Comparison invalid.");
 
             var result = new RunResult(
@@ -539,6 +605,8 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
             Console.WriteLine($" {rps:N0} req/s | P99={p99:F2}ms | {bytesPerReq:N0} B/req | GC={result.Gen0}/{result.Gen1}/{result.Gen2}{pauses} | err={errors}{dbNote}");
             if (scenario.Kind == ScenarioKind.DataPublishPost)
                 await VerifyPublishedEventsAsync(options.ConnectionString!, count);
+            else if (scenario.Kind == ScenarioKind.NotifyPublishPost)
+                await VerifyNotifiedPublishesAsync(client, options.ConnectionString!, engine.Label, count, loadStart, loadTime, notifyBefore!, notifyImmediatelyAfter!, options.MaxNotifyBacklog);
         }
     }
     finally
@@ -572,6 +640,232 @@ static async Task VerifyPublishedEventsAsync(string connectionString, long expec
     if (rows.GetInt64(0) != expected || rows.GetInt64(1) != expected)
         throw new InvalidOperationException($"Expected {expected} publishes with one matching event each.");
     Console.WriteLine($"  Verified {expected:N0} committed publishes with matching events.");
+}
+
+static async Task SeedInspectNotificationsAsync(string connectionString, int deliveredCount, int failedCount)
+{
+    var total = deliveredCount + failedCount;
+    await PostDatabaseInitializer.SeedBenchmarkDraftsAsync(connectionString, total, "inspect-post");
+
+    await using var connection = new NpgsqlConnection(connectionString);
+    await connection.OpenAsync();
+    await using var cmd = new NpgsqlCommand(
+        """
+        WITH seeded AS (
+            SELECT id, slug, title, row_number() OVER (ORDER BY id) AS rn
+            FROM posts
+            WHERE slug LIKE 'inspect-post-%'
+        )
+        INSERT INTO post_notifications (
+            event_id, post_id, notification_type, post_slug, post_title,
+            status, attempt_count, max_attempts, next_attempt_at_utc,
+            locked_until_utc, last_error, created_at_utc, delivered_at_utc
+        )
+        SELECT
+            gen_random_uuid(),
+            s.id,
+            'post.published',
+            s.slug,
+            s.title,
+            CASE WHEN s.rn <= $1 THEN 'delivered' ELSE 'failed' END,
+            CASE WHEN s.rn <= $1 THEN 1 ELSE 5 END,
+            5,
+            now(),
+            NULL,
+            CASE WHEN s.rn <= $1 THEN NULL ELSE 'Simulated exhausted delivery error' END,
+            now(),
+            CASE WHEN s.rn <= $1 THEN now() ELSE NULL END
+        FROM seeded s;
+        """, connection);
+    cmd.Parameters.AddWithValue(deliveredCount);
+    await cmd.ExecuteNonQueryAsync();
+
+    await using var analyzeCmd = new NpgsqlCommand("ANALYZE post_notifications;", connection);
+    await analyzeCmd.ExecuteNonQueryAsync();
+}
+
+static async Task WaitForNotificationsDrainedAsync(
+    string connectionString,
+    long? expectedDelivered,
+    TimeSpan timeout)
+{
+    var sw = Stopwatch.StartNew();
+    await using var connection = new NpgsqlConnection(connectionString);
+    await connection.OpenAsync();
+    await using var cmd = new NpgsqlCommand(
+        """
+        SELECT
+            count(*) FILTER (WHERE status IN ('pending', 'processing')) AS remaining,
+            count(*) FILTER (WHERE status = 'delivered') AS delivered,
+            count(*) FILTER (WHERE status = 'failed') AS failed
+        FROM post_notifications;
+        """, connection);
+
+    while (true)
+    {
+        await using var reader = await cmd.ExecuteReaderAsync();
+        await reader.ReadAsync();
+        var remaining = reader.GetInt64(0);
+        var delivered = reader.GetInt64(1);
+        var failed = reader.GetInt64(2);
+        await reader.CloseAsync();
+
+        if (failed > 0)
+            throw new InvalidOperationException($"Notification drain encountered {failed} failed notifications.");
+
+        if (remaining == 0 && (!expectedDelivered.HasValue || delivered == expectedDelivered.Value))
+            return;
+
+        if (sw.Elapsed > timeout)
+            throw new TimeoutException(
+                $"Timed out waiting for notifications to drain after {sw.Elapsed.TotalSeconds:F1}s " +
+                $"(remaining={remaining}, delivered={delivered}, expected={expectedDelivered?.ToString() ?? "any"}).");
+
+        await Task.Delay(25);
+    }
+}
+
+static async Task VerifyNotifiedPublishesAsync(
+    HttpClient client,
+    string connectionString,
+    string label,
+    long expected,
+    long loadStart,
+    TimeSpan loadTime,
+    NotificationDiagnosticsSnapshot before,
+    NotificationDiagnosticsSnapshot immediatelyAfter,
+    int? maxBacklog)
+{
+    var inWindowUnique = immediatelyAfter.UniqueEffects - before.UniqueEffects;
+    var backlog = expected - inWindowUnique;
+    await WaitForNotificationsDrainedAsync(connectionString, expected, TimeSpan.FromSeconds(60));
+    var totalTime = Stopwatch.GetElapsedTime(loadStart);
+
+    await using var connection = new NpgsqlConnection(connectionString);
+    await connection.OpenAsync();
+    await using var cmd = new NpgsqlCommand(
+        """
+        SELECT
+            count(*) AS total_notifications,
+            count(*) FILTER (
+                WHERE p.slug LIKE 'notify-draft-%' AND p.status = 'published'
+                  AND n.post_slug = p.slug AND n.post_title = p.title
+                  AND n.notification_type = 'post.published' AND n.created_at_utc = p.published_at_utc
+                  AND e.occurred_at_utc = p.published_at_utc
+                  AND n.status = 'delivered' AND n.delivered_at_utc IS NOT NULL
+                  AND n.attempt_count = 1 AND n.last_error IS NULL) AS valid_delivered
+        FROM post_notifications n
+        JOIN posts p ON p.id = n.post_id
+        LEFT JOIN post_events e ON e.post_id = p.id AND e.event_type = n.notification_type;
+        """, connection);
+    await using var reader = await cmd.ExecuteReaderAsync();
+    await reader.ReadAsync();
+    var total = reader.GetInt64(0);
+    var valid = reader.GetInt64(1);
+    if (total != expected || valid != expected)
+        throw new InvalidOperationException(
+            $"{label}: expected {expected} delivered notifications, found total={total}, valid={valid}.");
+
+    var after = await client.GetFromJsonAsync<NotificationDiagnosticsSnapshot>("/_diagnostics/notifications")
+        ?? throw new InvalidOperationException($"{label}: failed to read notification diagnostics after.");
+    var uniqueDelta = after.UniqueEffects - before.UniqueEffects;
+    var dupDelta = after.DuplicateDeliveries - before.DuplicateDeliveries;
+    if (!after.WorkerEnabled || uniqueDelta != expected || dupDelta != 0)
+        throw new InvalidOperationException(
+            $"{label}: receiver mismatch after drain (workerEnabled={after.WorkerEnabled}, uniqueDelta={uniqueDelta}, expected={expected}, dupDelta={dupDelta}).");
+
+    Console.WriteLine($"  Verified {expected:N0} publishes drained to delivered with 0 duplicates (in-window={inWindowUnique:N0}, drain={(totalTime - loadTime).TotalMilliseconds:F0}ms).");
+    Console.WriteLine($"  Receiver effects at HTTP cutoff: {inWindowUnique / (double)expected:P2} | " +
+        $"remaining={backlog:N0} | load through verified drain={totalTime.TotalSeconds:F3}s | " +
+        $"{expected / totalTime.TotalSeconds:N0} delivered/s including drain.");
+
+    if (maxBacklog is int limit && backlog > limit)
+        throw new InvalidOperationException(
+            $"{label}: {backlog:N0} events still awaited the receiver at HTTP cutoff (limit {limit:N0}).");
+}
+
+static async Task ValidateNotifyBehaviorAsync(HttpClient client, string label, string connectionString)
+{
+    var diag0 = await client.GetFromJsonAsync<NotificationDiagnosticsSnapshot>("/_diagnostics/notifications");
+    if (diag0 is not { WorkerEnabled: true })
+        throw new InvalidOperationException($"{label}: expected background notification worker to be enabled.");
+
+    // 1. Publish draft-welcome -> 200 with pending notification + stable EventId
+    Guid welcomeEventId;
+    using (var pubResp = await client.PostAsync("/api/v1/posts/draft-welcome/publish", content: null))
+    {
+        if (pubResp.StatusCode != HttpStatusCode.OK)
+            throw new InvalidOperationException($"{label}: expected 200 publishing draft-welcome, got {(int)pubResp.StatusCode}.");
+        var payload = await pubResp.Content.ReadFromJsonAsync<PublishPostResponse>(PublishingJsonContext.Default.PublishPostResponse);
+        if (payload?.Notification is null || payload.Notification.EventId == Guid.Empty ||
+            payload.Notification.Status != NotificationStatus.Pending)
+            throw new InvalidOperationException($"{label}: publish response missing pending notification: {payload}");
+        welcomeEventId = payload.Notification.EventId;
+    }
+
+    // 2. Wait for background worker to deliver welcomeEventId
+    NotificationRecord? delivered = null;
+    for (var i = 0; i < 200; i++)
+    {
+        using var showResp = await client.GetAsync($"/api/v1/notifications/{welcomeEventId}");
+        if (showResp.StatusCode != HttpStatusCode.OK)
+            throw new InvalidOperationException($"{label}: expected 200 fetching notification {welcomeEventId}, got {(int)showResp.StatusCode}.");
+        delivered = await showResp.Content.ReadFromJsonAsync<NotificationRecord>(PublishingJsonContext.Default.NotificationRecord);
+        if (delivered?.Status == NotificationStatus.Delivered)
+            break;
+        await Task.Delay(25);
+    }
+
+    if (delivered is not { Status: NotificationStatus.Delivered, AttemptCount: 1, DeliveredAtUtc: not null } ||
+        delivered.PostSlug != "draft-welcome")
+        throw new InvalidOperationException($"{label}: notification {welcomeEventId} did not reach delivered state: {delivered}");
+
+    // 3. Inspection list by status
+    var deliveredList = await client.GetFromJsonAsync<NotificationListResponse>(
+        "/api/v1/notifications?status=delivered&limit=20",
+        PublishingJsonContext.Default.NotificationListResponse);
+    if (deliveredList is null || !deliveredList.Items.Any(i => i.EventId == welcomeEventId))
+        throw new InvalidOperationException($"{label}: delivered notification {welcomeEventId} missing from GET /api/v1/notifications?status=delivered.");
+
+    // 4. Invalid status filter -> 400; invalid/unknown eventId -> 404
+    using (var badStatus = await client.GetAsync("/api/v1/notifications?status=bogus"))
+    {
+        if (badStatus.StatusCode != HttpStatusCode.BadRequest)
+            throw new InvalidOperationException($"{label}: expected 400 for invalid status filter, got {(int)badStatus.StatusCode}.");
+    }
+    using (var badGuid = await client.GetAsync("/api/v1/notifications/not-a-guid"))
+    {
+        if (badGuid.StatusCode != HttpStatusCode.NotFound)
+            throw new InvalidOperationException($"{label}: expected 404 for malformed eventId, got {(int)badGuid.StatusCode}.");
+    }
+    using (var missingGuid = await client.GetAsync($"/api/v1/notifications/{Guid.NewGuid()}"))
+    {
+        if (missingGuid.StatusCode != HttpStatusCode.NotFound)
+            throw new InvalidOperationException($"{label}: expected 404 for unknown eventId, got {(int)missingGuid.StatusCode}.");
+    }
+
+    // 5. Concurrent publish race on draft-roadmap -> one 200, one 409, one delivered notification, zero duplicates
+    var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    async Task<HttpStatusCode> RacePublishAsync()
+    {
+        await gate.Task;
+        using var r = await client.PostAsync("/api/v1/posts/draft-roadmap/publish", content: null);
+        return r.StatusCode;
+    }
+
+    var r1 = RacePublishAsync();
+    var r2 = RacePublishAsync();
+    gate.SetResult();
+    var raceOutcomes = await Task.WhenAll(r1, r2);
+    if (raceOutcomes.Count(static s => s == HttpStatusCode.OK) != 1 ||
+        raceOutcomes.Count(static s => s == HttpStatusCode.Conflict) != 1)
+        throw new InvalidOperationException($"{label}: expected one 200 and one 409 on concurrent publish race, got {raceOutcomes[0]} and {raceOutcomes[1]}.");
+
+    await WaitForNotificationsDrainedAsync(connectionString, expectedDelivered: 2, timeout: TimeSpan.FromSeconds(10));
+
+    var diag1 = await client.GetFromJsonAsync<NotificationDiagnosticsSnapshot>("/_diagnostics/notifications");
+    if (diag1 is not { WorkerEnabled: true, UniqueEffects: 2, DuplicateDeliveries: 0 })
+        throw new InvalidOperationException($"{label}: expected 2 unique delivered effects with 0 duplicates, got {diag1}.");
 }
 
 static HttpRequestMessage CreateRequest(
@@ -625,6 +919,13 @@ static HttpRequestMessage CreateRequest(
             var next = sharedSeq!.Next();
             return new HttpRequestMessage(HttpMethod.Post, $"/api/v1/posts/bench-draft-{next:D6}/publish");
         }
+        case ScenarioKind.NotifyPublishPost:
+        {
+            var next = sharedSeq!.Next();
+            return new HttpRequestMessage(HttpMethod.Post, $"/api/v1/posts/notify-draft-{next:D6}/publish");
+        }
+        case ScenarioKind.NotifyInspectDelivered:
+            return new HttpRequestMessage(HttpMethod.Get, "/api/v1/notifications?status=delivered&limit=20");
         case ScenarioKind.PolicyOwnerEdit:
         {
             var idx = (int)((seq + workerId * 17L) % 500) + 1;
@@ -1421,13 +1722,15 @@ sealed class SharedSequence
 
 static class PolicyTokens
 {
+    public static readonly string SigningKey = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
     public static readonly string[] ByAuthorId = Build();
 
     private static string[] Build()
     {
+        var authenticator = new AuthorTokenAuthenticator(SigningKey);
         var tokens = new string[PostDatabaseInitializer.CanonicalSeedAuthors.Count + 1];
         foreach (var seedAuthor in PostDatabaseInitializer.CanonicalSeedAuthors)
-            tokens[seedAuthor.Id] = AuthorTokens.ForAuthor(seedAuthor.Id);
+            tokens[seedAuthor.Id] = authenticator.CreateToken(seedAuthor.Id);
         return tokens;
     }
 }
@@ -1449,12 +1752,22 @@ enum ScenarioKind
     PolicyOwnerEdit,
     PolicyOtherAuthorDenied,
     PolicyAnonymousDenied,
-    PolicyMissingPost
+    PolicyMissingPost,
+    NotifyPublishPost,
+    NotifyInspectDelivered
 }
 
 sealed record EngineSpec(string Label, string ShortLabel, string DllPath, int Port, string? DataMode = null);
 sealed record UserPayload(int Id, string Name, string Email, string Role);
-sealed record Scenario(string Name, ScenarioKind Kind, HttpMethod Method, string Path, string? Body, int ExpectedStatus, int? CommandsPerRequest)
+sealed record Scenario(
+    string Name,
+    ScenarioKind Kind,
+    HttpMethod Method,
+    string Path,
+    string? Body,
+    int ExpectedStatus,
+    int? CommandsPerRequest,
+    bool EnforceExactCommandCount = true)
 {
     // Null skips DB instrumentation. A rejected form must actively prove it executed zero commands.
     public bool IsDatabase => CommandsPerRequest.HasValue;
@@ -1493,7 +1806,8 @@ sealed record RunnerOptions(
     string? ConnectionString,
     int DbMaxPoolSize,
     string Suite,
-    int Rotation)
+    int Rotation,
+    int? MaxNotifyBacklog)
 {
     public static RunnerOptions Parse(string[] args)
     {
@@ -1501,6 +1815,7 @@ sealed record RunnerOptions(
         var validateOnly = false;
         var reverseOrder = false;
         int? rotation = null;
+        int? maxNotifyBacklog = null;
         string? connectionString = null;
         var dbMaxPoolSize = PublishingDataServiceCollectionExtensions.DefaultMaxPoolSize;
         string? suite = null;
@@ -1514,6 +1829,11 @@ sealed record RunnerOptions(
                     break;
                 case "--reverse-order":
                     reverseOrder = true;
+                    break;
+                case "--max-notify-backlog":
+                    if (++i >= args.Length || !int.TryParse(args[i], out var limit) || limit < 0)
+                        throw new ArgumentException("--max-notify-backlog requires a nonnegative event count.");
+                    maxNotifyBacklog = limit;
                     break;
                 case "--rotation":
                     if (++i >= args.Length || !int.TryParse(args[i], out var shift) || shift is < 0 or > 2)
@@ -1537,8 +1857,10 @@ sealed record RunnerOptions(
         }
 
         suite ??= string.IsNullOrWhiteSpace(connectionString) ? "inmemory" : "db";
-        if (suite is not ("inmemory" or "db" or "validation" or "data" or "comparison" or "policy" or "all"))
-            throw new ArgumentException($"Unsupported --suite '{suite}'. Use: inmemory, db, validation, data, comparison, policy, all.");
+        if (suite is not ("inmemory" or "db" or "validation" or "data" or "comparison" or "policy" or "notify" or "all"))
+            throw new ArgumentException($"Unsupported --suite '{suite}'. Use: inmemory, db, validation, data, comparison, policy, notify, all.");
+        if (maxNotifyBacklog.HasValue && (suite != "notify" || validateOnly))
+            throw new ArgumentException("--max-notify-backlog requires a measured --suite notify run.");
         if (suite != "comparison" && rotation is not null)
             throw new ArgumentException("--rotation requires --suite comparison.");
 
@@ -1580,6 +1902,7 @@ sealed record RunnerOptions(
             connectionString,
             dbMaxPoolSize,
             suite,
-            rotation ?? 0);
+            rotation ?? 0,
+            maxNotifyBacklog);
     }
 }

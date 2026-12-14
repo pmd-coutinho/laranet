@@ -2,6 +2,12 @@
 
 **2026-12-14 · GO for M5.** Different authenticated users safely share a long-running LaraNet process with zero cross-request state leakage across pooled `Request` instances, reused `DefaultHttpContext` containers, keep-alive connections, async suspension, unhandled exceptions, and mid-flight cancellations. All 11 paired Release workloads (16w and 32w PostgreSQL policy routes plus 64w in-memory controls) met every roadmap threshold against ASP.NET Core Minimal API.
 
+## Review after M5
+
+Recomputing the paired ratios from all 13 logs confirmed the original decision. The 32-worker missing-post P99 range reached 1.717×, so the median supports parity only. Keep the slow runs in the comparison.
+
+The sample now generates a process-local signing key by default. The runner gives each pair of hosts its own random shared key. The 401 table below reflects the tested behavior for a non-Bearer scheme. The edit/publish race test now checks the response and outbox snapshot against the final post.
+
 ## What we tested
 
 Can different authenticated users safely share a long-running LaraNet process without state leakage, while enforcing an owner-only draft-edit policy with zero writes on denied requests and competitive HTTP performance against Minimal API?
@@ -12,8 +18,8 @@ The [M4 gate](../../ROADMAP.md#m4--enforce-ownership-and-policies) adds a statel
 
 | Case | HTTP status | Response & headers | SQL commands |
 |---|---|---|---|
-| Anonymous (missing/empty `Authorization` or non-Bearer) | `401 Unauthorized` | `{"error":"Authentication required."}`, `WWW-Authenticate: Bearer`, sanitized `X-Correlation-Id`, no `X-Author-Id` | 0 |
-| Invalid, tampered, leading-zero, or unknown author token | `401 Unauthorized` | `{"error":"Invalid authentication token."}`, `WWW-Authenticate: Bearer`, sanitized `X-Correlation-Id`, no `X-Author-Id` | 0 |
+| Anonymous (missing or empty `Authorization`) | `401 Unauthorized` | `{"error":"Authentication required."}`, `WWW-Authenticate: Bearer`, sanitized `X-Correlation-Id`, no `X-Author-Id` | 0 |
+| Non-Bearer scheme, invalid, tampered, leading-zero, or unknown author token | `401 Unauthorized` | `{"error":"Invalid authentication token."}`, `WWW-Authenticate: Bearer`, sanitized `X-Correlation-Id`, no `X-Author-Id` | 0 |
 | Non-JSON `Content-Type` | `415 Unsupported Media Type` | `{"error":"Expected a JSON content type."}`, `X-Correlation-Id`, `X-Author-Id` | 0 |
 | Empty, `null`, trailing, type-mismatched, or malformed JSON | `400 Bad Request` | `{"error":"Invalid JSON request payload."}`, `X-Correlation-Id`, `X-Author-Id` | 0 |
 | Invalid `title` or `body` | `422 Unprocessable Entity` | `{"errors":{...}}`, `X-Correlation-Id`, `X-Author-Id` | 0 |
@@ -28,7 +34,7 @@ Checking ownership (`403`) before publication status (`409`) avoids leaking whet
 ### Pass criteria agreed before the run
 
 - Every permission case matches the contract on both hosts, denied requests perform zero SQL writes, and zero state crosses requests under interleaved multi-user load over reused keep-alive connections (including async suspension, exceptions, and cancellations).
-- Paired median throughput ≥ 90% of Minimal API, paired median P99 ≤ 1.10× Minimal API, DB allocation overhead ≤ 512 B/request (or ≤ 10%), unchanged in-memory controls (`360 / 688 / 1,112 B/req`), zero unexpected errors, zero pool waits/timeouts, and exact expected DB command counts.
+- Paired median throughput ≥ 90% of Minimal API, paired median P99 ≤ 1.10× Minimal API, DB allocation overhead ≤ 512 B/request and ≤ 10%, unchanged in-memory controls (`360 / 688 / 1,112 B/req`), zero unexpected errors, zero pool waits/timeouts, and exact expected DB command counts.
 
 ## Correctness, isolation audit, and independent review
 

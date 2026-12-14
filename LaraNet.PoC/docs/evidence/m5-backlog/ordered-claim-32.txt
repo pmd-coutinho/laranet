@@ -1,0 +1,12 @@
+=== LaraNet PoC Sustained Load Benchmark ===
+Suite: notify | Order: LaraNet PoC -> Minimal API Baseline | DB Pool: 32
+Concurrency: 32 | Warmup: 1s | Duration: 8s per scenario
+
+Maximum outstanding receiver effects at HTTP cutoff: 1,024
+--- Starting LaraNet PoC on port 18080 ---
+LaraNet PoC running on http://localhost:18080 (Press Ctrl+C to stop)
+  LaraNet PoC passed all response checks.
+  Running M5 1 (publish + outbox + worker 200) (warmup 1s + load 8s)... 6,650 req/s | P99=17.20ms | 64,936 B/req | GC=43/12/2 | GC pause=153.22ms | err=0 | cmd=3.07ms (5.09 cmd/req) | wait=0.05ms
+  Verified 53,231 publishes drained to delivered with 0 duplicates (in-window=48,242, drain=376ms).
+  Receiver effects at HTTP cutoff: 90.63 % | remaining=4,989 | load through verified drain=8.381s | 6,352 delivered/s including drain.
+Unhandled exception. System.InvalidOperationException: LaraNet PoC: 4,989 events still awaited the receiver at HTTP cutoff (limit 1,024).

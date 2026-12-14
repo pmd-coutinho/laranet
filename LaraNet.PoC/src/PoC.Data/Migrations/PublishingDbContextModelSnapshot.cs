@@ -155,6 +155,106 @@ partial class PublishingDbContextModelSnapshot : ModelSnapshot
             b.ToTable("post_events", (string)null);
         });
 
+        modelBuilder.Entity("PoC.Data.PostNotificationEntity", b =>
+        {
+            b.Property<int>("Id")
+                .ValueGeneratedOnAdd()
+                .HasColumnType("integer")
+                .HasColumnName("id");
+
+            NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+            b.Property<int>("AttemptCount")
+                .ValueGeneratedOnAdd()
+                .HasColumnType("integer")
+                .HasDefaultValue(0)
+                .HasColumnName("attempt_count");
+
+            b.Property<DateTimeOffset>("CreatedAtUtc")
+                .ValueGeneratedOnAdd()
+                .HasColumnType("timestamp with time zone")
+                .HasColumnName("created_at_utc")
+                .HasDefaultValueSql("now()");
+
+            b.Property<DateTimeOffset?>("DeliveredAtUtc")
+                .HasColumnType("timestamp with time zone")
+                .HasColumnName("delivered_at_utc");
+
+            b.Property<Guid>("EventId")
+                .HasColumnType("uuid")
+                .HasColumnName("event_id");
+
+            b.Property<string>("LastError")
+                .HasMaxLength(1000)
+                .HasColumnType("character varying(1000)")
+                .HasColumnName("last_error");
+
+            b.Property<DateTimeOffset?>("LockedUntilUtc")
+                .HasColumnType("timestamp with time zone")
+                .HasColumnName("locked_until_utc");
+
+            b.Property<int>("MaxAttempts")
+                .ValueGeneratedOnAdd()
+                .HasColumnType("integer")
+                .HasDefaultValue(5)
+                .HasColumnName("max_attempts");
+
+            b.Property<DateTimeOffset>("NextAttemptAtUtc")
+                .ValueGeneratedOnAdd()
+                .HasColumnType("timestamp with time zone")
+                .HasColumnName("next_attempt_at_utc")
+                .HasDefaultValueSql("now()");
+
+            b.Property<string>("NotificationType")
+                .IsRequired()
+                .HasMaxLength(64)
+                .HasColumnType("character varying(64)")
+                .HasColumnName("notification_type");
+
+            b.Property<int>("PostId")
+                .HasColumnType("integer")
+                .HasColumnName("post_id");
+
+            b.Property<string>("PostSlug")
+                .IsRequired()
+                .HasMaxLength(160)
+                .HasColumnType("character varying(160)")
+                .HasColumnName("post_slug");
+
+            b.Property<string>("PostTitle")
+                .IsRequired()
+                .HasMaxLength(200)
+                .HasColumnType("character varying(200)")
+                .HasColumnName("post_title");
+
+            b.Property<string>("Status")
+                .IsRequired()
+                .ValueGeneratedOnAdd()
+                .HasMaxLength(32)
+                .HasColumnType("character varying(32)")
+                .HasDefaultValue("pending")
+                .HasColumnName("status");
+
+            b.HasKey("Id")
+                .HasName("pk_post_notifications");
+
+            b.HasIndex("EventId")
+                .IsUnique()
+                .HasDatabaseName("ix_post_notifications_event_id");
+
+            b.HasIndex("PostId", "NotificationType")
+                .IsUnique()
+                .HasDatabaseName("ix_post_notifications_post_id_notification_type");
+
+            b.HasIndex("Status", "LockedUntilUtc")
+                .HasDatabaseName("ix_post_notifications_status_locked_until");
+
+            b.HasIndex("Status", "NextAttemptAtUtc", "Id")
+                .HasDatabaseName("ix_post_notifications_status_next_attempt_id");
+
+            b.ToTable("post_notifications", (string)null);
+        });
+
         modelBuilder.Entity("PoC.Data.PostEntity", b =>
         {
             b.HasOne("PoC.Data.AuthorEntity", "Author")
@@ -175,6 +275,18 @@ partial class PublishingDbContextModelSnapshot : ModelSnapshot
                 .OnDelete(DeleteBehavior.Cascade)
                 .IsRequired()
                 .HasConstraintName("fk_post_events_posts_post_id");
+
+            b.Navigation("Post");
+        });
+
+        modelBuilder.Entity("PoC.Data.PostNotificationEntity", b =>
+        {
+            b.HasOne("PoC.Data.PostEntity", "Post")
+                .WithMany()
+                .HasForeignKey("PostId")
+                .OnDelete(DeleteBehavior.Cascade)
+                .IsRequired()
+                .HasConstraintName("fk_post_notifications_posts_post_id");
 
             b.Navigation("Post");
         });

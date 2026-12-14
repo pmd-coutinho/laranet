@@ -20,5 +20,9 @@ public sealed record UserDto(int Id, string Name, string Email, string Role);
 [JsonSerializable(typeof(PostPage))]
 [JsonSerializable(typeof(PagedResult<PostSummary>), TypeInfoPropertyName = "PostSummaryPage")]
 [JsonSerializable(typeof(PublishedEvent))]
+[JsonSerializable(typeof(PublishedNotification))]
 [JsonSerializable(typeof(PublishPostResponse))]
+[JsonSerializable(typeof(NotificationRecord))]
+[JsonSerializable(typeof(NotificationListResponse))]
+[JsonSerializable(typeof(NotificationDiagnosticsSnapshot))]
 public sealed partial class AppJsonContext : JsonSerializerContext;

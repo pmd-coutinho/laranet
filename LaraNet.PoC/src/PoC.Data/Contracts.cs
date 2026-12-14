@@ -52,12 +52,52 @@ public sealed record PublishedEvent(
     string EventType,
     DateTimeOffset OccurredAtUtc);
 
-public sealed record PublishPostResponse(Post Post, PublishedEvent Event);
+public sealed record PublishedNotification(
+    int Id,
+    Guid EventId,
+    int PostId,
+    string NotificationType,
+    string Status,
+    int AttemptCount,
+    int MaxAttempts,
+    DateTimeOffset CreatedAtUtc);
+
+public sealed record PublishPostResponse(
+    Post Post,
+    PublishedEvent Event,
+    PublishedNotification? Notification = null);
+
+public sealed record NotificationRecord(
+    int Id,
+    Guid EventId,
+    int PostId,
+    string PostSlug,
+    string PostTitle,
+    string NotificationType,
+    string Status,
+    int AttemptCount,
+    int MaxAttempts,
+    DateTimeOffset NextAttemptAtUtc,
+    DateTimeOffset? LockedUntilUtc,
+    string? LastError,
+    DateTimeOffset CreatedAtUtc,
+    DateTimeOffset? DeliveredAtUtc);
+
+public sealed record NotificationListResponse(
+    IReadOnlyList<NotificationRecord> Items,
+    int Count);
+
+public sealed record NotificationDiagnosticsSnapshot(
+    bool WorkerEnabled,
+    long RawDeliveries,
+    int UniqueEffects,
+    long DuplicateDeliveries);
 
 public interface IPublishFailureInjector
 {
     void AfterPostUpdated(int postId, string slug);
     void AfterEventInserted(int postId, string slug);
+    void AfterNotificationInserted(int postId, string slug, Guid eventId) { }
 }
 
 public sealed class NoOpPublishFailureInjector : IPublishFailureInjector
@@ -68,6 +108,7 @@ public sealed class NoOpPublishFailureInjector : IPublishFailureInjector
 
     public void AfterPostUpdated(int postId, string slug) { }
     public void AfterEventInserted(int postId, string slug) { }
+    public void AfterNotificationInserted(int postId, string slug, Guid eventId) { }
 }
 
 public record CreatePostRequest(string Slug, string Title, string Body)
@@ -76,15 +117,7 @@ public record CreatePostRequest(string Slug, string Title, string Body)
     // can still be null regardless of its C# nullability annotation.
     public Dictionary<string, string[]>? Validate()
     {
-        Dictionary<string, string[]>? errors = null;
-        if (string.IsNullOrWhiteSpace(Title))
-            (errors ??= [])["title"] = ["A title is required."];
-        else if (Title.Contains('\0'))
-            (errors ??= [])["title"] = ["A title cannot contain a null character."];
-        // PostgreSQL counts Unicode characters, whereas string.Length counts UTF-16 code units.
-        else if (Title.Length > 200 && (Title.Length > 400 || Title.EnumerateRunes().Count() > 200))
-            (errors ??= [])["title"] = ["A title cannot exceed 200 characters."];
-
+        var errors = DraftValidation.ValidateContent(Title, Body);
         if (string.IsNullOrWhiteSpace(Slug))
             (errors ??= [])["slug"] = ["A slug is required."];
         else if (Slug.Length > 160)
@@ -92,10 +125,6 @@ public record CreatePostRequest(string Slug, string Title, string Body)
         else if (!IsValidSlug(Slug))
             (errors ??= [])["slug"] = ["Use lowercase letters, digits and single hyphens."];
 
-        if (Body is null)
-            (errors ??= [])["body"] = ["A body is required."];
-        else if (Body.Contains('\0'))
-            (errors ??= [])["body"] = ["A body cannot contain a null character."];
         return errors;
     }
 
@@ -119,18 +148,25 @@ public record UpdatePostRequest(string Title, string Body)
 {
     // Shares the exact Title and Body rules with CreatePostRequest.
     public Dictionary<string, string[]>? Validate()
+        => DraftValidation.ValidateContent(Title, Body);
+}
+
+internal static class DraftValidation
+{
+    internal static Dictionary<string, string[]>? ValidateContent(string? title, string? body)
     {
         Dictionary<string, string[]>? errors = null;
-        if (string.IsNullOrWhiteSpace(Title))
+        if (string.IsNullOrWhiteSpace(title))
             (errors ??= [])["title"] = ["A title is required."];
-        else if (Title.Contains('\0'))
+        else if (title.Contains('\0'))
             (errors ??= [])["title"] = ["A title cannot contain a null character."];
-        else if (Title.Length > 200 && (Title.Length > 400 || Title.EnumerateRunes().Count() > 200))
+        // PostgreSQL counts Unicode characters, whereas string.Length counts UTF-16 code units.
+        else if (title.Length > 200 && (title.Length > 400 || title.EnumerateRunes().Count() > 200))
             (errors ??= [])["title"] = ["A title cannot exceed 200 characters."];
 
-        if (Body is null)
+        if (body is null)
             (errors ??= [])["body"] = ["A body is required."];
-        else if (Body.Contains('\0'))
+        else if (body.Contains('\0'))
             (errors ??= [])["body"] = ["A body cannot contain a null character."];
         return errors;
     }

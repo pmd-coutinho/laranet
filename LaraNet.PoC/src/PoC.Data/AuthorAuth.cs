@@ -31,7 +31,8 @@ public readonly record struct AuthorAuthResult(AuthenticatedAuthor? Author, Auth
 /// </summary>
 public sealed class AuthorTokenAuthenticator
 {
-    public const string DefaultSigningKey = "laranet-poc-m4-author-token-signing-key-v1";
+    // Local sample tokens expire when the process exits. Separate hosts need an explicit shared key.
+    private static readonly byte[] ProcessKey = RandomNumberGenerator.GetBytes(32);
     private const string BearerPrefix = "Bearer ";
     private const string TokenVersionPrefix = "v1.";
     private const int SignatureByteLength = 32;
@@ -42,8 +43,7 @@ public sealed class AuthorTokenAuthenticator
 
     public AuthorTokenAuthenticator(string? signingKey = null)
     {
-        var effectiveKey = string.IsNullOrWhiteSpace(signingKey) ? DefaultSigningKey : signingKey;
-        _keyBytes = Encoding.UTF8.GetBytes(effectiveKey);
+        _keyBytes = string.IsNullOrWhiteSpace(signingKey) ? ProcessKey : Encoding.UTF8.GetBytes(signingKey);
 
         var maxId = 0;
         foreach (var seed in PostDatabaseInitializer.CanonicalSeedAuthors)

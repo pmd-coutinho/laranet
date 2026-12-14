@@ -2,6 +2,7 @@ using LaraNet.Core.Http;
 using LaraNet.Core.Routing;
 using LaraNet.Generated;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using PoC.App.App.Http.Middleware;
 using PoC.App.App.Models;
 using PoC.Data;
@@ -34,6 +35,16 @@ public sealed class ApiRoutes : IRouteDefinition
                 .WithHeader("X-Data-Mode", dataMode));
         });
 
+        // Background notification worker & receiver diagnostics endpoint
+        router.Get("/_diagnostics/notifications", (services, _) =>
+        {
+            var receiver = services.GetRequiredService<DeduplicatingNotificationReceiver>();
+            var workerEnabled = services.GetServices<IHostedService>().Any(static s => s is PublicationNotificationWorker);
+            return ValueTask.FromResult(Response.Json(
+                receiver.Snapshot(workerEnabled),
+                AppJsonContext.Default.NotificationDiagnosticsSnapshot));
+        });
+
         // API v1 fluent group
         router.Prefix("api/v1").Group(api =>
         {
@@ -58,9 +69,12 @@ public sealed class ApiRoutes : IRouteDefinition
                 api.Post("posts/{slug}/publish", GeneratedDispatchers.DirectPublishingController_Publish);
             }
 
-            // M4: Authenticated owner-only draft edit (direct EF Core on PostgreSQL host)
+            // M4 & M5: Authenticated owner-only draft edit & notification inspection (PostgreSQL host)
             if (useDataHelpers is not null)
             {
+                api.Get("notifications", GeneratedDispatchers.DirectPublishingController_ListNotifications);
+                api.Get("notifications/{eventId}", GeneratedDispatchers.DirectPublishingController_ShowNotification);
+
                 api.Middleware<CorrelationIdMiddleware>()
                    .Middleware<AuthorAuthenticationMiddleware>()
                    .Group(authored =>

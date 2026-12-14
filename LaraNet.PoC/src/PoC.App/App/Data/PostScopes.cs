@@ -36,9 +36,6 @@ public static class PostScopes
     public static IQueryable<PostEntity> PublishedBySlug(this IQueryable<PostEntity> query, string slug)
         => query.Where(p => p.Status == PostStatus.Published && p.Slug == slug);
 
-    public static readonly Expression<Func<PostEntity, Post>> ToPost =
-        static p => new Post(p.Id, p.Slug, p.Title, p.Body, p.Status);
-
     public static readonly Expression<Func<PostEntity, PublishedPost>> ToPublishedPost =
         static p => new PublishedPost(
             p.Id,

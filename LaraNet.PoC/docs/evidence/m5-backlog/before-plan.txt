@@ -1,0 +1,66 @@
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:01.77
+batch=32 input=7499/s remaining per second=[0, 0, 0, 0, 84, 486, 1874, 4158]
+Update on post_notifications  (cost=4.48..75.74 rows=0 width=0) (actual time=0.005..0.005 rows=0 loops=1)
+  Buffers: shared hit=2
+  ->  Bitmap Heap Scan on post_notifications  (cost=4.48..75.74 rows=19 width=612) (actual time=0.005..0.005 rows=0 loops=1)
+        Recheck Cond: (((status)::text = 'processing'::text) AND (locked_until_utc <= '2026-12-14 09:13:23.798057+00'::timestamp with time zone))
+        Buffers: shared hit=2
+        ->  Bitmap Index Scan on ix_post_notifications_status_locked_until  (cost=0.00..4.48 rows=19 width=0) (actual time=0.004..0.004 rows=0 loops=1)
+              Index Cond: (((status)::text = 'processing'::text) AND (locked_until_utc <= '2026-12-14 09:13:23.798057+00'::timestamp with time zone))
+              Buffers: shared hit=2
+Planning:
+  Buffers: shared hit=41
+Planning Time: 0.057 ms
+Execution Time: 0.096 ms
+Update on post_notifications n  (cost=84.16..133.82 rows=6 width=128) (actual time=3.450..3.737 rows=32 loops=1)
+  Buffers: shared hit=2210
+  CTE due
+    ->  Limit  (cost=83.80..83.87 rows=6 width=18) (actual time=3.390..3.407 rows=32 loops=1)
+          Buffers: shared hit=1557
+          ->  LockRows  (cost=83.80..83.87 rows=6 width=18) (actual time=3.389..3.405 rows=32 loops=1)
+                Buffers: shared hit=1557
+                ->  Sort  (cost=83.80..83.81 rows=6 width=18) (actual time=3.381..3.383 rows=32 loops=1)
+                      Sort Key: post_notifications.next_attempt_at_utc, post_notifications.id
+                      Sort Method: quicksort  Memory: 354kB
+                      Buffers: shared hit=1525
+                      ->  Bitmap Heap Scan on post_notifications  (cost=12.60..83.72 rows=6 width=18) (actual time=2.618..3.074 rows=4126 loops=1)
+                            Recheck Cond: (((status)::text = 'pending'::text) AND (next_attempt_at_utc <= '2026-12-14 09:13:23.799574+00'::timestamp with time zone))
+                            Filter: (attempt_count < max_attempts)
+                            Heap Blocks: exact=1016
+                            Buffers: shared hit=1519
+                            ->  Bitmap Index Scan on ix_post_notifications_status_next_attempt_id  (cost=0.00..12.60 rows=19 width=0) (actual time=1.996..1.996 rows=55384 loops=1)
+                                  Index Cond: (((status)::text = 'pending'::text) AND (next_attempt_at_utc <= '2026-12-14 09:13:23.799574+00'::timestamp with time zone))
+                                  Buffers: shared hit=503
+  ->  Nested Loop  (cost=0.29..49.95 rows=6 width=128) (actual time=3.401..3.445 rows=32 loops=1)
+        Buffers: shared hit=1653
+        ->  CTE Scan on due  (cost=0.00..0.12 rows=6 width=32) (actual time=3.394..3.416 rows=32 loops=1)
+              Buffers: shared hit=1557
+        ->  Index Scan using pk_post_notifications on post_notifications n  (cost=0.29..8.30 rows=1 width=14) (actual time=0.001..0.001 rows=1 loops=32)
+              Index Cond: (id = due.id)
+              Buffers: shared hit=96
+Planning:
+  Buffers: shared hit=52
+Planning Time: 0.129 ms
+Execution Time: 3.760 ms
+Update on post_notifications n  (cost=5.53..207.60 rows=0 width=0) (actual time=3.289..3.290 rows=0 loops=1)
+  Buffers: shared hit=2208
+  ->  Hash Join  (cost=5.53..207.60 rows=1 width=657) (actual time=3.289..3.289 rows=0 loops=1)
+        Hash Cond: ((n.id = done.id) AND (n.attempt_count = done.attempt))
+        Buffers: shared hit=2208
+        ->  Bitmap Heap Scan on post_notifications n  (cost=4.73..206.35 rows=57 width=530) (actual time=3.170..3.261 rows=32 loops=1)
+              Recheck Cond: ((status)::text = 'processing'::text)
+              Heap Blocks: exact=2152
+              Buffers: shared hit=2208
+              ->  Bitmap Index Scan on ix_post_notifications_status_locked_until  (cost=0.00..4.71 rows=57 width=0) (actual time=0.926..0.926 rows=54728 loops=1)
+                    Index Cond: ((status)::text = 'processing'::text)
+                    Buffers: shared hit=56
+        ->  Hash  (cost=0.33..0.33 rows=32 width=42) (actual time=0.024..0.024 rows=32 loops=1)
+              Buckets: 1024  Batches: 1  Memory Usage: 11kB
+              ->  Function Scan on done  (cost=0.01..0.33 rows=32 width=42) (actual time=0.014..0.019 rows=32 loops=1)
+Planning Time: 0.111 ms
+Execution Time: 3.312 ms

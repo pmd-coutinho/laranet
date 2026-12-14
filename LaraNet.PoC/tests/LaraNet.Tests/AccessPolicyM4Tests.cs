@@ -266,6 +266,7 @@ public sealed class AccessPolicyM4Tests : IAsyncLifetime
                 sqlCapture is null ? null : opt => opt.AddInterceptors(sqlCapture))))
             .WithServices(s =>
             {
+                s.AddSingleton(new AuthorTokenAuthenticator());
                 s.AddSingleton<ILogger<HttpKernel>>(NullKernelLogger.Instance);
                 configureServices?.Invoke(s);
             })
@@ -503,7 +504,8 @@ public sealed class AccessPolicyM4Tests : IAsyncLifetime
             {
                 await gate.Task;
                 using var resp = await client.PostAsync("/api/v1/posts/draft-welcome/publish", null);
-                return resp.StatusCode;
+                Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+                return await resp.Content.ReadFromJsonAsync(PublishingJsonContext.Default.PublishPostResponse);
             });
 
             var editTask = Task.Run(async () =>
@@ -514,10 +516,10 @@ public sealed class AccessPolicyM4Tests : IAsyncLifetime
             });
 
             gate.SetResult();
-            var publishStatus = await publishTask;
+            var published = await publishTask;
             var editStatus = await editTask;
 
-            Assert.Equal(HttpStatusCode.OK, publishStatus);
+            Assert.NotNull(published);
             Assert.True(editStatus is HttpStatusCode.OK or HttpStatusCode.Conflict,
                 $"Expected edit to either commit before publish (200) or be rejected as conflict (409), got {editStatus}.");
 
@@ -529,7 +531,12 @@ public sealed class AccessPolicyM4Tests : IAsyncLifetime
             await using var freshDb = new PublishingDbContext(dbOptions);
             var finalPost = await freshDb.Posts.AsNoTracking().SingleAsync(p => p.Slug == "draft-welcome");
             Assert.Equal(PostStatus.Published, finalPost.Status);
-            Assert.NotEqual("After Publish", finalPost.Title);
+            Assert.Equal(editStatus == HttpStatusCode.OK ? "Race Edit" : "Draft Welcome", finalPost.Title);
+            Assert.Equal(finalPost.Title, published.Post.Title);
+            Assert.Equal(finalPost.Body, published.Post.Body);
+            var notification = await freshDb.PostNotifications.AsNoTracking().SingleAsync();
+            Assert.Equal(finalPost.Title, notification.PostTitle);
+            Assert.Equal(published.Notification!.EventId, notification.EventId);
         }
         finally
         {

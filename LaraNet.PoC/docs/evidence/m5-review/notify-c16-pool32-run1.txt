@@ -1,0 +1,36 @@
+=== LaraNet PoC Sustained Load Benchmark ===
+Suite: notify | Order: LaraNet PoC -> Minimal API Baseline | DB Pool: 32
+Concurrency: 16 | Warmup: 3s | Duration: 8s per scenario
+
+--- Starting LaraNet PoC on port 18080 ---
+LaraNet PoC running on http://localhost:18080 (Press Ctrl+C to stop)
+  LaraNet PoC passed all response checks.
+  Running M5 1 (publish + outbox + worker 200) (warmup 3s + load 8s)... 6,703 req/s | P99=9.94ms | 64,329 B/req | GC=47/12/2 | GC pause=169.19ms | err=0 | cmd=1.51ms (5.09 cmd/req) | wait=0.00ms
+  Verified 53,651 publishes drained to delivered with 0 duplicates (in-window=41,138, drain=2871ms).
+  Receiver effects at HTTP cutoff: 76.68 % | remaining=12,513 | load through verified drain=10.875s | 4,933 delivered/s including drain.
+  Running M5 2 (inspect delivered notifications 200) (warmup 3s + load 8s)... 26,480 req/s | P99=1.59ms | 30,294 B/req | GC=85/2/0 | GC pause=105.85ms | err=0 | cmd=0.28ms (1.00 cmd/req) | wait=0.00ms
+--- Starting Minimal API Baseline on port 18081 ---
+Minimal API Baseline running on http://localhost:18081
+  Minimal API Baseline passed all response checks.
+  Running M5 1 (publish + outbox + worker 200) (warmup 3s + load 8s)... 6,809 req/s | P99=8.91ms | 64,070 B/req | GC=46/12/1 | GC pause=149.02ms | err=0 | cmd=1.48ms (5.08 cmd/req) | wait=0.00ms
+  Verified 54,491 publishes drained to delivered with 0 duplicates (in-window=38,775, drain=4020ms).
+  Receiver effects at HTTP cutoff: 71.16 % | remaining=15,716 | load through verified drain=12.023s | 4,532 delivered/s including drain.
+  Running M5 2 (inspect delivered notifications 200) (warmup 3s + load 8s)... 26,565 req/s | P99=1.52ms | 30,309 B/req | GC=85/2/0 | GC pause=96.53ms | err=0 | cmd=0.28ms (1.00 cmd/req) | wait=0.00ms
+
+=== SIDE-BY-SIDE COMPARISON ===
+
+| Scenario | Engine | Req/sec | Lara/Ref | P50 (ms) | P95 (ms) | P99 (ms) | P99 Ratio | Alloc/Req (B) | Alloc Delta | GC (G0/G1/G2) | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|
+| M5 1 (publish + outbox + worker 200) | Minimal API | 6,809 | baseline | 2.13 | 3.46 | 8.91 | baseline | 64,070 | baseline | 46/12/1 | 0 |
+| M5 1 (publish + outbox + worker 200) | **LaraNet PoC** | **6,703** | **98.4%** | 2.14 | 3.58 | 9.94 | 1.116x | 64,329 | +259 B (+0.4%) | 47/12/2 | 0 |
+| M5 2 (inspect delivered notifications 200) | Minimal API | 26,565 | baseline | 0.56 | 0.92 | 1.52 | baseline | 30,309 | baseline | 85/2/0 | 0 |
+| M5 2 (inspect delivered notifications 200) | **LaraNet PoC** | **26,480** | **99.7%** | 0.55 | 0.95 | 1.59 | 1.048x | 30,294 | -15 B (-0.1%) | 85/2/0 | 0 |
+
+=== DATABASE TIMING & POOL BREAKDOWN ===
+
+| Scenario | Engine | Cmds/Req | Mean Req (ms) | Command/Req (ms) | Queue/Req (ms) | Other/Req (ms) | Pool Waits | Timeouts |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| M5 1 (publish + outbox + worker 200) | Minimal API | 5.08 | 2.349 | 1.480 | 0.000 | 0.870 | 0 | 0 |
+| M5 1 (publish + outbox + worker 200) | **LaraNet PoC** | 5.09 | 2.387 | 1.511 | 0.000 | 0.875 | 0 | 0 |
+| M5 2 (inspect delivered notifications 200) | Minimal API | 1.00 | 0.602 | 0.280 | 0.000 | 0.322 | 0 | 0 |
+| M5 2 (inspect delivered notifications 200) | **LaraNet PoC** | 1.00 | 0.604 | 0.280 | 0.000 | 0.324 | 0 | 0 |

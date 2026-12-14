@@ -33,12 +33,13 @@ public sealed class DirectPublishingController
         new ErrorResponse(DraftEditPolicy.AlreadyPublishedReason),
         AppJsonContext.Default.ErrorResponse,
         statusCode: 409).Freeze();
+    private static readonly Response InvalidNotificationStatusResponse = Response.Json(
+        new ErrorResponse("Invalid notification status filter."),
+        AppJsonContext.Default.ErrorResponse,
+        statusCode: 400).Freeze();
 
     private static readonly Expression<Func<PostEntity, bool>> IsPublished =
         static p => p.Status == PostStatus.Published;
-
-    private static readonly Expression<Func<PostEntity, Post>> ToPost =
-        static p => new Post(p.Id, p.Slug, p.Title, p.Body, p.Status);
 
     private static readonly Expression<Func<PostEntity, EditablePost>> ToEditablePost =
         static p => new EditablePost(p.Id, p.Slug, p.Title, p.Body, p.Status, p.AuthorId);
@@ -61,6 +62,23 @@ public sealed class DirectPublishingController
             p.Status,
             p.Author.Name,
             p.CreatedAtUtc);
+
+    private static readonly Expression<Func<PostNotificationEntity, NotificationRecord>> ToNotificationRecord =
+        static n => new NotificationRecord(
+            n.Id,
+            n.EventId,
+            n.PostId,
+            n.PostSlug,
+            n.PostTitle,
+            n.NotificationType,
+            n.Status,
+            n.AttemptCount,
+            n.MaxAttempts,
+            n.NextAttemptAtUtc,
+            n.LockedUntilUtc,
+            n.LastError,
+            n.CreatedAtUtc,
+            n.DeliveredAtUtc);
 
     [Get("/api/v1/published-posts/{slug}")]
     public async Task<Response> ShowPublished(string slug, PublishingDbContext db, CancellationToken ct)
@@ -132,77 +150,60 @@ public sealed class DirectPublishingController
         string slug,
         PublishingDbContext db,
         IPublishFailureInjector faults,
+        NotificationWorkerSignal workerSignal,
+        TimeProvider timeProvider,
         CancellationToken ct)
     {
-        var post = await db.Posts
+        var result = await PostPublication.PublishAsync(db, slug, faults, timeProvider, ct).ConfigureAwait(false);
+        if (result.Payload is null)
+            return result.Found ? ConflictResponse : NotFoundResponse;
+
+        workerSignal.Notify();
+        return Response.Json(result.Payload, AppJsonContext.Default.PublishPostResponse);
+    }
+
+    [Get("/api/v1/notifications")]
+    public async Task<Response> ListNotifications(Request request, PublishingDbContext db, CancellationToken ct)
+    {
+        var status = request.Query("status");
+        if (!string.IsNullOrEmpty(status) && !NotificationStatus.IsValid(status))
+            return InvalidNotificationStatusResponse;
+
+        var rawLimit = int.TryParse(request.Query("limit"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedLimit)
+            ? parsedLimit
+            : 50;
+        var limit = rawLimit < 1 ? 50 : Math.Min(rawLimit, 200);
+
+        IQueryable<PostNotificationEntity> query = db.PostNotifications.AsNoTracking();
+        if (!string.IsNullOrEmpty(status))
+            query = query.Where(n => n.Status == status);
+
+        var items = await query
+            .OrderByDescending(n => n.Id)
+            .Take(limit)
+            .Select(ToNotificationRecord)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        return Response.Json(new NotificationListResponse(items, items.Count), AppJsonContext.Default.NotificationListResponse);
+    }
+
+    [Get("/api/v1/notifications/{eventId}")]
+    public async Task<Response> ShowNotification(string eventId, PublishingDbContext db, CancellationToken ct)
+    {
+        if (!Guid.TryParse(eventId, out var parsedEventId))
+            return NotFoundResponse;
+
+        var item = await db.PostNotifications
             .AsNoTracking()
-            .Where(p => p.Slug == slug)
-            .Select(ToPost)
+            .Where(n => n.EventId == parsedEventId)
+            .Select(ToNotificationRecord)
             .FirstOrDefaultAsync(ct)
             .ConfigureAwait(false);
 
-        if (post is null)
-            return NotFoundResponse;
-
-        if (post.Status == PostStatus.Published)
-            return ConflictResponse;
-
-        await using var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
-        try
-        {
-            var now = DateTimeOffset.UtcNow;
-            var updated = await db.Posts
-                .Where(p => p.Id == post.Id && p.Status == PostStatus.Draft)
-                .ExecuteUpdateAsync(s => s
-                    .SetProperty(p => p.Status, PostStatus.Published)
-                    .SetProperty(p => p.PublishedAtUtc, now), ct)
-                .ConfigureAwait(false);
-
-            if (updated == 0)
-            {
-                await tx.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
-                db.ChangeTracker.Clear();
-                return ConflictResponse;
-            }
-
-            faults.AfterPostUpdated(post.Id, post.Slug);
-
-            var evt = new PostEventEntity
-            {
-                PostId = post.Id,
-                EventType = PostEventTypes.Published,
-                OccurredAtUtc = now
-            };
-            db.PostEvents.Add(evt);
-            await db.SaveChangesAsync(ct).ConfigureAwait(false);
-
-            faults.AfterEventInserted(post.Id, post.Slug);
-
-            await tx.CommitAsync(ct).ConfigureAwait(false);
-
-            var payload = new PublishPostResponse(
-                post with { Status = PostStatus.Published },
-                new PublishedEvent(evt.Id, evt.PostId, evt.EventType, evt.OccurredAtUtc));
-
-            return Response.Json(payload, AppJsonContext.Default.PublishPostResponse);
-        }
-        catch
-        {
-            try
-            {
-                await tx.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
-            }
-            catch
-            {
-                // Preserve the original failure (e.g., cancellation or broken connection).
-            }
-            finally
-            {
-                db.ChangeTracker.Clear();
-            }
-
-            throw;
-        }
+        return item is null
+            ? NotFoundResponse
+            : Response.Json(item, AppJsonContext.Default.NotificationRecord);
     }
 
     [Put("/api/v1/posts/{slug}")]

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using PoC.Data;
 
 var port = 8081;
@@ -9,6 +10,11 @@ var connectionString = Environment.GetEnvironmentVariable("LARANET_CONNECTION_ST
 var maxPoolSize = int.TryParse(Environment.GetEnvironmentVariable("LARANET_DB_MAX_POOL_SIZE"), out var envPool)
     ? envPool
     : PublishingDataServiceCollectionExtensions.DefaultMaxPoolSize;
+var enableWorker = string.Equals(Environment.GetEnvironmentVariable("LARANET_ENABLE_WORKER"), "1", StringComparison.Ordinal) ||
+    string.Equals(Environment.GetEnvironmentVariable("LARANET_ENABLE_WORKER"), "true", StringComparison.OrdinalIgnoreCase);
+var workerPollMs = int.TryParse(Environment.GetEnvironmentVariable("LARANET_WORKER_POLL_MS"), out var envPollMs) && envPollMs > 0
+    ? envPollMs
+    : 250;
 var migrate = false;
 
 for (var i = 0; i < args.Length; i++)
@@ -26,6 +32,15 @@ for (var i = 0; i < args.Length; i++)
     else if (args[i] == "--db-max-pool-size" && i + 1 < args.Length && int.TryParse(args[i + 1], out var parsedPool))
     {
         maxPoolSize = parsedPool;
+        i++;
+    }
+    else if (args[i] == "--enable-worker")
+    {
+        enableWorker = true;
+    }
+    else if (args[i] == "--worker-poll-ms" && i + 1 < args.Length && int.TryParse(args[i + 1], out var parsedPollMs) && parsedPollMs > 0)
+    {
+        workerPollMs = parsedPollMs;
         i++;
     }
     else if (args[i] == "--migrate")
@@ -56,6 +71,14 @@ builder.Services.AddSingleton(_ => new AuthorTokenAuthenticator(
 if (!string.IsNullOrWhiteSpace(connectionString))
 {
     builder.Services.AddPublishingData(connectionString, maxPoolSize);
+    if (enableWorker)
+    {
+        builder.Services.Replace(ServiceDescriptor.Singleton(new NotificationWorkerOptions
+        {
+            PollInterval = TimeSpan.FromMilliseconds(workerPollMs)
+        }));
+        builder.Services.AddSingleton<IHostedService>(static sp => sp.GetRequiredService<PublicationNotificationWorker>());
+    }
 }
 else
 {
@@ -83,6 +106,13 @@ app.MapGet("/_diagnostics/db", (HttpContext context, DbDiagnosticsTracker tracke
 {
     context.Response.Headers["X-Data-Mode"] = "minimal";
     return Results.Json(tracker.Snapshot(), PublishingJsonContext.Default.DbDiagnosticsSnapshot);
+});
+
+// Background notification worker & receiver diagnostics endpoint
+app.MapGet("/_diagnostics/notifications", (IServiceProvider services, DeduplicatingNotificationReceiver receiver) =>
+{
+    var workerEnabled = services.GetServices<IHostedService>().Any(static s => s is PublicationNotificationWorker);
+    return Results.Json(receiver.Snapshot(workerEnabled), PublishingJsonContext.Default.NotificationDiagnosticsSnapshot);
 });
 
 if (!string.IsNullOrWhiteSpace(connectionString))

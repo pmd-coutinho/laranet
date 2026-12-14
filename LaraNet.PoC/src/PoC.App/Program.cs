@@ -1,4 +1,6 @@
 using LaraNet.Core.Hosting;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using PoC.App.App.Providers;
 using PoC.App.Routes;
 using PoC.Data;
@@ -9,6 +11,11 @@ var maxPoolSize = int.TryParse(Environment.GetEnvironmentVariable("LARANET_DB_MA
     ? envPool
     : PublishingDataServiceCollectionExtensions.DefaultMaxPoolSize;
 var dataMode = (Environment.GetEnvironmentVariable("LARANET_DATA_MODE") ?? "direct").ToLowerInvariant();
+var enableWorker = string.Equals(Environment.GetEnvironmentVariable("LARANET_ENABLE_WORKER"), "1", StringComparison.Ordinal) ||
+    string.Equals(Environment.GetEnvironmentVariable("LARANET_ENABLE_WORKER"), "true", StringComparison.OrdinalIgnoreCase);
+var workerPollMs = int.TryParse(Environment.GetEnvironmentVariable("LARANET_WORKER_POLL_MS"), out var envPollMs) && envPollMs > 0
+    ? envPollMs
+    : 250;
 var migrate = false;
 
 for (var i = 0; i < args.Length; i++)
@@ -33,6 +40,15 @@ for (var i = 0; i < args.Length; i++)
         dataMode = args[i + 1].ToLowerInvariant();
         i++;
     }
+    else if (args[i] == "--enable-worker")
+    {
+        enableWorker = true;
+    }
+    else if (args[i] == "--worker-poll-ms" && i + 1 < args.Length && int.TryParse(args[i + 1], out var parsedPollMs) && parsedPollMs > 0)
+    {
+        workerPollMs = parsedPollMs;
+        i++;
+    }
     else if (args[i] == "--migrate")
     {
         migrate = true;
@@ -49,7 +65,7 @@ if (migrate && !string.IsNullOrWhiteSpace(connectionString))
     await PostDatabaseInitializer.MigrateAndSeedAsync(connectionString);
 }
 
-await using var app = Application.Configure()
+var builder = Application.Configure()
     .WithProviders(providers =>
     {
         providers.Add(new AppServiceProvider(connectionString, maxPoolSize));
@@ -60,7 +76,20 @@ await using var app = Application.Configure()
             routes.Load<ApiRoutes>();
         else
             routes.Map(r => ApiRoutes.Define(r, useDataHelpers));
-    })
-    .Build();
+    });
 
+if (enableWorker && !string.IsNullOrWhiteSpace(connectionString))
+{
+    builder
+        .WithServices(services =>
+        {
+            services.Replace(ServiceDescriptor.Singleton(new NotificationWorkerOptions
+            {
+                PollInterval = TimeSpan.FromMilliseconds(workerPollMs)
+            }));
+        })
+        .WithWorker<PublicationNotificationWorker>();
+}
+
+await using var app = builder.Build();
 await app.RunAsync(port);

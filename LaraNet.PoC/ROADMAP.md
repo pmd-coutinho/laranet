@@ -1,6 +1,6 @@
 # LaraNet feasibility roadmap
 
-**Next decision — can a background worker deliver a publication notification reliably?** Build one small publishing API and evolve it through the milestones. A developer creates a draft, edits it, publishes it and sends one notification. Each step should leave a working application and enough evidence to decide what to keep.
+**Next decision — can someone use LaraNet outside this repository?** Build one small publishing API and evolve it through the milestones. A developer creates a draft, edits it, publishes it and sends one notification. Each step should leave a working application and enough evidence to decide what to keep.
 
 ## Where we are
 
@@ -12,6 +12,8 @@ The [M3 balanced retest](docs/decisions/2026-12-13-m3-data-access.md#independent
 
 The [M4 access-policy evaluation](docs/decisions/2026-12-14-m4-access-policies.md) passed all 72 Release tests (including 120-request interleaved keep-alive isolation checks with async yields, exceptions, and deterministic mid-flight cancellations) and all 11 paired Release workloads against Minimal API. Median throughput ranged from 97.22% to 104.31%, median P99 ratios were 0.861×–1.038×, and LaraNet allocated 237.5–494.5 B/request less than Minimal API on policy routes with zero unexpected errors, zero pool waits, zero Gen2 on DB runs, and unchanged in-memory controls (`360 / 688 / 1,112 B/req`).
 
+The [original M5 publish-and-notify evaluation](docs/decisions/2026-12-14-m5-publish-notify.md) passed its HTTP checks but most deliveries finished after traffic stopped. The [review retest](docs/evidence/m5-review/summary.md) covered the edit/publish race, cancellation and lease recovery. All 95 Release tests passed. Median additional drain time fell from 28.4 to 2.9 seconds at 16 workers and from 36.1 to 9.0 seconds at 32 workers. All measured publishes drained without duplicate deliveries. The first four 32-worker pairs missed the publish P99 target at 1.103×. The six-pair median was 1.019×. The [backlog follow-up](docs/evidence/m5-backlog/summary.md) reduced the median outstanding count to 14 across three eight-second runs at 32 workers. In a 30-second run, 35 of 211,492 events remained at cutoff and drained in 98 ms. Recheck tail latency and backlog in M7 with a realistic receiver.
+
 | Milestone | What we decide | Status |
 |---|---|---|
 | M0 · HTTP baseline | Is the comparison repeatable? | Passed ([M2 control runs](docs/decisions/2026-12-13-m2-form-requests.md#results-after-the-changes)) |
@@ -19,8 +21,8 @@ The [M4 access-policy evaluation](docs/decisions/2026-12-14-m4-access-policies.m
 | M2 · Form requests | Can we make invalid requests predictable and easy to handle? | Passed ([decision](docs/decisions/2026-12-13-m2-form-requests.md)) |
 | M3 · Data access | Is an Eloquent-style API worth maintaining? | GO for direct EF and optional reads. Recheck helper publish P99 ([decision](docs/decisions/2026-12-13-m3-data-access.md#comparison-with-minimal-api)) |
 | M4 · Access policies | Can different users safely share a long-running process? | Passed ([decision](docs/decisions/2026-12-14-m4-access-policies.md)) |
-| M5 · Publishing | Can a background worker deliver an effect reliably? | Next experiment |
-| M6 · Second application | Can someone use LaraNet outside this repository? | Planned |
+| M5 · Publishing | Can a background worker deliver an effect reliably? | Passed for M6. Track backlog and P99 ([retest](docs/evidence/m5-review/summary.md)) |
+| M6 · Second application | Can someone use LaraNet outside this repository? | Next experiment |
 | M7 · Pilot | Is owning the HTTP runtime worth the ongoing cost? | Decision |
 
 Update each status with a link to a [decision record](#decision-record) when the evidence is in. M3 is optional. M4 onward can use plain EF Core even if the data API experiment stops.
@@ -79,8 +81,8 @@ Start with typed query extensions and scoped dependencies. Leave SQL translation
 
 ## M5 · Publish and notify
 
-- [ ] Save the publication and a pending notification in the same transaction. Process the notification in a separate worker scope with a stable event ID.
-- [ ] Simulate rollback, worker restart, duplicate delivery and failure after sending but before acknowledgement. Use a test receiver that records event IDs and deduplicates effects.
+- [x] Save the publication and a pending notification in the same transaction. Process the notification in a separate worker scope with a stable event ID.
+- [x] Simulate rollback, worker restart, duplicate delivery and failure after sending but before acknowledgement. Use a test receiver that records event IDs and deduplicates effects.
 
 **Pass** when rolled-back posts never notify, committed notifications survive restart, retries produce one visible effect per event and exhausted retries are inspectable. If existing worker tooling handles the job, keep LaraNet's contribution to conventions and integration.
 

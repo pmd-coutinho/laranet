@@ -86,7 +86,7 @@ public static class PostDatabaseInitializer
         await using var conn = new NpgsqlConnection(connectionString);
         await conn.OpenAsync(ct).ConfigureAwait(false);
 
-        await using (var truncate = new NpgsqlCommand("TRUNCATE TABLE post_events, posts, authors RESTART IDENTITY CASCADE;", conn))
+        await using (var truncate = new NpgsqlCommand("TRUNCATE TABLE post_notifications, post_events, posts, authors RESTART IDENTITY CASCADE;", conn))
         {
             await truncate.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }

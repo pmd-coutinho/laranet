@@ -2,6 +2,8 @@ using LaraNet.Core.Configuration;
 using LaraNet.Core.Http;
 using LaraNet.Core.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using LaraServiceProvider = LaraNet.Core.DependencyInjection.ServiceProvider;
 
 namespace LaraNet.Core.Hosting;
@@ -27,7 +29,7 @@ public sealed class Application : IAsyncDisposable, IDisposable
     public static ApplicationBuilder Configure() => new();
 
     public Task RunAsync(int port = 8080, CancellationToken ct = default)
-        => ServerBootstrap.RunAsync(Kernel, port, ct);
+        => ServerBootstrap.RunAsync(Kernel, port, Services.GetServices<IHostedService>(), ct);
 
     public ValueTask DisposeAsync()
         => Services is IAsyncDisposable asyncDisposable
@@ -71,6 +73,26 @@ public sealed class ApplicationBuilder
     public ApplicationBuilder WithServices(Action<IServiceCollection> configure)
     {
         _serviceConfigurators.Add(configure);
+        return this;
+    }
+
+    public ApplicationBuilder WithWorker<TWorker>() where TWorker : class, IHostedService
+    {
+        _serviceConfigurators.Add(static services =>
+        {
+            services.TryAddSingleton<TWorker>();
+            services.AddSingleton<IHostedService>(static sp => sp.GetRequiredService<TWorker>());
+        });
+        return this;
+    }
+
+    public ApplicationBuilder WithWorker<TWorker>(Func<IServiceProvider, TWorker> factory) where TWorker : class, IHostedService
+    {
+        ArgumentNullException.ThrowIfNull(factory);
+        _serviceConfigurators.Add(services =>
+        {
+            services.AddSingleton<IHostedService>(sp => factory(sp));
+        });
         return this;
     }
 

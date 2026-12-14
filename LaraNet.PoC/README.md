@@ -4,9 +4,9 @@ Laravel-inspired .NET 10 web framework Proof of Concept built directly on raw Ke
 
 ## Next milestone
 
-The [M1 database retest](docs/decisions/2026-12-13-m1-persistent-posts.md#retest-results), [M2 form requests](docs/decisions/2026-12-13-m2-form-requests.md), [M3 data-access comparison](docs/decisions/2026-12-13-m3-data-access.md#comparison-with-minimal-api), and [M4 access policies & isolation](docs/decisions/2026-12-14-m4-access-policies.md) have all passed. M4 confirmed zero cross-request state leakage across pooled `Request` instances and reused keep-alive connections while matching or beating Minimal API across all 11 workloads (97.22–104.31% throughput, 0.861–1.038× P99, and −237.5 to −494.5 B/request on policy routes).
+The [M1 database retest](docs/decisions/2026-12-13-m1-persistent-posts.md#retest-results), [M2 form requests](docs/decisions/2026-12-13-m2-form-requests.md), [M3 data-access comparison](docs/decisions/2026-12-13-m3-data-access.md#comparison-with-minimal-api), [M4 access policies & isolation](docs/decisions/2026-12-14-m4-access-policies.md), and [M5 publish & notify](docs/decisions/2026-12-14-m5-publish-notify.md) support continuing to M6. The [M5 review](docs/evidence/m5-review/summary.md) separates HTTP throughput from the time the worker needs to finish delivery. The [backlog follow-up](docs/evidence/m5-backlog/summary.md) tests the worker under sustained publishing load.
 
-[Run the M4 policy benchmark](#m4-access-policies--isolation) or see the [roadmap](ROADMAP.md) for the next milestone on background publishing and notifications (M5).
+[Run the M5 publish & notify benchmark](#m5-publish--notify) or see the [roadmap](ROADMAP.md) for the next milestone on building a second application from packages (M6).
 
 ## Solution Structure
 
@@ -53,6 +53,10 @@ dotnet run --project src/PoC.App -c Release -- --port 8080 \
   --connection-string "Host=127.0.0.1;Port=5432;Database=laranet_poc" \
   --db-max-pool-size 32 --migrate
 ```
+
+Use `--enable-worker` with PostgreSQL to process notifications. Without it, publishing still saves the event and pending notification for a later worker. The sample receiver deduplicates by event ID in memory. A durable external receiver needs to keep those IDs across restarts.
+
+Only draft edits require author authentication. Both hosts use a random process-local signing key unless you set `LARANET_AUTH_SIGNING_KEY`. To issue sample tokens in another process, pass the same configured key to `new AuthorTokenAuthenticator(key).CreateToken(authorId)` and send the result as a Bearer token. The benchmark supplies its own temporary key. Keep these sample hosts on a trusted network. Publishing and the notification inspection endpoints, including stored delivery error messages, are open.
 
 Test endpoints:
 ```bash
@@ -183,6 +187,24 @@ dotnet benchmarks/LaraNet.LoadRunner/bin/Release/net10.0/LaraNet.LoadRunner.dll 
   src/PoC.App/bin/Release/net10.0/PoC.App.dll \
   benchmarks/MinimalApi.Baseline/bin/Release/net10.0/MinimalApi.Baseline.dll \
   16 3 8 --suite policy --db-max-pool-size 32 \
+  --connection-string "Host=127.0.0.1;Port=5432;Database=laranet_test"
+```
+
+### M5 publish & notify
+
+Use `--suite notify` to compare LaraNet against Minimal API with `--enable-worker` active on both hosts across two PostgreSQL workloads: transactional publish + outbox enqueue with live background `PublicationNotificationWorker` draining (`POST /api/v1/posts/{slug}/publish`, verifying 100% drain to `delivered` and zero duplicate visible effects after each run), and notification inspection (`GET /api/v1/notifications?status=delivered&limit=20`). Preflight validates transactional outbox creation, worker delivery, and status/eventId inspection on both hosts.
+
+For a regression check, add `--max-notify-backlog 1024` to a measured notify run. It fails if more than 1,024 committed events have yet to reach the receiver just after HTTP load stops, even if all of them arrive later. The threshold is optional and specific to the workload.
+
+The worker claims up to 128 notifications at once. All items in a batch share a 30-second lease. When integrating a slower receiver, reduce `NotificationWorkerOptions.BatchSize` or increase `LeaseDuration` to cover the time to deliver and acknowledge the whole batch.
+
+The HTTP table stops timing when responses finish. For publishing, the runner also reports the receiver count just after HTTP load, the remaining backlog, and deliveries per second from load start through confirmed database drain. The final check joins each notification to its post and event and verifies the published content and timestamps.
+
+```bash
+dotnet benchmarks/LaraNet.LoadRunner/bin/Release/net10.0/LaraNet.LoadRunner.dll \
+  src/PoC.App/bin/Release/net10.0/PoC.App.dll \
+  benchmarks/MinimalApi.Baseline/bin/Release/net10.0/MinimalApi.Baseline.dll \
+  16 3 8 --suite notify --db-max-pool-size 32 \
   --connection-string "Host=127.0.0.1;Port=5432;Database=laranet_test"
 ```
 

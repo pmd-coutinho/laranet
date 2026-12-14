@@ -44,56 +44,22 @@ public sealed class HelperPublishingController
     [Post("/api/v1/posts/{slug}/publish")]
     public async Task<Response> Publish(
         string slug,
-        PublishingDbContext db,
         ITransactionRunner<PublishingDbContext> transactions,
         IPublishFailureInjector faults,
+        NotificationWorkerSignal workerSignal,
+        TimeProvider timeProvider,
         CancellationToken ct)
     {
-        var post = await db.Posts
-            .AsNoTracking()
-            .Where(p => p.Slug == slug)
-            .Select(PostScopes.ToPost)
-            .FirstOrDefaultAsync(ct)
-            .ConfigureAwait(false);
-
-        if (post is null)
-            return NotFoundResponse;
-
-        if (post.Status == PostStatus.Published)
-            return ConflictResponse;
-
-        return await transactions.ExecuteAsync(async (ctx, token) =>
+        var result = await transactions.ExecuteAsync<PublicationResult>(async (ctx, token) =>
         {
-            var now = DateTimeOffset.UtcNow;
-            var updated = await ctx.Posts
-                .Where(p => p.Id == post.Id && p.Status == PostStatus.Draft)
-                .ExecuteUpdateAsync(s => s
-                    .SetProperty(p => p.Status, PostStatus.Published)
-                    .SetProperty(p => p.PublishedAtUtc, now), token)
+            var publication = await PostPublication.PublishInTransactionAsync(ctx, slug, faults, timeProvider, token)
                 .ConfigureAwait(false);
-
-            if (updated == 0)
-                return TransactionOutcome<Response>.Rollback(ConflictResponse);
-
-            faults.AfterPostUpdated(post.Id, post.Slug);
-
-            var evt = new PostEventEntity
-            {
-                PostId = post.Id,
-                EventType = PostEventTypes.Published,
-                OccurredAtUtc = now
-            };
-            ctx.PostEvents.Add(evt);
-            await ctx.SaveChangesAsync(token).ConfigureAwait(false);
-
-            faults.AfterEventInserted(post.Id, post.Slug);
-
-            var payload = new PublishPostResponse(
-                post with { Status = PostStatus.Published },
-                new PublishedEvent(evt.Id, evt.PostId, evt.EventType, evt.OccurredAtUtc));
-
-            return TransactionOutcome<Response>.Commit(
-                Response.Json(payload, AppJsonContext.Default.PublishPostResponse));
+            return new TransactionOutcome<PublicationResult>(publication, publication.Payload is not null);
         }, ct).ConfigureAwait(false);
+        if (result.Payload is null)
+            return result.Found ? ConflictResponse : NotFoundResponse;
+
+        workerSignal.Notify();
+        return Response.Json(result.Payload, AppJsonContext.Default.PublishPostResponse);
     }
 }

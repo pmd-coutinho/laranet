@@ -12,5 +12,9 @@ namespace PoC.Data;
 [JsonSerializable(typeof(PostSummary))]
 [JsonSerializable(typeof(PostPage))]
 [JsonSerializable(typeof(PublishedEvent))]
+[JsonSerializable(typeof(PublishedNotification))]
 [JsonSerializable(typeof(PublishPostResponse))]
+[JsonSerializable(typeof(NotificationRecord))]
+[JsonSerializable(typeof(NotificationListResponse))]
+[JsonSerializable(typeof(NotificationDiagnosticsSnapshot))]
 public sealed partial class PublishingJsonContext : JsonSerializerContext;
