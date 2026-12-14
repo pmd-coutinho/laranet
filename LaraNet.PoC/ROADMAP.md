@@ -1,6 +1,6 @@
 # LaraNet feasibility roadmap
 
-**Next — run the [M8 pilot](#m8--run-the-pilot-and-measure-the-cost-of-owning-hosting).** M7 chose raw Kestrel, with the ASP.NET Core hosting adapter kept as an opt-in alternative ([decision](docs/decisions/2026-12-14-m7-pilot.md)). Build one small publishing API and evolve it through the milestones. A developer creates a draft, edits it, publishes it and sends one notification. Each step should leave a working application and enough evidence to decide what to keep.
+**Next — run the [M8 pilot](#m8--run-the-pilot-and-measure-the-cost-of-owning-hosting).** Browser support follows in [M9–M12](#m9--browser-foundations): Blade-style views, then full Inertia v3 with Vue. It can proceed alongside the pilot, which covers only the JSON API. M7 chose raw Kestrel, with the ASP.NET Core hosting adapter kept as an opt-in alternative ([decision](docs/decisions/2026-12-14-m7-pilot.md)). Build one small publishing API and evolve it through the milestones. A developer creates a draft, edits it, publishes it and sends one notification. Each step should leave a working application and enough evidence to decide what to keep.
 
 ## Where we are
 
@@ -51,6 +51,10 @@ The [M7 pilot decision](docs/decisions/2026-12-14-m7-pilot.md) compared raw Kest
 | M6.2 · Query strings, form fields, route listing | Can we remove the last repeated step and make the generated wiring visible? | Kept `[FromQuery]`, guaranteed form fields and `--routes` ([decision](docs/decisions/2026-12-14-m6.2-developer-experience.md)) |
 | M7 · Pilot | Is owning the HTTP runtime worth the ongoing cost? | Limited pilot on raw Kestrel. ASP.NET Core adapter kept as an opt-in alternative ([decision](docs/decisions/2026-12-14-m7-pilot.md)) |
 | M8 · Pilot run | Does owning hosting stay cheap with real traffic and a real provider? | Next. Thresholds to agree ([plan](#m8--run-the-pilot-and-measure-the-cost-of-owning-hosting)) |
+| M9 · Browser foundations | Can LaraNet serve a browser safely: forms, sessions, CSRF, redirects, cookie login? | Planned ([plan](#m9--browser-foundations)) |
+| M10 · Blade-style views | Is a source-generated Blade dialect worth it compared with Razor? | Planned, after M9 ([plan](#m10--blade-style-server-rendered-views)) |
+| M11 · Inertia v3 | Can LaraNet pass the full Inertia v3 protocol with Vue? | Planned, after M9 and M10 ([plan](#m11--full-inertia-v3-support)) |
+| M12 · Broadcasting and live props | Can LaraNet push live updates to Inertia pages? | Planned, after M11 ([plan](#m12--broadcasting-and-inertia-live-props)) |
 
 Update each status with a link to a [decision record](#decision-record) when the evidence is in. M3 is optional. M4 onward can use plain EF Core even if the data API experiment stops.
 
@@ -171,6 +175,101 @@ M7 chose raw Kestrel for a limited pilot of the publishing API. Its tests ran lo
 **Continue on raw Kestrel** when the pilot loses no data, every interrupted delivery arrives exactly once, metrics stay within the comparison rules, memory and connections stay flat, and hosting work does not recur. **Switch to the adapter** when hosting work recurs, or when a defect occurs that the Generic Host would have prevented. First run the full-rate 30-minute adapter endurance test that M7 left open ([decision](docs/decisions/2026-12-14-m7-pilot.md#decision)). **Stop the pilot** on any data loss, duplicate delivery or cross-request leak. Fix it with a regression test before resuming.
 
 Out of scope: the M3 helper publish P99 recheck, strict query binding beyond the issue tracker and Native AOT stay open as separate items.
+
+## M9 · Browser foundations
+
+LaraNet serves only JSON and plain text today. It has no HTML responses, static files, HTML form posts, cookies, sessions, CSRF protection, redirect helpers or cookie login. Server-rendered views (M10) and Inertia (M11) both need these. Build them once, for the publishing app's browser UI. The JSON API keeps its current behavior.
+
+- [ ] Split routes into `web` and `api` groups, as Laravel does. Web routes get sessions, CSRF and HTML error pages. API routes keep Bearer authentication and JSON errors, and pay nothing for the web middleware.
+- [ ] Return HTML responses and HTML error pages (403, 404, 419, 500) on web routes.
+- [ ] Serve static files with ETag, cache headers and precompressed variants. Read Vite's manifest for production asset URLs, and proxy to the Vite dev server in development.
+- [ ] Parse `application/x-www-form-urlencoded` and `multipart/form-data`, with streamed, size-limited file uploads. Support `_method` spoofing. Bind `IFormRequest` from form bodies with the same `Validate()` rules as JSON.
+- [ ] Add signed and encrypted cookies. Try ASP.NET Core Data Protection as a standalone library before writing crypto.
+- [ ] Add sessions with cookie and PostgreSQL stores, flash data, ID regeneration on login, and idle and absolute timeouts.
+- [ ] Add CSRF protection. Accept the `_token` field, `X-CSRF-TOKEN`, and `X-XSRF-TOKEN` from an `XSRF-TOKEN` cookie, which Inertia and axios use. Return 419 on mismatch. Set `SameSite` deliberately.
+- [ ] Add redirects: back, to a named route, and with flash, validation errors and old input. A failed form submission redirects back with its errors.
+- [ ] Generate URLs from named routes.
+- [ ] Add cookie login and logout. `[CurrentUser]` and `[Can]` work the same with a session user.
+- [ ] Add adversarial tests: CSRF bypass attempts, session fixation, cookie tampering, open redirects, and session isolation across concurrent requests in the M4 style.
+
+**Keep** when the security tests pass, the publishing API's contract and benchmarks are unchanged within the [comparison rules](#comparison-rules), and the web pieces allocate nothing on API routes. Raw Kestrel has to build what the ASP.NET Core host gives for free: sessions, antiforgery and static files. Record the effort in the [M8 hosting log](#m8--run-the-pilot-and-measure-the-cost-of-owning-hosting) as evidence for the hosting decision.
+
+## M10 · Blade-style server-rendered views
+
+Use a Blade-syntax template dialect compiled to C# by LaraNet's source generator. This keeps rendering reflection-free and checked at build time, like the rest of the framework. Template expressions are C#, not PHP.
+
+- [ ] Write the dialect specification before building it. Cover:
+  - output: `{{ }}` HTML-encoded by default, `{!! !!}` raw, `@{{ }}` and `@verbatim` for Vue templates;
+  - control flow: `@if`/`@elseif`/`@else`/`@unless`, `@foreach`/`@forelse`/`@empty`/`@for`/`@while` with a `loop` variable, `@isset`;
+  - layouts: `@extends`/`@section`/`@yield`/`@parent`, `@include`, `@push`/`@stack`;
+  - components: `<x-name>` with slots, `@props` and attribute merging;
+  - auth: `@auth`/`@guest`/`@can`;
+  - forms: `@csrf`, `@method`, `@error`, `old()`, `route()`;
+  - attribute helpers: `@class`, `@checked`, `@selected`, `@disabled`;
+  - `@json` and `@vite`.
+
+  List every Blade feature left out.
+- [ ] Generate one class per template file. Each view declares a typed model. An unknown directive, component, model member or route name fails the build with a diagnostic at the template's file and line. Use `#line` mapping so runtime stack traces point at templates.
+- [ ] Render straight to the response stream. Use no reflection, and stay clean under trimming and Native AOT.
+- [ ] Rebuild the publishing app's browser UI with these views: sign in, post list, create draft, edit draft (owner only, 403 otherwise), publish with a flash message, and the error pages. Use M9 for forms, CSRF, validation errors and old input.
+- [ ] Measure the developer loop. Repeat the M6 fresh-developer task: add a page with a form and a component, following only the README. Record the edit-to-refresh time under `dotnet watch`. Check editor support: Blade highlighting from existing editor extensions, and go-to-definition from template to C# if feasible.
+- [ ] Benchmark the same pages against ASP.NET Core Razor Pages: throughput, P99 and allocations per page.
+
+**Keep** when the pages pass a browser contract test, escaping and CSRF tests pass, page benchmarks meet the comparison rules against Razor Pages, and a fresh developer adds a page without reading generator internals. **Revise** if build-time errors point at generated C# instead of the template, or if the edit-to-refresh loop is much slower than Razor's.
+
+## M11 · Full Inertia v3 support
+
+Implement a server-side adapter for the [Inertia v3 protocol](https://laravel.com/inertia/docs/v3/core-concepts/the-protocol), following the [adapter guide](https://laravel.com/inertia/docs/v3/building-an-adapter). Build the publishing app's pages again as Vue 3 pages with `@inertiajs/vue3` and Vite. Pin the client version. v3 differs from v2 in ways an older adapter gets wrong:
+- the initial page sits in a `<script data-page type="application/json">` element;
+- `encryptHistory` and `clearHistory` are sent only when true;
+- prop types and `only`/`except` work on nested dot paths;
+- `lazy` became `optional`.
+
+- [ ] **Responses.** The first visit renders an M10 root view with `@inertia` and `@inertiaHead`, and embeds the page object in the script element with `<` and `/` escaped. Requests with `X-Inertia` get JSON with `X-Inertia: true`. Every response has `Vary: X-Inertia`. Both paths build the page object from one code path. Error pages render through Inertia.
+- [ ] **Page object.** Send `component`, `props`, `url` and `version`, plus each optional field when it applies: `encryptHistory`, `clearHistory`, `preserveFragment`, `preserveBigIntegers`, `mergeProps`, `prependProps`, `deepMergeProps`, `matchPropsOn`, `scrollProps`, `deferredProps`, `rescuedProps`, `onceProps`, `sharedProps` and `flash`. Encode empty `errors` as `{}`.
+- [ ] **Asset versioning and redirects.**
+  - A GET with a version mismatch gets 409 with `X-Inertia-Location`, and the flash data is kept.
+  - A 302 after PUT, PATCH, DELETE or QUERY becomes 303, including early-returned responses.
+  - External redirects get 409 with `X-Inertia-Location`.
+  - Redirects to a URL with a fragment get 409 with `X-Inertia-Redirect`.
+  - Prefetch requests (`Purpose: prefetch`) get their redirects unchanged.
+- [ ] **Partial reloads.** Read `X-Inertia-Partial-Component`, `-Partial-Data`, `-Partial-Except` and `X-Inertia-Reset`, all with dot paths. A different component means a full visit. Resolve props lazily, applying the filters before any prop runs its query.
+- [ ] **Prop types.** Support:
+  - shared props;
+  - always props;
+  - optional props;
+  - deferred props, with groups and rescue;
+  - merge, deep-merge and prepend props, with `matchPropsOn`;
+  - once props, with expiry and `X-Inertia-Except-Once-Props`;
+  - scroll props for infinite scroll, with reset and merge intent.
+
+  Generate TypeScript types for each page's props from the C# page model, so a Vue page fails to type-check when a prop changes.
+- [ ] **Forms.**
+  - Validation errors and error bags (`X-Inertia-Error-Bag`) arrive through the session and the M9 redirect-back flow.
+  - Flash data uses the `flash` field.
+  - Support Precognition (`Precognition`, `Precognition-Validate-Only`, 204 on success, 422 on failure) by reusing `IFormRequest.Validate()`.
+  - CSRF uses the M9 `XSRF-TOKEN` cookie.
+- [ ] **History encryption.** Support per-response and global `encryptHistory`. A `clearHistory` set before a redirect must survive it.
+- [ ] **Server-side rendering.**
+  - Post the page object to the Node SSR process at `POST /render` and inject `head` and `body`.
+  - On an error or timeout, fall back to client rendering and log it.
+  - Check the process's `/health`.
+  - In development, use the Vite plugin's `/__inertia_ssr`.
+- [ ] **Conformance evidence.**
+  - Add one test per header and page-object field in the protocol.
+  - Run a differential test: send the same scripted requests to a minimal Laravel app using the official adapter, and diff the status, headers and page objects. Document every intended difference.
+  - Add browser tests with the official Vue client (Playwright) covering navigation, forms and validation, deferred and once props, infinite scroll, prefetch, polling, history encryption and SSR hydration.
+
+**Keep** when every protocol item has a passing test, the differential test shows only documented differences, the browser suite passes with and without SSR, and the JSON API's benchmarks are unchanged. Live props are out of scope here (M12).
+
+## M12 · Broadcasting and Inertia live props
+
+Inertia v3's live props push updates over a websocket broadcaster. LaraNet has no broadcasting today. Plan this in detail once M11 is complete.
+
+- [ ] Add websocket support on raw Kestrel, with public, private and presence channels and a channel authorization endpoint. Speak the protocol the official client stack expects (Laravel Echo with a Pusher-compatible server such as Reverb) instead of inventing one.
+- [ ] Broadcast from controllers and the background worker. Start with a single node, then fan out across nodes, for example with PostgreSQL `LISTEN/NOTIFY`.
+- [ ] Emit `liveProps` metadata, send `__inertia.props` payloads, and honor `X-Socket-Id` to skip the sender.
+- [ ] Test reconnects, authorization failures, ordering and backpressure. Measure memory and connections per open socket over a 30-minute run, as in M7.
 
 ## Comparison rules
 
