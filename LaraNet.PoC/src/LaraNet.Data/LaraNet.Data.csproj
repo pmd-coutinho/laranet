@@ -6,8 +6,22 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <PropertyGroup>
+    <LaraNetPackageVersion Condition="'$(LaraNetPackageVersion)' == ''">0.2.0-local</LaraNetPackageVersion>
+    <IsPackable>true</IsPackable>
+    <PackageId>LaraNet.Data</PackageId>
+    <Version>$(LaraNetPackageVersion)</Version>
+    <Authors>LaraNet contributors</Authors>
+    <Description>Optional EF Core helpers for LaraNet: query scopes, pagination and explicit transactions.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
   <ItemGroup>
-    <ProjectReference Include="..\LaraNet.Core\LaraNet.Core.csproj" />
+    <!-- Flow the bundled generator and build props to consumers of LaraNet.Data. -->
+    <ProjectReference Include="..\LaraNet.Core\LaraNet.Core.csproj" PrivateAssets="none" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.15" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 </Project>

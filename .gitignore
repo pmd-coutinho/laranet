@@ -16,3 +16,7 @@ obj/
 
 # BenchmarkDotNet scratch output
 BenchmarkDotNet.Artifacts/
+
+# Local LaraNet packages and the samples' isolated package cache
+LaraNet.PoC/artifacts/
+LaraNet.PoC/samples/.packages/

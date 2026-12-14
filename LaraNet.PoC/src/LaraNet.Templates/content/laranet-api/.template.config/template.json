@@ -1,0 +1,46 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "LaraNet contributors",
+  "classifications": [ "Web", "API", "LaraNet" ],
+  "identity": "LaraNet.Templates.Api",
+  "name": "LaraNet API",
+  "shortName": "laranet-api",
+  "description": "A LaraNet HTTP API: package reference, Program.cs, a service provider, a JSON context and a sample controller.",
+  "sourceName": "LaraNetApi",
+  "preferNameDirectory": true,
+  "tags": { "language": "C#", "type": "project" },
+  "symbols": {
+    "laranetVersion": {
+      "type": "parameter",
+      "datatype": "string",
+      "defaultValue": "0.2.0-local",
+      "replaces": "LARANET_PACKAGE_VERSION",
+      "description": "LaraNet.Core package version to reference."
+    },
+    "defaultPort": {
+      "type": "parameter",
+      "datatype": "integer",
+      "defaultValue": "8080",
+      "replaces": "8080",
+      "description": "Port the application uses when it is started without --port."
+    },
+    "feed": {
+      "type": "parameter",
+      "datatype": "string",
+      "defaultValue": "",
+      "replaces": "LARANET_FEED_PATH",
+      "description": "Path to the local LaraNet package folder. When set, writes a nuget.config that takes LaraNet.* only from it."
+    },
+    "hasFeed": {
+      "type": "computed",
+      "value": "(feed != \"\")"
+    }
+  },
+  "sources": [
+    {
+      "modifiers": [
+        { "condition": "(!hasFeed)", "exclude": [ "nuget.config" ] }
+      ]
+    }
+  ]
+}

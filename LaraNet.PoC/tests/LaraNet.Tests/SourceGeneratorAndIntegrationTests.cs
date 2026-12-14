@@ -80,6 +80,9 @@ public sealed class SourceGeneratorAndIntegrationTests
             {
                 GeneratedRouteRegistry.RegisterControllers(s);
                 s.AddScoped<ITestRepo, InMemoryTestRepo>();
+                s.AddRouteModelBinder<TestPost, string, InMemoryTestPostBinder>();
+                s.AddRouteModelBinder<TestPost, int, InMemoryTestPostBinder>();
+                UnusedRouteServices.Register(s);
             })
             .WithRoutes(r => r.Map(GeneratedRouteRegistry.MapRoutes))
             .Build();

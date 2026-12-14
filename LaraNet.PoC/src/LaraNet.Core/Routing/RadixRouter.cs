@@ -34,6 +34,7 @@ public sealed class RadixRouter : IRouter
     {
         var normalizedMethod = method.ToUpperInvariant();
         var normalizedTemplate = NormalizeTemplate(template);
+        RouteBindingValidator.Validate(normalizedMethod, normalizedTemplate, handler);
         var endpoint = new RouteEndpoint(normalizedMethod, normalizedTemplate, handler, middlewares);
         _endpoints.Add(endpoint);
 

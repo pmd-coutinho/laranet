@@ -4,7 +4,7 @@ LaraNet is a Laravel-inspired web framework experiment for .NET 10. It combines 
 
 The [sample publishing API](LaraNet.PoC/src/PoC.App) takes a post from draft to publication. It validates input, checks who can edit a draft, and commits the published post and its pending notification in one PostgreSQL transaction. A background worker delivers notifications with retries and stable event IDs.
 
-**Project status** · The first five feature milestones are complete. [M6](LaraNet.PoC/ROADMAP.md#m6--build-a-second-application-from-packages) will test whether a second application can use LaraNet from locally built packages.
+**Project status** · The first six milestones are complete. [M6](LaraNet.PoC/docs/decisions/2026-12-14-m6-second-application.md) showed that a second application can be built from locally packed LaraNet packages by following only the README. A mismatched route parameter now fails the build or startup with the fix in the message. [M6.1](LaraNet.PoC/ROADMAP.md#m61--simplify-everyday-endpoint-development) removes more repeated steps from everyday endpoints.
 
 ## Try it locally
 
@@ -45,6 +45,7 @@ dotnet test LaraNet.PoC/LaraNet.PoC.sln -c Release -m:1 --no-build
 | Compile-time dispatch | [LaraNet.Generators](LaraNet.PoC/src/LaraNet.Generators) generates controller invocation and parameter binding. |
 | Data access | [LaraNet.Data](LaraNet.PoC/src/LaraNet.Data) offers optional EF Core helpers for query scopes, pagination and transactions. |
 | Publishing example | [Routes](LaraNet.PoC/src/PoC.App/Routes/ApiRoutes.cs) connect the controllers to [shared persistence and delivery code](LaraNet.PoC/src/PoC.Data). |
+| Second application | The [issue tracker](LaraNet.PoC/samples) is built from the local packages, with a [Minimal API twin](LaraNet.PoC/samples/IssueTracker.MinimalApi) and a shared [HTTP contract](LaraNet.PoC/samples/SPEC.md). Start a new project with the [`laranet-api` template](LaraNet.PoC/src/LaraNet.Core/README.md). |
 | Performance | [Minimal API baseline](LaraNet.PoC/benchmarks/MinimalApi.Baseline) and [load runner](LaraNet.PoC/benchmarks/LaraNet.LoadRunner) compare equivalent workloads. |
 
 ## Performance and decisions

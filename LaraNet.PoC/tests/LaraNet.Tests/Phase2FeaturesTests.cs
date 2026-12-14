@@ -61,7 +61,11 @@ public sealed class Phase2FeaturesTests
     public async Task GeneratedMissingModelResponseCanBeSharedWithoutLeakingHeaders()
     {
         await using var app = Application.Configure()
-            .WithServices(s => s.AddRouteModelBinder<TestPost, string, InMemoryTestPostBinder>())
+            .WithServices(s =>
+            {
+                s.AddRouteModelBinder<TestPost, string, InMemoryTestPostBinder>();
+                s.AddTransient<Phase2Controller>();
+            })
             .WithRoutes(routes => routes.Map(r => r.Get("/posts/{post}", GeneratedDispatchers.Phase2Controller_ShowBySlug)))
             .Build();
 
@@ -152,6 +156,7 @@ public sealed class Phase2FeaturesTests
                 s.AddRouteModelBinder<TestPost, string, InMemoryTestPostBinder>();
                 s.AddRouteModelBinder<TestPost, int, InMemoryTestPostBinder>();
                 s.AddScoped<ITestRepo, InMemoryTestRepo>();
+                UnusedRouteServices.Register(s);
             })
             .WithRoutes(r => r.Map(GeneratedRouteRegistry.MapRoutes))
             .Build();

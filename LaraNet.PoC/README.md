@@ -4,15 +4,18 @@ Laravel-inspired .NET 10 web framework Proof of Concept built directly on raw Ke
 
 ## Next milestone
 
-The [M1 database retest](docs/decisions/2026-12-13-m1-persistent-posts.md#retest-results), [M2 form requests](docs/decisions/2026-12-13-m2-form-requests.md), [M3 data-access comparison](docs/decisions/2026-12-13-m3-data-access.md#comparison-with-minimal-api), [M4 access policies & isolation](docs/decisions/2026-12-14-m4-access-policies.md), and [M5 publish & notify](docs/decisions/2026-12-14-m5-publish-notify.md) support continuing to M6. The [M5 review](docs/evidence/m5-review/summary.md) separates HTTP throughput from the time the worker needs to finish delivery. The [backlog follow-up](docs/evidence/m5-backlog/summary.md) tests the worker under sustained publishing load.
+The [M1 database retest](docs/decisions/2026-12-13-m1-persistent-posts.md#retest-results), [M2 form requests](docs/decisions/2026-12-13-m2-form-requests.md), [M3 data-access comparison](docs/decisions/2026-12-13-m3-data-access.md#comparison-with-minimal-api), [M4 access policies & isolation](docs/decisions/2026-12-14-m4-access-policies.md), [M5 publish & notify](docs/decisions/2026-12-14-m5-publish-notify.md) and [M6 second application](docs/decisions/2026-12-14-m6-second-application.md) support continuing to M6.1. The [M5 review](docs/evidence/m5-review/summary.md) separates HTTP throughput from the time the worker needs to finish delivery. The [backlog follow-up](docs/evidence/m5-backlog/summary.md) tests the worker under sustained publishing load.
 
-[Run the M5 publish & notify benchmark](#m5-publish--notify) or see the [roadmap](ROADMAP.md) for the next milestone on building a second application from packages (M6).
+[Run the M6 issue tracker benchmark](#m6-issue-tracker-from-packages) or see the [roadmap](ROADMAP.md) for the next milestone on simplifying everyday endpoints (M6.1).
 
 ## Solution Structure
 
 - `src/LaraNet.Core` — Transport (`ServerBootstrap`, `FrameworkHttpApplication`), HTTP abstractions (`Request`, `Response`, `IMiddleware`, `HttpKernel`), `RadixRouter` & fluent route groups, two-phase `ServiceProvider`, `AppConfig`, and `Application` builder.
-- `src/LaraNet.Generators` — `netstandard2.0` Roslyn `IIncrementalGenerator` emitting static zero-reflection action dispatchers, DI/route/body parameter binding, and compile-time diagnostics (`LN001`–`LN003`).
+- `src/LaraNet.Generators` — `netstandard2.0` Roslyn `IIncrementalGenerator` emitting static zero-reflection action dispatchers, DI/route/body parameter binding, compile-time diagnostics (`LN001`–`LN008`) and the metadata for the startup route and service checks. Packed inside `LaraNet.Core` as an analyzer.
 - `src/LaraNet.Data` — Optional provider-agnostic EF Core helpers (`IQueryScope<T>`, `PageRequest`/`PagedResult<T>`/`ToPageAsync`, `ITransactionRunner<TDbContext>`, and non-throwing `FirstOrNotFoundAsync`).
+- `src/LaraNet.Templates` — `dotnet new laranet-api` project template (package `LaraNet.Templates`).
+- `samples/` — The M6 issue tracker built from the local packages (`IssueTracker.LaraNet`) and with Minimal API (`IssueTracker.MinimalApi`), the shared `IssueTracker.Domain`, the HTTP contract (`SPEC.md`) and its executable check (`contract_check.py`).
+- `scripts/` — `pack-local.sh` packs Core, Data and the template into `artifacts/packages`; `run-m6-benchmarks.sh` runs the M6 benchmark set.
 - `src/PoC.Data` — Framework-agnostic EF Core + PostgreSQL persistence layer (`PublishingDbContext`, migrations, repeatable seeder, `IPostStore`, `EfPostStore`, `InMemoryPostStore`, `DbDiagnosticsTracker`, and shared JSON contracts).
 - `src/PoC.App` — Sample Laravel-structured application implementing in-memory control scenarios, validated persistent posts, and side-by-side M3 endpoints (`--data-mode direct|helper`).
 - `tests/LaraNet.Tests` — xUnit unit & live Kestrel integration test suite.
@@ -206,6 +209,34 @@ dotnet benchmarks/LaraNet.LoadRunner/bin/Release/net10.0/LaraNet.LoadRunner.dll 
   benchmarks/MinimalApi.Baseline/bin/Release/net10.0/MinimalApi.Baseline.dll \
   16 3 8 --suite notify --db-max-pool-size 32 \
   --connection-string "Host=127.0.0.1;Port=5432;Database=laranet_test"
+```
+
+### M6 issue tracker from packages
+
+The samples reference `LaraNet.Core` from `artifacts/packages`, never from the source tree. `samples/nuget.config` takes `LaraNet.*` only from that folder and restores into `samples/.packages`. Pack first; the script clears cached copies of the version it packs.
+
+```bash
+scripts/pack-local.sh
+dotnet build samples/IssueTracker.LaraNet -c Release
+dotnet build samples/IssueTracker.MinimalApi -c Release
+dotnet samples/IssueTracker.LaraNet/bin/Release/net10.0/IssueTracker.LaraNet.dll --port 5080 &
+python3 samples/contract_check.py http://127.0.0.1:5080   # needs a freshly started app
+```
+
+`--suite issues` compares the two issue trackers across six scenarios (list, show, invalid create 422, non-owner update 403, owner update, create 201). Each host runs in its own process with an in-memory store; the runner reads allocations and GC counts from `/_diagnostics/gc`, which the samples expose only when the runner sets `ISSUES_BENCH_DIAGNOSTICS=1`. `scripts/run-m6-benchmarks.sh` runs six issue pairs (three reversed), three in-memory control pairs and two policy pairs, and writes the output to `docs/evidence/m6/`. Summarize with `python3 benchmarks/summarize_pairs.py docs/evidence/m6/issues-*.txt`.
+
+```bash
+dotnet benchmarks/LaraNet.LoadRunner/bin/Release/net10.0/LaraNet.LoadRunner.dll \
+  samples/IssueTracker.LaraNet/bin/Release/net10.0/IssueTracker.LaraNet.dll \
+  samples/IssueTracker.MinimalApi/bin/Release/net10.0/IssueTracker.MinimalApi.dll \
+  64 3 8 --suite issues
+```
+
+To try the template without changing your machine's template list, install it into a custom hive:
+
+```bash
+dotnet new install artifacts/packages/LaraNet.Templates.0.2.0-local.nupkg --debug:custom-hive /tmp/laranet-hive
+dotnet new laranet-api -n MyApi --feed "$PWD/artifacts/packages" --debug:custom-hive /tmp/laranet-hive
 ```
 
 ## Inspect Roslyn-Generated Code

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LaraNet.Core.Auth;
@@ -37,7 +38,7 @@ public static class AuthServiceCollectionExtensions
         return services;
     }
 
-    public static IServiceCollection AddPolicy<TUser, TResource, TPolicy>(this IServiceCollection services)
+    public static IServiceCollection AddPolicy<TUser, TResource, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TPolicy>(this IServiceCollection services)
         where TPolicy : class, IResourcePolicy<TUser, TResource>
     {
         services.AddSingleton<IResourcePolicy<TUser, TResource>, TPolicy>();

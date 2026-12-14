@@ -1,6 +1,6 @@
 # LaraNet feasibility roadmap
 
-**Next decision — can someone use LaraNet outside this repository?** Build one small publishing API and evolve it through the milestones. A developer creates a draft, edits it, publishes it and sends one notification. Each step should leave a working application and enough evidence to decide what to keep.
+**Next decision — which repeated steps can we remove from everyday endpoints (M6.1)?** Build one small publishing API and evolve it through the milestones. A developer creates a draft, edits it, publishes it and sends one notification. Each step should leave a working application and enough evidence to decide what to keep.
 
 ## Where we are
 
@@ -14,6 +14,8 @@ The [M4 access-policy evaluation](docs/decisions/2026-12-14-m4-access-policies.m
 
 The [original M5 publish-and-notify evaluation](docs/decisions/2026-12-14-m5-publish-notify.md) passed its HTTP checks but most deliveries finished after traffic stopped. The [review retest](docs/evidence/m5-review/summary.md) covered the edit/publish race, cancellation and lease recovery. All 95 Release tests passed. Median additional drain time fell from 28.4 to 2.9 seconds at 16 workers and from 36.1 to 9.0 seconds at 32 workers. All measured publishes drained without duplicate deliveries. The first four 32-worker pairs missed the publish P99 target at 1.103×. The six-pair median was 1.019×. The [backlog follow-up](docs/evidence/m5-backlog/summary.md) reduced the median outstanding count to 14 across three eight-second runs at 32 workers. In a 30-second run, 35 of 211,492 events remained at cutoff and drained in 98 ms. Recheck tail latency and backlog in M7 with a realistic receiver.
 
+The [M6 second application](docs/decisions/2026-12-14-m6-second-application.md) was built from local packages by developers who followed only the README, with no framework edits. In round 1 a mismatched route parameter built and started, then failed at runtime. It now stops at build (LN004/LN005) or at startup with the fix in the message. The `laranet-api` template and the 0.2 API cut handwritten setup from 7 steps to 4. Time to a passing contract went from 1.8 to 1.5 minutes; the Minimal API twin took 5.1. An adversarial review found three major issues (generated types shadowing across assemblies, a stale package cache, LN005 false positives), all fixed. Across six pairs, the issue tracker's median throughput was 106–133% of Minimal API, with the highest median P99 at 1.073×. A trimmed publish passes the contract; Native AOT is untested. M6.1 starts with injecting the current user and a policy helper.
+
 | Milestone | What we decide | Status |
 |---|---|---|
 | M0 · HTTP baseline | Is the comparison repeatable? | Passed ([M2 control runs](docs/decisions/2026-12-13-m2-form-requests.md#results-after-the-changes)) |
@@ -22,8 +24,8 @@ The [original M5 publish-and-notify evaluation](docs/decisions/2026-12-14-m5-pub
 | M3 · Data access | Is an Eloquent-style API worth maintaining? | GO for direct EF and optional reads. Recheck helper publish P99 ([decision](docs/decisions/2026-12-13-m3-data-access.md#comparison-with-minimal-api)) |
 | M4 · Access policies | Can different users safely share a long-running process? | Passed ([decision](docs/decisions/2026-12-14-m4-access-policies.md)) |
 | M5 · Publishing | Can a background worker deliver an effect reliably? | Passed for M6. Track backlog and P99 ([retest](docs/evidence/m5-review/summary.md)) |
-| M6 · Second application | Can someone use LaraNet outside this repository? | Next experiment |
-| M6.1 · Developer experience | Which repeated steps can we remove from both applications? | After the M6 comparison |
+| M6 · Second application | Can someone use LaraNet outside this repository? | Passed ([decision](docs/decisions/2026-12-14-m6-second-application.md)) |
+| M6.1 · Developer experience | Which repeated steps can we remove from both applications? | Next experiment |
 | M7 · Pilot | Is owning the HTTP runtime worth the ongoing cost? | Decision |
 
 Update each status with a link to a [decision record](#decision-record) when the evidence is in. M3 is optional. M4 onward can use plain EF Core even if the data API experiment stops.
@@ -89,9 +91,9 @@ Start with typed query extensions and scoped dependencies. Leave SQL translation
 
 ## M6 · Build a second application from packages
 
-- [ ] Package the core and generator locally. Have a developer follow only the README to create a small issue tracker with listing, creation, validation and an owner-only update.
-- [ ] Repeat the feature in Minimal API. Record time to first working endpoint, handwritten setup, duplicated route declarations, diagnostic quality and workarounds. Include a deliberately mismatched route parameter.
-- [ ] Try a minimal project template only after identifying repeated setup. Test a trimmed or Native AOT publish separately before advertising support.
+- [x] Package the core and generator locally. Have a developer follow only the README to create a small issue tracker with listing, creation, validation and an owner-only update.
+- [x] Repeat the feature in Minimal API. Record time to first working endpoint, handwritten setup, duplicated route declarations, diagnostic quality and workarounds. Include a deliberately mismatched route parameter.
+- [x] Try a minimal project template only after identifying repeated setup. Test a trimmed or Native AOT publish separately before advertising support.
 
 **Pass** when a fresh consumer builds and runs without source edits to the framework, the bad route produces an actionable diagnostic and at least two repeated setup steps disappear without more workarounds. If setup dominates, improve the template or generator before adding CLI commands.
 

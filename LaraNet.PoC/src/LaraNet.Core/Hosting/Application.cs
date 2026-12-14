@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using LaraNet.Core.Configuration;
 using LaraNet.Core.Http;
 using LaraNet.Core.Routing;
@@ -30,6 +31,35 @@ public sealed class Application : IAsyncDisposable, IDisposable
 
     public Task RunAsync(int port = 8080, CancellationToken ct = default)
         => ServerBootstrap.RunAsync(Kernel, port, Services.GetServices<IHostedService>(), ct);
+
+    /// <summary>
+    /// Runs on the port given as <c>--port 5080</c> or <c>--port=5080</c> in <paramref name="args"/>, or on
+    /// <paramref name="defaultPort"/>. Other arguments are ignored. An invalid port throws <see cref="ArgumentException"/>.
+    /// </summary>
+    public Task RunAsync(string[] args, int defaultPort = 8080, CancellationToken ct = default)
+        => RunAsync(ParsePort(args, defaultPort), ct);
+
+    /// <summary>Reads <c>--port N</c> or <c>--port=N</c> from command-line arguments.</summary>
+    public static int ParsePort(string[] args, int defaultPort = 8080)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        var port = defaultPort;
+        for (var i = 0; i < args.Length; i++)
+        {
+            string? value = null;
+            if (args[i] == "--port")
+                value = i + 1 < args.Length ? args[++i] : throw new ArgumentException("--port requires a value.", nameof(args));
+            else if (args[i].StartsWith("--port=", StringComparison.Ordinal))
+                value = args[i]["--port=".Length..];
+            else
+                continue;
+
+            if (!int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out port) ||
+                port is < 1 or > 65535)
+                throw new ArgumentException($"--port must be a number from 1 to 65535 (got '{value}').", nameof(args));
+        }
+        return port;
+    }
 
     public ValueTask DisposeAsync()
         => Services is IAsyncDisposable asyncDisposable
@@ -76,7 +106,7 @@ public sealed class ApplicationBuilder
         return this;
     }
 
-    public ApplicationBuilder WithWorker<TWorker>() where TWorker : class, IHostedService
+    public ApplicationBuilder WithWorker<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TWorker>() where TWorker : class, IHostedService
     {
         _serviceConfigurators.Add(static services =>
         {
@@ -136,6 +166,9 @@ public sealed class ApplicationBuilder
         foreach (var configureRoutes in _routeConfigurators)
             configureRoutes(router);
 
+        // Fail at startup, not on the first request, when a generated dispatcher needs an unregistered service.
+        RouteBindingValidator.ValidateServices(router.Endpoints, serviceProvider);
+
         var kernel = new HttpKernel(serviceProvider, router, _globalMiddlewares.ToArray());
         return new Application(serviceProvider, router, kernel, config);
     }
@@ -160,14 +193,14 @@ public sealed class MiddlewareRegistry(
     List<Func<IServiceProvider, IMiddleware>> globalMiddlewares,
     List<Action<IServiceCollection>> serviceConfigurators)
 {
-    public MiddlewareRegistry Use<TMiddleware>() where TMiddleware : class, IMiddleware
+    public MiddlewareRegistry Use<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TMiddleware>() where TMiddleware : class, IMiddleware
     {
         serviceConfigurators.Add(static s => s.AddScoped<TMiddleware>());
         globalMiddlewares.Add(static sp => sp.GetRequiredService<TMiddleware>());
         return this;
     }
 
-    public MiddlewareRegistry UseSingleton<TMiddleware>() where TMiddleware : class, IMiddleware
+    public MiddlewareRegistry UseSingleton<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TMiddleware>() where TMiddleware : class, IMiddleware
     {
         serviceConfigurators.Add(static s => s.AddSingleton<TMiddleware>());
         globalMiddlewares.Add(static sp => sp.GetRequiredService<TMiddleware>());

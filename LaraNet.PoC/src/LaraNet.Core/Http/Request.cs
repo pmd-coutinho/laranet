@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
@@ -179,6 +180,8 @@ public sealed class Request
     /// <summary>
     /// Deferred JSON deserialization using System.Text.Json (web defaults).
     /// </summary>
+    [RequiresUnreferencedCode("Reflection-based JSON. Pass a source-generated JsonTypeInfo for trimmed or Native AOT apps.")]
+    [RequiresDynamicCode("Reflection-based JSON. Pass a source-generated JsonTypeInfo for trimmed or Native AOT apps.")]
     public ValueTask<T?> JsonAsync<T>(CancellationToken ct = default)
     {
         var token = ct == default ? Aborted : ct;

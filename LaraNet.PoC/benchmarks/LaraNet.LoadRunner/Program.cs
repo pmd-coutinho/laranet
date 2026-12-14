@@ -14,11 +14,16 @@ CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
 CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.InvariantCulture;
 
 var options = RunnerOptions.Parse(args);
-var minimal = new EngineSpec("Minimal API Baseline", "Minimal API", options.MinimalDll, 18081, "minimal");
+var issues = options.Suite == "issues";
+var minimal = issues
+    ? new EngineSpec("Minimal API Issue Tracker", "Minimal API", options.MinimalDll, 18081)
+    : new EngineSpec("Minimal API Baseline", "Minimal API", options.MinimalDll, 18081, "minimal");
 var direct = new EngineSpec("LaraNet (Direct EF)", "LaraNet (Direct EF)", options.LaraNetDll,
     options.Suite == "comparison" ? 18082 : 18081, "direct");
 var helper = new EngineSpec("LaraNet (Data Package)", "**LaraNet (Data Pkg)**", options.LaraNetDll, 18080, "helper");
-var laraNet = new EngineSpec("LaraNet PoC", "**LaraNet PoC**", options.LaraNetDll, 18080);
+var laraNet = issues
+    ? new EngineSpec("LaraNet Issue Tracker", "**LaraNet**", options.LaraNetDll, 18080)
+    : new EngineSpec("LaraNet PoC", "**LaraNet PoC**", options.LaraNetDll, 18080);
 
 // Reporting always puts the reference first. Host order must not affect the denominator.
 EngineSpec[] reportOrder = options.Suite switch
@@ -153,6 +158,23 @@ static Scenario[] BuildScenarios(RunnerOptions options)
             "{\"name\":\"Alice\",\"email\":\"alice@laranet.dev\",\"role\":\"admin\"}",
             201,
             CommandsPerRequest: null));
+    }
+
+    if (options.Suite == "issues")
+    {
+        // M6: the same feature built from packages (LaraNet) and with Minimal API. Each host process
+        // starts with 200 seeded issues; the validation pass then updates issue 1 and creates one issue,
+        // identically on both hosts. Owner updates rewrite existing issues and creates grow the in-memory
+        // store, so mutating scenarios run last and create runs after everything else. Both effects are
+        // the same on both hosts, which run the scenarios in the same order.
+        list.Add(new Scenario("M6 1 (list issues 200)", ScenarioKind.IssueList, HttpMethod.Get, "/issues?limit=20", null, 200, CommandsPerRequest: null));
+        list.Add(new Scenario("M6 2 (show issue 200)", ScenarioKind.IssueShow, HttpMethod.Get, "/issues/1", null, 200, CommandsPerRequest: null));
+        list.Add(new Scenario("M6 3 (invalid create 422)", ScenarioKind.IssueCreateInvalid, HttpMethod.Post, "/issues",
+            """{"title":"  ","description":"Rejected by validation.","priority":"urgent"}""", 422, CommandsPerRequest: null));
+        list.Add(new Scenario("M6 4 (non-owner update 403)", ScenarioKind.IssueUpdateDenied, HttpMethod.Put, "/issues/1", null, 403, CommandsPerRequest: null));
+        list.Add(new Scenario("M6 5 (owner update 200)", ScenarioKind.IssueUpdateOwner, HttpMethod.Put, "/issues/1", null, 200, CommandsPerRequest: null));
+        list.Add(new Scenario("M6 6 (create issue 201)", ScenarioKind.IssueCreate, HttpMethod.Post, "/issues", null, 201, CommandsPerRequest: null));
+        return list.ToArray();
     }
 
     if (options.Suite != "inmemory" && string.IsNullOrWhiteSpace(options.ConnectionString))
@@ -343,6 +365,8 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
     psi.Environment["LARANET_AUTH_SIGNING_KEY"] = PolicyTokens.SigningKey;
     psi.Environment.Remove("LARANET_ENABLE_WORKER");
     psi.Environment.Remove("LARANET_WORKER_POLL_MS");
+    if (options.Suite == "issues")
+        psi.Environment["ISSUES_BENCH_DIAGNOSTICS"] = "1";
     if (hasDb)
     {
         psi.Environment["LARANET_CONNECTION_STRING"] = options.ConnectionString;
@@ -388,6 +412,15 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
         }
 
         // A healthy server on this port might be a different process. Check before any POST.
+        if (options.Suite == "issues")
+        {
+            var gc = await client.GetFromJsonAsync<GcSnapshot>("/_diagnostics/gc");
+            if (gc?.ProcessId != proc.Id || !gc.IsServerGC)
+                throw new InvalidOperationException($"{engine.Label}: unexpected server process or GC mode (process {gc?.ProcessId}, server GC {gc?.IsServerGC}).");
+            foreach (var scenario in scenarios)
+                await ValidateIssueScenarioAsync(client, scenario);
+        }
+        else
         using (var diagnostics = await client.GetAsync("/_diagnostics/db"))
         {
             diagnostics.EnsureSuccessStatusCode();
@@ -401,7 +434,7 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
         }
 
         // Validate in-memory control endpoints if present
-        foreach (var scenario in scenarios.Where(static s => !s.IsDatabase))
+        foreach (var scenario in scenarios.Where(static s => !s.IsDatabase && s.Kind < ScenarioKind.IssueList))
             await ValidateInMemoryScenarioAsync(client, scenario);
 
         // Validate DB endpoints, concurrent conflict, fresh-scope readback, and in-flight cancellation recovery
@@ -926,6 +959,21 @@ static HttpRequestMessage CreateRequest(
         }
         case ScenarioKind.NotifyInspectDelivered:
             return new HttpRequestMessage(HttpMethod.Get, "/api/v1/notifications?status=delivered&limit=20");
+        case ScenarioKind.IssueShow:
+            return new HttpRequestMessage(HttpMethod.Get, $"/issues/{(seq + workerId * 13L) % 200 + 1}");
+        case ScenarioKind.IssueCreate:
+            return IssueRequest(HttpMethod.Post, "/issues", "alice-token", Encoding.UTF8.GetBytes(
+                $"{{\"title\":\"Load issue w{workerId} #{seq}\",\"description\":\"Created by the M6 load runner.\",\"priority\":\"normal\"}}"));
+        case ScenarioKind.IssueCreateInvalid:
+            return IssueRequest(HttpMethod.Post, "/issues", "alice-token", staticBody!);
+        case ScenarioKind.IssueUpdateOwner or ScenarioKind.IssueUpdateDenied:
+        {
+            // Odd ids belong to Alice. Bob is denied before any change.
+            var id = (seq + workerId * 17L) % 100 * 2 + 1;
+            var token = scenario.Kind == ScenarioKind.IssueUpdateOwner ? "alice-token" : "bob-token";
+            return IssueRequest(HttpMethod.Put, $"/issues/{id}", token, Encoding.UTF8.GetBytes(
+                $"{{\"title\":\"Updated issue {id} #{seq}\",\"description\":\"Edited by the M6 load runner.\",\"priority\":\"high\",\"status\":\"open\"}}"));
+        }
         case ScenarioKind.PolicyOwnerEdit:
         {
             var idx = (int)((seq + workerId * 17L) % 500) + 1;
@@ -993,6 +1041,40 @@ static HttpRequestMessage CreateRequest(
             return req;
         }
     }
+}
+
+static HttpRequestMessage IssueRequest(HttpMethod method, string path, string token, byte[] body)
+{
+    var req = new HttpRequestMessage(method, path) { Content = new ByteArrayContent(body) };
+    req.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+    req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+    return req;
+}
+
+// One request per scenario before load. samples/contract_check.py covers the full contract.
+static async Task ValidateIssueScenarioAsync(HttpClient client, Scenario scenario)
+{
+    var bodyBytes = scenario.Body is null ? null : Encoding.UTF8.GetBytes(scenario.Body);
+    using var req = CreateRequest(scenario, bodyBytes, 0, 0, "val");
+    using var resp = await client.SendAsync(req);
+    var text = await resp.Content.ReadAsStringAsync();
+    if ((int)resp.StatusCode != scenario.ExpectedStatus)
+        throw new InvalidOperationException($"{scenario.Name} returned HTTP {(int)resp.StatusCode}: {text}");
+
+    var json = JsonNode.Parse(text)!.AsObject();
+    var valid = scenario.Kind switch
+    {
+        ScenarioKind.IssueList => json["items"]!.AsArray() is { Count: 20 } items && (int)items[0]!["id"]! == 200,
+        ScenarioKind.IssueShow => (int)json["id"]! == 1 && (string)json["title"]! == "Seed issue 1",
+        ScenarioKind.IssueCreateInvalid => json["errors"]?["title"] is not null && json["errors"]?["priority"] is not null && json.Count == 1,
+        ScenarioKind.IssueUpdateDenied => (string?)json["error"] == "Only the issue owner can update it.",
+        ScenarioKind.IssueUpdateOwner => (int)json["id"]! == 1 && ((string)json["title"]!).StartsWith("Updated issue 1 #", StringComparison.Ordinal),
+        ScenarioKind.IssueCreate => (int)json["id"]! > 200 && (int)json["ownerId"]! == 1 &&
+            resp.Headers.Location?.OriginalString == $"/issues/{(int)json["id"]!}",
+        _ => false
+    };
+    if (!valid)
+        throw new InvalidOperationException($"{scenario.Name} returned an unexpected body: {text}");
 }
 
 static async Task ValidateInMemoryScenarioAsync(HttpClient client, Scenario scenario)
@@ -1754,7 +1836,14 @@ enum ScenarioKind
     PolicyAnonymousDenied,
     PolicyMissingPost,
     NotifyPublishPost,
-    NotifyInspectDelivered
+    NotifyInspectDelivered,
+    // Keep the issue kinds last: ValidateInMemoryScenarioAsync skips kinds from IssueList on.
+    IssueList,
+    IssueShow,
+    IssueCreateInvalid,
+    IssueUpdateDenied,
+    IssueUpdateOwner,
+    IssueCreate
 }
 
 sealed record EngineSpec(string Label, string ShortLabel, string DllPath, int Port, string? DataMode = null);
@@ -1772,7 +1861,7 @@ sealed record Scenario(
     // Null skips DB instrumentation. A rejected form must actively prove it executed zero commands.
     public bool IsDatabase => CommandsPerRequest.HasValue;
 }
-sealed record GcSnapshot(long TotalAllocatedBytes, int Gen0, int Gen1, int Gen2, long HeapBytes, int ThreadCount, long PendingWorkItems, long? PauseTicks);
+sealed record GcSnapshot(long TotalAllocatedBytes, int Gen0, int Gen1, int Gen2, long HeapBytes, int ThreadCount, long PendingWorkItems, long? PauseTicks, int? ProcessId = null, bool IsServerGC = false);
 sealed record RunResult(
     string ScenarioName,
     double RequestsPerSec,
@@ -1857,8 +1946,10 @@ sealed record RunnerOptions(
         }
 
         suite ??= string.IsNullOrWhiteSpace(connectionString) ? "inmemory" : "db";
-        if (suite is not ("inmemory" or "db" or "validation" or "data" or "comparison" or "policy" or "notify" or "all"))
-            throw new ArgumentException($"Unsupported --suite '{suite}'. Use: inmemory, db, validation, data, comparison, policy, notify, all.");
+        if (suite is not ("inmemory" or "db" or "validation" or "data" or "comparison" or "policy" or "notify" or "issues" or "all"))
+            throw new ArgumentException($"Unsupported --suite '{suite}'. Use: inmemory, db, validation, data, comparison, policy, notify, issues, all.");
+        if (suite == "issues" && connectionString is not null)
+            throw new ArgumentException("--suite issues uses the in-memory issue store and takes no connection string.");
         if (maxNotifyBacklog.HasValue && (suite != "notify" || validateOnly))
             throw new ArgumentException("--max-notify-backlog requires a measured --suite notify run.");
         if (suite != "comparison" && rotation is not null)
