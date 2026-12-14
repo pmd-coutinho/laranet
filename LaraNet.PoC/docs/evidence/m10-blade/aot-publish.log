@@ -1,0 +1,9 @@
+  Determining projects to restore...
+  Restored <repo>/LaraNet.PoC/src/LaraNet.Core/LaraNet.Core.csproj (in 145 ms).
+  Restored <repo>/LaraNet.PoC/src/LaraNet.Generators/LaraNet.Generators.csproj (in 156 ms).
+  1 of 3 projects are up-to-date for restore.
+  LaraNet.Generators -> <repo>/LaraNet.PoC/src/LaraNet.Generators/bin/Release/netstandard2.0/LaraNet.Generators.dll
+  LaraNet.Core -> <repo>/LaraNet.PoC/src/LaraNet.Core/bin/Release/net10.0/LaraNet.Core.dll
+  LaraNet.Views.AotProof -> <repo>/LaraNet.PoC/tests/LaraNet.Views.AotProof/bin/Release/net10.0/linux-x64/LaraNet.Views.AotProof.dll
+  Generating native code
+  LaraNet.Views.AotProof -> $OUT/

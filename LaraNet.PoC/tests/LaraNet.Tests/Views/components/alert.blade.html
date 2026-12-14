@@ -1,0 +1,7 @@
+@props(string type = "info", Slot? title = null)
+<div {{ Attributes.Merge(("class", "alert alert-" + type), ("role", "alert")) }}>
+@if (title is not null && title.HasContent)
+    <strong>{{ title }}</strong>
+@endif
+    {{ Slot }}
+</div>

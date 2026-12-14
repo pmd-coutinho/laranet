@@ -1,0 +1,16 @@
+@model(object?)
+<head>@stack('head')</head>
+@prepend('head')
+<meta a>
+@endprepend
+@push('head')
+<meta b>
+@endpush
+@prepend('head')
+<meta c>
+@endprepend
+<x-card>card body @push('head')<meta from-slot>@endpush</x-card>
+<x-card>
+    <x-slot:footer class="muted">the footer</x-slot:footer>
+</x-card>
+<x-card />

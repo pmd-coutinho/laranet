@@ -1,0 +1,272 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Text;
+
+namespace LaraNet.Generators.Views;
+
+/// <summary>MSBuild settings: the namespace of the generated classes and the folder view names are relative to.</summary>
+internal readonly record struct ViewOptions(string Namespace, string ViewsRoot)
+{
+    public const string DefaultNamespace = "LaraNet.Generated";
+}
+
+internal enum PropKind
+{
+    Other,
+    String,
+    Bool,
+    Slot,
+}
+
+internal readonly record struct PropSignature(string Name, bool HasDefault, PropKind Kind);
+
+/// <summary>What other templates need to know about a template: its name, class, model and props.</summary>
+internal readonly record struct TemplateSignature(
+    string ViewName,
+    string ClassName,
+    bool IsComponent,
+    bool HasModel,
+    EquatableArray<PropSignature> Props,
+    string? Extends);
+
+/// <summary>One template file. Compared by value, so an unchanged file keeps its outputs cached.</summary>
+internal sealed record ParsedTemplate(string Path, string Namespace, string Text, TemplateSignature Signature)
+{
+    public static ParsedTemplate Create(string path, string text, ViewOptions options)
+    {
+        var viewName = ViewNames.FromPath(path, options.ViewsRoot);
+        var isComponent = viewName.StartsWith("components.", StringComparison.Ordinal);
+        var document = BladeParser.Parse(text);
+        var props = new List<PropSignature>();
+        if (isComponent && document.Props?.Arguments is { } propsCode)
+        {
+            foreach (var prop in PropDeclaration.Parse(propsCode, []))
+                props.Add(new PropSignature(prop.Name, prop.Default is not null, prop.Kind));
+        }
+        string? extends = null;
+        if (!isComponent && document.Extends?.Arguments is { } extendsCode && BladeParser.TrySplitName(extendsCode, "extends", [], out var layout, out _))
+            extends = layout;
+        var signature = new TemplateSignature(
+            viewName,
+            ViewNames.ClassName(viewName),
+            isComponent,
+            !isComponent && document.Model is not null,
+            props.ToEquatableArray(),
+            extends);
+        return new ParsedTemplate(path, options.Namespace, text, signature);
+    }
+}
+
+/// <summary>A diagnostic in a template file, with its position, compared by value.</summary>
+internal readonly record struct TemplateDiagnostic(
+    ViewDiagnosticKind Kind,
+    string Path,
+    int Start,
+    int Length,
+    LinePositionSpan Lines,
+    string Message);
+
+internal enum ViewDiagnosticKind
+{
+    Syntax,
+    UnknownDirective,
+    UnknownView,
+    UnknownComponent,
+    UnknownMember,
+    ComponentUsage,
+    Placement,
+    NameCollision,
+    UnknownModelType,
+    UnsafeContext,
+}
+
+/// <summary>The generated source of one template, the stubs used when it has errors, and its diagnostics.</summary>
+internal sealed record GeneratedTemplate(
+    string Path,
+    string ViewName,
+    string HintName,
+    string Text,
+    string? Source,
+    string Stub,
+    string UntypedStub,
+    int ModelStart,
+    int ModelEnd,
+    bool Collides,
+    EquatableArray<TemplateDiagnostic> Diagnostics)
+{
+    public bool HasErrors => !Diagnostics.IsEmpty;
+}
+
+/// <summary>The template plus the findings of the semantic check that belong to it.</summary>
+internal sealed record TemplateOutput(GeneratedTemplate Template, EquatableArray<TemplateDiagnostic> Findings);
+
+/// <summary>One <c>@props</c> parameter.</summary>
+internal sealed class PropDeclaration
+{
+    private PropDeclaration(string name, string identifier, Code type, Code? @default, PropKind kind, int nameStart)
+    {
+        Name = name;
+        Identifier = identifier;
+        Type = type;
+        Default = @default;
+        Kind = kind;
+        NameStart = nameStart;
+    }
+
+    /// <summary>The name attributes are matched against (without a leading @).</summary>
+    public string Name { get; }
+
+    /// <summary>The identifier as written, for the generated property.</summary>
+    public string Identifier { get; }
+
+    public Code Type { get; }
+
+    public Code? Default { get; }
+
+    public PropKind Kind { get; }
+
+    public int NameStart { get; }
+
+    /// <summary>Parses <c>@props(string type = "info", Slot? title = null)</c> as a C# parameter list.</summary>
+    public static List<PropDeclaration> Parse(Code arguments, List<BladeError> errors)
+    {
+        var result = new List<PropDeclaration>();
+        var list = SyntaxFactory.ParseParameterList("(" + arguments.Text + ")");
+        var firstError = list.GetDiagnostics().FirstOrDefault(static d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error);
+        if (firstError is not null || list.CloseParenToken.IsMissing || list.FullSpan.Length != arguments.Text.Length + 2)
+        {
+            var at = firstError is null ? arguments.Start : arguments.Start + Math.Max(firstError.Location.SourceSpan.Start - 1, 0);
+            errors.Add(new BladeError(BladeErrorKind.Syntax,
+                "@props takes a C# parameter list, for example @props(string type = \"info\", Slot? title = null)" +
+                (firstError is null ? string.Empty : ": " + firstError.GetMessage()), at, 1));
+            return result;
+        }
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var parameter in list.Parameters)
+        {
+            var nameStart = arguments.Start + parameter.Identifier.SpanStart - 1;
+            if (parameter.Type is null || parameter.Modifiers.Count > 0 || parameter.AttributeLists.Count > 0)
+            {
+                errors.Add(new BladeError(BladeErrorKind.Syntax, "Each @props entry is 'Type name' or 'Type name = default', without modifiers or attributes",
+                    arguments.Start + parameter.SpanStart - 1, parameter.Span.Length));
+                continue;
+            }
+            var name = parameter.Identifier.ValueText;
+            if (name is "Attributes" or "Slot" or "loop" or "Execute" or "Model")
+            {
+                errors.Add(new BladeError(BladeErrorKind.Syntax, $"'{name}' is reserved: every component already has it. Rename the prop",
+                    nameStart, parameter.Identifier.Span.Length));
+                continue;
+            }
+            if (!names.Add(name))
+            {
+                errors.Add(new BladeError(BladeErrorKind.Syntax, $"The prop '{name}' is declared twice", nameStart, parameter.Identifier.Span.Length));
+                continue;
+            }
+            var type = new Code(parameter.Type.ToString(), arguments.Start + parameter.Type.SpanStart - 1);
+            Code? @default = parameter.Default is { } d
+                ? new Code(d.Value.ToString(), arguments.Start + d.Value.SpanStart - 1)
+                : null;
+            result.Add(new PropDeclaration(name, parameter.Identifier.Text, type, @default, Classify(parameter.Type), nameStart));
+        }
+        return result;
+    }
+
+    private static PropKind Classify(TypeSyntax type)
+    {
+        var text = type.ToString().Replace(" ", string.Empty).TrimEnd('?');
+        if (text.StartsWith("global::", StringComparison.Ordinal))
+            text = text.Substring("global::".Length);
+        return text switch
+        {
+            "string" or "String" or "System.String" => PropKind.String,
+            "bool" or "Boolean" or "System.Boolean" => PropKind.Bool,
+            "Slot" or "LaraNet.Core.Views.Slot" => PropKind.Slot,
+            _ => PropKind.Other,
+        };
+    }
+}
+
+/// <summary>View names (<c>posts.index</c>) and the class names generated for them (<c>Views_Posts_Index</c>).</summary>
+internal static class ViewNames
+{
+    public const string Extension = ".blade.html";
+
+    /// <summary>
+    /// The dotted name of a template: its path under the views root without the extension. A file outside the root
+    /// is named from the part after its last <c>Views</c> folder, or from its file name.
+    /// </summary>
+    public static string FromPath(string path, string viewsRoot)
+    {
+        var normalized = path.Replace('\\', '/');
+        var root = viewsRoot.Replace('\\', '/');
+        string relative;
+        if (root.Length > 0 && normalized.StartsWith(root.EndsWith("/") ? root : root + "/", StringComparison.OrdinalIgnoreCase))
+        {
+            relative = normalized.Substring(root.EndsWith("/") ? root.Length : root.Length + 1);
+        }
+        else
+        {
+            var marker = normalized.LastIndexOf("/Views/", StringComparison.OrdinalIgnoreCase);
+            relative = marker >= 0 ? normalized.Substring(marker + "/Views/".Length) : Path.GetFileName(normalized);
+        }
+        if (relative.EndsWith(Extension, StringComparison.OrdinalIgnoreCase))
+            relative = relative.Substring(0, relative.Length - Extension.Length);
+        return relative.Replace('/', '.');
+    }
+
+    /// <summary><c>components.post-card</c> becomes <c>Views_Components_PostCard</c>.</summary>
+    public static string ClassName(string viewName)
+    {
+        var builder = new StringBuilder("Views");
+        foreach (var segment in viewName.Split('.'))
+        {
+            builder.Append('_');
+            var pascal = Pascal(segment);
+            if (pascal.Length == 0 || char.IsDigit(pascal[0]))
+                builder.Append('_');
+            builder.Append(pascal);
+        }
+        return builder.ToString();
+    }
+
+    /// <summary>A component attribute or slot name as a prop name: <c>post-id</c> becomes <c>postId</c>.</summary>
+    public static string PropName(string attribute)
+    {
+        var builder = new StringBuilder(attribute.Length);
+        var upper = false;
+        foreach (var c in attribute)
+        {
+            if (c == '-' || c == '_')
+            {
+                upper = builder.Length > 0;
+                continue;
+            }
+            builder.Append(upper ? char.ToUpperInvariant(c) : c);
+            upper = false;
+        }
+        return builder.ToString();
+    }
+
+    private static string Pascal(string segment)
+    {
+        var builder = new StringBuilder(segment.Length);
+        var upper = true;
+        foreach (var c in segment)
+        {
+            if (!char.IsLetterOrDigit(c))
+            {
+                upper = true;
+                continue;
+            }
+            builder.Append(upper ? char.ToUpperInvariant(c) : c);
+            upper = false;
+        }
+        return builder.ToString();
+    }
+}

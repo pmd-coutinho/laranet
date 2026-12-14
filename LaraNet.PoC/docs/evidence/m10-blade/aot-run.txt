@@ -1,0 +1,4 @@
+LaraNet listening on all interfaces, port 37643: http://localhost:37643 (Press Ctrl+C to stop)
+HTTP 200 text/html; charset=utf-8
+Shutting down Kestrel...
+OK: layout, component, loop, stack and @json rendered under Native AOT (single native binary)

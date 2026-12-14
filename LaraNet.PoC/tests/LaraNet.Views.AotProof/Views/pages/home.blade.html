@@ -1,0 +1,14 @@
+@model(HomePage)
+@extends('layouts.app')
+@section('title', Model.Title)
+@push('head')
+<script>window.page = @json(Model.Items, ProofJsonContext.Default.StringArray);</script>
+@endpush
+@section('content')
+<ul>
+@foreach (var item in Model.Items)
+    <li @class(["item", ("last", loop.Last)])>{{ loop.Iteration }}. {{ item }}</li>
+@endforeach
+</ul>
+<x-badge label="Items" :count="Model.Items.Length" id="total" />
+@endsection

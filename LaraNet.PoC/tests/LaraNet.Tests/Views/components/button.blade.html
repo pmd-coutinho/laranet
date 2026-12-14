@@ -1,0 +1,2 @@
+@props(bool primary = false, string kind = "button")
+<button type="{{ kind }}" {{ Attributes.Class("btn", ("btn-primary", primary)) }}>{{ Slot }}</button>

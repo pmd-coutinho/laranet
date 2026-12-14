@@ -1,0 +1,3 @@
+@model(Post)
+@use(LaraNet.Tests.ViewModels)
+<li @class(["post", ("post-draft", Model.IsDraft)])>{{ Model.Title }} by {{ Model.Author }}</li>

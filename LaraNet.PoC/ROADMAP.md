@@ -52,7 +52,7 @@ The [M7 pilot decision](docs/decisions/2026-12-14-m7-pilot.md) compared raw Kest
 | M7 · Pilot | Is owning the HTTP runtime worth the ongoing cost? | Limited pilot on raw Kestrel. ASP.NET Core adapter kept as an opt-in alternative ([decision](docs/decisions/2026-12-14-m7-pilot.md)) |
 | M8 · Pilot run | Does owning hosting stay cheap with real traffic and a real provider? | Next. Thresholds to agree ([plan](#m8--run-the-pilot-and-measure-the-cost-of-owning-hosting)) |
 | M9 · Browser foundations | Can LaraNet serve a browser safely: forms, sessions, CSRF, redirects, cookie login? | Implemented, benchmarks pending ([decision](docs/decisions/2026-12-14-m9-browser-foundations.md)) |
-| M10 · Blade-style views | Is a source-generated Blade dialect worth it compared with Razor? | Planned, after M9 ([plan](#m10--blade-style-server-rendered-views)) |
+| M10 · Blade-style views | Is a source-generated Blade dialect worth it compared with Razor? | Phase 1 on main, phase 2 in progress ([plan](#m10--blade-style-server-rendered-views)) |
 | M11 · Inertia v3 | Can LaraNet pass the full Inertia v3 protocol with Vue? | Planned, after M9 and M10 ([plan](#m11--full-inertia-v3-support)) |
 | M12 · Broadcasting and live props | Can LaraNet push live updates to Inertia pages? | Planned, after M11 ([plan](#m12--broadcasting-and-inertia-live-props)) |
 
@@ -197,6 +197,8 @@ LaraNet serves only JSON and plain text today. It has no HTML responses, static 
 ## M10 · Blade-style server-rendered views
 
 Use a Blade-syntax template dialect compiled to C# by LaraNet's source generator. This keeps rendering reflection-free and checked at build time, like the rest of the framework. Template expressions are C#, not PHP.
+
+**Phase 1 implemented** (14 December 2026): the [dialect specification](docs/views/blade-dialect.md), the generator and the renderer, with a Native AOT proof, revised after an [independent review](docs/evidence/m10-review/phase1-findings.md). See the [decision record](docs/decisions/2026-12-14-m10-blade-views.md). Phase 1 is on main. Phase 2 (forms, auth, `@vite`, the publishing app's pages and the measurements) is in progress on top of M9.
 
 - [ ] Write the dialect specification before building it. Cover:
   - output: `{{ }}` HTML-encoded by default, `{!! !!}` raw, `@{{ }}` and `@verbatim` for Vue templates;

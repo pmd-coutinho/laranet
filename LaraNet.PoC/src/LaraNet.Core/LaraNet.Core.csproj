@@ -49,5 +49,7 @@
   <ItemGroup>
     <None Include="buildTransitive\LaraNet.Core.props" Pack="true" PackagePath="buildTransitive/" />
     <None Include="buildTransitive\LaraNet.Core.props" Pack="true" PackagePath="build/" />
+    <None Include="buildTransitive\LaraNet.Core.targets" Pack="true" PackagePath="buildTransitive/" />
+    <None Include="buildTransitive\LaraNet.Core.targets" Pack="true" PackagePath="build/" />
   </ItemGroup>
 </Project>

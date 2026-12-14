@@ -1,0 +1,14 @@
+@model(EscapingPage)
+@use(LaraNet.Tests.ViewModels)
+<p>{{ Model.Text }}</p>
+<a href="/search?q={{ Model.Text }}" title="{{ Model.Text }}" data-single='{{ Model.Text }}'>link</a>
+<div>{!! Model.TrustedHtml !!}</div>
+<script>var data = @json(Model.Text); var n = @json(Model.Number); var item = @json(Model.Item, EscapingJsonContext.Default.EscapingItem);</script>
+<p>{{ Model.Number }} {{ Model.Price }} {{ Model.Flag }} {{ Model.Missing }}</p>
+{{-- this comment is not rendered --}}
+<div id="app">@{{ message }} and @{!! raw !!}</div>
+@verbatim
+<div>{{ vue }} @if(x) {!! y !!}</div>
+@endverbatim
+<p>user@example.com @@if @media</p>
+<button @click="open = true" @keyup.enter="go">Open</button>

@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <title>@yield('title', "LaraNet")</title>
+    @stack('styles')
+</head>
+<body>
+    <aside>
+        @section('sidebar')
+        <a href="/">Home</a>
+        @show
+    </aside>
+    <main>
+        @yield('content')
+    </main>
+    @stack('scripts')
+</body>
+</html>

@@ -1,0 +1,38 @@
+@model(PostListPage)
+@use(LaraNet.Tests.ViewModels)
+@extends('layouts.app')
+
+@section('title', "Posts by " + Model.Author)
+
+@section('sidebar')
+    @parent
+    <a href="/posts/new">New post</a>
+@endsection
+
+@push('scripts')
+<script src="/posts.js"></script>
+@endpush
+
+@section('content')
+    <x-alert type="success" class="mb-4" :data-count="Model.Posts.Count">
+        <x-slot:title>Welcome back</x-slot:title>
+        You have {{ Model.Posts.Count }} posts.
+    </x-alert>
+    <ul>
+    @foreach (var post in Model.Posts)
+        @include('partials.post-row', post)
+        @if (loop.Last)
+        <li class="summary">{{ loop.Count }} total</li>
+        @endif
+    @endforeach
+    </ul>
+    @forelse (var tag in Model.Tags)
+        <span>{{ tag }}</span>
+    @empty
+        <p>No tags</p>
+    @endforelse
+    <x-button primary>Save</x-button>
+    @push('styles')
+    <link rel="stylesheet" href="/posts.css">
+    @endpush
+@endsection

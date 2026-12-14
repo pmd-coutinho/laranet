@@ -1,0 +1,36 @@
+@model(HelpersPage)
+@use(LaraNet.Tests.ViewModels)
+<input type="checkbox" @checked(Model.Checked) @disabled(!Model.Enabled) @readonly(Model.Locked) @required(true)>
+<option @selected(Model.Selected == "b")>b</option>
+<div @class(["p-4", ("active", Model.Enabled), ("hidden", !Model.Enabled)]) @style(["color: red", ("font-weight: bold", Model.Checked)])></div>
+@unless (Model.Enabled)
+<p>disabled</p>
+@else
+<p>enabled</p>
+@endunless
+@isset(Model.Note)
+<p>{{ Model.Note }}</p>
+@endisset
+@isset(Model.Missing)
+<p>never</p>
+@endisset
+@for (var i = 0; i < 5; i++)
+@continue(i == 1)
+@break(i == 3)
+<i>{{ i }}</i>
+@endfor
+@while (Model.Countdown())
+<b>{{ Model.Remaining }}</b>
+@endwhile
+@foreach (var row in Model.Grid)
+@foreach (var cell in row)
+<td>{{ loop.Parent!.Iteration }}.{{ loop.Iteration }}/{{ loop.Depth }}{{ loop.First ? " first" : "" }}{{ loop.Last ? " last" : "" }}{{ loop.Even ? " even" : "" }}</td>
+@endforeach
+@endforeach
+@if (Model.Checked)
+<p>checked</p>
+@elseif (Model.Enabled)
+<p>enabled only</p>
+@else
+<p>neither</p>
+@endif

@@ -750,3 +750,26 @@ Alternatively, add `<InternalsVisibleTo Include="MyApi.Tests" />` to the applica
 ## Publishing
 
 A trimmed self-contained publish (`-p:PublishTrimmed=true`) of the M6 issue tracker builds with no trim warnings and passes its HTTP contract. Core is marked trimmable and annotated: `Response.Json<T>(T, int)` and `Request.JsonAsync<T>` without a `JsonTypeInfo` use reflection and warn under trimming, so pass generated metadata (`AppJsonContext.Default.X`) instead. A Native AOT publish (`-p:PublishAot=true`, linux-x64) of the same sample also builds with no warnings and passes the contract. It starts in about 16 ms and is a single 9 MB file. Publishing needs a native toolchain (clang and `objcopy`), and the binary needs a glibc at least as new as the one it was linked against. A binary linked on NixOS also records a Nix store loader path. LaraNet.Data does not make EF Core AOT-ready: an EF Core application needs a compiled model and must not run migrations from the AOT binary.
+
+## Server-rendered views (preview)
+
+Templates in `Views/**/*.blade.html` use Blade's syntax with C# expressions. The generator in this package compiles each one to a class, so a typo in a view fails the build with a diagnostic at the template's line (`LN100`–`LN109`). Rendering writes into the response pipe and sends the page once it has fully rendered, so a failing template gives an empty 500, never half a page. `{{ }}` encodes by default, and the generator refuses output it cannot make safe, such as `{{ }}` in an unquoted attribute value. Views work with Native AOT.
+
+```blade
+{{-- Views/posts/index.blade.html --}}
+@model(PostListPage)
+@extends('layouts.app')
+
+@section('content')
+    @foreach (var post in Model.Posts)
+        <x-post-card :post="post" class="mb-2" />
+    @endforeach
+@endsection
+```
+
+```csharp
+[Get("/posts")]
+public Response Index() => Views_Posts_Index.Render(new PostListPage(...));
+```
+
+The [dialect specification](../../docs/views/blade-dialect.md) lists every directive, the component rules and the Blade features left out. Forms, CSRF, `old()`, `route()` and `@auth` arrive with browser support.

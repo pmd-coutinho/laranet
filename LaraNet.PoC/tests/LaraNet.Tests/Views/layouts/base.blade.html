@@ -1,0 +1,8 @@
+<header>@section('header')base header @show</header>
+<section>@yield('body')</section>
+@hasSection('footer')
+<footer>@yield('footer')</footer>
+@endif
+@sectionMissing('aside')
+<p>no aside</p>
+@endif

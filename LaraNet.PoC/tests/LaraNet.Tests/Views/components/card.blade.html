@@ -1,0 +1,4 @@
+@props(Slot? footer = null)
+<div class="card">{{ Slot }}@if (Slot.IsEmpty)(empty)@endif
+@if (footer is not null)<footer {{ footer.Attributes }}>{{ footer }}</footer>@endif
+</div>
