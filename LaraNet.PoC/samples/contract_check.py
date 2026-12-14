@@ -116,6 +116,79 @@ for query, expected in [
            body=json.dumps({"errors": expected}, separators=(",", ":")))
 expect("limit=100 ok", call("GET", "/issues?limit=100"), 200)
 
+# Search: the second strict query consumer. Expected pages come from a model of the 200 seeded issues.
+SEED = [{"id": i, "ownerId": 1 if i % 2 else 2, "title": f"Seed issue {i}",
+         "priority": ("low", "normal", "high")[i % 3], "status": "closed" if i % 3 == 0 else "open"}
+        for i in range(200, 0, -1)]
+RANK = {"high": 0, "normal": 1, "low": 2}
+
+
+def model(q, status=None, priority=None, owner=None, sort="newest", page=1, per_page=20):
+    found = [s for s in SEED if q.strip().lower() in s["title"].lower()
+             and (status is None or s["status"] == status)
+             and (priority is None or s["priority"] in priority.split(","))
+             and (owner is None or s["ownerId"] == owner)]
+    if sort == "oldest":
+        found.reverse()
+    elif sort == "priority":
+        found.sort(key=lambda s: RANK[s["priority"]])
+    start = (page - 1) * per_page
+    return [s["id"] for s in found[start:start + per_page]], len(found)
+
+
+def search_ok(query, **expected):
+    ids, total = model(**expected)
+    _, _, payload = expect(f"search {query}", call("GET", "/issues/search?" + query), 200)
+    payload = payload if isinstance(payload, dict) else {}
+    got = ([i.get("id") for i in payload.get("items", [])], payload.get("total"))
+    check(f"  results {query}", got == (ids, total), f"got={got} want={(ids, total)}")
+    check(f"  paging {query}", set(payload) == {"items", "page", "perPage", "total"}
+          and payload.get("page") == expected.get("page", 1) and payload.get("perPage") == expected.get("per_page", 20))
+
+
+search_ok("q=seed", q="seed")
+search_ok("q=ISSUE%207", q="issue 7")
+search_ok("q=%20seed%20&per_page=100", q="seed", per_page=100)
+search_ok("q=seed&status=closed&priority=low,high&owner=1&sort=oldest&page=2&per_page=5",
+          q="seed", status="closed", priority="low,high", owner=1, sort="oldest", page=2, per_page=5)
+search_ok("q=seed&priority=normal%2Chigh&sort=priority&per_page=7", q="seed", priority="normal,high", sort="priority", per_page=7)
+search_ok("q=seed&sort=priority&page=29&per_page=7", q="seed", sort="priority", page=29, per_page=7)
+search_ok("q=seed&page=1000", q="seed", page=1000)
+search_ok("q=seed&owner=0002&per_page=3", q="seed", owner=2, per_page=3)
+search_ok("Q=seed&PER_PAGE=1&unknown=x", q="seed", per_page=1)
+search_ok("q=no%20such%20title", q="no such title")
+
+S_Q_REQUIRED = {"q": ["The q field is required."]}
+S_Q = {"q": ["The q must be 1 to 100 characters with no control characters."]}
+S_STATUS = status_err
+S_PRIORITY = {"priority": ["The priority must be a comma-separated list of: low, normal, high."]}
+S_OWNER = {"owner": ["The owner must be a positive integer."]}
+S_SORT = {"sort": ["The sort must be one of: newest, oldest, priority."]}
+S_PAGE = {"page": ["The page must be an integer between 1 and 1000."]}
+S_PER_PAGE = {"per_page": ["The per_page must be an integer between 1 and 100."]}
+for query, expected in [
+    ("", S_Q_REQUIRED),
+    ("status=open", {**S_Q_REQUIRED}),
+    ("q=", S_Q), ("q=%20%20", S_Q), ("q=" + "x" * 101, S_Q), ("q=a%00b", S_Q), ("q=a%09b", S_Q),
+    ("q=a&q=b", S_Q), ("q=a&q=", S_Q), ("q=&q=a", S_Q),
+    ("q=a&status=Open", S_STATUS), ("q=a&status=", S_STATUS), ("q=a&status=open&status=open", S_STATUS),
+    ("q=a&priority=", S_PRIORITY), ("q=a&priority=low,,high", S_PRIORITY), ("q=a&priority=low,", S_PRIORITY),
+    ("q=a&priority=low,%20high", S_PRIORITY), ("q=a&priority=LOW", S_PRIORITY), ("q=a&priority=urgent", S_PRIORITY),
+    ("q=a&priority=low&priority=high", S_PRIORITY),
+    ("q=a&owner=0", S_OWNER), ("q=a&owner=-1", S_OWNER), ("q=a&owner=%2B1", S_OWNER), ("q=a&owner=abc", S_OWNER),
+    ("q=a&owner=1.5", S_OWNER), ("q=a&owner=99999999999", S_OWNER), ("q=a&owner=%201", S_OWNER),
+    ("q=a&owner=1%00", S_OWNER), ("q=a&owner=", S_OWNER), ("q=a&owner=1&owner=1", S_OWNER),
+    ("q=a&sort=NEWEST", S_SORT), ("q=a&sort=Oldest", S_SORT), ("q=a&sort=", S_SORT), ("q=a&sort=relevance", S_SORT),
+    ("q=a&sort=newest&sort=oldest", S_SORT),
+    ("q=a&page=0", S_PAGE), ("q=a&page=1001", S_PAGE), ("q=a&page=abc", S_PAGE), ("q=a&page=", S_PAGE),
+    ("q=a&per_page=0", S_PER_PAGE), ("q=a&per_page=101", S_PER_PAGE), ("q=a&per_page=1&per_page=1", S_PER_PAGE),
+    # Every invalid key in one response. Key order is not part of this contract (dicts compare without order).
+    ("owner=abc&sort=x&page=0&per_page=", {**S_Q_REQUIRED, **S_OWNER, **S_SORT, **S_PAGE, **S_PER_PAGE}),
+    ("q=a&q=b&status=x&priority=x&owner=0&sort=x&page=x&per_page=101",
+     {**S_Q, **S_STATUS, **S_PRIORITY, **S_OWNER, **S_SORT, **S_PAGE, **S_PER_PAGE}),
+]:
+    expect(f"search ?{query} -> 422", call("GET", "/issues/search?" + query), 422, errors=expected)
+
 # Show
 _, _, seven = expect("GET /issues/7", call("GET", "/issues/7"), 200)
 check("issue 7 belongs to alice", isinstance(seven, dict) and seven.get("id") == 7 and seven.get("ownerId") == 1

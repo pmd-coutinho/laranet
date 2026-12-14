@@ -1,0 +1,145 @@
+Contract check against http://127.0.0.1:5181
+  ok   GET /health
+  ok   GET /issues
+  ok   default limit 20, newest first
+  ok   issue JSON uses the contract's camelCase keys
+  ok   list body has only 'items'
+  ok   GET /issues?status=closed&limit=5
+  ok   status filter
+  ok   limit=0 -> 422
+  ok   limit=101 -> 422
+  ok   limit=abc -> 422
+  ok   status=bogus -> 422
+  ok   limit= -> 422
+  ok   status= -> 422
+  ok   limit=+5 -> 422
+  ok   limit=-5 -> 422
+  ok   status=open&status=closed -> 422
+  ok   limit=5%00
+  ok   limit=1&limit=
+  ok   limit=&limit=1
+  ok   status=open&status=
+  ok   status=open&status=closed&limit=0
+  ok   status=open&status=closed&limit=abc
+  ok   status=bad&limit=abc
+  ok   limit=100 ok
+  ok   search q=seed
+  ok     results q=seed
+  ok     paging q=seed
+  ok   search q=ISSUE%207
+  ok     results q=ISSUE%207
+  ok     paging q=ISSUE%207
+  ok   search q=%20seed%20&per_page=100
+  ok     results q=%20seed%20&per_page=100
+  ok     paging q=%20seed%20&per_page=100
+  ok   search q=seed&status=closed&priority=low,high&owner=1&sort=oldest&page=2&per_page=5
+  ok     results q=seed&status=closed&priority=low,high&owner=1&sort=oldest&page=2&per_page=5
+  ok     paging q=seed&status=closed&priority=low,high&owner=1&sort=oldest&page=2&per_page=5
+  ok   search q=seed&priority=normal%2Chigh&sort=priority&per_page=7
+  ok     results q=seed&priority=normal%2Chigh&sort=priority&per_page=7
+  ok     paging q=seed&priority=normal%2Chigh&sort=priority&per_page=7
+  ok   search q=seed&sort=priority&page=29&per_page=7
+  ok     results q=seed&sort=priority&page=29&per_page=7
+  ok     paging q=seed&sort=priority&page=29&per_page=7
+  ok   search q=seed&page=1000
+  ok     results q=seed&page=1000
+  ok     paging q=seed&page=1000
+  ok   search q=seed&owner=0002&per_page=3
+  ok     results q=seed&owner=0002&per_page=3
+  ok     paging q=seed&owner=0002&per_page=3
+  ok   search Q=seed&PER_PAGE=1&unknown=x
+  ok     results Q=seed&PER_PAGE=1&unknown=x
+  ok     paging Q=seed&PER_PAGE=1&unknown=x
+  ok   search q=no%20such%20title
+  ok     results q=no%20such%20title
+  ok     paging q=no%20such%20title
+  ok   search ? -> 422
+  ok   search ?status=open -> 422
+  ok   search ?q= -> 422
+  ok   search ?q=%20%20 -> 422
+  ok   search ?q=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx -> 422
+  ok   search ?q=a%00b -> 422
+  ok   search ?q=a%09b -> 422
+  ok   search ?q=a&q=b -> 422
+  ok   search ?q=a&q= -> 422
+  ok   search ?q=&q=a -> 422
+  ok   search ?q=a&status=Open -> 422
+  ok   search ?q=a&status= -> 422
+  ok   search ?q=a&status=open&status=open -> 422
+  ok   search ?q=a&priority= -> 422
+  ok   search ?q=a&priority=low,,high -> 422
+  ok   search ?q=a&priority=low, -> 422
+  ok   search ?q=a&priority=low,%20high -> 422
+  ok   search ?q=a&priority=LOW -> 422
+  ok   search ?q=a&priority=urgent -> 422
+  ok   search ?q=a&priority=low&priority=high -> 422
+  ok   search ?q=a&owner=0 -> 422
+  ok   search ?q=a&owner=-1 -> 422
+  ok   search ?q=a&owner=%2B1 -> 422
+  ok   search ?q=a&owner=abc -> 422
+  ok   search ?q=a&owner=1.5 -> 422
+  ok   search ?q=a&owner=99999999999 -> 422
+  ok   search ?q=a&owner=%201 -> 422
+  ok   search ?q=a&owner=1%00 -> 422
+  ok   search ?q=a&owner= -> 422
+  ok   search ?q=a&owner=1&owner=1 -> 422
+  ok   search ?q=a&sort=NEWEST -> 422
+  ok   search ?q=a&sort=Oldest -> 422
+  ok   search ?q=a&sort= -> 422
+  ok   search ?q=a&sort=relevance -> 422
+  ok   search ?q=a&sort=newest&sort=oldest -> 422
+  ok   search ?q=a&page=0 -> 422
+  ok   search ?q=a&page=1001 -> 422
+  ok   search ?q=a&page=abc -> 422
+  ok   search ?q=a&page= -> 422
+  ok   search ?q=a&per_page=0 -> 422
+  ok   search ?q=a&per_page=101 -> 422
+  ok   search ?q=a&per_page=1&per_page=1 -> 422
+  ok   search ?owner=abc&sort=x&page=0&per_page= -> 422
+  ok   search ?q=a&q=b&status=x&priority=x&owner=0&sort=x&page=x&per_page=101 -> 422
+  ok   GET /issues/7
+  ok   issue 7 belongs to alice
+  ok   GET missing issue -> 404
+  ok   GET /issues/abc -> 404
+  ok   list for top id
+  ok   POST anonymous -> 401
+  ok   401 has WWW-Authenticate: Bearer
+  ok   POST unknown token -> 401
+  ok   POST anonymous malformed -> 401 (auth before body)
+  ok   POST text/plain -> 415
+  ok   POST malformed body -> 400
+  ok   POST empty body -> 400
+  ok   POST null body -> 400
+  ok   POST wrong type body -> 400
+  ok   POST trailing data body -> 400
+  ok   POST invalid fields -> 422
+  ok   POST short title -> 422
+  ok   POST long description -> 422
+  ok   POST missing priority -> 422
+  ok   list for top id
+  ok   rejected creates stored nothing
+  ok   POST valid -> 201
+  ok   created issue fields
+  ok   Location header
+  ok   created issue is readable
+  ok   readback matches
+  ok   PUT anonymous -> 401
+  ok   PUT text/plain -> 415
+  ok   PUT malformed -> 400
+  ok   PUT invalid -> 422
+  ok   PUT missing status -> 422
+  ok   PUT invalid on missing issue -> 422 (body before 404)
+  ok   PUT invalid by non-owner -> 422 (body before 403)
+  ok   PUT missing issue -> 404
+  ok   PUT by non-owner -> 403
+  ok   denied update changed nothing
+  ok   still the created issue
+  ok   PUT by owner -> 200
+  ok   updated fields
+  ok   update is readable
+  ok   readback after update
+  ok   bob updates his own issue 8
+  ok   issue 8 owner unchanged
+  ok   PUT /issues/abc -> 404
+
+All contract checks passed.

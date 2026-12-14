@@ -7,6 +7,9 @@ public interface IIssueStore
     /// <summary>Newest first (highest id first), optionally filtered by status.</summary>
     IReadOnlyList<Issue> List(string? status, int limit);
 
+    /// <summary>One page of the issues that match <paramref name="search"/>, in its sort order.</summary>
+    IssueSearchPage Search(IssueSearch search);
+
     Issue? Find(int id);
 
     Issue Create(int ownerId, string title, string? description, string priority);
@@ -60,6 +63,40 @@ public sealed class InMemoryIssueStore : IIssueStore
         }
         return result;
     }
+
+    public IssueSearchPage Search(IssueSearch search)
+    {
+        var matches = new List<Issue>();
+        for (var id = Volatile.Read(ref _lastId); id >= 1; id--)
+        {
+            if (_issues.TryGetValue(id, out var issue) && Matches(issue, search))
+                matches.Add(issue);
+        }
+        // Matches are collected newest first.
+        if (search.Sort == IssueSort.Oldest)
+            matches.Reverse();
+        else if (search.Sort == IssueSort.Priority)
+            matches = [.. matches.OrderBy(static i => PriorityRank(i.Priority))];   // stable: newest first within a rank
+
+        var skip = (long)(search.Page - 1) * search.PerPage;
+        var items = skip >= matches.Count
+            ? []
+            : matches.GetRange((int)skip, (int)Math.Min(search.PerPage, matches.Count - skip));
+        return new IssueSearchPage(items, search.Page, search.PerPage, matches.Count);
+    }
+
+    private static bool Matches(Issue issue, IssueSearch search)
+        => issue.Title.Contains(search.Text, StringComparison.OrdinalIgnoreCase)
+           && (search.Status is null || issue.Status == search.Status)
+           && (search.Priorities is null || search.Priorities.Contains(issue.Priority))
+           && (search.OwnerId is null || issue.OwnerId == search.OwnerId);
+
+    private static int PriorityRank(string priority) => priority switch
+    {
+        IssuePriority.High => 0,
+        IssuePriority.Normal => 1,
+        _ => 2,
+    };
 
     public Issue? Find(int id) => _issues.TryGetValue(id, out var issue) ? issue : null;
 

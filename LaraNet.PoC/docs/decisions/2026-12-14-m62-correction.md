@@ -73,3 +73,5 @@ python3 benchmarks/summarize_pairs.py docs/evidence/m62-correction/policy-*.txt
 All [six policy pairs](../evidence/m62-correction/) completed with zero unexpected errors. Anonymous denials were slower in all three forward runs and faster in all three reversed runs. Treat the median as parity. The 404 path saved 616–768 B/request across the six pairs.
 
 **Decision — continue to M7.** The reproduced failures are covered, both sample contracts pass, and the median performance gates pass on all ten retested workloads. Keep the public binding boundary and final-value checks. Strict query binding remains provisional pending a second compatible application. Reopen this decision if a supported non-nullable member reaches an action as null or a query can alter a non-public property.
+
+**Update, 14 December 2026.** The provisional status of strict query binding was lifted after a [second strict consumer](2026-12-14-query-binding-second-consumer.md).

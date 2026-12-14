@@ -1,0 +1,27 @@
+LaraNet listening on all interfaces, port 18081: http://localhost:18081 (Press Ctrl+C to stop)
+Unhandled request failure 0HNQQ1JERTDI3:00000001 System.InvalidOperationException: Model building is not supported when publishing with NativeAOT. Use a compiled model.
+   at Microsoft.EntityFrameworkCore.Internal.DbContextServices.CreateModel(Boolean) + 0x1d9
+   at Microsoft.EntityFrameworkCore.Internal.DbContextServices.get_Model() + 0x1a
+   at Microsoft.Extensions.DependencyInjection.ServiceLookup.CallSiteRuntimeResolver.VisitCache(ServiceCallSite, RuntimeResolverContext, ServiceProviderEngineScope, RuntimeResolverLock) + 0xca
+   at Microsoft.Extensions.DependencyInjection.ServiceLookup.CallSiteRuntimeResolver.VisitConstructor(ConstructorCallSite, RuntimeResolverContext) + 0x79
+   at Microsoft.Extensions.DependencyInjection.ServiceLookup.CallSiteRuntimeResolver.VisitCache(ServiceCallSite, RuntimeResolverContext, ServiceProviderEngineScope, RuntimeResolverLock) + 0xca
+   at Microsoft.Extensions.DependencyInjection.ServiceLookup.CallSiteRuntimeResolver.VisitConstructor(ConstructorCallSite, RuntimeResolverContext) + 0x79
+   at Microsoft.Extensions.DependencyInjection.ServiceLookup.CallSiteRuntimeResolver.VisitCache(ServiceCallSite, RuntimeResolverContext, ServiceProviderEngineScope, RuntimeResolverLock) + 0xca
+   at Microsoft.Extensions.DependencyInjection.ServiceLookup.CallSiteRuntimeResolver.VisitConstructor(ConstructorCallSite, RuntimeResolverContext) + 0x79
+   at Microsoft.Extensions.DependencyInjection.ServiceLookup.CallSiteRuntimeResolver.VisitCache(ServiceCallSite, RuntimeResolverContext, ServiceProviderEngineScope, RuntimeResolverLock) + 0xca
+   at Microsoft.Extensions.DependencyInjection.ServiceLookup.CallSiteRuntimeResolver.VisitConstructor(ConstructorCallSite, RuntimeResolverContext) + 0x79
+   at Microsoft.Extensions.DependencyInjection.ServiceLookup.CallSiteRuntimeResolver.VisitCache(ServiceCallSite, RuntimeResolverContext, ServiceProviderEngineScope, RuntimeResolverLock) + 0xca
+   at Microsoft.Extensions.DependencyInjection.ServiceLookup.CallSiteRuntimeResolver.VisitConstructor(ConstructorCallSite, RuntimeResolverContext) + 0x79
+   at Microsoft.Extensions.DependencyInjection.ServiceLookup.CallSiteRuntimeResolver.VisitCache(ServiceCallSite, RuntimeResolverContext, ServiceProviderEngineScope, RuntimeResolverLock) + 0xca
+   at Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService(IServiceProvider, Type) + 0x3d
+   at Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService[T](IServiceProvider) + 0x2f
+   at Microsoft.EntityFrameworkCore.DbContext.get_DbContextDependencies() + 0x35
+   at Microsoft.EntityFrameworkCore.DbContext.get_ContextServices() + 0xe2
+   at Microsoft.EntityFrameworkCore.DbContext.get_DbContextDependencies() + 0x25
+   at Microsoft.EntityFrameworkCore.DbContext.Set[TEntity]() + 0x1e
+   at PoC.Data.EfPostStore.FindBySlugAsync(String, CancellationToken) + 0x5f
+   at PoC.App.App.Services.PostRouteModelBinder.BindAsync(String, CancellationToken) + 0x34
+   at LaraNet.Generated.GeneratedDispatchers.<PostController_Show>d__11.MoveNext() + 0x14f
+--- End of stack trace from previous location ---
+   at LaraNet.Core.Http.HttpKernel.<ProcessHttpAsync>d__8.MoveNext() + 0x38f
+Shutting down Kestrel...

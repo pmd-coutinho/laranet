@@ -11,6 +11,7 @@ public static class IssueEndpoints
     {
         var issues = app.MapGroup("/issues");
         issues.MapGet("/", List);
+        issues.MapGet("/search", Search);
         issues.MapGet("/{id:int}", Show);
         issues.MapPost("/", Create).RequireAuthorization().CheckContentTypeAfterAuth();
         issues.MapPut("/{id:int}", Update).RequireAuthorization().CheckContentTypeAfterAuth();
@@ -35,6 +36,56 @@ public static class IssueEndpoints
             return TypedResults.UnprocessableEntity(new ValidationErrors(errors));
 
         return TypedResults.Ok(new IssueList(store.List(status, parsedLimit)));
+    }
+
+    // GET /issues/search (SPEC.md), parsed by hand. Scalar binding ([AsParameters] or int? parameters) would join
+    // repeated values, drop empty ones and answer a bad integer with an empty 400, so read the raw collection.
+    private static Results<Ok<IssueSearchPage>, UnprocessableEntity<ValidationErrors>> Search(
+        HttpRequest request, IIssueStore store)
+    {
+        Dictionary<string, string[]>? bindingErrors = null;
+        var q = Single(request.Query, "q", IssueRules.SearchTextInvalid, ref bindingErrors);
+        var status = Single(request.Query, "status", IssueRules.StatusInvalid, ref bindingErrors);
+        var priority = Single(request.Query, "priority", IssueRules.PriorityFilterInvalid, ref bindingErrors);
+        var owner = Integer(request.Query, "owner", IssueRules.OwnerInvalid, ref bindingErrors);
+        var sort = Single(request.Query, "sort", IssueRules.SortInvalid, ref bindingErrors);
+        var page = Integer(request.Query, "page", IssueRules.PageInvalid, ref bindingErrors);
+        var perPage = Integer(request.Query, "per_page", IssueRules.PerPageInvalid, ref bindingErrors);
+
+        var errors = IssueRules.ValidateSearch(q, status, priority, owner, sort, page, perPage);
+        if (bindingErrors is not null)
+        {
+            errors ??= new Dictionary<string, string[]>(StringComparer.Ordinal);
+            foreach (var (key, messages) in bindingErrors)
+                errors[key] = messages;
+        }
+        if (errors is not null)
+            return TypedResults.UnprocessableEntity(new ValidationErrors(errors));
+
+        return TypedResults.Ok(store.Search(IssueRules.ToSearch(q!, status, priority, owner, sort, page, perPage)));
+    }
+
+    // One value, or null for a missing key. A repeated key (even with an empty entry) records the key's message.
+    private static string? Single(IQueryCollection query, string key, string message, ref Dictionary<string, string[]>? errors)
+    {
+        var values = query[key];
+        if (values.Count <= 1)
+            return values.Count == 0 ? null : values[0] ?? string.Empty;
+        (errors ??= new Dictionary<string, string[]>(StringComparer.Ordinal))[key] = [message];
+        return null;
+    }
+
+    // Decimal digits only: no sign, whitespace or NUL. A value that does not parse records the key's message.
+    private static int? Integer(IQueryCollection query, string key, string message, ref Dictionary<string, string[]>? errors)
+    {
+        var value = Single(query, key, message, ref errors);
+        if (value is null)
+            return null;
+        if (!value.Contains('\0') && int.TryParse(value, System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out var parsed))
+            return parsed;
+        (errors ??= new Dictionary<string, string[]>(StringComparer.Ordinal))[key] = [message];
+        return null;
     }
 
     private static Results<Ok<Issue>, NotFound<ErrorResponse>> Show(int id, IIssueStore store)

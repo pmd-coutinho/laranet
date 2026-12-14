@@ -1,0 +1,71 @@
+Contract check against http://127.0.0.1:5080
+  ok   GET /health
+  ok   GET /issues
+  ok   default limit 20, newest first
+  ok   issue JSON uses the contract's camelCase keys
+  ok   list body has only 'items'
+  ok   GET /issues?status=closed&limit=5
+  ok   status filter
+  ok   limit=0 -> 422
+  ok   limit=101 -> 422
+  ok   limit=abc -> 422
+  ok   status=bogus -> 422
+  ok   limit= -> 422
+  ok   status= -> 422
+  ok   limit=+5 -> 422
+  ok   limit=-5 -> 422
+  ok   status=open&status=closed -> 422
+  ok   limit=5%00
+  ok   limit=1&limit=
+  ok   limit=&limit=1
+  ok   status=open&status=
+  ok   status=open&status=closed&limit=0
+  ok   status=open&status=closed&limit=abc
+  ok   status=bad&limit=abc
+  ok   limit=100 ok
+  ok   GET /issues/7
+  ok   issue 7 belongs to alice
+  ok   GET missing issue -> 404
+  ok   GET /issues/abc -> 404
+  ok   list for top id
+  ok   POST anonymous -> 401
+  ok   401 has WWW-Authenticate: Bearer
+  ok   POST unknown token -> 401
+  ok   POST anonymous malformed -> 401 (auth before body)
+  ok   POST text/plain -> 415
+  ok   POST malformed body -> 400
+  ok   POST empty body -> 400
+  ok   POST null body -> 400
+  ok   POST wrong type body -> 400
+  ok   POST trailing data body -> 400
+  ok   POST invalid fields -> 422
+  ok   POST short title -> 422
+  ok   POST long description -> 422
+  ok   POST missing priority -> 422
+  ok   list for top id
+  ok   rejected creates stored nothing
+  ok   POST valid -> 201
+  ok   created issue fields
+  ok   Location header
+  ok   created issue is readable
+  ok   readback matches
+  ok   PUT anonymous -> 401
+  ok   PUT text/plain -> 415
+  ok   PUT malformed -> 400
+  ok   PUT invalid -> 422
+  ok   PUT missing status -> 422
+  ok   PUT invalid on missing issue -> 422 (body before 404)
+  ok   PUT invalid by non-owner -> 422 (body before 403)
+  ok   PUT missing issue -> 404
+  ok   PUT by non-owner -> 403
+  ok   denied update changed nothing
+  ok   still the created issue
+  ok   PUT by owner -> 200
+  ok   updated fields
+  ok   update is readable
+  ok   readback after update
+  ok   bob updates his own issue 8
+  ok   issue 8 owner unchanged
+  ok   PUT /issues/abc -> 404
+
+All contract checks passed.

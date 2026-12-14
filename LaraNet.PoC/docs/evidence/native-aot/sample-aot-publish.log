@@ -1,0 +1,24 @@
+these 6 paths will be fetched (104.2 MiB download, 961.4 MiB unpacked):
+  /nix/store/76zhb5b9w51f67rggvyx08qsgmq42sh5-clang-21.1.8
+  /nix/store/xixmdr4184bgrb5jjp4a1wi0j0phslam-clang-21.1.8-lib
+  /nix/store/jk1gs3v3ykcn4k7kdwrl5i20gpf6g7nj-clang-wrapper-21.1.8
+  /nix/store/hrqm1kp0fn55in9fsjlkfrss0fa1w2xl-compiler-rt-libc-21.1.8
+  /nix/store/mdmdcyffc582fmib4vpp0pmp9mm2q56k-compiler-rt-libc-21.1.8-dev
+  /nix/store/f6w1m5xpz4xci9q3mm2ngbfqmqkkpkb6-lld-21.1.8
+copying path '/nix/store/f6w1m5xpz4xci9q3mm2ngbfqmqkkpkb6-lld-21.1.8' from 'https://cache.nixos.org'...
+copying path '/nix/store/hrqm1kp0fn55in9fsjlkfrss0fa1w2xl-compiler-rt-libc-21.1.8' from 'https://cache.nixos.org'...
+copying path '/nix/store/xixmdr4184bgrb5jjp4a1wi0j0phslam-clang-21.1.8-lib' from 'https://cache.nixos.org'...
+copying path '/nix/store/mdmdcyffc582fmib4vpp0pmp9mm2q56k-compiler-rt-libc-21.1.8-dev' from 'https://cache.nixos.org'...
+copying path '/nix/store/76zhb5b9w51f67rggvyx08qsgmq42sh5-clang-21.1.8' from 'https://cache.nixos.org'...
+copying path '/nix/store/jk1gs3v3ykcn4k7kdwrl5i20gpf6g7nj-clang-wrapper-21.1.8' from 'https://cache.nixos.org'...
+/nix/store/jk1gs3v3ykcn4k7kdwrl5i20gpf6g7nj-clang-wrapper-21.1.8/bin/clang
+/nix/store/f6w1m5xpz4xci9q3mm2ngbfqmqkkpkb6-lld-21.1.8/bin/ld.lld
+/nix/store/jk1gs3v3ykcn4k7kdwrl5i20gpf6g7nj-clang-wrapper-21.1.8/bin/objcopy
+clang version 21.1.8
+  Determining projects to restore...
+  Restored LaraNet.PoC/samples/IssueTracker.LaraNet/IssueTracker.LaraNet.csproj (in 5.02 sec).
+  Restored LaraNet.PoC/samples/IssueTracker.Domain/IssueTracker.Domain.csproj (in 5.02 sec).
+  IssueTracker.Domain -> LaraNet.PoC/samples/IssueTracker.Domain/bin/Release/net10.0/IssueTracker.Domain.dll
+  IssueTracker.LaraNet -> LaraNet.PoC/samples/IssueTracker.LaraNet/bin/Release/net10.0/linux-x64/IssueTracker.LaraNet.dll
+  Generating native code
+  IssueTracker.LaraNet -> <out>/aot/

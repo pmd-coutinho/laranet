@@ -17,6 +17,10 @@ public sealed class IssueController
     public Response Index([FromQuery] IssueListQuery query, IIssueStore store)
         => Response.Json(new IssueList(store.List(query.Status, query.ListLimit)), AppJsonContext.Default.IssueList);
 
+    [Get("/issues/search")]
+    public Response Search([FromQuery] IssueSearchQuery query, IIssueStore store)
+        => Response.Json(store.Search(query.ToSearch()), AppJsonContext.Default.IssueSearchPage);
+
     [Get("/issues/{issue:int}")]
     public Response Show(Issue issue) => Response.Json(issue, AppJsonContext.Default.Issue);
 

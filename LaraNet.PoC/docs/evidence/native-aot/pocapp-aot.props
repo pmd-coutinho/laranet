@@ -1,0 +1,7 @@
+<Project>
+  <!-- Turns on Native AOT for PoC.App only; a global -p:PublishAot=true would also reach the netstandard2.0 generator. -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'PoC.App'">
+    <PublishAot>true</PublishAot>
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+  </PropertyGroup>
+</Project>

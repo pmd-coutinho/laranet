@@ -14,6 +14,31 @@ public sealed record Issue(
 /// <summary>Response body for <c>GET /issues</c>.</summary>
 public sealed record IssueList(IReadOnlyList<Issue> Items);
 
+/// <summary>Response body for <c>GET /issues/search</c>. <see cref="Total"/> counts every match before paging.</summary>
+public sealed record IssueSearchPage(IReadOnlyList<Issue> Items, int Page, int PerPage, int Total);
+
+/// <summary>
+/// A validated <c>GET /issues/search</c> query. Build it with <see cref="IssueRules.ToSearch"/> after
+/// <see cref="IssueRules.ValidateSearch"/> returned no errors. A null filter matches every issue.
+/// </summary>
+public sealed record IssueSearch(
+    string Text,
+    string? Status,
+    IReadOnlyList<string>? Priorities,
+    int? OwnerId,
+    string Sort,
+    int Page,
+    int PerPage);
+
+public static class IssueSort
+{
+    public const string Newest = "newest";
+    public const string Oldest = "oldest";
+    public const string Priority = "priority";
+
+    public static bool IsValid(string? value) => value is Newest or Oldest or Priority;
+}
+
 /// <summary>Body for 401, 403 and 404 responses (and the framework's 400/415 bodies).</summary>
 public sealed record ErrorResponse(string Error);
 

@@ -13,6 +13,7 @@ public sealed record UpdateIssueRequest(string? Title, string? Description, stri
 [JsonSerializable(typeof(UpdateIssueRequest))]
 [JsonSerializable(typeof(Issue))]
 [JsonSerializable(typeof(IssueList))]
+[JsonSerializable(typeof(IssueSearchPage))]
 [JsonSerializable(typeof(ErrorResponse))]
 [JsonSerializable(typeof(ValidationErrors))]
 internal sealed partial class AppJsonContext : JsonSerializerContext;

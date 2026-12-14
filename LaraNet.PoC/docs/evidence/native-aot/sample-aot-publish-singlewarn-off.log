@@ -1,0 +1,7 @@
+  Determining projects to restore...
+  Restored LaraNet.PoC/samples/IssueTracker.Domain/IssueTracker.Domain.csproj (in 151 ms).
+  Restored LaraNet.PoC/samples/IssueTracker.LaraNet/IssueTracker.LaraNet.csproj (in 151 ms).
+  IssueTracker.Domain -> LaraNet.PoC/samples/IssueTracker.Domain/bin/Release/net10.0/IssueTracker.Domain.dll
+  IssueTracker.LaraNet -> LaraNet.PoC/samples/IssueTracker.LaraNet/bin/Release/net10.0/linux-x64/IssueTracker.LaraNet.dll
+  Generating native code
+  IssueTracker.LaraNet -> <out>/aot2/

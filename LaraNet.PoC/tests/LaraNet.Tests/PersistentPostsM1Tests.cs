@@ -37,6 +37,7 @@ internal static class UnusedRouteServices
         services.AddScoped<IPostStore>(static _ => throw new NotSupportedException("Not used by this test."));
         services.AddRouteModelBinder<Post, string, TestDbPostBinder>();
         services.AddSingleton<M61Docs>();
+        services.AddSingleton<IssueTracker.Domain.IIssueStore>(static _ => throw new NotSupportedException("Not used by this test."));
     }
 }
 

@@ -16,6 +16,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\..\samples\IssueTracker.LaraNet\SearchQuery.cs" Link="Samples\SearchQuery.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Reference Include="LaraNet.Generators">
       <HintPath>..\..\src\LaraNet.Generators\bin\$(Configuration)\netstandard2.0\LaraNet.Generators.dll</HintPath>
     </Reference>
@@ -27,6 +31,9 @@
     <!-- Both assemblies generate LaraNet.Generated dispatchers. Keep the sample's names separate. -->
     <ProjectReference Include="..\..\src\PoC.App\PoC.App.csproj" Aliases="Sample" />
     <ProjectReference Include="..\..\src\PoC.Data\PoC.Data.csproj" />
+    <!-- The second strict [FromQuery] consumer: the issue tracker's search query type, compiled here by the
+         in-repo generator instead of the packaged one. -->
+    <ProjectReference Include="..\..\samples\IssueTracker.Domain\IssueTracker.Domain.csproj" />
     <ProjectReference Include="..\..\src\LaraNet.Generators\LaraNet.Generators.csproj"
                       OutputItemType="Analyzer"
                       ReferenceOutputAssembly="false" />

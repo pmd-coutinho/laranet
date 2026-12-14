@@ -17,6 +17,7 @@ Two applications implement this contract: `IssueTracker.LaraNet` (built from the
 |---|---|---|
 | `GET /health` | none | 200 `text/plain` body `OK` |
 | `GET /issues?status=&limit=` | none | 200 `{"items":[Issue, ...]}`, newest first |
+| `GET /issues/search?q=&status=&priority=&owner=&sort=&page=&per_page=` | none | 200 `{"items":[Issue, ...],"page":1,"perPage":20,"total":n}` |
 | `GET /issues/{id}` | none | 200 `Issue` |
 | `POST /issues` | bearer | 201 `Issue`, header `Location: /issues/{id}` |
 | `PUT /issues/{id}` | bearer, owner only | 200 updated `Issue` |
@@ -26,6 +27,30 @@ Two applications implement this contract: `IssueTracker.LaraNet` (built from the
 ### `GET /issues`
 
 `status` is optional (`open` or `closed`). `limit` is optional, an integer from 1 to 100, default 20. Validate both with `IssueRules.ValidateListQuery`. Invalid values return 422 with the errors it returns. Both keys take a single value. Repeated keys are invalid even if one entry is empty. A supplied limit must contain only decimal digits. Signs, whitespace, NUL and an empty value are invalid. Return domain validation errors first, then binding errors in declaration order (`status`, `limit`). For example, a repeated `status` with `limit=0` reports `limit` first because it parsed successfully and failed range validation.
+
+### `GET /issues/search`
+
+Added 14 December 2026 as the second strict query consumer (see the [decision record](../docs/decisions/2026-12-14-query-binding-second-consumer.md)). Success is 200 `{"items":[Issue, ...],"page":p,"perPage":n,"total":t}`, where `total` counts every match before paging. A page past the last match has no items.
+
+| Key | Value | Default | Message when invalid |
+|---|---|---|---|
+| `q` | required. 1 to 100 characters after trimming, with no control characters (U+0000–U+001F, U+007F). Matches a title substring, ignoring case | none | missing: `The q field is required.` otherwise: `The q must be 1 to 100 characters with no control characters.` |
+| `status` | `open` or `closed` | any | `The status must be one of: open, closed.` |
+| `priority` | a comma-separated list of `low`, `normal`, `high`, for example `low,high`. No empty entries or spaces. An issue matches any listed priority | any | `The priority must be a comma-separated list of: low, normal, high.` |
+| `owner` | an owner id, an integer from 1 | any | `The owner must be a positive integer.` |
+| `sort` | `newest` (highest id first), `oldest` or `priority` (high, normal, low, then newest) | `newest` | `The sort must be one of: newest, oldest, priority.` |
+| `page` | an integer from 1 to 1000 | 1 | `The page must be an integer between 1 and 1000.` |
+| `per_page` | an integer from 1 to 100 | 20 | `The per_page must be an integer between 1 and 100.` |
+
+Strict rules, for every key:
+
+- Values are case-sensitive: `status=Open` and `sort=NEWEST` are invalid. Keys match case-insensitively, and unknown keys are ignored.
+- A key takes one value. A repeated key is invalid even when one entry is empty, and reports that key's message (for `q`, the second message).
+- An empty value is a value, not a missing key, so `q=` and `page=` are invalid.
+- An integer contains only decimal digits. Signs, whitespace, decimals, NUL and values too large for a 32-bit integer are invalid.
+- Every invalid key is reported in one 422 response, with one message per key. The order of the keys in `errors` is not part of the contract.
+
+Validate with `IssueRules.ValidateSearch` and run the search with `IIssueStore.Search`.
 
 ### `POST /issues`
 
@@ -44,7 +69,7 @@ All error bodies are JSON. Messages are fixed (see `IssueMessages` and `IssueRul
 | Missing or unknown bearer token on POST/PUT | 401 | `{"error":"Authentication required."}` plus `WWW-Authenticate: Bearer` |
 | Content type is not JSON (`application/json`, with or without a charset) | 415 | `{"error":"Expected a JSON content type."}` |
 | Empty body, malformed JSON, trailing data, `null` or a field of the wrong JSON type | 400 | `{"error":"Invalid JSON request payload."}` |
-| Validation failure (body or list query) | 422 | `{"errors":{"field":["message"]}}` |
+| Validation failure (body, list query or search query) | 422 | `{"errors":{"field":["message"]}}` |
 | Issue does not exist | 404 | `{"error":"Issue not found."}` |
 | Authenticated user is not the owner (PUT) | 403 | `{"error":"Only the issue owner can update it."}` |
 
