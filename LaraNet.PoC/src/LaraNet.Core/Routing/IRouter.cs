@@ -95,7 +95,7 @@ public sealed class RouteGroupBuilder
     {
         var next = new List<Func<IServiceProvider, IMiddleware>>(_middlewares)
         {
-            static sp => sp.GetRequiredService<TMiddleware>()
+            MiddlewareFactory.For<TMiddleware>()
         };
         return new RouteGroupBuilder(_root, _prefix, next);
     }
@@ -174,7 +174,7 @@ public sealed class ScopedRouter
     {
         var next = new List<Func<IServiceProvider, IMiddleware>>(_middlewares)
         {
-            static sp => sp.GetRequiredService<TMiddleware>()
+            MiddlewareFactory.For<TMiddleware>()
         };
         return new RouteGroupBuilder(_root, _prefix, next);
     }

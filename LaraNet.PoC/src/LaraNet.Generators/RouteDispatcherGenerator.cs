@@ -1002,6 +1002,7 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
             var needsUser = ep.Policies.Length > 0 || ep.Parameters.Any(static p => p.Source == ParamSource.CurrentUser && !p.IsNullable);
             if (needsUser && ep.Middlewares.Length == 0)
                 bindingAttributes.Add($"    [global::LaraNet.Core.Auth.RequiresAuthenticatedUser({actionName})]");
+            AppendRouteMetadataAttributes(bindingAttributes, ep);
 
             // [Middleware<T>] runs inside the dispatcher, so it applies however the route is mapped
             // (MapRoutes or an explicit router.Put(...)). An explicit map cannot drop an action's auth.
@@ -1227,6 +1228,54 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
 
         spc.AddSource("GeneratedRouteRegistry.g.cs", sb.ToString());
     }
+
+    /// <summary>
+    /// Route listing metadata (Application.DescribeRoutes, --routes): the action, its parameters and its [Can] checks.
+    /// Read only by the listing, never per request or by Build(). A new ParamSource is listed under its enum name
+    /// until it gets an entry in <see cref="ListingSource"/>.
+    /// </summary>
+    private static void AppendRouteMetadataAttributes(List<string> attributes, EndpointModel ep)
+    {
+        var middleware = string.Concat(ep.Middlewares.Select(static m => $", typeof({m})"));
+        attributes.Add($"    [global::LaraNet.Core.Routing.RouteAction(typeof({ep.ControllerFqn}), {SymbolDisplay.FormatLiteral(ep.MethodName, true)}{middleware})]");
+
+        for (var i = 0; i < ep.Parameters.Length; i++)
+        {
+            var p = ep.Parameters[i];
+            var named = new List<string>();
+            if (!string.IsNullOrEmpty(p.RouteKey))
+                named.Add($"RouteKey = {SymbolDisplay.FormatLiteral(p.RouteKey, true)}");
+            if ((p.Source == ParamSource.Service ? p.TypeFqn : BinderServiceFqn(p)) is { } service)
+                named.Add($"Service = typeof({service})");
+            if (p.IsNullable)
+                named.Add("IsNullable = true");
+            if (p.IsForm)
+                named.Add("IsFormRequest = true");
+            var namedText = named.Count == 0 ? string.Empty : ", " + string.Join(", ", named);
+            attributes.Add($"    [global::LaraNet.Core.Routing.RouteParameter({i}, {SymbolDisplay.FormatLiteral(p.Name, true)}, typeof({p.TypeFqn}), " +
+                $"{SymbolDisplay.FormatLiteral(ListingSource(p.Source), true)}{namedText})]");
+        }
+
+        for (var c = 0; c < ep.Policies.Length; c++)
+        {
+            var check = ep.Policies[c];
+            attributes.Add($"    [global::LaraNet.Core.Routing.RoutePolicy({c}, {SymbolDisplay.FormatLiteral(check.Ability, true)}, " +
+                $"{SymbolDisplay.FormatLiteral(ep.Parameters[check.ParameterIndex].Name, true)}, typeof({PolicyServiceFqn(check)}))]");
+        }
+    }
+
+    /// <summary>The source name the route listing shows for a parameter. Add one entry per new parameter source.</summary>
+    private static string ListingSource(ParamSource source) => source switch
+    {
+        ParamSource.Request => "request",
+        ParamSource.CancellationToken => "cancellation token",
+        ParamSource.RouteInt or ParamSource.RouteLong or ParamSource.RouteGuid or ParamSource.RouteString => "route",
+        ParamSource.RouteModelInt or ParamSource.RouteModelLong or ParamSource.RouteModelGuid or ParamSource.RouteModelString => "route model",
+        ParamSource.Body => "body",
+        ParamSource.Service => "service",
+        ParamSource.CurrentUser => "current user",
+        _ => source.ToString().ToLowerInvariant(),
+    };
 
     private static void EmitRouteModelBinding(
         StringBuilder sb,

@@ -13,6 +13,7 @@ dotnet new install /path/to/packages/LaraNet.Templates.0.3.0-local.nupkg
 dotnet new laranet-api -n MyApi --feed /path/to/packages
 cd MyApi
 dotnet run -- --port 5080          # GET http://localhost:5080/health -> OK
+dotnet run -- --routes             # list every route and exit (see Listing routes)
 ```
 
 To build the packages yourself, run `LaraNet.PoC/scripts/pack-local.sh` in the LaraNet repository. It writes them to `LaraNet.PoC/artifacts/packages`.
@@ -62,9 +63,9 @@ using MyApi;
 var app = Application.Configure()
     .WithProviders(providers => providers.Add(new AppServiceProvider()))
     .WithRoutes(routes => routes.Map(GeneratedRouteRegistry.MapRoutes))
-    .Build();
+    .Build(args);   // with --routes, validation errors are listed instead of thrown
 
-await app.RunAsync(args, defaultPort: 8080);   // honours --port 5080 or --port=5080
+await app.RunAsync(args, defaultPort: 8080);   // honours --port 5080 or --port=5080; --routes lists routes and exits
 ```
 
 ```csharp
@@ -139,7 +140,7 @@ An action returns `Response`, `Task<Response>` or `ValueTask<Response>`. Its par
 
 Route templates support `{name}`, `{id:int}`, `{id:long}`, `{id:guid}` and `{slug:string}`. An `int` parameter accepts `{id}` or `{id:int}`. A value that does not parse (`/issues/abc` for `int id`) returns 404. Prefer the typed constraint: the router then rejects the path before your action is considered.
 
-To read the generated code, keep these properties in the project file (the template adds them) and look under `obj/Generated` after a build:
+To see what each route does without reading generated code, run `dotnet run -- --routes` (see [Listing routes](#listing-routes)). To read the generated code itself, keep these properties in the project file (the template adds them) and look under `obj/Generated` after a build:
 
 ```xml
 <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
@@ -174,6 +175,8 @@ Route parameter names are written twice, once in the template and once as the ac
 
 `Build()` also checks that every service a mapped generated route resolves is registered: its controller, its DI parameters, its route model binders, its `[Can]` policies and its `[Middleware<T>]` types. A missing one throws `InvalidOperationException` listing each route, the missing service and the call that registers it, instead of failing on the first request. This means an application that maps every generated route must register what every route needs.
 
+`Build()` also checks group and global middleware: every type added with `router.Middleware<T>()`, a group's `.Middleware<T>()` or `WithMiddleware(m => m.Use<T>())` must be registered. A missing one throws, naming the middleware, the routes it guards (or "global") and the registration to add, for example `services.AddScoped<T>()`. Without the check, every request through that middleware failed with a logged 500. Middleware added with a hand-written factory (`sp => new MyMiddleware()`) is not checked.
+
 `Build()` also rejects a route that needs a user (`[CurrentUser]` or `[Can]`) when no middleware at all runs before it: no `[Middleware<T>]` on the action or controller, no group middleware and no global middleware. Nothing could call `SetUser`, so every request would get 401. This is a coarse check: it cannot tell authentication middleware from any other, so any middleware on the route, or any global middleware, satisfies it. A route whose middleware does not authenticate still fails closed with 401 at request time.
 
 When a route is mapped explicitly (below), `router.Map`/`Get`/… checks that the template supplies every route value the dispatcher reads and throws `InvalidOperationException` at startup otherwise, naming the route, the action and the fix.
@@ -204,6 +207,39 @@ using LaraNet.Generated;
 The route parameter names in the explicit template must match the action's attribute template; the startup check enforces it. The action's `[Middleware<T>]` attributes still apply. Middleware used through `.Middleware<T>()` must be registered in DI by you; only `[Middleware<T>]` types are registered by `RegisterControllers`. Groups start from `router.Prefix(...)` or `router.Middleware<T>()`; `IRouter` itself has no `Group` method.
 
 You can also map a plain lambda: `router.Get("/ping", static (services, request) => ValueTask.FromResult(Response.Text("pong")))`.
+
+### Listing routes
+
+The authorization checks live in the generated dispatcher and binders and policies are registered by convention, so the action and the provider no longer show why a request got 401 or 403, or which class serves a service. `--routes` lists it:
+
+```bash
+dotnet run -- --routes
+```
+
+`RunAsync(args, ...)` prints the listing and returns without starting the server or any worker, so the process exits with code 0. The listing is most useful when the application fails its startup checks, so build it with `Build(args)` (the template does): with `--routes`, `Build(args)` keeps the validation errors instead of throwing them. `RunAsync(args)` then prints the listing, followed on standard error by the messages `Build()` would have thrown, and the process exits with code 1. Without `--routes`, `Build(args)` throws like `Build()`, and an application built with kept errors refuses `RunAsync(port)`. Exceptions thrown by your own providers or route definitions are not kept.
+
+One block per route, in mapping order, covering routes from `MapRoutes`, explicit maps and groups:
+
+```text
+PUT /issues/{issue:int}  ->  IssueController.Update
+  middleware  Authenticate  attribute  scoped
+  user        required: User (401 if no middleware called SetUser)
+  can         "update" on issue (Issue)  IResourcePolicy<User, Issue>  -> transient IssuePolicy
+  parameter   form   body, IFormRequest   UpdateIssueRequest
+              issue  route model {issue}  Issue        via IRouteModelBinder<Issue, int>  -> transient IssueBinder
+              store  service              IIssueStore  -> singleton instance of InMemoryIssueStore
+  controller  IssueController  scoped
+```
+
+- **middleware**: in the order it runs: `global` (`WithMiddleware`), then `route` (a group's `.Middleware<T>()` or middleware passed to `router.Map`), then `attribute` (`[Middleware<T>]`). A 401 that is not `Authentication required.` comes from one of these.
+- **user**: `required` means the dispatcher answers 401 when no middleware called `SetUser`; `optional` means a nullable `[CurrentUser]`.
+- **can**: each `[Can]` in the order it runs: the ability, the parameter, the policy interface and the class registered for it. A 403 or 409 from a declared policy comes from that class.
+- **parameter**: each action parameter and its source. Route models name the binder and the class that serves it; a body says whether it is an `IFormRequest` (validated, 422).
+- Each service shows its lifetime, and the implementation when another class serves it: `-> transient IssuePolicy`, `instance of …`, `factory (…)`. `(replaces 1 earlier registration)` means a later registration won, for example an `AddPolicy` singleton after `RegisterControllers`. `NOT REGISTERED` marks a service or middleware that would fail at request time. `Build()` rejects it, so you see it only under `--routes` with `Build(args)`, next to the error that names it.
+
+A hand-written handler (a lambda) lists its method, template and middleware, and says the rest is unknown. Middleware added with a custom factory (`sp => new MyMiddleware()`) is listed as `custom factory`.
+
+In code, `app.DescribeRoutes()` returns the same information as `RouteDescription` records (namespace `LaraNet.Core.Routing`), and `app.WriteRoutes(output, errors)` writes the text and any kept validation errors, returning 0 or 1. `app.ValidationErrors` holds the kept errors. Both use reflection over metadata the generator adds to each dispatcher, so call them from tooling or tests, not per request. If your `Program.cs` parses its own arguments, pass the original `args` to `Build(args)` and call `app.RunAsync(args, defaultPort: port)`, or check `Application.IsRouteListingRequested(args)` yourself.
 
 ## Requests
 
@@ -406,7 +442,7 @@ public sealed class RequireApiKey : IMiddleware
 Attach middleware in one of three ways:
 
 - `[Middleware<RequireApiKey>]` on a controller class or action. Class middleware runs first. `RegisterControllers` registers the type as scoped. The middleware is part of the generated dispatcher, so it runs however the route is mapped, including explicit `router.Put(...)` maps. It runs after any group or global middleware and before the body is read. Do not also add the same middleware to the route's group, or it runs twice.
-- `router.Middleware<RequireApiKey>().Group(...)` or `router.Prefix("x").Middleware<T>()`. You must register `T` yourself.
+- `router.Middleware<RequireApiKey>().Group(...)` or `router.Prefix("x").Middleware<T>()`. You must register `T` yourself; `Build()` reports it when you forget.
 - Globally with `Application.Configure().WithMiddleware(m => m.Use<T>())` (scoped) or `m.UseSingleton<T>()`.
 
 Middleware with no per-request fields can be registered as a singleton. Keep per-request data on the `Request` (`SetItem`/`GetItem`) or in locals. Requests and HTTP contexts are pooled and reused.
@@ -521,6 +557,8 @@ Freeze any response you cache, as with every shared response. Register only one:
 The registrations use `TryAdd`, so your own registration always wins: one made before `RegisterControllers` is kept, and one made after it is the one the container resolves. Use that to change a lifetime, for example `services.AddPolicy<User, Issue, IssuePolicy>()` for a singleton. When two classes implement the same service, neither is registered; if a route needs that service the build warns (LN012) and `Build()` reports the missing registration. Register the one to use and mark the other `[RegisterExplicitly]` (namespace `LaraNet.Core.DependencyInjection`), which also clears the warning. Mark a class `[RegisterExplicitly]` too when you register it only in some environments.
 
 `services.AddRouteModelBinder<TModel, TKey, TBinder>()` and `services.AddPolicy<TUser, TResource, TPolicy>()` remain available for explicit registration.
+
+To see which class and lifetime serve each binder and policy a route uses, run `dotnet run -- --routes` ([Listing routes](#listing-routes)) instead of reading the generated registry.
 
 ## Errors and logging
 

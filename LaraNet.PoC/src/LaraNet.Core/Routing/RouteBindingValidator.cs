@@ -152,6 +152,62 @@ public static class RouteBindingValidator
         }
     }
 
+    /// <summary>
+    /// Throws <see cref="InvalidOperationException"/> listing every global or route (group) middleware type that is not
+    /// registered, so every request through it would fail. Middleware attached with <c>Use&lt;T&gt;()</c>,
+    /// <c>router.Middleware&lt;T&gt;()</c> or a group's <c>.Middleware&lt;T&gt;()</c> is checked; a hand-written factory
+    /// is not, because its type is unknown. <c>[Middleware&lt;T&gt;]</c> is checked by <see cref="ValidateServices"/>.
+    /// Called by <c>ApplicationBuilder.Build</c>.
+    /// </summary>
+    public static void ValidateMiddleware(
+        IEnumerable<RouteEndpoint> endpoints,
+        IReadOnlyList<Func<IServiceProvider, Http.IMiddleware>> globalMiddleware,
+        IServiceProvider services)
+    {
+        ArgumentNullException.ThrowIfNull(endpoints);
+        ArgumentNullException.ThrowIfNull(globalMiddleware);
+        ArgumentNullException.ThrowIfNull(services);
+        if (services.GetService(typeof(IServiceProviderIsService)) is not IServiceProviderIsService isService)
+            return;
+
+        var problems = new List<string>();
+        foreach (var type in globalMiddleware.Select(Http.MiddlewareFactory.TypeOf).OfType<Type>().Distinct())
+        {
+            if (isService.IsService(type))
+                continue;
+            var name = TypeName(type);
+            problems.Add($"  {name} (global middleware): register it with WithMiddleware(m => m.Use<{name}>()) or m.UseSingleton<{name}>(), " +
+                $"which register it for you, or with services.AddScoped<{name}>().");
+        }
+
+        // One line per middleware type, naming every route it guards, in mapping order.
+        var routesByType = new Dictionary<Type, List<string>>();
+        foreach (var endpoint in endpoints)
+        {
+            foreach (var type in endpoint.RouteMiddlewares.Select(Http.MiddlewareFactory.TypeOf).OfType<Type>().Distinct())
+            {
+                if (isService.IsService(type))
+                    continue;
+                if (!routesByType.TryGetValue(type, out var routes))
+                    routesByType[type] = routes = [];
+                routes.Add($"{endpoint.Method} {endpoint.Template}");
+            }
+        }
+        foreach (var (type, routes) in routesByType)
+        {
+            var name = TypeName(type);
+            problems.Add($"  {name} (route middleware) on {string.Join(", ", routes)}: router.Middleware<{name}>() does not register it. " +
+                $"Call services.AddScoped<{name}>(), or services.AddSingleton<{name}>() when it keeps no per-request state, in a provider or WithServices.");
+        }
+
+        if (problems.Count > 0)
+        {
+            throw new InvalidOperationException(
+                "Some middleware is not registered, so every request through it would fail with 500:" +
+                Environment.NewLine + string.Join(Environment.NewLine, problems));
+        }
+    }
+
     private static string Describe(RequiresServiceAttribute required)
     {
         var type = TypeName(required.ServiceType);
