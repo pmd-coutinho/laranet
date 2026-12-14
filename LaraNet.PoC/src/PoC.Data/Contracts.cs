@@ -11,7 +11,14 @@ public static class PostEventTypes
     public const string Published = "post.published";
 }
 
+public static class PostAbilities
+{
+    public const string EditDraft = "post.edit-draft";
+}
+
 public sealed record Post(int Id, string Slug, string Title, string Body, string Status = PostStatus.Draft);
+
+public sealed record EditablePost(int Id, string Slug, string Title, string Body, string Status, int AuthorId);
 
 public sealed record PublishedPost(
     int Id,
@@ -105,6 +112,27 @@ public record CreatePostRequest(string Slug, string Title, string Body)
                 return false;
         }
         return !previousHyphen;
+    }
+}
+
+public record UpdatePostRequest(string Title, string Body)
+{
+    // Shares the exact Title and Body rules with CreatePostRequest.
+    public Dictionary<string, string[]>? Validate()
+    {
+        Dictionary<string, string[]>? errors = null;
+        if (string.IsNullOrWhiteSpace(Title))
+            (errors ??= [])["title"] = ["A title is required."];
+        else if (Title.Contains('\0'))
+            (errors ??= [])["title"] = ["A title cannot contain a null character."];
+        else if (Title.Length > 200 && (Title.Length > 400 || Title.EnumerateRunes().Count() > 200))
+            (errors ??= [])["title"] = ["A title cannot exceed 200 characters."];
+
+        if (Body is null)
+            (errors ??= [])["body"] = ["A body is required."];
+        else if (Body.Contains('\0'))
+            (errors ??= [])["body"] = ["A body cannot contain a null character."];
+        return errors;
     }
 }
 

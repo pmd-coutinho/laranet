@@ -105,6 +105,9 @@ public sealed class Response
     public static Response Unauthorized(string message = "Unauthorized") =>
         Text(message, statusCode: 401);
 
+    public static Response Forbidden(string message = "Forbidden") =>
+        Text(message, statusCode: 403);
+
     public static Response InternalServerError(string message = "Internal Server Error") =>
         Text(message, statusCode: 500);
 

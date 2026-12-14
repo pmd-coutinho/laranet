@@ -1,6 +1,6 @@
 # LaraNet feasibility roadmap
 
-**Next decision — can different authenticated users safely share a long-running LaraNet process without state leakage?** Build one small publishing API and evolve it through the milestones. A developer creates a draft, edits it, publishes it and sends one notification. Each step should leave a working application and enough evidence to decide what to keep.
+**Next decision — can a background worker deliver a publication notification reliably?** Build one small publishing API and evolve it through the milestones. A developer creates a draft, edits it, publishes it and sends one notification. Each step should leave a working application and enough evidence to decide what to keep.
 
 ## Where we are
 
@@ -10,14 +10,16 @@ The [M2 JSON follow-up](docs/decisions/2026-12-13-m2-form-requests.md#json-alloc
 
 The [M3 balanced retest](docs/decisions/2026-12-13-m3-data-access.md#independent-review-and-balanced-retest) supports keeping the optional EF Core helpers. Across eight database workloads, median throughput was 98.6–100.95% of direct EF and the highest median P99 ratio was 1.038×. Publishing at 16 workers added 522 B/request (1.2%), triggering an isolated allocation check. Keep direct EF Core as the default. The [three-way M3 comparison](docs/decisions/2026-12-13-m3-data-access.md#comparison-with-minimal-api) added Minimal API as the reference. Direct EF passed all eight scenarios. The helpers passed seven, with 32-worker publish P99 at 1.143× Minimal API. All median allocation deltas were below 512 B/request. Use direct EF for publishing until a longer interleaved retest resolves the latency difference.
 
+The [M4 access-policy evaluation](docs/decisions/2026-12-14-m4-access-policies.md) passed all 72 Release tests (including 120-request interleaved keep-alive isolation checks with async yields, exceptions, and deterministic mid-flight cancellations) and all 11 paired Release workloads against Minimal API. Median throughput ranged from 97.22% to 104.31%, median P99 ratios were 0.861×–1.038×, and LaraNet allocated 237.5–494.5 B/request less than Minimal API on policy routes with zero unexpected errors, zero pool waits, zero Gen2 on DB runs, and unchanged in-memory controls (`360 / 688 / 1,112 B/req`).
+
 | Milestone | What we decide | Status |
 |---|---|---|
 | M0 · HTTP baseline | Is the comparison repeatable? | Passed ([M2 control runs](docs/decisions/2026-12-13-m2-form-requests.md#results-after-the-changes)) |
 | M1 · Persistent posts | Does the kernel hold up across real async I/O? | Passed on retest ([decision](docs/decisions/2026-12-13-m1-persistent-posts.md)) |
 | M2 · Form requests | Can we make invalid requests predictable and easy to handle? | Passed ([decision](docs/decisions/2026-12-13-m2-form-requests.md)) |
 | M3 · Data access | Is an Eloquent-style API worth maintaining? | GO for direct EF and optional reads. Recheck helper publish P99 ([decision](docs/decisions/2026-12-13-m3-data-access.md#comparison-with-minimal-api)) |
-| M4 · Access policies | Can different users safely share a long-running process? | Next experiment |
-| M5 · Publishing | Can a background worker deliver an effect reliably? | Planned |
+| M4 · Access policies | Can different users safely share a long-running process? | Passed ([decision](docs/decisions/2026-12-14-m4-access-policies.md)) |
+| M5 · Publishing | Can a background worker deliver an effect reliably? | Next experiment |
 | M6 · Second application | Can someone use LaraNet outside this repository? | Planned |
 | M7 · Pilot | Is owning the HTTP runtime worth the ongoing cost? | Decision |
 
@@ -70,8 +72,8 @@ Start with typed query extensions and scoped dependencies. Leave SQL translation
 
 ## M4 · Enforce ownership and policies
 
-- [ ] Add an authenticated author and a policy for editing drafts. Cover anonymous, owner, other author and missing post. Define which denied cases return 403 or 404.
-- [ ] Interleave requests from different users over reused connections. Include async suspension, exceptions and cancellation. Check request items, correlation IDs, headers and scoped services.
+- [x] Add an authenticated author and a policy for editing drafts. Cover anonymous, owner, other author and missing post. Define which denied cases return 403 or 404.
+- [x] Interleave requests from different users over reused connections. Include async suspension, exceptions and cancellation. Check request items, correlation IDs, headers and scoped services.
 
 **Pass** when every permission case matches the contract, denied requests perform zero writes and no state crosses requests. Any isolation failure blocks the pilot. Disable the affected reuse optimization until a regression test passes.
 

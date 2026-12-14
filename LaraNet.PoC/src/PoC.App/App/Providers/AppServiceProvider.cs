@@ -1,3 +1,4 @@
+using LaraNet.Core.Auth;
 using LaraNet.Core.Routing;
 using LaraNet.Data;
 using LaraNet.Generated;
@@ -6,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using PoC.App.App.Http.Controllers;
 using PoC.App.App.Http.Middleware;
+using PoC.App.App.Policies;
 using PoC.App.App.Services;
 using PoC.Data;
 
@@ -65,6 +67,13 @@ public sealed class AppServiceProvider : LaraNet.Core.DependencyInjection.Servic
         services.AddSingleton<RequestTimingMiddleware>();
         services.AddSingleton<CorrelationIdMiddleware>();
         services.AddSingleton<AuthMiddleware>();
+        services.AddSingleton(_ => new AuthorTokenAuthenticator(
+            Environment.GetEnvironmentVariable("LARANET_AUTH_SIGNING_KEY")));
+        services.AddSingleton<AuthorAuthenticationMiddleware>();
+
+        // M4: Stateless policies & per-request authorizer (zero reflection, no ambient state)
+        services.AddAuthorizer();
+        services.AddPolicy<AuthenticatedAuthor, EditablePost, DraftEditPolicy>();
     }
 
     public override void Boot(IServiceProvider app)

@@ -251,6 +251,42 @@ static Scenario[] BuildScenarios(RunnerOptions options)
             CommandsPerRequest: 5)); // SELECT + BEGIN + UPDATE + INSERT + COMMIT
     }
 
+    if (options.Suite == "policy")
+    {
+        list.Add(new Scenario(
+            "M4 1 (owner draft edit 200)",
+            ScenarioKind.PolicyOwnerEdit,
+            HttpMethod.Put,
+            "/api/v1/posts/policy-draft-000001",
+            null,
+            200,
+            CommandsPerRequest: 2));
+        list.Add(new Scenario(
+            "M4 2 (other author denied 403)",
+            ScenarioKind.PolicyOtherAuthorDenied,
+            HttpMethod.Put,
+            "/api/v1/posts/policy-draft-000001",
+            null,
+            403,
+            CommandsPerRequest: 1));
+        list.Add(new Scenario(
+            "M4 3 (anonymous denied 401)",
+            ScenarioKind.PolicyAnonymousDenied,
+            HttpMethod.Put,
+            "/api/v1/posts/draft-welcome",
+            """{"title":"Anonymous Edit","body":"Must be rejected before DB"}""",
+            401,
+            CommandsPerRequest: 0));
+        list.Add(new Scenario(
+            "M4 4 (missing post 404)",
+            ScenarioKind.PolicyMissingPost,
+            HttpMethod.Put,
+            "/api/v1/posts/missing-policy",
+            """{"title":"Missing Edit","body":"Slug does not exist"}""",
+            404,
+            CommandsPerRequest: 1));
+    }
+
     return list.ToArray();
 }
 
@@ -279,6 +315,7 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
     psi.ArgumentList.Add(engine.Port.ToString());
     psi.Environment.Remove("LARANET_CONNECTION_STRING");
     psi.Environment.Remove("LARANET_DATA_MODE");
+    psi.Environment.Remove("LARANET_AUTH_SIGNING_KEY");
     if (hasDb)
     {
         psi.Environment["LARANET_CONNECTION_STRING"] = options.ConnectionString;
@@ -341,6 +378,10 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
             {
                 await ValidateDataAccessBehaviorAsync(client, engine.Label, options.ConnectionString!);
             }
+            else if (options.Suite == "policy")
+            {
+                await ValidatePolicyBehaviorAsync(client, baseUrl, engine.Label, options.ConnectionString!, PolicyTokens.ByAuthorId);
+            }
             else
             {
                 await ValidateDatabaseBehaviorAsync(client, engine.Label, options.ConnectionString!);
@@ -384,11 +425,16 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
                 await PostDatabaseInitializer.ResetAndSeedAsync(options.ConnectionString!);
                 await PostDatabaseInitializer.SeedBenchmarkDraftsAsync(options.ConnectionString!, publishDraftSeedCount);
             }
+            else if (scenario.Kind is ScenarioKind.PolicyOwnerEdit or ScenarioKind.PolicyOtherAuthorDenied)
+            {
+                await PostDatabaseInitializer.ResetAndSeedAsync(options.ConnectionString!);
+                await PostDatabaseInitializer.SeedBenchmarkDraftsAsync(options.ConnectionString!, 500, "policy-draft");
+            }
 
             Console.Write($"  Running {scenario.Name} (warmup {options.WarmupSeconds}s + load {options.DurationSeconds}s)...");
             // Warmup
             var warmupSeq = new SharedSequence();
-            var (_, warmupErrors, _) = await ExecuteLoadAsync(client, scenario, options.Concurrency, TimeSpan.FromSeconds(options.WarmupSeconds), recordLatencies: false, runTag: $"{runTag}w", sharedSeq: warmupSeq);
+            var (_, warmupErrors, _) = await ExecuteLoadAsync(client, scenario, options.Concurrency, TimeSpan.FromSeconds(options.WarmupSeconds), recordLatencies: false, runTag: $"{runTag}w", sharedSeq: warmupSeq, authorTokens: PolicyTokens.ByAuthorId);
             if (scenario.Kind == ScenarioKind.DataPublishPost && warmupSeq.Current > publishDraftSeedCount)
                 throw new InvalidOperationException($"{engine.Label} {scenario.Name} warmup exhausted {publishDraftSeedCount:N0} seeded drafts ({warmupSeq.Current:N0} issued).");
             if (warmupErrors != 0)
@@ -404,6 +450,11 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
                 await PostDatabaseInitializer.ResetAndSeedAsync(options.ConnectionString!);
                 await PostDatabaseInitializer.SeedBenchmarkDraftsAsync(options.ConnectionString!, publishDraftSeedCount);
             }
+            else if (scenario.Kind == ScenarioKind.PolicyOwnerEdit)
+            {
+                await PostDatabaseInitializer.ResetAndSeedAsync(options.ConnectionString!);
+                await PostDatabaseInitializer.SeedBenchmarkDraftsAsync(options.ConnectionString!, 500, "policy-draft");
+            }
 
             var gcBefore = await client.GetFromJsonAsync<GcSnapshot>("/_diagnostics/gc")
                 ?? throw new InvalidOperationException("Failed to read GC snapshot before");
@@ -414,7 +465,7 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
 
             var measureSeq = new SharedSequence();
             var sw = Stopwatch.StartNew();
-            var (count, errors, latenciesUs) = await ExecuteLoadAsync(client, scenario, options.Concurrency, TimeSpan.FromSeconds(options.DurationSeconds), recordLatencies: true, runTag: $"{runTag}m", sharedSeq: measureSeq);
+            var (count, errors, latenciesUs) = await ExecuteLoadAsync(client, scenario, options.Concurrency, TimeSpan.FromSeconds(options.DurationSeconds), recordLatencies: true, runTag: $"{runTag}m", sharedSeq: measureSeq, authorTokens: PolicyTokens.ByAuthorId);
             sw.Stop();
             if (scenario.Kind == ScenarioKind.DataPublishPost && measureSeq.Current > publishDraftSeedCount)
                 throw new InvalidOperationException($"{engine.Label} {scenario.Name} measurement exhausted {publishDraftSeedCount:N0} seeded drafts ({measureSeq.Current:N0} issued).");
@@ -529,7 +580,8 @@ static HttpRequestMessage CreateRequest(
     int workerId,
     long seq,
     string runTag,
-    SharedSequence? sharedSeq = null)
+    SharedSequence? sharedSeq = null,
+    string[]? authorTokens = null)
 {
     switch (scenario.Kind)
     {
@@ -572,6 +624,57 @@ static HttpRequestMessage CreateRequest(
         {
             var next = sharedSeq!.Next();
             return new HttpRequestMessage(HttpMethod.Post, $"/api/v1/posts/bench-draft-{next:D6}/publish");
+        }
+        case ScenarioKind.PolicyOwnerEdit:
+        {
+            var idx = (int)((seq + workerId * 17L) % 500) + 1;
+            var authorId = (idx % PostDatabaseInitializer.CanonicalSeedAuthors.Count) + 1;
+            var json = $"{{\"title\":\"Updated Draft {idx:D6} #{seq}\",\"body\":\"Owner {authorId} edit #{seq}\"}}";
+            var req = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/posts/policy-draft-{idx:D6}")
+            {
+                Content = new ByteArrayContent(Encoding.UTF8.GetBytes(json))
+            };
+            req.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", authorTokens![authorId]);
+            req.Headers.Add("X-Correlation-Id", $"m4-edit-w{workerId}-s{seq}-a{authorId}");
+            return req;
+        }
+        case ScenarioKind.PolicyOtherAuthorDenied:
+        {
+            var idx = (int)((seq + workerId * 17L) % 500) + 1;
+            var ownerId = (idx % PostDatabaseInitializer.CanonicalSeedAuthors.Count) + 1;
+            var otherAuthorId = (ownerId % PostDatabaseInitializer.CanonicalSeedAuthors.Count) + 1;
+            var json = $"{{\"title\":\"Unauthorized Edit {seq}\",\"body\":\"Author {otherAuthorId} denied\"}}";
+            var req = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/posts/policy-draft-{idx:D6}")
+            {
+                Content = new ByteArrayContent(Encoding.UTF8.GetBytes(json))
+            };
+            req.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", authorTokens![otherAuthorId]);
+            req.Headers.Add("X-Correlation-Id", $"m4-deny-w{workerId}-s{seq}-a{otherAuthorId}");
+            return req;
+        }
+        case ScenarioKind.PolicyAnonymousDenied:
+        {
+            var req = new HttpRequestMessage(HttpMethod.Put, "/api/v1/posts/draft-welcome")
+            {
+                Content = new ByteArrayContent(staticBody!)
+            };
+            req.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+            req.Headers.Add("X-Correlation-Id", $"m4-anon-w{workerId}-s{seq}");
+            return req;
+        }
+        case ScenarioKind.PolicyMissingPost:
+        {
+            var authorId = (int)((seq + workerId) % PostDatabaseInitializer.CanonicalSeedAuthors.Count) + 1;
+            var req = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/posts/missing-policy-{workerId}-{seq}")
+            {
+                Content = new ByteArrayContent(staticBody!)
+            };
+            req.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", authorTokens![authorId]);
+            req.Headers.Add("X-Correlation-Id", $"m4-miss-w{workerId}-s{seq}-a{authorId}");
+            return req;
         }
         default:
         {
@@ -816,6 +919,268 @@ static async Task ValidateDataAccessBehaviorAsync(HttpClient client, string labe
         throw new InvalidOperationException($"{label}: DB diagnostics not reporting executed commands: {dbDiag}");
 }
 
+static async Task ValidatePolicyBehaviorAsync(
+    HttpClient client,
+    string baseUrl,
+    string label,
+    string connectionString,
+    string[] authorTokens)
+{
+    async Task<(HttpResponseMessage Response, long CommandDelta)> SendAndMeasureAsync(HttpRequestMessage request)
+    {
+        var before = await client.GetFromJsonAsync<DbDiagnosticsSnapshot>("/_diagnostics/db")
+            ?? throw new InvalidOperationException($"{label}: failed to read DB diagnostics.");
+        var resp = await client.SendAsync(request);
+        var after = await client.GetFromJsonAsync<DbDiagnosticsSnapshot>("/_diagnostics/db")
+            ?? throw new InvalidOperationException($"{label}: failed to read DB diagnostics.");
+        return (resp, after.CommandsExecuted - before.CommandsExecuted);
+    }
+
+    static HttpRequestMessage BuildPut(string slug, string body, string? bearerToken, string correlationId, string mediaType = "application/json")
+    {
+        var req = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/posts/{slug}")
+        {
+            Content = new StringContent(body, Encoding.UTF8, mediaType)
+        };
+        if (bearerToken is not null)
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearerToken);
+        req.Headers.Add("X-Correlation-Id", correlationId);
+        return req;
+    }
+
+    // 1. Anonymous -> 401, 0 SQL
+    using (var req = BuildPut("draft-welcome", """{"title":"Anon","body":"Nope"}""", null, "val-anon"))
+    {
+        var (resp, cmds) = await SendAndMeasureAsync(req);
+        using (resp)
+        {
+            if (resp.StatusCode != HttpStatusCode.Unauthorized || cmds != 0 ||
+                resp.Headers.GetValues("X-Correlation-Id").Single() != "val-anon" ||
+                resp.Headers.Contains("X-Author-Id") ||
+                !resp.Headers.WwwAuthenticate.Any(static h => h.Scheme == "Bearer") ||
+                !JsonNode.DeepEquals(JsonNode.Parse("""{"error":"Authentication required."}"""), await resp.Content.ReadFromJsonAsync<JsonNode>()))
+                throw new InvalidOperationException($"{label}: anonymous edit check failed (status={(int)resp.StatusCode}, cmds={cmds}).");
+        }
+    }
+
+    // 2. Invalid token -> 401, 0 SQL
+    using (var req = BuildPut("draft-welcome", """{"title":"Tampered","body":"Nope"}""", "v1.1.0000000000000000000000000000000000000000000000000000000000000000", "val-bad-token"))
+    {
+        var (resp, cmds) = await SendAndMeasureAsync(req);
+        using (resp)
+        {
+            if (resp.StatusCode != HttpStatusCode.Unauthorized || cmds != 0 ||
+                resp.Headers.GetValues("X-Correlation-Id").Single() != "val-bad-token" ||
+                resp.Headers.Contains("X-Author-Id") ||
+                !JsonNode.DeepEquals(JsonNode.Parse("""{"error":"Invalid authentication token."}"""), await resp.Content.ReadFromJsonAsync<JsonNode>()))
+                throw new InvalidOperationException($"{label}: invalid token check failed (status={(int)resp.StatusCode}, cmds={cmds}).");
+        }
+    }
+
+    // 3. Malformed JSON -> 400, 0 SQL
+    using (var req = BuildPut("draft-welcome", """{"title":"Broken","body":""", authorTokens[1], "val-malformed"))
+    {
+        var (resp, cmds) = await SendAndMeasureAsync(req);
+        using (resp)
+        {
+            if (resp.StatusCode != HttpStatusCode.BadRequest || cmds != 0 ||
+                resp.Headers.GetValues("X-Correlation-Id").Single() != "val-malformed" ||
+                resp.Headers.GetValues("X-Author-Id").Single() != "1" ||
+                !JsonNode.DeepEquals(JsonNode.Parse("""{"error":"Invalid JSON request payload."}"""), await resp.Content.ReadFromJsonAsync<JsonNode>()))
+                throw new InvalidOperationException($"{label}: malformed JSON check failed (status={(int)resp.StatusCode}, cmds={cmds}).");
+        }
+    }
+
+    // 4. Unsupported media type -> 415, 0 SQL
+    using (var req = BuildPut("draft-welcome", """{"title":"Plain","body":"Text"}""", authorTokens[1], "val-415", "text/plain"))
+    {
+        var (resp, cmds) = await SendAndMeasureAsync(req);
+        using (resp)
+        {
+            if (resp.StatusCode != HttpStatusCode.UnsupportedMediaType || cmds != 0 ||
+                resp.Headers.GetValues("X-Correlation-Id").Single() != "val-415" ||
+                resp.Headers.GetValues("X-Author-Id").Single() != "1" ||
+                !JsonNode.DeepEquals(JsonNode.Parse("""{"error":"Expected a JSON content type."}"""), await resp.Content.ReadFromJsonAsync<JsonNode>()))
+                throw new InvalidOperationException($"{label}: unsupported media type check failed (status={(int)resp.StatusCode}, cmds={cmds}).");
+        }
+    }
+
+    // 5. Invalid fields -> 422, 0 SQL
+    using (var req = BuildPut("draft-welcome", """{"title":"   ","body":"Valid"}""", authorTokens[1], "val-422"))
+    {
+        var (resp, cmds) = await SendAndMeasureAsync(req);
+        using (resp)
+        {
+            if (resp.StatusCode != HttpStatusCode.UnprocessableEntity || cmds != 0 ||
+                resp.Headers.GetValues("X-Correlation-Id").Single() != "val-422" ||
+                resp.Headers.GetValues("X-Author-Id").Single() != "1" ||
+                !JsonNode.DeepEquals(JsonNode.Parse("""{"errors":{"title":["A title is required."]}}"""), await resp.Content.ReadFromJsonAsync<JsonNode>()))
+                throw new InvalidOperationException($"{label}: invalid fields check failed (status={(int)resp.StatusCode}, cmds={cmds}).");
+        }
+    }
+
+    // 6. Missing post -> 404, 1 SQL
+    using (var req = BuildPut("no-such-draft-m4", """{"title":"Missing","body":"Body"}""", authorTokens[1], "val-404"))
+    {
+        var (resp, cmds) = await SendAndMeasureAsync(req);
+        using (resp)
+        {
+            if (resp.StatusCode != HttpStatusCode.NotFound || cmds != 1 ||
+                resp.Headers.GetValues("X-Correlation-Id").Single() != "val-404" ||
+                resp.Headers.GetValues("X-Author-Id").Single() != "1" ||
+                await resp.Content.ReadAsStringAsync() != "Not Found")
+                throw new InvalidOperationException($"{label}: missing post check failed (status={(int)resp.StatusCode}, cmds={cmds}).");
+        }
+    }
+
+    // 7. Other author editing draft-welcome (owner=1, caller=2) -> 403, 1 SQL, 0 writes
+    using (var req = BuildPut("draft-welcome", """{"title":"Hijacked","body":"Nope"}""", authorTokens[2], "val-403-draft"))
+    {
+        var (resp, cmds) = await SendAndMeasureAsync(req);
+        using (resp)
+        {
+            if (resp.StatusCode != HttpStatusCode.Forbidden || cmds != 1 ||
+                resp.Headers.GetValues("X-Correlation-Id").Single() != "val-403-draft" ||
+                resp.Headers.GetValues("X-Author-Id").Single() != "2" ||
+                !JsonNode.DeepEquals(JsonNode.Parse("""{"error":"Only the post author can edit this draft."}"""), await resp.Content.ReadFromJsonAsync<JsonNode>()))
+                throw new InvalidOperationException($"{label}: other author check failed (status={(int)resp.StatusCode}, cmds={cmds}).");
+        }
+    }
+
+    // 8. Owner editing published post hello-laranet (owner=1, caller=1) -> 409, 1 SQL, 0 writes
+    using (var req = BuildPut("hello-laranet", """{"title":"Mutated Published","body":"Nope"}""", authorTokens[1], "val-409-pub"))
+    {
+        var (resp, cmds) = await SendAndMeasureAsync(req);
+        using (resp)
+        {
+            if (resp.StatusCode != HttpStatusCode.Conflict || cmds != 1 ||
+                resp.Headers.GetValues("X-Correlation-Id").Single() != "val-409-pub" ||
+                resp.Headers.GetValues("X-Author-Id").Single() != "1" ||
+                !JsonNode.DeepEquals(JsonNode.Parse("""{"error":"Published posts cannot be edited."}"""), await resp.Content.ReadFromJsonAsync<JsonNode>()))
+                throw new InvalidOperationException($"{label}: owner published edit check failed (status={(int)resp.StatusCode}, cmds={cmds}).");
+        }
+    }
+
+    // 9. Non-owner editing published post hello-laranet (owner=1, caller=2) -> 403, 1 SQL, 0 writes
+    using (var req = BuildPut("hello-laranet", """{"title":"NonOwner Published","body":"Nope"}""", authorTokens[2], "val-403-pub"))
+    {
+        var (resp, cmds) = await SendAndMeasureAsync(req);
+        using (resp)
+        {
+            if (resp.StatusCode != HttpStatusCode.Forbidden || cmds != 1 ||
+                resp.Headers.GetValues("X-Correlation-Id").Single() != "val-403-pub" ||
+                resp.Headers.GetValues("X-Author-Id").Single() != "2" ||
+                !JsonNode.DeepEquals(JsonNode.Parse("""{"error":"Only the post author can edit this draft."}"""), await resp.Content.ReadFromJsonAsync<JsonNode>()))
+                throw new InvalidOperationException($"{label}: non-owner published edit check failed (status={(int)resp.StatusCode}, cmds={cmds}).");
+        }
+    }
+
+    // Verify denied writes did not mutate draft-welcome or hello-laranet
+    var unchangedDraft = await client.GetFromJsonAsync<Post>("/api/v1/posts/draft-welcome");
+    var unchangedPub = await client.GetFromJsonAsync<Post>("/api/v1/posts/hello-laranet");
+    if (unchangedDraft is not { Title: "Draft Welcome", Status: PostStatus.Draft } ||
+        unchangedPub is not { Title: "Hello LaraNet", Status: PostStatus.Published })
+        throw new InvalidOperationException($"{label}: denied edit mutated database rows.");
+
+    // 10. Owner editing draft-welcome (owner=1, caller=1) -> 200, 2 SQL + fresh readback
+    using (var req = BuildPut("draft-welcome", """{"title":"Draft Welcome Revised","body":"Updated by Ada"}""", authorTokens[1], "val-200-owner"))
+    {
+        var (resp, cmds) = await SendAndMeasureAsync(req);
+        using (resp)
+        {
+            if (resp.StatusCode != HttpStatusCode.OK || cmds != 2 ||
+                resp.Headers.GetValues("X-Correlation-Id").Single() != "val-200-owner" ||
+                resp.Headers.GetValues("X-Author-Id").Single() != "1")
+                throw new InvalidOperationException($"{label}: owner draft edit failed (status={(int)resp.StatusCode}, cmds={cmds}).");
+
+            var updated = await resp.Content.ReadFromJsonAsync<Post>();
+            if (updated is not { Id: > 0, Slug: "draft-welcome", Title: "Draft Welcome Revised", Body: "Updated by Ada", Status: PostStatus.Draft })
+                throw new InvalidOperationException($"{label}: unexpected owner edit response: {updated}");
+        }
+    }
+
+    var readback = await client.GetFromJsonAsync<Post>("/api/v1/posts/draft-welcome");
+    if (readback is not { Slug: "draft-welcome", Title: "Draft Welcome Revised", Body: "Updated by Ada", Status: PostStatus.Draft })
+        throw new InvalidOperationException($"{label}: fresh readback mismatch after owner edit: {readback}");
+
+    // 11. Interleaved concurrent multi-user isolation check over reused connections (MaxConnectionsPerServer = 2)
+    await PostDatabaseInitializer.SeedBenchmarkDraftsAsync(connectionString, 20, "iso-draft");
+    using var reuseHandler = new SocketsHttpHandler
+    {
+        MaxConnectionsPerServer = 2,
+        PooledConnectionLifetime = TimeSpan.FromMinutes(5)
+    };
+    using var reuseClient = new HttpClient(reuseHandler) { BaseAddress = new Uri(baseUrl) };
+
+    var tasks = Enumerable.Range(1, 40).Select(async i =>
+    {
+        var kind = i % 5;
+        var corr = $"iso-{i}-{kind}";
+        if (kind == 0)
+        {
+            // Owner edit (200)
+            var draftIdx = (i % 20) + 1;
+            var ownerId = (draftIdx % PostDatabaseInitializer.CanonicalSeedAuthors.Count) + 1;
+            var title = $"Iso Title {i}";
+            using var req = BuildPut($"iso-draft-{draftIdx:D6}", $"{{\"title\":\"{title}\",\"body\":\"Body {i}\"}}", authorTokens[ownerId], corr);
+            using var resp = await reuseClient.SendAsync(req);
+            if (resp.StatusCode != HttpStatusCode.OK ||
+                resp.Headers.GetValues("X-Correlation-Id").Single() != corr ||
+                resp.Headers.GetValues("X-Author-Id").Single() != ownerId.ToString(CultureInfo.InvariantCulture))
+                throw new InvalidOperationException($"{label}: isolation failure on owner edit {i}.");
+            var post = await resp.Content.ReadFromJsonAsync<Post>();
+            if (post is null || post.Title != title)
+                throw new InvalidOperationException($"{label}: isolation payload mismatch on owner edit {i}.");
+        }
+        else if (kind == 1)
+        {
+            // Other author (403)
+            var draftIdx = (i % 20) + 1;
+            var ownerId = (draftIdx % PostDatabaseInitializer.CanonicalSeedAuthors.Count) + 1;
+            var otherId = (ownerId % PostDatabaseInitializer.CanonicalSeedAuthors.Count) + 1;
+            using var req = BuildPut($"iso-draft-{draftIdx:D6}", """{"title":"Denied","body":"Body"}""", authorTokens[otherId], corr);
+            using var resp = await reuseClient.SendAsync(req);
+            if (resp.StatusCode != HttpStatusCode.Forbidden ||
+                resp.Headers.GetValues("X-Correlation-Id").Single() != corr ||
+                resp.Headers.GetValues("X-Author-Id").Single() != otherId.ToString(CultureInfo.InvariantCulture))
+                throw new InvalidOperationException($"{label}: isolation failure on 403 case {i}.");
+        }
+        else if (kind == 2)
+        {
+            // Anonymous (401)
+            using var req = BuildPut("draft-welcome", """{"title":"Anon","body":"Body"}""", null, corr);
+            using var resp = await reuseClient.SendAsync(req);
+            if (resp.StatusCode != HttpStatusCode.Unauthorized ||
+                resp.Headers.GetValues("X-Correlation-Id").Single() != corr ||
+                resp.Headers.Contains("X-Author-Id"))
+                throw new InvalidOperationException($"{label}: isolation failure on anonymous case {i}.");
+        }
+        else if (kind == 3)
+        {
+            // Missing post (404)
+            var authorId = (i % PostDatabaseInitializer.CanonicalSeedAuthors.Count) + 1;
+            using var req = BuildPut($"missing-iso-{i}", """{"title":"Miss","body":"Body"}""", authorTokens[authorId], corr);
+            using var resp = await reuseClient.SendAsync(req);
+            if (resp.StatusCode != HttpStatusCode.NotFound ||
+                resp.Headers.GetValues("X-Correlation-Id").Single() != corr ||
+                resp.Headers.GetValues("X-Author-Id").Single() != authorId.ToString(CultureInfo.InvariantCulture))
+                throw new InvalidOperationException($"{label}: isolation failure on 404 case {i}.");
+        }
+        else
+        {
+            // Invalid payload (422)
+            var authorId = (i % PostDatabaseInitializer.CanonicalSeedAuthors.Count) + 1;
+            using var req = BuildPut("draft-welcome", """{"title":"","body":"Body"}""", authorTokens[authorId], corr);
+            using var resp = await reuseClient.SendAsync(req);
+            if (resp.StatusCode != HttpStatusCode.UnprocessableEntity ||
+                resp.Headers.GetValues("X-Correlation-Id").Single() != corr ||
+                resp.Headers.GetValues("X-Author-Id").Single() != authorId.ToString(CultureInfo.InvariantCulture))
+                throw new InvalidOperationException($"{label}: isolation failure on 422 case {i}.");
+        }
+    });
+    await Task.WhenAll(tasks);
+}
+
 static async Task ValidateDatabaseBehaviorAsync(HttpClient client, string label, string connectionString)
 {
     // 1. Seeded lookup hit -> 200 OK
@@ -942,7 +1307,8 @@ static async Task<(long Total, long Errors, double[] LatenciesUs)> ExecuteLoadAs
     TimeSpan duration,
     bool recordLatencies,
     string runTag,
-    SharedSequence? sharedSeq = null)
+    SharedSequence? sharedSeq = null,
+    string[]? authorTokens = null)
 {
     using var cts = new CancellationTokenSource(duration);
     long total = 0;
@@ -967,12 +1333,29 @@ static async Task<(long Total, long Errors, double[] LatenciesUs)> ExecuteLoadAs
                 var start = Stopwatch.GetTimestamp();
                 try
                 {
-                    using var req = CreateRequest(scenario, bodyBytes, workerId, ++seq, runTag, sharedSeq);
+                    using var req = CreateRequest(scenario, bodyBytes, workerId, ++seq, runTag, sharedSeq, authorTokens);
                     // Stop issuing new work at the deadline, then count in-flight requests
                     // before taking the final allocation snapshot.
                     using var resp = await client.SendAsync(req, HttpCompletionOption.ResponseContentRead).ConfigureAwait(false);
                     if ((int)resp.StatusCode != scenario.ExpectedStatus)
                         localErrors++;
+                    else if (scenario.Kind is ScenarioKind.PolicyOwnerEdit or ScenarioKind.PolicyOtherAuthorDenied or ScenarioKind.PolicyAnonymousDenied or ScenarioKind.PolicyMissingPost)
+                    {
+                        var expectedCorr = req.Headers.GetValues("X-Correlation-Id").First();
+                        if (!HasSingleHeaderValue(resp.Headers, "X-Correlation-Id", expectedCorr))
+                            localErrors++;
+                        else if (scenario.Kind == ScenarioKind.PolicyAnonymousDenied)
+                        {
+                            if (resp.Headers.Contains("X-Author-Id"))
+                                localErrors++;
+                        }
+                        else
+                        {
+                            var expectedAuthor = expectedCorr[(expectedCorr.LastIndexOf("-a", StringComparison.Ordinal) + 2)..];
+                            if (!HasSingleHeaderValue(resp.Headers, "X-Author-Id", expectedAuthor))
+                                localErrors++;
+                        }
+                    }
 
                     localCount++;
                     if (localLatencies is not null && (scenario.IsDatabase || (++sampleStride & 3) == 0))
@@ -1011,6 +1394,17 @@ static async Task<(long Total, long Errors, double[] LatenciesUs)> ExecuteLoadAs
     return (total, errors, merged);
 }
 
+static bool HasSingleHeaderValue(HttpResponseHeaders headers, string name, string expected)
+{
+    if (!headers.TryGetValues(name, out var values))
+        return false;
+
+    using var enumerator = values.GetEnumerator();
+    return enumerator.MoveNext() &&
+        string.Equals(enumerator.Current, expected, StringComparison.Ordinal) &&
+        !enumerator.MoveNext();
+}
+
 static double Percentile(double[] sorted, double p)
 {
     if (sorted.Length == 0) return 0;
@@ -1023,6 +1417,19 @@ sealed class SharedSequence
     private long _value;
     public long Current => Volatile.Read(ref _value);
     public long Next() => Interlocked.Increment(ref _value);
+}
+
+static class PolicyTokens
+{
+    public static readonly string[] ByAuthorId = Build();
+
+    private static string[] Build()
+    {
+        var tokens = new string[PostDatabaseInitializer.CanonicalSeedAuthors.Count + 1];
+        foreach (var seedAuthor in PostDatabaseInitializer.CanonicalSeedAuthors)
+            tokens[seedAuthor.Id] = AuthorTokens.ForAuthor(seedAuthor.Id);
+        return tokens;
+    }
 }
 
 enum ScenarioKind
@@ -1038,7 +1445,11 @@ enum ScenarioKind
     DataPublishedLookupHit,
     DataPublishedLookupMiss,
     DataPostsPage,
-    DataPublishPost
+    DataPublishPost,
+    PolicyOwnerEdit,
+    PolicyOtherAuthorDenied,
+    PolicyAnonymousDenied,
+    PolicyMissingPost
 }
 
 sealed record EngineSpec(string Label, string ShortLabel, string DllPath, int Port, string? DataMode = null);
@@ -1126,8 +1537,8 @@ sealed record RunnerOptions(
         }
 
         suite ??= string.IsNullOrWhiteSpace(connectionString) ? "inmemory" : "db";
-        if (suite is not ("inmemory" or "db" or "validation" or "data" or "comparison" or "all"))
-            throw new ArgumentException($"Unsupported --suite '{suite}'. Use: inmemory, db, validation, data, comparison, all.");
+        if (suite is not ("inmemory" or "db" or "validation" or "data" or "comparison" or "policy" or "all"))
+            throw new ArgumentException($"Unsupported --suite '{suite}'. Use: inmemory, db, validation, data, comparison, policy, all.");
         if (suite != "comparison" && rotation is not null)
             throw new ArgumentException("--rotation requires --suite comparison.");
 

@@ -1,0 +1,46 @@
+using Microsoft.Extensions.DependencyInjection;
+
+namespace LaraNet.Core.Auth;
+
+/// <summary>
+/// Laravel-inspired resource policy for a specific (user, resource, ability) check.
+/// Implementations should be stateless, zero-reflection, and directly unit-testable.
+/// </summary>
+public interface IResourcePolicy<in TUser, in TResource>
+{
+    PolicyResult Authorize(TUser user, TResource resource, string ability);
+}
+
+/// <summary>
+/// Dispatches policy checks to the registered <see cref="IResourcePolicy{TUser, TResource}"/>
+/// using the current request's DI scope (zero reflection, no ambient static state).
+/// </summary>
+public interface IAuthorizer
+{
+    PolicyResult Authorize<TUser, TResource>(TUser user, TResource resource, string ability);
+}
+
+public sealed class ServiceProviderAuthorizer(IServiceProvider services) : IAuthorizer
+{
+    public PolicyResult Authorize<TUser, TResource>(TUser user, TResource resource, string ability)
+    {
+        var policy = services.GetRequiredService<IResourcePolicy<TUser, TResource>>();
+        return policy.Authorize(user, resource, ability);
+    }
+}
+
+public static class AuthServiceCollectionExtensions
+{
+    public static IServiceCollection AddAuthorizer(this IServiceCollection services)
+    {
+        services.AddScoped<IAuthorizer, ServiceProviderAuthorizer>();
+        return services;
+    }
+
+    public static IServiceCollection AddPolicy<TUser, TResource, TPolicy>(this IServiceCollection services)
+        where TPolicy : class, IResourcePolicy<TUser, TResource>
+    {
+        services.AddSingleton<IResourcePolicy<TUser, TResource>, TPolicy>();
+        return services;
+    }
+}

@@ -58,6 +58,17 @@ public sealed class ApiRoutes : IRouteDefinition
                 api.Post("posts/{slug}/publish", GeneratedDispatchers.DirectPublishingController_Publish);
             }
 
+            // M4: Authenticated owner-only draft edit (direct EF Core on PostgreSQL host)
+            if (useDataHelpers is not null)
+            {
+                api.Middleware<CorrelationIdMiddleware>()
+                   .Middleware<AuthorAuthenticationMiddleware>()
+                   .Group(authored =>
+                   {
+                       authored.Put("posts/{slug}", GeneratedDispatchers.DirectPublishingController_UpdateDraft);
+                   });
+            }
+
             // Scenario 3: Complex 3-middleware pipeline + scoped DI + JSON body + 201 Created
             api.Middleware<RequestTimingMiddleware>()
                .Middleware<CorrelationIdMiddleware>()

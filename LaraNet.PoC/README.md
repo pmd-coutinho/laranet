@@ -4,9 +4,9 @@ Laravel-inspired .NET 10 web framework Proof of Concept built directly on raw Ke
 
 ## Next milestone
 
-The [M1 database retest](docs/decisions/2026-12-13-m1-persistent-posts.md#retest-results) and [M2 form requests](docs/decisions/2026-12-13-m2-form-requests.md) passed. The [M3 comparison with Minimal API](docs/decisions/2026-12-13-m3-data-access.md#comparison-with-minimal-api) supports direct EF Core as the default. It met the throughput and latency targets for all eight workloads. The optional `LaraNet.Data` helpers met seven of eight. At 32 workers, publish P99 was 1.143× Minimal API against a 1.10× target. Use direct EF for publishing while investigating that variability.
+The [M1 database retest](docs/decisions/2026-12-13-m1-persistent-posts.md#retest-results), [M2 form requests](docs/decisions/2026-12-13-m2-form-requests.md), [M3 data-access comparison](docs/decisions/2026-12-13-m3-data-access.md#comparison-with-minimal-api), and [M4 access policies & isolation](docs/decisions/2026-12-14-m4-access-policies.md) have all passed. M4 confirmed zero cross-request state leakage across pooled `Request` instances and reused keep-alive connections while matching or beating Minimal API across all 11 workloads (97.22–104.31% throughput, 0.861–1.038× P99, and −237.5 to −494.5 B/request on policy routes).
 
-[Run the three-way M3 benchmark](#m3-comparison-with-minimal-api) or see the [roadmap](ROADMAP.md) for the next milestone on access policies.
+[Run the M4 policy benchmark](#m4-access-policies--isolation) or see the [roadmap](ROADMAP.md) for the next milestone on background publishing and notifications (M5).
 
 ## Solution Structure
 
@@ -171,6 +171,18 @@ dotnet benchmarks/LaraNet.LoadRunner/bin/Release/net10.0/LaraNet.LoadRunner.dll 
   src/PoC.App/bin/Release/net10.0/PoC.App.dll \
   benchmarks/MinimalApi.Baseline/bin/Release/net10.0/MinimalApi.Baseline.dll \
   --suite comparison --rotation 0 --validate-only --db-max-pool-size 1 \
+  --connection-string "Host=127.0.0.1;Port=5432;Database=laranet_test"
+```
+
+### M4 access policies & isolation
+
+Use `--suite policy` to compare LaraNet (`PUT /api/v1/posts/{slug}` behind `CorrelationIdMiddleware`, `AuthorAuthenticationMiddleware`, `UpdateDraftRequest`, and `DraftEditPolicy`) against Minimal API across four workloads: owner draft edits interleaved across multiple authors on reused connections (200, 2 SQL commands), other-author denials (403, 1 SQL read), anonymous denials (401, 0 SQL), and missing posts (404, 1 SQL read). Preflight verifies all permission cases, zero writes on denied paths, and a 40-request interleaved keep-alive isolation check.
+
+```bash
+dotnet benchmarks/LaraNet.LoadRunner/bin/Release/net10.0/LaraNet.LoadRunner.dll \
+  src/PoC.App/bin/Release/net10.0/PoC.App.dll \
+  benchmarks/MinimalApi.Baseline/bin/Release/net10.0/MinimalApi.Baseline.dll \
+  16 3 8 --suite policy --db-max-pool-size 32 \
   --connection-string "Host=127.0.0.1;Port=5432;Database=laranet_test"
 ```
 

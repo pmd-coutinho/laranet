@@ -1,9 +1,12 @@
 using System.Globalization;
 using System.Linq.Expressions;
+using LaraNet.Core.Auth;
 using LaraNet.Core.Http;
 using LaraNet.Core.Routing;
 using Microsoft.EntityFrameworkCore;
+using PoC.App.App.Http.Requests;
 using PoC.App.App.Models;
+using PoC.App.App.Policies;
 using PoC.Data;
 
 namespace PoC.App.App.Http.Controllers;
@@ -16,12 +19,29 @@ public sealed class DirectPublishingController
         AlreadyPublishedError,
         AppJsonContext.Default.ErrorResponse,
         statusCode: 409).Freeze();
+    private static readonly Response MissingAuthResponse = Response.Json(
+        new ErrorResponse("Authentication required."),
+        AppJsonContext.Default.ErrorResponse,
+        statusCode: 401)
+        .WithHeader("WWW-Authenticate", "Bearer")
+        .Freeze();
+    private static readonly Response ForbiddenEditResponse = Response.Json(
+        new ErrorResponse(DraftEditPolicy.NotOwnerReason),
+        AppJsonContext.Default.ErrorResponse,
+        statusCode: 403).Freeze();
+    private static readonly Response CannotEditPublishedResponse = Response.Json(
+        new ErrorResponse(DraftEditPolicy.AlreadyPublishedReason),
+        AppJsonContext.Default.ErrorResponse,
+        statusCode: 409).Freeze();
 
     private static readonly Expression<Func<PostEntity, bool>> IsPublished =
         static p => p.Status == PostStatus.Published;
 
     private static readonly Expression<Func<PostEntity, Post>> ToPost =
         static p => new Post(p.Id, p.Slug, p.Title, p.Body, p.Status);
+
+    private static readonly Expression<Func<PostEntity, EditablePost>> ToEditablePost =
+        static p => new EditablePost(p.Id, p.Slug, p.Title, p.Body, p.Status, p.AuthorId);
 
     private static readonly Expression<Func<PostEntity, PublishedPost>> ToPublishedPost =
         static p => new PublishedPost(
@@ -183,5 +203,55 @@ public sealed class DirectPublishingController
 
             throw;
         }
+    }
+
+    [Put("/api/v1/posts/{slug}")]
+    public async Task<Response> UpdateDraft(
+        string slug,
+        [FromBody] UpdateDraftRequest payload,
+        Request request,
+        PublishingDbContext db,
+        IResourcePolicy<AuthenticatedAuthor, EditablePost> policy,
+        CancellationToken ct)
+    {
+        if (!request.TryGetUser<AuthenticatedAuthor>(out var author))
+            return MissingAuthResponse;
+
+        var post = await db.Posts
+            .AsNoTracking()
+            .Where(p => p.Slug == slug)
+            .Select(ToEditablePost)
+            .FirstOrDefaultAsync(ct)
+            .ConfigureAwait(false);
+
+        if (post is null)
+            return NotFoundResponse;
+
+        var decision = policy.Authorize(author, post, PostAbilities.EditDraft);
+        if (!decision.IsAllowed)
+        {
+            return decision.StatusCode switch
+            {
+                403 => ForbiddenEditResponse,
+                409 => CannotEditPublishedResponse,
+                _ => Response.Json(
+                    new ErrorResponse(decision.Reason ?? "Forbidden"),
+                    AppJsonContext.Default.ErrorResponse,
+                    decision.StatusCode)
+            };
+        }
+
+        var updated = await db.Posts
+            .Where(p => p.Id == post.Id && p.AuthorId == author.Id && p.Status == PostStatus.Draft)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(p => p.Title, payload.Title)
+                .SetProperty(p => p.Body, payload.Body), ct)
+            .ConfigureAwait(false);
+
+        if (updated == 0)
+            return CannotEditPublishedResponse;
+
+        var result = new Post(post.Id, post.Slug, payload.Title, payload.Body, PostStatus.Draft);
+        return Response.Json(result, AppJsonContext.Default.Post);
     }
 }

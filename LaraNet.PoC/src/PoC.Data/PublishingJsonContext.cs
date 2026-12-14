@@ -5,6 +5,7 @@ namespace PoC.Data;
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(Post))]
 [JsonSerializable(typeof(CreatePostRequest))]
+[JsonSerializable(typeof(UpdatePostRequest))]
 [JsonSerializable(typeof(ErrorResponse))]
 [JsonSerializable(typeof(DbDiagnosticsSnapshot))]
 [JsonSerializable(typeof(PublishedPost))]

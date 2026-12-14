@@ -44,35 +44,42 @@ public sealed class HttpKernel : IHttpKernel
     {
         await using var scope = _rootServices.CreateAsyncScope();
         request.Services = scope.ServiceProvider;
-        Response response;
         try
         {
-            response = await _pipeline(request).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            response = CachedClientClosed;
-        }
-        catch (Exception error)
-        {
-            response = ReportError(request, error);
-        }
+            Response response;
+            try
+            {
+                response = await _pipeline(request).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                response = CachedClientClosed;
+            }
+            catch (Exception error)
+            {
+                response = ReportError(request, error);
+            }
 
-        // Deferred JSON and custom writers may still need scoped services. A failed
-        // write must propagate to Kestrel, since headers may already be committed.
-        if (output is not null)
-            await response.WriteToAsync(output, ct).ConfigureAwait(false);
+            // Deferred JSON and custom writers may still need scoped services. A failed
+            // write must propagate to Kestrel, since headers may already be committed.
+            if (output is not null)
+                await response.WriteToAsync(output, ct).ConfigureAwait(false);
 
-        return response;
+            return response;
+        }
+        finally
+        {
+            request.Services = default!;
+        }
     }
 
     internal async Task ProcessHttpAsync(DefaultHttpContext context, ObjectPool<Request> requestPool)
     {
         var request = requestPool.Get();
-        var ct = context.RequestAborted;
-        request.Initialize(context.Request, ct);
         try
         {
+            var ct = context.RequestAborted;
+            request.Initialize(context.Request, ct);
             await using var scope = _rootServices.CreateAsyncScope();
             request.Services = scope.ServiceProvider;
             Response response;

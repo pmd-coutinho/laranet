@@ -50,6 +50,8 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 });
 
 builder.Services.AddScoped<IUserService, InMemoryUserService>();
+builder.Services.AddSingleton(_ => new AuthorTokenAuthenticator(
+    Environment.GetEnvironmentVariable("LARANET_AUTH_SIGNING_KEY")));
 
 if (!string.IsNullOrWhiteSpace(connectionString))
 {

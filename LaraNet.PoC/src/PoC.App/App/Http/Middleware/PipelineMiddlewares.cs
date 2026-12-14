@@ -18,7 +18,11 @@ public sealed class CorrelationIdMiddleware : IMiddleware
 {
     public async ValueTask<Response> HandleAsync(Request request, NextMiddleware next)
     {
-        var correlationId = request.Header("X-Correlation-Id") ?? "req-default";
+        var correlationId = request.Header("X-Correlation-Id");
+        if (string.IsNullOrEmpty(correlationId) || correlationId.Length > 128 ||
+            correlationId.AsSpan().ContainsAnyExceptInRange('!', '~'))
+            correlationId = "req-default";
+
         request.SetItem("CorrelationId", correlationId);
         var response = await next(request).ConfigureAwait(false);
         return response.WithHeader("X-Correlation-Id", correlationId);

@@ -12,6 +12,7 @@ public sealed record UserDto(int Id, string Name, string Email, string Role);
 [JsonSerializable(typeof(CreateUserRequest))]
 [JsonSerializable(typeof(Post))]
 [JsonSerializable(typeof(CreateDraftRequest))]
+[JsonSerializable(typeof(UpdateDraftRequest))]
 [JsonSerializable(typeof(ErrorResponse))]
 [JsonSerializable(typeof(DbDiagnosticsSnapshot))]
 [JsonSerializable(typeof(PublishedPost))]
