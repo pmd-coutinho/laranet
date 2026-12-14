@@ -336,10 +336,10 @@ Every non-nullable reference-type member (`string Title`) that JSON can set is n
 
 - a public property with a public `set` or `init`, including record positional properties and those of a base type;
 - a property with `[JsonInclude]` and a setter of any accessibility;
-- a public field that is not `readonly` (whether JSON reads fields depends on `IncludeFields`; a field it never sets stays `null` and is a 422 too), or a `[JsonInclude]` field;
-- a getter-only property or `readonly` field matched by a parameter of the constructor JSON uses: the `[JsonConstructor]` one at any accessibility, otherwise a public one.
+- a `[JsonInclude]` field that is not `readonly`. A plain public field is not checked: JSON reads fields only with `[JsonInclude]` or the `IncludeFields` option, so add `[JsonInclude]` to a field you want checked;
+- a getter-only property or `[JsonInclude] readonly` field matched by a parameter of the constructor JSON uses. That is the `[JsonConstructor]` one at any accessibility; without it, the public parameterless constructor if there is one (then no parameter binds); otherwise the only public constructor.
 
-The declaration closest to the body type decides: an `override string Name` of a `string?` base property is required, and a `new string? Name` that hides a required base property is optional. These are not checked: nullable (`string?`) and value-type members, members in a `#nullable disable` context, `[JsonIgnore]` and `[JsonExtensionData]` members, and other members JSON never sets (their value comes from your own initializers or constructor). Nested objects and collection elements are not checked, and for a polymorphic body (`[JsonDerivedType]`) only the members of the declared parameter type are: validate the rest in `Validate()`.
+The declaration closest to the body type that JSON can see (public, or with `[JsonInclude]`) decides: an `override string Name` of a `string?` base property is required, a `new string? Name` that hides a required base property is optional, and a `private new` member does not hide the base property from the check. These are not checked: nullable (`string?`) and value-type members, members in a `#nullable disable` context, `[JsonIgnore]` and `[JsonExtensionData]` members, and other members JSON never sets (their value comes from your own initializers or constructor). Nested objects and collection elements are not checked, and for a polymorphic body (`[JsonDerivedType]`) only the members of the declared parameter type are: validate the rest in `Validate()`.
 
 Do not turn on `RespectNullableAnnotations` in the JSON options; with it, a missing required field becomes a 400 `Invalid JSON request payload.` instead of a 422 that names the field.
 

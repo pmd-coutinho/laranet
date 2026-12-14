@@ -9,8 +9,8 @@ namespace LaraNet.Generators;
 /// <summary>
 /// An immutable array with value equality. Every model that flows through the incremental pipeline holds its
 /// collections in one, so a model rebuilt from an unchanged declaration compares equal and its outputs stay cached
-/// (ImmutableArray compares by reference). QueryObject still holds ImmutableArrays, so an endpoint with a
-/// [FromQuery] parameter is re-emitted until that model is converted too.
+/// (ImmutableArray compares by reference). Positions are kept out of the models the source is built from (see
+/// ExtractionResult.WithoutPositions), so an edit that only moves code does not re-emit it either.
 /// </summary>
 internal readonly struct EquatableArray<T> : IEquatable<EquatableArray<T>>, IReadOnlyList<T> where T : IEquatable<T>
 {

@@ -148,7 +148,10 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
         public const string Endpoints = nameof(Endpoints);
         public const string JsonContexts = nameof(JsonContexts);
         public const string ConventionServices = nameof(ConventionServices);
+        /// <summary>The position-free models the generated source is built from.</summary>
         public const string Combined = nameof(Combined);
+        /// <summary>The models with positions that diagnostics are reported from.</summary>
+        public const string Diagnostics = nameof(Diagnostics);
     }
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
@@ -177,12 +180,22 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
             .Where(static services => !services.IsEmpty)
             .WithTrackingName(TrackingNames.ConventionServices);
 
-        var combined = methodCandidates.Collect()
+        // Two outputs over the same models. The source comes from models without positions, so an edit that only
+        // moves code (typing in an action body) leaves it Cached. Diagnostics come from the models with positions,
+        // so they always point at the current code; that output reports diagnostics and adds no source.
+        var emitInputs = methodCandidates.Select(static (r, _) => r.WithoutPositions()).Collect()
+            .Combine(jsonContextCandidates.Collect())
+            .Combine(conventionServices.Select(static (c, _) => ConventionsWithoutPositions(c)).Collect())
+            .WithTrackingName(TrackingNames.Combined);
+        context.RegisterSourceOutput(emitInputs, static (spc, pair) =>
+            EmitAll(spc, pair.Left.Left, pair.Left.Right, pair.Right, EmitMode.Source));
+
+        var diagnosticInputs = methodCandidates.Collect()
             .Combine(jsonContextCandidates.Collect())
             .Combine(conventionServices.Collect())
-            .WithTrackingName(TrackingNames.Combined);
-
-        context.RegisterSourceOutput(combined, static (spc, pair) => EmitAll(spc, pair.Left.Left, pair.Left.Right, pair.Right));
+            .WithTrackingName(TrackingNames.Diagnostics);
+        context.RegisterSourceOutput(diagnosticInputs, static (spc, pair) =>
+            EmitAll(spc, pair.Left.Left, pair.Left.Right, pair.Right, EmitMode.Diagnostics));
     }
 
     private static EquatableArray<ConventionService> ExtractConventionServices(GeneratorSyntaxContext ctx)
@@ -819,8 +832,10 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
         SourceProductionContext spc,
         ImmutableArray<ExtractionResult> results,
         ImmutableArray<EquatableArray<JsonTypeInfoEntry>> jsonEntries,
-        ImmutableArray<EquatableArray<ConventionService>> conventionBatches)
+        ImmutableArray<EquatableArray<ConventionService>> conventionBatches,
+        EmitMode mode)
     {
+        var reporting = mode == EmitMode.Diagnostics;
         var conventionServices = conventionBatches.SelectMany(static b => b).Distinct().ToList();
         var binderModels = new HashSet<string>(
             conventionServices.Where(static c => c.Kind == ConventionKind.Binder).Select(static c => c.ModelFqn),
@@ -841,7 +856,7 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
         {
             foreach (var d in r.Diagnostics)
             {
-                if (ReportQueryDiagnostic(spc, d, reportedQueryDiagnostics))
+                if (!reporting || ReportQueryDiagnostic(spc, d, reportedQueryDiagnostics))
                     continue;
 
                 var descriptor = d.Kind switch
@@ -888,14 +903,14 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
                     .ToList();
                 if (suspects.Count > 0)
                 {
-                    spc.ReportDiagnostic(Diagnostic.Create(UnusedRouteParameterDiagnostic, ep.Location.ToLocation(), routeParam, ep.Template,
+                    if (reporting) spc.ReportDiagnostic(Diagnostic.Create(UnusedRouteParameterDiagnostic, ep.Location.ToLocation(), routeParam, ep.Template,
                         ep.ControllerShortName, ep.MethodName,
                         $"{string.Join(", ", suspects)} has a route model binder but would be resolved from DI instead. " +
                         $"Rename the parameter to '{routeParam}' to bind it from the route, or rename the template segment"));
                 }
                 else if (!ep.Parameters.Any(static p => p.Source == ParamSource.Request))
                 {
-                    spc.ReportDiagnostic(Diagnostic.Create(UnreadRouteParameterDiagnostic, ep.Location.ToLocation(), routeParam, ep.Template,
+                    if (reporting) spc.ReportDiagnostic(Diagnostic.Create(UnreadRouteParameterDiagnostic, ep.Location.ToLocation(), routeParam, ep.Template,
                         ep.ControllerShortName, ep.MethodName));
                 }
             }
@@ -918,7 +933,7 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
                 return false;
 
             if (reportedCollisions.Add(ep.MethodKey))
-                spc.ReportDiagnostic(Diagnostic.Create(DuplicateDispatcherDiagnostic, ep.Location.ToLocation(), ep.MethodKey, name, owner));
+                if (reporting) spc.ReportDiagnostic(Diagnostic.Create(DuplicateDispatcherDiagnostic, ep.Location.ToLocation(), ep.MethodKey, name, owner));
             return true;
         });
 
@@ -949,10 +964,14 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
             var names = string.Join(" and ", implementations.Select(static c => DisplayType(c.ImplementationFqn)));
             foreach (var implementation in implementations)
             {
-                spc.ReportDiagnostic(Diagnostic.Create(AmbiguousConventionDiagnostic, implementation.Location.ToLocation(),
+                if (reporting) spc.ReportDiagnostic(Diagnostic.Create(AmbiguousConventionDiagnostic, implementation.Location.ToLocation(),
                     DisplayType(service), names, DisplayType(implementation.ImplementationFqn)));
             }
         }
+
+        // The diagnostics output stops here: the source output builds the registry.
+        if (mode == EmitMode.Diagnostics)
+            return;
 
         var sb = new StringBuilder(2048);
         sb.AppendLine("// <auto-generated/>");
@@ -974,6 +993,7 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
 
         var emittedDispatchers = new HashSet<string>(StringComparer.Ordinal);
         var requiredMemberFields = new StringBuilder();
+        var requiredMemberFieldCount = 0;
         foreach (var ep in allEndpoints)
         {
             var dispatcherName = $"{ep.ControllerShortName}_{ep.MethodName}";
@@ -1139,7 +1159,7 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
                         sb.AppendLine("        }");
                         sb.AppendLine($"        if (FormRequest.Validate({localVar}) is {{ }} {localVar}Error) return {localVar}Error;");
                         if (p.RequiredMembers.Length > 0)
-                            EmitRequiredMemberCheck(sb, requiredMemberFields, dispatcherName, localVar, p, jsonTypeInfoExpr);
+                            EmitRequiredMemberCheck(sb, requiredMemberFields, requiredMemberFieldCount++, dispatcherName, localVar, p, jsonTypeInfoExpr);
                         argNames.Add(localVar);
                         break;
                     case ParamSource.Service:
@@ -1366,10 +1386,9 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
     /// per member. The JSON names are resolved from the body's serializer options on the first failure and cached
     /// in a static field, because the naming policy is a runtime value.
     /// </summary>
-    private static void EmitRequiredMemberCheck(StringBuilder sb, StringBuilder fields, string dispatcherName, string localVar, ParamBinding p, string? jsonTypeInfoExpr)
+    private static void EmitRequiredMemberCheck(StringBuilder sb, StringBuilder fields, int index, string dispatcherName, string localVar, ParamBinding p, string? jsonTypeInfoExpr)
     {
         // "F{n}_" makes every name unique: n is digits only and ends at the first underscore.
-        var index = fields.ToString().Count(static c => c == '\n') / 4;
         var fieldName = $"F{index}_{dispatcherName}_{p.Name}";
         var field = $"FormRequiredMembers.{fieldName}";
         var options = jsonTypeInfoExpr is null ? "null" : $"static () => {jsonTypeInfoExpr}.Options";
@@ -1460,8 +1479,20 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
         string Arg4,
         string Arg5 = "");
 
+    private enum EmitMode : byte { Source, Diagnostics }
+
+    private static EquatableArray<ConventionService> ConventionsWithoutPositions(EquatableArray<ConventionService> services)
+        => services.Select(static c => c with { Location = default }).ToEquatableArray();
+
     private readonly record struct ExtractionResult(
         EquatableArray<EndpointModel> Endpoints,
         EquatableArray<DiagnosticInfo> Diagnostics,
-        EquatableArray<EndpointModel> DiagnosticOnlyEndpoints);
+        EquatableArray<EndpointModel> DiagnosticOnlyEndpoints)
+    {
+        /// <summary>What the source is built from: the endpoints without locations, and no diagnostics.</summary>
+        public ExtractionResult WithoutPositions() => new(
+            Endpoints.Select(static e => e with { Location = default }).ToEquatableArray(),
+            EquatableArray<DiagnosticInfo>.Empty,
+            EquatableArray<EndpointModel>.Empty);
+    }
 }
