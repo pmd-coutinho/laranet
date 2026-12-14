@@ -120,12 +120,17 @@ public sealed class QueryBindingReviewM62Tests(ITestOutputHelper output)
         await using var app = BuildApp();
         var before = Volatile.Read(ref M62RequiredQuery.Validated);
 
-        // Validate()'s errors win: the required check runs only after it passes.
-        Assert.Equal((422, """{"errors":{"page":["The page may not be negative."]}}"""), await Get(app, "/m62r/required", "?page=-1"));
-        // A binding failure: Validate() runs with Term null and Page null and does not throw; only the binding error is sent.
-        Assert.Equal((422, """{"errors":{"page":["The page field must be a whole number."]}}"""), await Get(app, "/m62r/required", "?page=abc"));
+        // One response: Validate()'s errors first, then the required members it did not report, in member order.
+        Assert.Equal((422, """{"errors":{"page":["The page may not be negative."],"term":["The term field is required."],"sort":["The sort field is required."]}}"""),
+            await Get(app, "/m62r/required", "?page=-1"));
+        // A binding failure: Validate() runs with Term null and Page null and does not throw; the binding error comes
+        // first, then the missing members.
+        Assert.Equal((422, """{"errors":{"page":["The page field must be a whole number."],"term":["The term field is required."],"sort":["The sort field is required."]}}"""),
+            await Get(app, "/m62r/required", "?page=abc"));
+        // With every required member present, only Validate()'s error is sent.
+        Assert.Equal((422, """{"errors":{"page":["The page may not be negative."]}}"""), await Get(app, "/m62r/required", "?page=-1&term=t&sort=s"));
 
-        Assert.Equal(before + 2, Volatile.Read(ref M62RequiredQuery.Validated));
+        Assert.Equal(before + 3, Volatile.Read(ref M62RequiredQuery.Validated));
     }
 
     // Review #3: a required { get; set; } property generated CS9035.
@@ -236,12 +241,13 @@ public sealed class QueryBindingReviewM62Tests(ITestOutputHelper output)
             """);
 
         Assert.Empty(diagnostics);
-        Assert.Contains("if (p0m0 is null || p0.Sort is null)", source);
+        Assert.Contains("var p0Missing = global::LaraNet.Core.Http.QueryBinding.CollectErrors(p0, p0Errors);", source);
+        Assert.Contains("if (p0Missing is not null || p0m0 is null || p0.Sort is null)", source);
         Assert.Contains("""if (p0m0 is null) global::LaraNet.Core.Http.QueryBinding.AddError(ref p0Missing, "term", "The term field is required.");""", source);
         Assert.Contains("""if (p0.Sort is null) global::LaraNet.Core.Http.QueryBinding.AddError(ref p0Missing, "sort", "The sort field is required.");""", source);
         Assert.Contains("return new ValueTask<Response>(global::LaraNet.Core.Http.QueryBinding.Failed(p0Missing!));", source);
         // Without IFormRequest there is no check: only C_A's dispatcher has one.
-        Assert.Single(source.Split("p0Missing = null;").Skip(1));
+        Assert.Single(source.Split("CollectErrors(").Skip(1));
     }
 
     [Fact]

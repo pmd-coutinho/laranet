@@ -30,6 +30,15 @@ public sealed record M62SummaryForm(string Title, string Summary) : IFormRequest
         => string.IsNullOrWhiteSpace(Summary) ? new() { ["summary"] = [SummaryMessage] } : null;
 }
 
+// Validate() reports Title itself (its message must win) and ignores Priority, which the framework adds.
+public sealed record M62OwnTitleForm(string Title, string Priority) : IFormRequest
+{
+    public const string TitleMessage = "Give the issue a title.";
+
+    public Dictionary<string, string[]>? Validate()
+        => Title is null ? new() { ["title"] = [TitleMessage] } : null;
+}
+
 // Read through a source-generated context with a snake_case policy; Reference is renamed by attribute.
 public sealed record M62SnakeForm(string DisplayName, [property: JsonPropertyName("ref")] string Reference, string? Comment) : IFormRequest
 {
@@ -62,6 +71,13 @@ public sealed class M62FormsController(M62Calls calls)
     {
         Interlocked.Increment(ref calls.Count);
         return Response.Text($"{form.Title}: {form.Summary}");
+    }
+
+    [Post("/m62/own-title")]
+    public Response OwnTitle([FromBody] M62OwnTitleForm form)
+    {
+        Interlocked.Increment(ref calls.Count);
+        return Response.Text($"{form.Title}/{form.Priority}");
     }
 
     [Post("/m62/snake")]
@@ -201,6 +217,7 @@ public sealed class FormNullabilityM62Tests
             router.Post("/m62/forgetful", GeneratedDispatchers.M62FormsController_Forgetful);
             router.Post("/m62/summary", GeneratedDispatchers.M62FormsController_Summary);
             router.Post("/m62/snake", GeneratedDispatchers.M62FormsController_Snake);
+            router.Post("/m62/own-title", GeneratedDispatchers.M62FormsController_OwnTitle);
             router.Post("/m62/plain", GeneratedDispatchers.M62FormsController_Plain);
             router.Post("/m62/review/private-setter", GeneratedDispatchers.M62ReviewFormsController_PrivateSetter);
             router.Post("/m62/review/private-ctor", GeneratedDispatchers.M62ReviewFormsController_PrivateCtor);
@@ -247,12 +264,45 @@ public sealed class FormNullabilityM62Tests
         await using var app = BuildApp();
         var calls = app.Services.GetRequiredService<M62Calls>();
 
-        // Both members are missing: only the application's error is returned, not the framework's title entry.
-        Assert.Equal((422, """{"errors":{"summary":["Write a summary first."]}}"""), await Post(app, "/m62/summary", "{}"));
+        // Both members are missing: one response with Validate()'s error first, then the member it did not report.
+        Assert.Equal((422, """{"errors":{"summary":["Write a summary first."],"title":["The title field is required."]}}"""),
+            await Post(app, "/m62/summary", "{}"));
         // Validate() passes, so the framework reports the member it ignored.
         Assert.Equal((422, """{"errors":{"title":["The title field is required."]}}"""), await Post(app, "/m62/summary", """{"summary":"s"}"""));
         Assert.Equal((200, "t: s"), await Post(app, "/m62/summary", """{"title":"t","summary":"s"}"""));
         Assert.Equal(1, calls.Count);
+    }
+
+    [Fact]
+    public async Task ValidatesMessageWinsForAKeyItReportsAndTheRestComeInTheSameResponse()
+    {
+        await using var app = BuildApp();
+        var calls = app.Services.GetRequiredService<M62Calls>();
+
+        // Title: Validate()'s own message, not the framework's. Priority: the framework's, in the same response.
+        Assert.Equal((422, """{"errors":{"title":["Give the issue a title."],"priority":["The priority field is required."]}}"""),
+            await Post(app, "/m62/own-title", "{}"));
+        Assert.Equal((422, """{"errors":{"priority":["The priority field is required."]}}"""),
+            await Post(app, "/m62/own-title", """{"title":"t"}"""));
+        Assert.Equal((200, "t/p"), await Post(app, "/m62/own-title", """{"title":"t","priority":"p"}"""));
+        Assert.Equal(1, calls.Count);
+    }
+
+    [Fact]
+    public void RequiredErrorsAreAddedAfterValidatesWithoutReplacingThem()
+    {
+        var members = new FormRequiredMembers(null, ["Title", "Priority"], [null, null]);
+        var fromValidate = new Dictionary<string, string[]> { ["status"] = ["Bad status."], ["title"] = ["Mine."] };
+
+        var errors = members.CreateErrors(fromValidate);
+        members.Add(errors, 0);
+        members.Add(errors, 1);
+
+        Assert.Equal(["status", "title", "priority"], errors.Keys);
+        Assert.Equal(["Mine."], errors["title"]);
+        Assert.Equal(["The priority field is required."], errors["priority"]);
+        // Validate()'s dictionary is copied, not changed: an application may return a cached one.
+        Assert.Equal(2, fromValidate.Count);
     }
 
     [Fact]
@@ -368,10 +418,10 @@ public sealed class FormNullabilityM62Tests
                         new string?[] { null, null, null, "ext_ref", null, null });
             """.ReplaceLineEndings(), source.ReplaceLineEndings());
         Assert.Contains("""
-                    if (FormRequest.Validate(p0) is { } p0Error) return p0Error;
-                    if (p0.Tenant is null || p0.Title is null || p0.Tags is null || p0.ExternalRef is null || p0.WrittenWhenSet is null || p0.@event is null)
+                    if (FormRequest.Validate(p0, out var p0Errors) is { } p0Error) return p0Error;
+                    if (p0Errors is not null || p0.Tenant is null || p0.Title is null || p0.Tags is null || p0.ExternalRef is null || p0.WrittenWhenSet is null || p0.@event is null)
                     {
-                        var p0Missing = FormRequiredMembers.F0_FormsController_Mixed_form.CreateErrors();
+                        var p0Missing = FormRequiredMembers.F0_FormsController_Mixed_form.CreateErrors(p0Errors);
                         if (p0.Tenant is null) FormRequiredMembers.F0_FormsController_Mixed_form.Add(p0Missing, 0);
             """.ReplaceLineEndings(), source.ReplaceLineEndings());
         Assert.Contains("if (p0.@event is null) FormRequiredMembers.F0_FormsController_Mixed_form.Add(p0Missing, 5);", source);
@@ -569,8 +619,8 @@ public sealed class FormNullabilityM62Tests
             """);
 
         Assert.Empty(diagnostics);
-        Assert.Contains("FormRequiredMembers.F0_C_Store_form.CreateErrors()", source);
-        Assert.Contains("FormRequiredMembers.F1_C_Store_form_RequiredMembers_form.CreateErrors()", source);
+        Assert.Contains("FormRequiredMembers.F0_C_Store_form.CreateErrors(p0Errors)", source);
+        Assert.Contains("FormRequiredMembers.F1_C_Store_form_RequiredMembers_form.CreateErrors(p0Errors)", source);
     }
 
     [Fact]

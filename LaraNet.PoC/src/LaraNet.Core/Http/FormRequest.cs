@@ -102,6 +102,21 @@ public static class FormRequest
     public static Response BodyReadFailure(int statusCode) => Response.Json(
         new RequestError("Unable to read request body."), RequestJsonContext.Default.RequestError, statusCode);
 
+    /// <summary>
+    /// Used by generated dispatchers of a form with required members. Returns the 400 for a <c>null</c> payload;
+    /// otherwise returns null and gives the errors <see cref="IFormRequest.Validate"/> returned, or null when it
+    /// returned none, so the dispatcher can add the required-member errors to the same 422.
+    /// </summary>
+    public static Response? Validate<T>(T payload, out Dictionary<string, string[]>? errors)
+    {
+        errors = null;
+        if (payload is null)
+            return InvalidJson;
+        if (payload is IFormRequest form && form.Validate() is { Count: > 0 } validateErrors)
+            errors = validateErrors;
+        return null;
+    }
+
     public static Response? Validate<T>(T payload)
     {
         if (payload is null)
