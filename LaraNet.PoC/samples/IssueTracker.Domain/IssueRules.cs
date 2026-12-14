@@ -53,6 +53,21 @@ public static class IssueRules
         return errors;
     }
 
+    /// <summary>
+    /// Validates an already-parsed <c>GET /issues</c> query, for frameworks that bind the query string to types.
+    /// A null value is a missing one (the default applies). A limit that did not parse as an integer is the
+    /// caller's to report with <see cref="LimitInvalid"/>. Returns errors or null.
+    /// </summary>
+    public static Dictionary<string, string[]>? ValidateListQuery(string? status, int? limit)
+    {
+        Dictionary<string, string[]>? errors = null;
+        if (status is not null && !IssueStatus.IsValid(status))
+            Add(ref errors, "status", StatusInvalid);
+        if (limit is < 1 or > MaxListLimit)
+            Add(ref errors, "limit", LimitInvalid);
+        return errors;
+    }
+
     public static bool CanUpdate(User user, Issue issue) => issue.OwnerId == user.Id;
 
     /// <summary>Trims the title the way the store saves it. Call after validation.</summary>

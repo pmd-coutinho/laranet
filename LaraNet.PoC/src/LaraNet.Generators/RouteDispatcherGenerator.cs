@@ -11,7 +11,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace LaraNet.Generators;
 
 [Generator]
-public sealed class RouteDispatcherGenerator : IIncrementalGenerator
+public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
 {
     private const string RouteAttributeFqn = "LaraNet.Core.Routing.RouteAttribute";
     private const string MiddlewareAttributeFqn = "LaraNet.Core.Routing.MiddlewareAttribute`1";
@@ -355,6 +355,7 @@ public sealed class RouteDispatcherGenerator : IIncrementalGenerator
         var fromBodyAttrDef = ctx.SemanticModel.Compilation.GetTypeByMetadataName(FromBodyAttributeFqn);
         var formRequest = ctx.SemanticModel.Compilation.GetTypeByMetadataName(FormRequestFqn);
         var policyChecks = ExtractPolicyChecks(methodSymbol, methodSyntax, controllerShortName, methodName, diagnostics);
+        var queryObjects = ExtractQueryObjects(methodSymbol, methodSyntax, controllerShortName, methodName, fromBodyAttrDef, formRequest, diagnostics);
 
         foreach (var attr in routeAttrs)
         {
@@ -380,6 +381,15 @@ public sealed class RouteDispatcherGenerator : IIncrementalGenerator
                 var nonNullType = param.Type.WithNullableAnnotation(NullableAnnotation.NotAnnotated);
                 var paramTypeFqn = nonNullType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
                 var isNullable = param.NullableAnnotation == NullableAnnotation.Annotated;
+
+                if (queryObjects.TryGetValue(param.Ordinal, out var queryObject))
+                {
+                    if (queryObject is null)
+                        hasParamError = true;
+                    else
+                        paramBindings.Add(new ParamBinding(param.Name, paramTypeFqn, ParamSource.Query, string.Empty, isNullable, Query: queryObject));
+                    continue;
+                }
 
                 if (HasAttribute(param, CurrentUserAttributeName))
                 {
@@ -813,10 +823,14 @@ public sealed class RouteDispatcherGenerator : IIncrementalGenerator
         }
 
         var allEndpoints = new List<EndpointModel>();
+        var reportedQueryDiagnostics = new HashSet<string>(StringComparer.Ordinal);
         foreach (var r in results)
         {
             foreach (var d in r.Diagnostics)
             {
+                if (ReportQueryDiagnostic(spc, d, reportedQueryDiagnostics))
+                    continue;
+
                 var descriptor = d.Kind switch
                 {
                     DiagnosticKind.InvalidRouteTemplate => InvalidRouteTemplateDiagnostic,
@@ -1121,6 +1135,10 @@ public sealed class RouteDispatcherGenerator : IIncrementalGenerator
                     case ParamSource.CurrentUser:
                         argNames.Add(userVars[p.TypeFqn]);
                         break;
+                    case ParamSource.Query:
+                        EmitQueryBinding(sb, localVar, p.Query!, Return);
+                        argNames.Add(localVar);
+                        break;
                 }
             }
 
@@ -1249,7 +1267,8 @@ public sealed class RouteDispatcherGenerator : IIncrementalGenerator
         RouteModelString,
         Body,
         Service,
-        CurrentUser
+        CurrentUser,
+        Query
     }
 
     private enum DiagnosticKind : byte
@@ -1262,7 +1281,13 @@ public sealed class RouteDispatcherGenerator : IIncrementalGenerator
         InvalidCurrentUser,
         UnknownPolicyResource,
         InvalidPolicyResource,
-        InvalidPolicyArguments
+        InvalidPolicyArguments,
+        InvalidFromQueryParameter,
+        NoQueryConstructor,
+        UnsupportedQueryMember,
+        DuplicateQueryKey,
+        InvalidQueryMemberAttribute,
+        OverwrittenQueryInitializer
     }
 
     /// <summary>
@@ -1310,7 +1335,7 @@ public sealed class RouteDispatcherGenerator : IIncrementalGenerator
     private readonly record struct JsonTypeInfoEntry(string TargetTypeFqn, string JsonTypeInfoExpression);
 
     private readonly record struct ParamBinding(string Name, string TypeFqn, ParamSource Source, string RouteKey, bool IsNullable, bool IsForm = false,
-        EquatableArray<FormRequiredMember> RequiredMembers = default);
+        EquatableArray<FormRequiredMember> RequiredMembers = default, QueryObject? Query = null);
 
     private readonly record struct EndpointModel(
         string HttpMethod,

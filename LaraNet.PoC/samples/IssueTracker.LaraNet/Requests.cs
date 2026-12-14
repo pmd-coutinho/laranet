@@ -1,5 +1,6 @@
 using IssueTracker.Domain;
 using LaraNet.Core.Http;
+using LaraNet.Core.Routing;
 
 namespace IssueTracker.LaraNet;
 
@@ -16,4 +17,16 @@ public sealed record UpdateIssueRequest(string Title, string? Description, strin
 {
     public Dictionary<string, string[]>? Validate()
         => IssueRules.ValidateUpdate(Title, Description, Priority, Status);
+}
+
+// GET /issues?status=&limit=. The dispatcher parses limit as an integer (limit=abc, limit= and limit=+5 get the
+// contract's message instead of the default "The limit field must be a whole number."), then runs Validate() for the
+// range and the status (status= arrives as "" and is rejected there).
+public sealed record IssueListQuery(
+    string? Status,
+    [FromQuery(InvalidMessage = IssueRules.LimitInvalid)] int? Limit) : IFormRequest
+{
+    public int ListLimit => Limit ?? IssueRules.DefaultListLimit;
+
+    public Dictionary<string, string[]>? Validate() => IssueRules.ValidateListQuery(Status, Limit);
 }
