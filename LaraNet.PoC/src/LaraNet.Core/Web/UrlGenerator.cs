@@ -1,0 +1,78 @@
+using System.Text;
+using LaraNet.Core.Routing;
+
+namespace LaraNet.Core.Web;
+
+/// <summary>
+/// Builds URLs from named routes (Laravel's <c>route()</c>). Name a route with <c>.Name("posts.edit")</c> when
+/// mapping it. Template values are percent-encoded; values the template does not use become the query string.
+/// </summary>
+public sealed class UrlGenerator
+{
+    private readonly IRouter _router;
+    private Dictionary<string, RouteEndpoint>? _byName;
+
+    public UrlGenerator(IRouter router) => _router = router;
+
+    /// <summary>True when a route has this name.</summary>
+    public bool Has(string name) => Names.ContainsKey(name);
+
+    /// <summary>The path of the named route, for example <c>/posts/my-draft/edit</c>.</summary>
+    public string Route(string name, params (string Name, string? Value)[] values)
+    {
+        if (!Names.TryGetValue(name, out var endpoint))
+            throw new InvalidOperationException($"No route is named '{name}'. Name it with .Name(\"{name}\") where it is mapped.");
+
+        var used = new bool[values.Length];
+        var path = new StringBuilder(endpoint.Template.Length + 16);
+        var template = endpoint.Template.AsSpan();
+        while (template.Length > 0)
+        {
+            var open = template.IndexOf('{');
+            if (open < 0)
+            {
+                path.Append(template);
+                break;
+            }
+            path.Append(template[..open]);
+            var close = template[open..].IndexOf('}') + open;
+            var parameter = template[(open + 1)..close];
+            var colon = parameter.IndexOf(':');
+            var key = (colon >= 0 ? parameter[..colon] : parameter).ToString();
+            var index = Array.FindIndex(values, v => string.Equals(v.Name, key, StringComparison.Ordinal));
+            if (index < 0 || string.IsNullOrEmpty(values[index].Value))
+                throw new InvalidOperationException($"Route '{name}' ({endpoint.Template}) needs a value for '{key}'.");
+            used[index] = true;
+            path.Append(Uri.EscapeDataString(values[index].Value!));
+            template = template[(close + 1)..];
+        }
+
+        var separator = '?';
+        for (var i = 0; i < values.Length; i++)
+        {
+            if (used[i] || values[i].Value is null)
+                continue;
+            path.Append(separator).Append(Uri.EscapeDataString(values[i].Name)).Append('=').Append(Uri.EscapeDataString(values[i].Value!));
+            separator = '&';
+        }
+        return path.ToString();
+    }
+
+    private Dictionary<string, RouteEndpoint> Names => _byName ??= Build(_router.Endpoints);
+
+    /// <summary>The named routes. Throws when two routes share a name.</summary>
+    internal static Dictionary<string, RouteEndpoint> Build(IReadOnlyList<RouteEndpoint> endpoints)
+    {
+        var names = new Dictionary<string, RouteEndpoint>(StringComparer.Ordinal);
+        foreach (var endpoint in endpoints)
+        {
+            if (endpoint.Name is not { } name)
+                continue;
+            if (names.TryGetValue(name, out var other))
+                throw new InvalidOperationException(
+                    $"Two routes are named '{name}': {other.Method} {other.Template} and {endpoint.Method} {endpoint.Template}. Route names must be unique.");
+            names[name] = endpoint;
+        }
+        return names;
+    }
+}

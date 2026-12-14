@@ -1,0 +1,71 @@
+using System.Text.Encodings.Web;
+using LaraNet.Core.Http;
+
+namespace LaraNet.Core.Web;
+
+/// <summary>Small HTML helpers for pages built from strings, until the M10 view engine replaces them.</summary>
+public static class Html
+{
+    /// <summary>HTML-encodes text for an element body or a quoted attribute value.</summary>
+    public static string Encode(string? value) => value is null ? string.Empty : HtmlEncoder.Default.Encode(value);
+
+    /// <summary>The hidden <c>_token</c> field every form on a web route needs (Blade's <c>@csrf</c>).</summary>
+    public static string CsrfField(Request request)
+        => $"<input type=\"hidden\" name=\"{VerifyCsrfToken.FieldName}\" value=\"{Encode(request.Session().Token)}\">";
+
+    /// <summary>The hidden <c>_method</c> field that turns a form POST into PUT, PATCH or DELETE (Blade's <c>@method</c>).</summary>
+    public static string MethodField(string method)
+        => method.ToUpperInvariant() is "PUT" or "PATCH" or "DELETE"
+            ? $"<input type=\"hidden\" name=\"_method\" value=\"{method.ToUpperInvariant()}\">"
+            : throw new ArgumentException("Only PUT, PATCH and DELETE can be spoofed.", nameof(method));
+}
+
+/// <summary>The HTML error pages web routes show. Register your own to replace the defaults.</summary>
+public interface IHtmlErrorPages
+{
+    /// <summary>The page for <paramref name="statusCode"/>. <paramref name="message"/> is the framework's error text, when there is one.</summary>
+    Response Render(int statusCode, Request request, string? message);
+}
+
+/// <summary>Plain, self-contained error pages, like Laravel's defaults. The message is HTML-encoded.</summary>
+public sealed class DefaultHtmlErrorPages : IHtmlErrorPages
+{
+    public Response Render(int statusCode, Request request, string? message)
+    {
+        var title = Title(statusCode);
+        // A 500 never shows the exception; the reason for a 403 or 409 is the application's own text.
+        var detail = statusCode >= 500 ? "Something went wrong on our side." : message ?? Detail(statusCode);
+        return Response.Html(
+            $"<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>{statusCode} {Html.Encode(title)}</title></head>" +
+            $"<body><main><h1>{statusCode} | {Html.Encode(title)}</h1><p>{Html.Encode(detail)}</p><p><a href=\"/\">Home</a></p></main></body></html>",
+            statusCode);
+    }
+
+    private static string Title(int statusCode) => statusCode switch
+    {
+        400 => "Bad Request",
+        401 => "Unauthorized",
+        403 => "Forbidden",
+        404 => "Not Found",
+        405 => "Method Not Allowed",
+        409 => "Conflict",
+        413 => "Payload Too Large",
+        415 => "Unsupported Media Type",
+        419 => "Page Expired",
+        422 => "Unprocessable Content",
+        429 => "Too Many Requests",
+        503 => "Service Unavailable",
+        >= 500 => "Server Error",
+        _ => "Error"
+    };
+
+    private static string Detail(int statusCode) => statusCode switch
+    {
+        401 => "Please sign in to continue.",
+        403 => "You are not allowed to do that.",
+        404 => "The page you are looking for could not be found.",
+        413 => "The submitted data is too large.",
+        419 => "The page expired. Go back, reload it and try again.",
+        _ => "The request could not be completed."
+    };
+}

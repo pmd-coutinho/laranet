@@ -42,6 +42,8 @@ public sealed class Response
     private KeyValuePair<string, string>[]? _overflowHeaders;
     private int _headerCount;
     private bool _isFrozen;
+    // Set-Cookie values: a header that can repeat, unlike the replace-on-write custom headers above.
+    private string[]? _cookies;
 
     public int StatusCode { get; private set; }
     public string ContentType { get; }
@@ -61,7 +63,8 @@ public sealed class Response
         string? h1Key = null, string? h1Val = null,
         string? h2Key = null, string? h2Val = null,
         KeyValuePair<string, string>[]? overflowHeaders = null,
-        int headerCount = 0)
+        int headerCount = 0,
+        string[]? cookies = null)
     {
         StatusCode = statusCode;
         ContentType = contentType;
@@ -77,6 +80,7 @@ public sealed class Response
         _h2Key = h2Key; _h2Val = h2Val;
         _overflowHeaders = overflowHeaders;
         _headerCount = headerCount;
+        _cookies = cookies;
     }
 
     public static Response Empty(int statusCode = 204) =>
@@ -84,6 +88,52 @@ public sealed class Response
 
     public static Response Text(string content, int statusCode = 200) =>
         new(statusCode, "text/plain; charset=utf-8", BodyKind.Text, text: content);
+
+    /// <summary>An HTML page, <c>text/html; charset=utf-8</c>. Encode untrusted values with <c>Html.Encode</c>.</summary>
+    public static Response Html(string html, int statusCode = 200) =>
+        new(statusCode, "text/html; charset=utf-8", BodyKind.Text, text: html);
+
+    /// <summary>
+    /// A redirect with an empty body and a <c>Location</c> header. Non-ASCII characters, controls and spaces in the
+    /// location are percent-encoded as UTF-8; nothing else is checked: use
+    /// <c>Redirect.To</c>, <c>Redirect.Back</c> or <c>Redirect.Route</c> for a target that came from the request.
+    /// </summary>
+    public static Response Redirect(string location, int statusCode = 302)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(location);
+        if (statusCode is < 300 or > 399)
+            throw new ArgumentOutOfRangeException(nameof(statusCode), statusCode, "A redirect needs a 3xx status code.");
+        return new Response(statusCode, string.Empty, BodyKind.Empty).WithHeader("Location", EncodeLocation(location));
+    }
+
+    /// <summary>
+    /// Percent-encodes (as UTF-8) every character a header value cannot carry: non-ASCII, controls and spaces. Kestrel
+    /// refuses non-ASCII header values, so <c>/p/é</c> would otherwise fail the response. Existing escapes are kept.
+    /// </summary>
+    internal static string EncodeLocation(string location)
+    {
+        var i = 0;
+        while (i < location.Length && location[i] is > ' ' and < '\u007f')
+            i++;
+        if (i == location.Length)
+            return location;
+
+        var sb = new System.Text.StringBuilder(location.Length + 16);
+        sb.Append(location, 0, i);
+        Span<byte> utf8 = stackalloc byte[4];
+        foreach (var rune in location.AsSpan(i).EnumerateRunes())
+        {
+            if (rune.Value is > ' ' and < 0x7f)
+            {
+                sb.Append((char)rune.Value);
+                continue;
+            }
+            var count = rune.EncodeToUtf8(utf8);
+            for (var b = 0; b < count; b++)
+                sb.Append('%').Append(utf8[b].ToString("X2", System.Globalization.CultureInfo.InvariantCulture));
+        }
+        return sb.ToString();
+    }
 
     public static Response Utf8(ReadOnlyMemory<byte> utf8Content, string contentType = "text/plain; charset=utf-8", int statusCode = 200) =>
         new(statusCode, contentType, BodyKind.Utf8Bytes, utf8Bytes: utf8Content);
@@ -238,6 +288,32 @@ public sealed class Response
         return null;
     }
 
+    /// <summary>
+    /// Adds a <c>Set-Cookie</c> header value. Unlike <see cref="WithHeader"/>, each call adds another header, so
+    /// several cookies can be set. Build the value with <c>LaraNet.Core.Web.Cookies</c>.
+    /// </summary>
+    public Response WithCookie(string setCookieHeader)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(setCookieHeader);
+        if (_isFrozen)
+            return CloneMutable().WithCookie(setCookieHeader);
+
+        if (_cookies is null)
+        {
+            _cookies = [setCookieHeader];
+            return this;
+        }
+
+        var next = new string[_cookies.Length + 1];
+        _cookies.CopyTo(next, 0);
+        next[^1] = setCookieHeader;
+        _cookies = next;
+        return this;
+    }
+
+    /// <summary>The <c>Set-Cookie</c> values added with <see cref="WithCookie"/>, in order.</summary>
+    public IReadOnlyList<string> Cookies => _cookies ?? [];
+
     public string? TextBody => _text;
     public object? JsonPayload => _jsonPayload;
 
@@ -252,7 +328,8 @@ public sealed class Response
 
         return new Response(
             StatusCode, ContentType, _kind, _text, _utf8Bytes, _jsonPayload, _jsonType, _jsonTypeInfo, _customWriter,
-            _h0Key, _h0Val, _h1Key, _h1Val, _h2Key, _h2Val, overflowCopy, _headerCount);
+            _h0Key, _h0Val, _h1Key, _h1Val, _h2Key, _h2Val, overflowCopy, _headerCount,
+            _cookies is null ? null : (string[])_cookies.Clone());
     }
 
     public Task WriteToAsync(HttpResponse httpResponse, CancellationToken ct)
@@ -271,6 +348,12 @@ public sealed class Response
                 foreach (var kv in _overflowHeaders)
                     httpResponse.Headers[kv.Key] = kv.Value;
             }
+        }
+
+        if (_cookies is not null)
+        {
+            foreach (var cookie in _cookies)
+                httpResponse.Headers.Append(Microsoft.Net.Http.Headers.HeaderNames.SetCookie, cookie);
         }
 
         switch (_kind)
@@ -319,9 +402,9 @@ public sealed class Response
 
     private static Task WriteUtf8BytesAsync(HttpResponse httpResponse, ReadOnlyMemory<byte> bytes, CancellationToken ct)
     {
-        var writer = httpResponse.BodyWriter;
-        writer.Write(bytes.Span);
-        var flush = writer.FlushAsync(ct);
+        // PipeWriter.WriteAsync, not BuffersExtensions.Write: before the response starts, Kestrel's writer can hand
+        // out an empty span for a size hint of 0, which the extension rejects (found by the M9 Vite proxy test).
+        var flush = httpResponse.BodyWriter.WriteAsync(bytes, ct);
         return flush.IsCompletedSuccessfully ? Task.CompletedTask : AwaitFlushAsync(flush);
     }
 

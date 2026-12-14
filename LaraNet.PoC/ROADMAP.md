@@ -51,7 +51,7 @@ The [M7 pilot decision](docs/decisions/2026-12-14-m7-pilot.md) compared raw Kest
 | M6.2 · Query strings, form fields, route listing | Can we remove the last repeated step and make the generated wiring visible? | Kept `[FromQuery]`, guaranteed form fields and `--routes` ([decision](docs/decisions/2026-12-14-m6.2-developer-experience.md)) |
 | M7 · Pilot | Is owning the HTTP runtime worth the ongoing cost? | Limited pilot on raw Kestrel. ASP.NET Core adapter kept as an opt-in alternative ([decision](docs/decisions/2026-12-14-m7-pilot.md)) |
 | M8 · Pilot run | Does owning hosting stay cheap with real traffic and a real provider? | Next. Thresholds to agree ([plan](#m8--run-the-pilot-and-measure-the-cost-of-owning-hosting)) |
-| M9 · Browser foundations | Can LaraNet serve a browser safely: forms, sessions, CSRF, redirects, cookie login? | Planned ([plan](#m9--browser-foundations)) |
+| M9 · Browser foundations | Can LaraNet serve a browser safely: forms, sessions, CSRF, redirects, cookie login? | Implemented, benchmarks pending ([decision](docs/decisions/2026-12-14-m9-browser-foundations.md)) |
 | M10 · Blade-style views | Is a source-generated Blade dialect worth it compared with Razor? | Planned, after M9 ([plan](#m10--blade-style-server-rendered-views)) |
 | M11 · Inertia v3 | Can LaraNet pass the full Inertia v3 protocol with Vue? | Planned, after M9 and M10 ([plan](#m11--full-inertia-v3-support)) |
 | M12 · Broadcasting and live props | Can LaraNet push live updates to Inertia pages? | Planned, after M11 ([plan](#m12--broadcasting-and-inertia-live-props)) |
@@ -180,17 +180,17 @@ Out of scope: the M3 helper publish P99 recheck stays open as a separate item. [
 
 LaraNet serves only JSON and plain text today. It has no HTML responses, static files, HTML form posts, cookies, sessions, CSRF protection, redirect helpers or cookie login. Server-rendered views (M10) and Inertia (M11) both need these. Build them once, for the publishing app's browser UI. The JSON API keeps its current behavior.
 
-- [ ] Split routes into `web` and `api` groups, as Laravel does. Web routes get sessions, CSRF and HTML error pages. API routes keep Bearer authentication and JSON errors, and pay nothing for the web middleware.
-- [ ] Return HTML responses and HTML error pages (403, 404, 419, 500) on web routes.
-- [ ] Serve static files with ETag, cache headers and precompressed variants. Read Vite's manifest for production asset URLs, and proxy to the Vite dev server in development.
-- [ ] Parse `application/x-www-form-urlencoded` and `multipart/form-data`, with streamed, size-limited file uploads. Support `_method` spoofing. Bind `IFormRequest` from form bodies with the same `Validate()` rules as JSON.
-- [ ] Add signed and encrypted cookies. Try ASP.NET Core Data Protection as a standalone library before writing crypto.
-- [ ] Add sessions with cookie and PostgreSQL stores, flash data, ID regeneration on login, and idle and absolute timeouts.
-- [ ] Add CSRF protection. Accept the `_token` field, `X-CSRF-TOKEN`, and `X-XSRF-TOKEN` from an `XSRF-TOKEN` cookie, which Inertia and axios use. Return 419 on mismatch. Set `SameSite` deliberately.
-- [ ] Add redirects: back, to a named route, and with flash, validation errors and old input. A failed form submission redirects back with its errors.
-- [ ] Generate URLs from named routes.
-- [ ] Add cookie login and logout. `[CurrentUser]` and `[Can]` work the same with a session user.
-- [ ] Add adversarial tests: CSRF bypass attempts, session fixation, cookie tampering, open redirects, and session isolation across concurrent requests in the M4 style.
+- [x] Split routes into `web` and `api` groups, as Laravel does. Web routes get sessions, CSRF and HTML error pages. API routes keep Bearer authentication and JSON errors, and pay nothing for the web middleware.
+- [x] Return HTML responses and HTML error pages (403, 404, 419, 500) on web routes.
+- [x] Serve static files with ETag, cache headers and precompressed variants. Read Vite's manifest for production asset URLs, and proxy to the Vite dev server in development.
+- [x] Parse `application/x-www-form-urlencoded` and `multipart/form-data`, with streamed, size-limited file uploads. Support `_method` spoofing. Bind `IFormRequest` from form bodies with the same `Validate()` rules as JSON.
+- [x] Add signed and encrypted cookies. Try ASP.NET Core Data Protection as a standalone library before writing crypto.
+- [x] Add sessions with cookie and PostgreSQL stores, flash data, ID regeneration on login, and idle and absolute timeouts.
+- [x] Add CSRF protection. Accept the `_token` field, `X-CSRF-TOKEN`, and `X-XSRF-TOKEN` from an `XSRF-TOKEN` cookie, which Inertia and axios use. Return 419 on mismatch. Set `SameSite` deliberately.
+- [x] Add redirects: back, to a named route, and with flash, validation errors and old input. A failed form submission redirects back with its errors.
+- [x] Generate URLs from named routes.
+- [x] Add cookie login and logout. `[CurrentUser]` and `[Can]` work the same with a session user.
+- [x] Add adversarial tests: CSRF bypass attempts, session fixation, cookie tampering, open redirects, and session isolation across concurrent requests in the M4 style.
 
 **Keep** when the security tests pass, the publishing API's contract and benchmarks are unchanged within the [comparison rules](#comparison-rules), and the web pieces allocate nothing on API routes. Raw Kestrel has to build what the ASP.NET Core host gives for free: sessions, antiforgery and static files. Record the effort in the [M8 hosting log](#m8--run-the-pilot-and-measure-the-cost-of-owning-hosting) as evidence for the hosting decision.
 

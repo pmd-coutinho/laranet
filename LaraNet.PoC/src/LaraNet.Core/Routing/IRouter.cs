@@ -15,6 +15,15 @@ public sealed class RouteEndpoint
     public RouteHandler Handler { get; }
     public Func<IServiceProvider, IMiddleware>[] RouteMiddlewares { get; }
 
+    /// <summary>The route's name for URL generation (<c>UrlGenerator.Route</c>), set with <c>.Name("...")</c>.</summary>
+    public string? Name { get; internal set; }
+
+    /// <summary>
+    /// True when the route runs the web group (it was mapped inside <c>router.Web()</c>): sessions, CSRF and HTML
+    /// error pages. Everything else is an API route and never touches them.
+    /// </summary>
+    public bool IsWeb { get; }
+
     internal NextMiddleware Pipeline { get; }
 
     public RouteEndpoint(
@@ -25,8 +34,12 @@ public sealed class RouteEndpoint
     {
         Method = method;
         Template = template;
-        Handler = handler;
         RouteMiddlewares = routeMiddlewares ?? [];
+        IsWeb = Array.IndexOf(RouteMiddlewares, Web.WebRoutes.SessionFactory) >= 0;
+        // A web route runs the generated dispatcher's form-capable twin, when it has one; API routes never do.
+        if (IsWeb)
+            handler = Web.WebFormDispatchers.ForWeb(handler);
+        Handler = handler;
         Pipeline = MiddlewareChain.Build(RouteMiddlewares, request => handler(request.Services, request));
     }
 }
@@ -136,6 +149,7 @@ public sealed class ScopedRouter
     private readonly IRouter _root;
     private readonly string _prefix;
     private readonly List<Func<IServiceProvider, IMiddleware>> _middlewares;
+    private RouteEndpoint? _last;
 
     internal ScopedRouter(IRouter root, string prefix, List<Func<IServiceProvider, IMiddleware>> middlewares)
     {
@@ -149,6 +163,14 @@ public sealed class ScopedRouter
         var fullTemplate = RouteGroupBuilder.CombinePaths(_prefix, template);
         var combined = Combine(_middlewares, extraMiddlewares);
         _root.Map(method, fullTemplate, handler, combined);
+        _last = _root.Endpoints[^1];
+        return this;
+    }
+
+    /// <summary>Names the route this group mapped last, for <c>UrlGenerator.Route</c> and <c>Redirect.Route</c>.</summary>
+    public ScopedRouter Name(string name)
+    {
+        Web.RouteNaming.SetName(_last, name);
         return this;
     }
 

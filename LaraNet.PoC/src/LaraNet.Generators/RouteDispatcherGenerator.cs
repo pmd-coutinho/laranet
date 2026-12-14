@@ -467,7 +467,18 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
                     var isForm = nonNullType.IsReferenceType && formRequest is not null &&
                         nonNullType.AllInterfaces.Contains(formRequest, SymbolEqualityComparer.Default);
                     var requiredMembers = isForm ? FormRequiredMembers.Collect(nonNullType, ctx.SemanticModel.Compilation.Assembly) : default;
-                    paramBindings.Add(new ParamBinding(param.Name, paramTypeFqn, ParamSource.Body, string.Empty, isNullable, isForm, requiredMembers));
+                    // M9: an IFormRequest the query binder can build is also bound from an HTML form on web routes.
+                    // A type it cannot build (nested objects, collections) stays JSON-only, without a diagnostic.
+                    QueryObject? formObject = null;
+                    if (isForm && nonNullType is INamedTypeSymbol { TypeKind: TypeKind.Class, IsAbstract: false, IsStatic: false } formType)
+                    {
+                        var formDiagnostics = new List<DiagnosticInfo>();
+                        formObject = ExtractQueryObject(formType, param, param.Locations.FirstOrDefault() ?? methodSyntax.Identifier.GetLocation(),
+                            $"{controllerShortName}.{methodName}", controllerShortName, methodName, formRequest, formDiagnostics);
+                        if (formDiagnostics.Any(static d => d.Kind != DiagnosticKind.OverwrittenQueryInitializer))
+                            formObject = null;
+                    }
+                    paramBindings.Add(new ParamBinding(param.Name, paramTypeFqn, ParamSource.Body, string.Empty, isNullable, isForm, requiredMembers, formObject));
                     continue;
                 }
 
@@ -998,220 +1009,257 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
         var emittedDispatchers = new HashSet<string>(StringComparer.Ordinal);
         var requiredMemberFields = new StringBuilder();
         var requiredMemberFieldCount = 0;
+        var webFormDispatchers = new List<string>();
         foreach (var ep in allEndpoints)
         {
-            var dispatcherName = $"{ep.ControllerShortName}_{ep.MethodName}";
-            if (!emittedDispatchers.Add(dispatcherName))
+            // The web variant reuses its JSON twin's field index, so later JSON dispatchers keep their pre-M9 names.
+            var baseDispatcherName = $"{ep.ControllerShortName}_{ep.MethodName}";
+            if (!emittedDispatchers.Add(baseDispatcherName))
                 continue;
 
-            var needsAsync = ep.Parameters.Any(static p =>
-                                 p.Source is ParamSource.Body
-                                     or ParamSource.RouteModelInt
-                                     or ParamSource.RouteModelLong
-                                     or ParamSource.RouteModelGuid
-                                     or ParamSource.RouteModelString);
+            // M9: an action whose [FromBody] form request can bind from form fields gets a second dispatcher,
+            // {name}__WebForm, that also accepts form bodies. The plain dispatcher stays JSON-only, exactly as before M9;
+            // the router uses the web variant only for routes mapped inside router.Web() (WebFormDispatchers).
+            var hasWebForm = ep.Parameters.Any(static p => p.Source == ParamSource.Body && p.Query is not null);
+            if (hasWebForm)
+                webFormDispatchers.Add(baseDispatcherName);
+            for (var variant = 0; variant < (hasWebForm ? 2 : 1); variant++)
+            {
+                var webForm = variant == 1;
+                var dispatcherName = webForm ? baseDispatcherName + "__WebForm" : baseDispatcherName;
+                var needsAsync = ep.Parameters.Any(static p =>
+                                     p.Source is ParamSource.Body
+                                         or ParamSource.RouteModelInt
+                                         or ParamSource.RouteModelLong
+                                         or ParamSource.RouteModelGuid
+                                         or ParamSource.RouteModelString);
 
-            var asyncModifier = needsAsync ? "async " : string.Empty;
-            string Return(string response) => needsAsync ? $"return {response};" : $"return new ValueTask<Response>({response});";
-            var missing = needsAsync ? "MissingModel" : "new ValueTask<Response>(MissingModel)";
-            var actionName = SymbolDisplay.FormatLiteral($"{ep.ControllerShortName}.{ep.MethodName}", true);
-            var sourceTemplate = SymbolDisplay.FormatLiteral(ep.Template, true);
-            var bindingAttributes = ep.Parameters
-                .Where(static p => !string.IsNullOrEmpty(p.RouteKey))
-                .Select(p => $"    [global::LaraNet.Core.Routing.RouteValueBinding({SymbolDisplay.FormatLiteral(p.RouteKey, true)}, {actionName}, {sourceTemplate})]")
-                .ToList();
-            // Everything the dispatcher resolves from DI, checked once when the application is built.
-            foreach (var p in ep.Parameters)
-            {
-                var required = p.Source == ParamSource.Service ? p.TypeFqn : BinderServiceFqn(p);
-                if (required is not null)
-                    bindingAttributes.Add($"    [global::LaraNet.Core.Routing.RequiresService(typeof({required}), {SymbolDisplay.FormatLiteral(p.Name, true)}, {actionName})]");
-            }
-            foreach (var check in ep.Policies)
-            {
-                var resourceName = ep.Parameters[check.ParameterIndex].Name;
-                bindingAttributes.Add($"    [global::LaraNet.Core.Routing.RequiresService(typeof({PolicyServiceFqn(check)}), {SymbolDisplay.FormatLiteral("[Can] " + resourceName, true)}, {actionName})]");
-            }
-            bindingAttributes.Add($"    [global::LaraNet.Core.Routing.RequiresService(typeof({ep.ControllerFqn}), \"(controller)\", {actionName})]");
-            foreach (var mw in ep.Middlewares)
-                bindingAttributes.Add($"    [global::LaraNet.Core.Routing.RequiresService(typeof({mw}), \"(middleware)\", {actionName})]");
-            // Build() rejects such a route when no group or global middleware could call SetUser either.
-            var needsUser = ep.Policies.Length > 0 || ep.Parameters.Any(static p => p.Source == ParamSource.CurrentUser && !p.IsNullable);
-            if (needsUser && ep.Middlewares.Length == 0)
-                bindingAttributes.Add($"    [global::LaraNet.Core.Auth.RequiresAuthenticatedUser({actionName})]");
-            AppendRouteMetadataAttributes(bindingAttributes, ep);
+                var asyncModifier = needsAsync ? "async " : string.Empty;
+                string Return(string response) => needsAsync ? $"return {response};" : $"return new ValueTask<Response>({response});";
+                var missing = needsAsync ? "MissingModel" : "new ValueTask<Response>(MissingModel)";
+                var actionName = SymbolDisplay.FormatLiteral($"{ep.ControllerShortName}.{ep.MethodName}", true);
+                var sourceTemplate = SymbolDisplay.FormatLiteral(ep.Template, true);
+                var bindingAttributes = ep.Parameters
+                    .Where(static p => !string.IsNullOrEmpty(p.RouteKey))
+                    .Select(p => $"    [global::LaraNet.Core.Routing.RouteValueBinding({SymbolDisplay.FormatLiteral(p.RouteKey, true)}, {actionName}, {sourceTemplate})]")
+                    .ToList();
+                // Everything the dispatcher resolves from DI, checked once when the application is built.
+                foreach (var p in ep.Parameters)
+                {
+                    var required = p.Source == ParamSource.Service ? p.TypeFqn : BinderServiceFqn(p);
+                    if (required is not null)
+                        bindingAttributes.Add($"    [global::LaraNet.Core.Routing.RequiresService(typeof({required}), {SymbolDisplay.FormatLiteral(p.Name, true)}, {actionName})]");
+                }
+                foreach (var check in ep.Policies)
+                {
+                    var resourceName = ep.Parameters[check.ParameterIndex].Name;
+                    bindingAttributes.Add($"    [global::LaraNet.Core.Routing.RequiresService(typeof({PolicyServiceFqn(check)}), {SymbolDisplay.FormatLiteral("[Can] " + resourceName, true)}, {actionName})]");
+                }
+                bindingAttributes.Add($"    [global::LaraNet.Core.Routing.RequiresService(typeof({ep.ControllerFqn}), \"(controller)\", {actionName})]");
+                foreach (var mw in ep.Middlewares)
+                    bindingAttributes.Add($"    [global::LaraNet.Core.Routing.RequiresService(typeof({mw}), \"(middleware)\", {actionName})]");
+                // Build() rejects such a route when no group or global middleware could call SetUser either.
+                var needsUser = ep.Policies.Length > 0 || ep.Parameters.Any(static p => p.Source == ParamSource.CurrentUser && !p.IsNullable);
+                if (needsUser && ep.Middlewares.Length == 0)
+                    bindingAttributes.Add($"    [global::LaraNet.Core.Auth.RequiresAuthenticatedUser({actionName})]");
+                AppendRouteMetadataAttributes(bindingAttributes, ep);
 
-            // [Middleware<T>] runs inside the dispatcher, so it applies however the route is mapped
-            // (MapRoutes or an explicit router.Put(...)). An explicit map cannot drop an action's auth.
-            // The pipeline is cached in a static field, so the middleware and the action resolve from
-            // request.Services; the kernel always passes request.Services as the services argument.
-            var bodyName = dispatcherName;
-            if (ep.Middlewares.Length > 0)
-            {
-                bodyName = $"{dispatcherName}_Action";
-                var factories = string.Join(", ", ep.Middlewares.Select(static m => $"static sp => sp.GetRequiredService<{m}>()"));
-                sb.AppendLine($"    private static readonly NextMiddleware {dispatcherName}_Pipeline = global::LaraNet.Core.Http.MiddlewareChain.Build(");
-                sb.AppendLine($"        new Func<IServiceProvider, IMiddleware>[] {{ {factories} }},");
-                sb.AppendLine($"        static request => {bodyName}(request.Services, request));");
+                // [Middleware<T>] runs inside the dispatcher, so it applies however the route is mapped
+                // (MapRoutes or an explicit router.Put(...)). An explicit map cannot drop an action's auth.
+                // The pipeline is cached in a static field, so the middleware and the action resolve from
+                // request.Services; the kernel always passes request.Services as the services argument.
+                var bodyName = dispatcherName;
+                if (ep.Middlewares.Length > 0)
+                {
+                    bodyName = $"{dispatcherName}_Action";
+                    var factories = string.Join(", ", ep.Middlewares.Select(static m => $"static sp => sp.GetRequiredService<{m}>()"));
+                    sb.AppendLine($"    private static readonly NextMiddleware {dispatcherName}_Pipeline = global::LaraNet.Core.Http.MiddlewareChain.Build(");
+                    sb.AppendLine($"        new Func<IServiceProvider, IMiddleware>[] {{ {factories} }},");
+                    sb.AppendLine($"        static request => {bodyName}(request.Services, request));");
+                    sb.AppendLine();
+                    foreach (var attribute in bindingAttributes)
+                        sb.AppendLine(attribute);
+                    sb.AppendLine($"    public static ValueTask<Response> {dispatcherName}(IServiceProvider services, Request request) => {dispatcherName}_Pipeline(request);");
+                    sb.AppendLine();
+                    sb.AppendLine($"    private static {asyncModifier}ValueTask<Response> {bodyName}(IServiceProvider services, Request request)");
+                }
+                else
+                {
+                    foreach (var attribute in bindingAttributes)
+                        sb.AppendLine(attribute);
+                    sb.AppendLine($"    public static {asyncModifier}ValueTask<Response> {dispatcherName}(IServiceProvider services, Request request)");
+                }
+                sb.AppendLine("    {");
+
+                // The current user is read before anything else, so an action that needs one answers 401
+                // before it reads the body or resolves a service, whatever the parameter order.
+                var userVars = new Dictionary<string, string>(StringComparer.Ordinal);
+                var requiredUsers = new HashSet<string>(
+                    ep.Parameters.Where(static p => p.Source == ParamSource.CurrentUser && !p.IsNullable).Select(static p => p.TypeFqn)
+                        .Concat(ep.Policies.Select(static c => c.UserTypeFqn)),
+                    StringComparer.Ordinal);
+                var userTypes = ep.Parameters.Where(static p => p.Source == ParamSource.CurrentUser).Select(static p => p.TypeFqn)
+                    .Concat(ep.Policies.Select(static c => c.UserTypeFqn))
+                    .Distinct(StringComparer.Ordinal);
+                foreach (var userType in userTypes)
+                {
+                    var userVar = $"user{userVars.Count}";
+                    userVars[userType] = userVar;
+                    if (requiredUsers.Contains(userType))
+                    {
+                        sb.AppendLine($"        if (!global::LaraNet.Core.Auth.RouteAuthorization.TryGetUser<{userType}>(request, {actionName}, out var {userVar})) " +
+                            Return("global::LaraNet.Core.Auth.RouteAuthorization.Unauthenticated(services, request)"));
+                    }
+                    else
+                    {
+                        sb.AppendLine($"        var {userVar} = global::LaraNet.Core.Auth.RouteAuthorization.FindUser<{userType}>(request, {actionName});");
+                    }
+                }
+
+                var argNames = new List<string>(ep.Parameters.Length);
+                for (var idx = 0; idx < ep.Parameters.Length; idx++)
+                {
+                    var p = ep.Parameters[idx];
+                    var localVar = $"p{idx}";
+                    switch (p.Source)
+                    {
+                        case ParamSource.Request:
+                            argNames.Add("request");
+                            break;
+                        case ParamSource.CancellationToken:
+                            argNames.Add("request.Aborted");
+                            break;
+                        // A value that does not parse (an unconstrained {id} receiving "abc") is a miss: 404, not 500.
+                        case ParamSource.RouteInt:
+                            sb.AppendLine($"        if (!request.RouteValues.TryGetInt({SymbolDisplay.FormatLiteral(p.RouteKey, true)}, out var {localVar})) return {missing};");
+                            argNames.Add(localVar);
+                            break;
+                        case ParamSource.RouteLong:
+                            sb.AppendLine($"        if (!request.RouteValues.TryGetLong({SymbolDisplay.FormatLiteral(p.RouteKey, true)}, out var {localVar})) return {missing};");
+                            argNames.Add(localVar);
+                            break;
+                        case ParamSource.RouteGuid:
+                            sb.AppendLine($"        if (!request.RouteValues.TryGetGuid({SymbolDisplay.FormatLiteral(p.RouteKey, true)}, out var {localVar})) return {missing};");
+                            argNames.Add(localVar);
+                            break;
+                        case ParamSource.RouteString:
+                            sb.AppendLine($"        if (request.RouteValues.GetString({SymbolDisplay.FormatLiteral(p.RouteKey, true)}) is not {{ }} {localVar}) return {missing};");
+                            argNames.Add(localVar);
+                            break;
+                        case ParamSource.RouteModelInt:
+                            EmitRouteModelBinding(sb, localVar, p, $"if (!request.RouteValues.TryGetInt({SymbolDisplay.FormatLiteral(p.RouteKey, true)}, out var {localVar}Key)) return {missing};");
+                            argNames.Add(localVar);
+                            break;
+                        case ParamSource.RouteModelLong:
+                            EmitRouteModelBinding(sb, localVar, p, $"if (!request.RouteValues.TryGetLong({SymbolDisplay.FormatLiteral(p.RouteKey, true)}, out var {localVar}Key)) return {missing};");
+                            argNames.Add(localVar);
+                            break;
+                        case ParamSource.RouteModelGuid:
+                            EmitRouteModelBinding(sb, localVar, p, $"if (!request.RouteValues.TryGetGuid({SymbolDisplay.FormatLiteral(p.RouteKey, true)}, out var {localVar}Key)) return {missing};");
+                            argNames.Add(localVar);
+                            break;
+                        case ParamSource.RouteModelString:
+                            EmitRouteModelBinding(sb, localVar, p, $"if (request.RouteValues.GetString({SymbolDisplay.FormatLiteral(p.RouteKey, true)}) is not {{ }} {localVar}Key) return {missing};");
+                            argNames.Add(localVar);
+                            break;
+                        case ParamSource.Body:
+                            // M9: on a web route, a form body binds with the query binder's rules (same Validate(), same 422).
+                            var formBound = webForm && p.Query is not null;
+                            var indent = formBound ? "    " : string.Empty;
+                            if (formBound)
+                            {
+                                sb.AppendLine($"        {p.TypeFqn} {localVar};");
+                                sb.AppendLine("        if (global::LaraNet.Core.Web.FormBinding.IsWebForm(request))");
+                                sb.AppendLine("        {");
+                                sb.AppendLine($"            var {localVar}Form = await global::LaraNet.Core.Web.FormBinding.ReadAsync(request).ConfigureAwait(false);");
+                                sb.AppendLine($"            if ({localVar}Form.Error is {{ }} {localVar}FormError) return {localVar}FormError;");
+                                var formCode = new StringBuilder();
+                                EmitQueryBinding(formCode, localVar + "f", p.Query!, Return, $"{localVar}Form.Form!");
+                                foreach (var line in formCode.ToString().Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries))
+                                    sb.AppendLine("    " + line);
+                                sb.AppendLine($"            {localVar} = {localVar}f;");
+                                sb.AppendLine("        }");
+                                sb.AppendLine("        else");
+                                sb.AppendLine("        {");
+                            }
+                            var bodyCode = new StringBuilder();
+                            var read = !jsonTypeInfoMap.TryGetValue(p.TypeFqn, out var jsonTypeInfoExpr)
+                                ? $"request.JsonAsync<{p.TypeFqn}>(request.Aborted)"
+                                : p.IsForm
+                                    ? $"FormRequest.ReadJsonAsync(request, {jsonTypeInfoExpr})"
+                                    : $"request.JsonAsync({jsonTypeInfoExpr}, request.Aborted)";
+                            // Limit the catch to input decoding. A JsonException in a validator
+                            // or controller is a server failure, not malformed client input.
+                            bodyCode.AppendLine($"        if (FormRequest.CheckContentType(request) is {{ }} {localVar}MediaError) return {localVar}MediaError;");
+                            if (!formBound) bodyCode.AppendLine($"        {p.TypeFqn} {localVar};");
+                            bodyCode.AppendLine("        try");
+                            bodyCode.AppendLine("        {");
+                            bodyCode.AppendLine($"            {localVar} = (await {read}.ConfigureAwait(false))!;");
+                            bodyCode.AppendLine("        }");
+                            bodyCode.AppendLine("        catch (global::System.Text.Json.JsonException)");
+                            bodyCode.AppendLine("        {");
+                            bodyCode.AppendLine("            return FormRequest.InvalidJson;");
+                            bodyCode.AppendLine("        }");
+                            bodyCode.AppendLine("        catch (global::Microsoft.AspNetCore.Http.BadHttpRequestException ex) when (ex.StatusCode is >= 400 and < 500)");
+                            bodyCode.AppendLine("        {");
+                            bodyCode.AppendLine("            return FormRequest.BodyReadFailure(ex.StatusCode);");
+                            bodyCode.AppendLine("        }");
+                            if (p.RequiredMembers.Length > 0)
+                                EmitRequiredMemberCheck(bodyCode, requiredMemberFields, webForm ? requiredMemberFieldCount - 1 : requiredMemberFieldCount++, dispatcherName, localVar, p, jsonTypeInfoExpr);
+                            else
+                                bodyCode.AppendLine($"        if (FormRequest.Validate({localVar}) is {{ }} {localVar}Error) return {localVar}Error;");
+                            foreach (var line in bodyCode.ToString().Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries))
+                                sb.AppendLine(indent + line);
+                            if (formBound)
+                                sb.AppendLine("        }");
+                            argNames.Add(localVar);
+                            break;
+                        case ParamSource.Service:
+                            sb.AppendLine($"        var {localVar} = services.GetRequiredService<{p.TypeFqn}>();");
+                            argNames.Add(localVar);
+                            break;
+                        case ParamSource.CurrentUser:
+                            argNames.Add(userVars[p.TypeFqn]);
+                            break;
+                        case ParamSource.Query:
+                            EmitQueryBinding(sb, localVar, p.Query!, Return);
+                            argNames.Add(localVar);
+                            break;
+                    }
+                }
+
+                // [Can<TUser>] runs after every parameter is bound: authentication, then the body (415/400/422),
+                // then the route model (404), then the policy (403 or the policy's status), then the action.
+                for (var c = 0; c < ep.Policies.Length; c++)
+                {
+                    var check = ep.Policies[c];
+                    sb.AppendLine($"        var authz{c} = services.GetRequiredService<{PolicyServiceFqn(check)}>()" +
+                        $".Authorize({userVars[check.UserTypeFqn]}, {argNames[check.ParameterIndex]}, {SymbolDisplay.FormatLiteral(check.Ability, true)});");
+                    sb.AppendLine($"        if (!authz{c}.IsAllowed) " +
+                        Return($"global::LaraNet.Core.Auth.RouteAuthorization.Denied(services, request, authz{c})"));
+                }
+
+                sb.AppendLine($"        var controller = services.GetRequiredService<{ep.ControllerFqn}>();");
+                var call = $"controller.{ep.MethodName}({string.Join(", ", argNames)})";
+                if (needsAsync)
+                {
+                    if (ep.ReturnKind == ReturnKind.Response)
+                        sb.AppendLine($"        return {call};");
+                    else
+                        sb.AppendLine($"        return await {call}.ConfigureAwait(false);");
+                }
+                else
+                {
+                    // Both Response and Task<Response> can be wrapped without creating a task.
+                    if (ep.ReturnKind == ReturnKind.ValueTaskOfResponse)
+                        sb.AppendLine($"        return {call};");
+                    else
+                        sb.AppendLine($"        return new ValueTask<Response>({call});");
+                }
+
+                sb.AppendLine("    }");
                 sb.AppendLine();
-                foreach (var attribute in bindingAttributes)
-                    sb.AppendLine(attribute);
-                sb.AppendLine($"    public static ValueTask<Response> {dispatcherName}(IServiceProvider services, Request request) => {dispatcherName}_Pipeline(request);");
-                sb.AppendLine();
-                sb.AppendLine($"    private static {asyncModifier}ValueTask<Response> {bodyName}(IServiceProvider services, Request request)");
             }
-            else
-            {
-                foreach (var attribute in bindingAttributes)
-                    sb.AppendLine(attribute);
-                sb.AppendLine($"    public static {asyncModifier}ValueTask<Response> {dispatcherName}(IServiceProvider services, Request request)");
-            }
-            sb.AppendLine("    {");
-
-            // The current user is read before anything else, so an action that needs one answers 401
-            // before it reads the body or resolves a service, whatever the parameter order.
-            var userVars = new Dictionary<string, string>(StringComparer.Ordinal);
-            var requiredUsers = new HashSet<string>(
-                ep.Parameters.Where(static p => p.Source == ParamSource.CurrentUser && !p.IsNullable).Select(static p => p.TypeFqn)
-                    .Concat(ep.Policies.Select(static c => c.UserTypeFqn)),
-                StringComparer.Ordinal);
-            var userTypes = ep.Parameters.Where(static p => p.Source == ParamSource.CurrentUser).Select(static p => p.TypeFqn)
-                .Concat(ep.Policies.Select(static c => c.UserTypeFqn))
-                .Distinct(StringComparer.Ordinal);
-            foreach (var userType in userTypes)
-            {
-                var userVar = $"user{userVars.Count}";
-                userVars[userType] = userVar;
-                if (requiredUsers.Contains(userType))
-                {
-                    sb.AppendLine($"        if (!global::LaraNet.Core.Auth.RouteAuthorization.TryGetUser<{userType}>(request, {actionName}, out var {userVar})) " +
-                        Return("global::LaraNet.Core.Auth.RouteAuthorization.Unauthenticated(services, request)"));
-                }
-                else
-                {
-                    sb.AppendLine($"        var {userVar} = global::LaraNet.Core.Auth.RouteAuthorization.FindUser<{userType}>(request, {actionName});");
-                }
-            }
-
-            var argNames = new List<string>(ep.Parameters.Length);
-            for (var idx = 0; idx < ep.Parameters.Length; idx++)
-            {
-                var p = ep.Parameters[idx];
-                var localVar = $"p{idx}";
-                switch (p.Source)
-                {
-                    case ParamSource.Request:
-                        argNames.Add("request");
-                        break;
-                    case ParamSource.CancellationToken:
-                        argNames.Add("request.Aborted");
-                        break;
-                    // A value that does not parse (an unconstrained {id} receiving "abc") is a miss: 404, not 500.
-                    case ParamSource.RouteInt:
-                        sb.AppendLine($"        if (!request.RouteValues.TryGetInt({SymbolDisplay.FormatLiteral(p.RouteKey, true)}, out var {localVar})) return {missing};");
-                        argNames.Add(localVar);
-                        break;
-                    case ParamSource.RouteLong:
-                        sb.AppendLine($"        if (!request.RouteValues.TryGetLong({SymbolDisplay.FormatLiteral(p.RouteKey, true)}, out var {localVar})) return {missing};");
-                        argNames.Add(localVar);
-                        break;
-                    case ParamSource.RouteGuid:
-                        sb.AppendLine($"        if (!request.RouteValues.TryGetGuid({SymbolDisplay.FormatLiteral(p.RouteKey, true)}, out var {localVar})) return {missing};");
-                        argNames.Add(localVar);
-                        break;
-                    case ParamSource.RouteString:
-                        sb.AppendLine($"        if (request.RouteValues.GetString({SymbolDisplay.FormatLiteral(p.RouteKey, true)}) is not {{ }} {localVar}) return {missing};");
-                        argNames.Add(localVar);
-                        break;
-                    case ParamSource.RouteModelInt:
-                        EmitRouteModelBinding(sb, localVar, p, $"if (!request.RouteValues.TryGetInt({SymbolDisplay.FormatLiteral(p.RouteKey, true)}, out var {localVar}Key)) return {missing};");
-                        argNames.Add(localVar);
-                        break;
-                    case ParamSource.RouteModelLong:
-                        EmitRouteModelBinding(sb, localVar, p, $"if (!request.RouteValues.TryGetLong({SymbolDisplay.FormatLiteral(p.RouteKey, true)}, out var {localVar}Key)) return {missing};");
-                        argNames.Add(localVar);
-                        break;
-                    case ParamSource.RouteModelGuid:
-                        EmitRouteModelBinding(sb, localVar, p, $"if (!request.RouteValues.TryGetGuid({SymbolDisplay.FormatLiteral(p.RouteKey, true)}, out var {localVar}Key)) return {missing};");
-                        argNames.Add(localVar);
-                        break;
-                    case ParamSource.RouteModelString:
-                        EmitRouteModelBinding(sb, localVar, p, $"if (request.RouteValues.GetString({SymbolDisplay.FormatLiteral(p.RouteKey, true)}) is not {{ }} {localVar}Key) return {missing};");
-                        argNames.Add(localVar);
-                        break;
-                    case ParamSource.Body:
-                        var read = !jsonTypeInfoMap.TryGetValue(p.TypeFqn, out var jsonTypeInfoExpr)
-                            ? $"request.JsonAsync<{p.TypeFqn}>(request.Aborted)"
-                            : p.IsForm
-                                ? $"FormRequest.ReadJsonAsync(request, {jsonTypeInfoExpr})"
-                                : $"request.JsonAsync({jsonTypeInfoExpr}, request.Aborted)";
-                        // Limit the catch to input decoding. A JsonException in a validator
-                        // or controller is a server failure, not malformed client input.
-                        sb.AppendLine($"        if (FormRequest.CheckContentType(request) is {{ }} {localVar}MediaError) return {localVar}MediaError;");
-                        sb.AppendLine($"        {p.TypeFqn} {localVar};");
-                        sb.AppendLine("        try");
-                        sb.AppendLine("        {");
-                        sb.AppendLine($"            {localVar} = (await {read}.ConfigureAwait(false))!;");
-                        sb.AppendLine("        }");
-                        sb.AppendLine("        catch (global::System.Text.Json.JsonException)");
-                        sb.AppendLine("        {");
-                        sb.AppendLine("            return FormRequest.InvalidJson;");
-                        sb.AppendLine("        }");
-                        sb.AppendLine("        catch (global::Microsoft.AspNetCore.Http.BadHttpRequestException ex) when (ex.StatusCode is >= 400 and < 500)");
-                        sb.AppendLine("        {");
-                        sb.AppendLine("            return FormRequest.BodyReadFailure(ex.StatusCode);");
-                        sb.AppendLine("        }");
-                        if (p.RequiredMembers.Length > 0)
-                            EmitRequiredMemberCheck(sb, requiredMemberFields, requiredMemberFieldCount++, dispatcherName, localVar, p, jsonTypeInfoExpr);
-                        else
-                            sb.AppendLine($"        if (FormRequest.Validate({localVar}) is {{ }} {localVar}Error) return {localVar}Error;");
-                        argNames.Add(localVar);
-                        break;
-                    case ParamSource.Service:
-                        sb.AppendLine($"        var {localVar} = services.GetRequiredService<{p.TypeFqn}>();");
-                        argNames.Add(localVar);
-                        break;
-                    case ParamSource.CurrentUser:
-                        argNames.Add(userVars[p.TypeFqn]);
-                        break;
-                    case ParamSource.Query:
-                        EmitQueryBinding(sb, localVar, p.Query!, Return);
-                        argNames.Add(localVar);
-                        break;
-                }
-            }
-
-            // [Can<TUser>] runs after every parameter is bound: authentication, then the body (415/400/422),
-            // then the route model (404), then the policy (403 or the policy's status), then the action.
-            for (var c = 0; c < ep.Policies.Length; c++)
-            {
-                var check = ep.Policies[c];
-                sb.AppendLine($"        var authz{c} = services.GetRequiredService<{PolicyServiceFqn(check)}>()" +
-                    $".Authorize({userVars[check.UserTypeFqn]}, {argNames[check.ParameterIndex]}, {SymbolDisplay.FormatLiteral(check.Ability, true)});");
-                sb.AppendLine($"        if (!authz{c}.IsAllowed) " +
-                    Return($"global::LaraNet.Core.Auth.RouteAuthorization.Denied(services, request, authz{c})"));
-            }
-
-            sb.AppendLine($"        var controller = services.GetRequiredService<{ep.ControllerFqn}>();");
-            var call = $"controller.{ep.MethodName}({string.Join(", ", argNames)})";
-            if (needsAsync)
-            {
-                if (ep.ReturnKind == ReturnKind.Response)
-                    sb.AppendLine($"        return {call};");
-                else
-                    sb.AppendLine($"        return await {call}.ConfigureAwait(false);");
-            }
-            else
-            {
-                // Both Response and Task<Response> can be wrapped without creating a task.
-                if (ep.ReturnKind == ReturnKind.ValueTaskOfResponse)
-                    sb.AppendLine($"        return {call};");
-                else
-                    sb.AppendLine($"        return new ValueTask<Response>({call});");
-            }
-
-            sb.AppendLine("    }");
-            sb.AppendLine();
         }
 
         if (requiredMemberFields.Length > 0)
@@ -1224,6 +1272,24 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
         }
         sb.AppendLine("}");
         sb.AppendLine();
+
+        if (webFormDispatchers.Count > 0)
+        {
+            // Pairs each JSON-only dispatcher with its form-capable variant before any route is mapped. Delegate
+            // instances, not reflection: trim- and AOT-safe.
+            sb.AppendLine("internal static class GeneratedWebFormDispatchers");
+            sb.AppendLine("{");
+            sb.AppendLine("#pragma warning disable CA2255 // registers this assembly's dispatchers with LaraNet.Core, which is what a module initializer is for");
+            sb.AppendLine("    [global::System.Runtime.CompilerServices.ModuleInitializer]");
+            sb.AppendLine("#pragma warning restore CA2255");
+            sb.AppendLine("    internal static void Register()");
+            sb.AppendLine("    {");
+            foreach (var name in webFormDispatchers)
+                sb.AppendLine($"        global::LaraNet.Core.Web.WebFormDispatchers.Register(GeneratedDispatchers.{name}, GeneratedDispatchers.{name}__WebForm);");
+            sb.AppendLine("    }");
+            sb.AppendLine("}");
+            sb.AppendLine();
+        }
 
         // 2. Emit GeneratedRouteRegistry
         sb.AppendLine("internal static class GeneratedRouteRegistry");

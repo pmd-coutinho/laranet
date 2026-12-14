@@ -1,0 +1,85 @@
+using System.Diagnostics.CodeAnalysis;
+using LaraNet.Core.Routing;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace LaraNet.Core.Web;
+
+/// <summary>Registers the web group and its services.</summary>
+public static class WebServiceCollectionExtensions
+{
+    /// <summary>
+    /// Registers what <c>router.Web()</c> routes need: the four web middleware, the cookie protector, URL generation,
+    /// HTML error pages and a session store (the encrypted-cookie store unless one is registered). Encryption keys
+    /// come from an <see cref="IDataProtectionProvider"/> you register, from <see cref="WebOptions.KeysDirectory"/>, or
+    /// are generated in memory for this process.
+    /// </summary>
+    public static IServiceCollection AddWeb(this IServiceCollection services, Action<WebOptions>? configure = null)
+    {
+        var options = new WebOptions();
+        configure?.Invoke(options);
+        services.TryAddSingleton(options);
+        services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton<IDataProtectionProvider>(static sp =>
+        {
+            var web = sp.GetRequiredService<WebOptions>();
+            return web.KeysDirectory is { Length: > 0 } directory
+                ? DataProtectionProvider.Create(new DirectoryInfo(directory), static b => b.SetApplicationName("LaraNet"))
+                : new EphemeralDataProtectionProvider();
+        });
+        services.TryAddSingleton<CookieProtector>();
+        services.TryAddSingleton<ISessionStore, CookieSessionStore>();
+        services.TryAddSingleton<IHtmlErrorPages, DefaultHtmlErrorPages>();
+        services.TryAddSingleton(static sp => new UrlGenerator(sp.GetRequiredService<IRouter>()));
+        services.TryAddSingleton<RenderWebErrors>();
+        services.TryAddSingleton<StartSession>();
+        services.TryAddSingleton<VerifyCsrfToken>();
+        services.TryAddSingleton(static sp => new AuthenticateSession(sp.GetService<ISessionUserProvider>()));
+        return services;
+    }
+
+    /// <summary>Uses <typeparamref name="TStore"/> for sessions, replacing the cookie store.</summary>
+    public static IServiceCollection AddSessionStore<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TStore>(this IServiceCollection services)
+        where TStore : class, ISessionStore
+    {
+        services.Replace(ServiceDescriptor.Singleton<ISessionStore, TStore>());
+        return services;
+    }
+
+    /// <summary>Uses <paramref name="factory"/>'s store for sessions, replacing the cookie store.</summary>
+    public static IServiceCollection AddSessionStore(this IServiceCollection services, Func<IServiceProvider, ISessionStore> factory)
+    {
+        services.Replace(ServiceDescriptor.Singleton(factory));
+        return services;
+    }
+
+    /// <summary>Restores signed-in users from the session with <typeparamref name="TProvider"/> (a singleton).</summary>
+    public static IServiceCollection AddSessionUsers<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TProvider>(this IServiceCollection services)
+        where TProvider : class, ISessionUserProvider
+    {
+        services.Replace(ServiceDescriptor.Singleton<ISessionUserProvider, TProvider>());
+        return services;
+    }
+
+    /// <summary>Serves files from <paramref name="root"/> for requests no route matches.</summary>
+    public static IServiceCollection AddStaticFiles(this IServiceCollection services, string root, Action<StaticFileOptions>? configure = null)
+    {
+        var options = new StaticFileOptions { Root = root };
+        configure?.Invoke(options);
+        services.AddSingleton<IUnmatchedRequestHandler>(new StaticFileHandler(options));
+        return services;
+    }
+
+    /// <summary>Registers <see cref="Vite"/> and, for development, the dev-server proxy.</summary>
+    public static IServiceCollection AddVite(this IServiceCollection services, ViteOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        services.TryAddSingleton(new Vite(options));
+        services.AddSingleton<IUnmatchedRequestHandler>(sp => new ViteDevProxy(
+            sp.GetRequiredService<Vite>(),
+            new HttpClient { Timeout = TimeSpan.FromSeconds(30) },
+            options));
+        return services;
+    }
+}

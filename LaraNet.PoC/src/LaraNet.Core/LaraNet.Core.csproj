@@ -30,6 +30,11 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 
+  <!-- M9: the session tests drive Session's internal load/save steps without a server. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="LaraNet.Tests" />
+  </ItemGroup>
+
   <!-- The generator ships inside this package so consumers install one package.
        The reference only orders the build; it adds no runtime or package dependency. -->
   <ItemGroup>

@@ -309,6 +309,7 @@ public sealed class ApplicationBuilder
         Validate(() => RouteBindingValidator.ValidateServices(router.Endpoints, serviceProvider));
         Validate(() => RouteBindingValidator.ValidateMiddleware(router.Endpoints, globalMiddlewares, serviceProvider));
         Validate(() => RouteBindingValidator.ValidateAuthentication(router.Endpoints, hasGlobalMiddleware: globalMiddlewares.Length > 0));
+        Validate(() => Web.UrlGenerator.Build(router.Endpoints));
 
         var kernel = new HttpKernel(serviceProvider, router, globalMiddlewares);
         return new Application(serviceProvider, router, kernel, config, services.ToArray(), globalMiddlewares, validationErrors);

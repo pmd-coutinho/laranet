@@ -47,3 +47,16 @@ var result = await transactions.ExecuteAsync(async (db, ct) =>
 ## Responses
 
 `query.FirstOrNotFoundAsync(AppJsonContext.Default.Post, ct)` returns a 200 JSON `Response` for the first row, or a shared plain-text 404.
+
+## Sessions
+
+`PostgresSessionStore` keeps [web sessions](../LaraNet.Core/README.md#sessions) in PostgreSQL, one row per session, with plain SQL on a `DbDataSource` (no EF Core context per request). Register it after `AddWeb()`:
+
+```csharp
+services.AddWeb();
+services.AddPostgresSessions(sp => sp.GetRequiredService<NpgsqlDataSource>());
+```
+
+Without the argument it uses the registered `DbDataSource`. Create the table with a migration (`PostgresSessionStore.CreateTableSqlFormat` holds the SQL; the sample's is [AddWebSessions](../PoC.Data/Migrations/20261214120000_AddWebSessions.cs)) or call `EnsureTableAsync()` at startup. The table name defaults to `laranet_sessions` and must be a plain identifier.
+
+Unlike the cookie store, it can revoke sessions. Logout and session ID regeneration delete the old row, so a copied cookie stops working. A save inserts only a new or regenerated ID and otherwise runs `UPDATE … WHERE id = @id`, never an upsert. A request that loaded the session before the logout therefore cannot write the row back: its update changes nothing, and it sends no session cookie. The cookie holds only the encrypted session ID. An ID the server never issued is never adopted: the browser gets a fresh session instead. Rows expire with the idle timeout. About one request in 100 deletes expired rows (`pruneOneIn`), or call `PruneAsync()` from a worker.

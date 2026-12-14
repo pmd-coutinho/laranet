@@ -435,7 +435,7 @@ public sealed partial class RouteDispatcherGenerator
     /// Emits the binding of one [FromQuery] parameter into <paramref name="localVar"/>. A binding error leaves the
     /// member at its default; the 422 (merged with Validate() for an IFormRequest) is returned once every member is read.
     /// </summary>
-    private static void EmitQueryBinding(StringBuilder sb, string localVar, QueryObject query, Func<string, string> returnStatement)
+    private static void EmitQueryBinding(StringBuilder sb, string localVar, QueryObject query, Func<string, string> returnStatement, string? form = null)
     {
         var errors = $"{localVar}Errors";
         sb.AppendLine($"        {ErrorsTypeFqn}? {errors} = null;");
@@ -449,7 +449,7 @@ public sealed partial class RouteDispatcherGenerator
                 continue;
             var localType = m.Kind == QueryKind.String ? "string?" : m.IsNullableValue ? m.TypeFqn + "?" : m.TypeFqn;
             sb.AppendLine($"        {localType} {localVar}m{j} = {m.DefaultValue};");
-            EmitQueryMember(sb, localVar, j, m, errors, $"{localVar}m{j}");
+            EmitQueryMember(sb, localVar, j, m, errors, $"{localVar}m{j}", form);
         }
 
         // A missing string reaches a non-nullable member as null. For an IFormRequest the check after Validate()
@@ -468,7 +468,7 @@ public sealed partial class RouteDispatcherGenerator
         {
             var m = query.Members[j];
             if (m.Assign == QueryAssign.Set)
-                EmitQueryMember(sb, localVar, j, m, errors, $"{localVar}.{EscapeIdentifier(m.Name)}");
+                EmitQueryMember(sb, localVar, j, m, errors, $"{localVar}.{EscapeIdentifier(m.Name)}", form);
         }
 
         if (query.IsForm)
@@ -512,14 +512,19 @@ public sealed partial class RouteDispatcherGenerator
         return true;
     }
 
-    private static void EmitQueryMember(StringBuilder sb, string localVar, int j, QueryMember m, string errors, string target)
+    /// <summary>
+    /// Reads one member. <paramref name="form"/> is null for the query string, or the expression of an
+    /// <c>IFormCollection</c> when an M9 web form is bound with the same rules.
+    /// </summary>
+    private static void EmitQueryMember(StringBuilder sb, string localVar, int j, QueryMember m, string errors, string target, string? form = null)
     {
         var raw = $"{localVar}v{j}";
         var parsed = $"{localVar}t{j}";
         var key = SymbolDisplay.FormatLiteral(m.Key, true);
         var addError = $"{QueryBindingFqn}.AddError(ref {errors}, {key}, {SymbolDisplay.FormatLiteral(m.InvalidMessage, true)});";
 
-        sb.AppendLine($"        if ({QueryBindingFqn}.TryGet(request, {key}, {SymbolDisplay.FormatLiteral(m.RepeatedMessage, true)}, ref {errors}, out var {raw}))");
+        var read = form is null ? $"{QueryBindingFqn}.TryGet(request, " : $"global::LaraNet.Core.Web.FormBinding.TryGet({form}, ";
+        sb.AppendLine($"        if ({read}{key}, {SymbolDisplay.FormatLiteral(m.RepeatedMessage, true)}, ref {errors}, out var {raw}))");
         sb.AppendLine("        {");
         switch (m.Kind)
         {

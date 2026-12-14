@@ -1,6 +1,8 @@
 using LaraNet.Core.Hosting;
 using LaraNet.Core.Http;
 using LaraNet.Core.Routing;
+using LaraNet.Core.Web;
+using DefaultHttpContext = Microsoft.AspNetCore.Http.DefaultHttpContext;
 using LaraNet.Generated;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -14,6 +16,9 @@ public sealed class AllocationController
 
     [Get("/cached")]
     public Response Cached() => Ok;
+
+    [Post("/cached")]
+    public Response CachedPost() => Ok;
 }
 
 public sealed class AllocationTests(ITestOutputHelper output)
@@ -54,6 +59,90 @@ public sealed class AllocationTests(ITestOutputHelper output)
             if (!result.IsCompletedSuccessfully || result.Result.TextBody != "OK")
                 throw new InvalidOperationException("Expected a synchronous cached response.");
         }
+    }
+
+#if DEBUG
+    [Fact(Skip = "Debug builds allocate async state machines even for synchronous completion.")]
+#else
+    [Fact]
+#endif
+    public async Task ApiRoutesPayNothingForWebRoutesInTheSameApp()
+    {
+        var store = new CountingSessionStore();
+        var apiOnly = Build(web: false);
+        var mixed = Build(web: true);
+
+        // GET through Request.Create, and POSTs on live-shaped requests (Raw set) so the kernel's form/_method check runs:
+        // JSON, and a urlencoded form to an API route whose path also has a web PUT route.
+        foreach (var (name, request) in new (string, Func<Request>)[]
+        {
+            ("GET", () => Request.Create("GET", "/cached")),
+            ("POST json", () => Raw("application/json")),
+            ("POST form", () => Raw("application/x-www-form-urlencoded")),
+        })
+        {
+            var withoutWeb = Measure(apiOnly, request());
+            var withWeb = Measure(mixed, request());
+            output.WriteLine($"{name}: API-only app {withoutWeb} B, app with web routes {withWeb} B");
+            Assert.True(withWeb <= withoutWeb, $"{name}: {withWeb} B with web routes > {withoutWeb} B without");
+        }
+        Assert.Equal(0, store.Calls); // no session was loaded or saved for an API request
+
+        // The same app does run the web stack on its web route.
+        var page = await mixed.Kernel.HandleAsync(Request.Create("GET", "/page"), default);
+        Assert.Equal("page", page.TextBody);
+        Assert.True(store.Calls > 0);
+
+        Application Build(bool web) => Application.Configure()
+            .WithServices(s =>
+            {
+                s.AddSingleton<AllocationController>();
+                if (web)
+                {
+                    s.AddWeb();
+                    s.AddSessionStore(_ => store);
+                }
+            })
+            .WithRoutes(routes => routes.Map(r =>
+            {
+                r.Api().Group(api =>
+                {
+                    api.Get("/cached", GeneratedDispatchers.AllocationController_Cached);
+                    api.Post("/cached", GeneratedDispatchers.AllocationController_CachedPost);
+                });
+                if (web)
+                    r.Web().Group(w =>
+                    {
+                        w.Get("/page", static (_, _) => ValueTask.FromResult(Response.Text("page")));
+                        w.Put("/cached", static (_, _) => ValueTask.FromResult(Response.Text("web put")));
+                    });
+            }))
+            .Build();
+
+        static Request Raw(string contentType)
+        {
+            var context = new DefaultHttpContext();
+            context.Request.Method = "POST";
+            context.Request.Path = "/cached";
+            context.Request.ContentType = contentType;
+            return new Request(context.Request);
+        }
+
+        static long Measure(Application app, Request request) => AllocationTests.Measure(() =>
+        {
+            var result = app.Kernel.HandleAsync(request, default);
+            if (!result.IsCompletedSuccessfully || result.Result.TextBody != "OK")
+                throw new InvalidOperationException("Expected a synchronous cached response.");
+        });
+    }
+
+    private sealed class CountingSessionStore : ISessionStore
+    {
+        private readonly InMemorySessionStore _inner = new();
+        public int Calls;
+        public ValueTask<SessionState?> LoadAsync(string cookieValue, CancellationToken ct) { Calls++; return _inner.LoadAsync(cookieValue, ct); }
+        public ValueTask<string?> SaveAsync(SessionState state, DateTimeOffset expiresAt, bool exists, CancellationToken ct) { Calls++; return _inner.SaveAsync(state, expiresAt, exists, ct); }
+        public ValueTask DestroyAsync(string id, CancellationToken ct) { Calls++; return _inner.DestroyAsync(id, ct); }
     }
 
     private static long Measure(Action action)

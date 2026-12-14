@@ -31,8 +31,19 @@ public sealed class Request
     private int _itemCount;
     private Dictionary<string, object?>? _overflowItems;
 
+    // Browser state for a web route (session, queued cookies, form). Null on API routes, which never allocate it.
+    internal Web.WebRequestState? WebState;
+    private string? _realMethod;
+
     public HttpRequest? Raw { get; private set; }
+    /// <summary>
+    /// The method the router matched. On a web route a form POST with a <c>_method</c> field of PUT, PATCH or DELETE
+    /// is matched, and reported here, as that method; <see cref="RealMethod"/> keeps the method on the wire.
+    /// </summary>
     public string Method => _method;
+
+    /// <summary>The HTTP method the client sent, before <c>_method</c> spoofing.</summary>
+    public string RealMethod => _realMethod ?? _method;
     public string Path => _path;
     public RouteValues RouteValues { get; internal set; }
     public IServiceProvider Services { get; internal set; } = default!;
@@ -85,7 +96,39 @@ public sealed class Request
         _item1Val = null;
         _itemCount = 0;
         _overflowItems = null;
+        WebState = null;
+        _realMethod = null;
     }
+
+    internal void OverrideMethod(string method)
+    {
+        _realMethod ??= _method;
+        _method = method;
+    }
+
+    /// <summary>
+    /// The raw value of a request cookie, or null. Encrypted cookies are read with <c>request.EncryptedCookie(name)</c>
+    /// on a web route instead.
+    /// </summary>
+    public string? Cookie(string name)
+    {
+        if (Raw is not null)
+            return Raw.Cookies.TryGetValue(name, out var value) ? value : null;
+
+        if (_testHeaders is null || !_testHeaders.TryGetValue("Cookie", out var header))
+            return null;
+
+        foreach (var part in header.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        {
+            var eq = part.IndexOf('=');
+            if (eq > 0 && string.Equals(part[..eq], name, StringComparison.Ordinal))
+                return Uri.UnescapeDataString(part[(eq + 1)..]);
+        }
+        return null;
+    }
+
+    /// <summary>The request body stream for a standalone test request, or the raw body.</summary>
+    internal Stream? BodyStream => Raw?.Body ?? _testBody;
 
     /// <summary>
     /// Creates a lightweight standalone Request for isolated unit testing of middleware and controllers.

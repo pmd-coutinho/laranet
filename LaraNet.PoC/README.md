@@ -75,6 +75,14 @@ curl -i -X POST http://localhost:8080/api/v1/posts \
   -d '{"slug":"my-draft","title":"My Draft","body":"Draft content"}'
 ```
 
+## Web routes
+
+The sample app also serves browser pages ([WebRoutes.cs](src/PoC.App/Routes/WebRoutes.cs)): sign in at `/login`, an upload form at `/uploads`, and with PostgreSQL the draft pages at `/posts` (create, edit, publish). Sign in as any seeded author, for example `ada@laranet.dev`, with the demo password `password`. Only the web routes use sessions, cookies and CSRF; the JSON API under `/api/v1` and `/health` behave as before. See [Browser routes](src/LaraNet.Core/README.md#browser-routes) and the [M9 decision](docs/decisions/2026-12-14-m9-browser-foundations.md).
+
+- Sessions live in PostgreSQL when a connection string is given (run `--migrate` once for the `laranet_sessions` table) and in the encrypted cookie otherwise. Choose with `--session-store cookie|database` or `LARANET_SESSION_STORE`.
+- Cookie keys are in memory unless `LARANET_KEYS_DIRECTORY` names a directory, so sessions end when the process restarts.
+- Static files come from `src/PoC.App/public`.
+
 ## Validating draft requests
 
 A typed `[FromBody]` parameter can implement `IFormRequest`. Its `Validate()` method returns field names and message arrays, or `null` on success. In the [draft endpoint](src/PoC.App/App/Http/Controllers/PostController.cs), the body comes first so the generated dispatcher validates it before resolving the controller and post store. Both hosts use the [same rules](src/PoC.Data/Contracts.cs).

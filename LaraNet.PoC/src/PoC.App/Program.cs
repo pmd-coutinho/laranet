@@ -17,6 +17,7 @@ var workerPollMs = int.TryParse(Environment.GetEnvironmentVariable("LARANET_WORK
     ? envPollMs
     : 250;
 var migrate = false;
+string? sessionStore = null;
 
 for (var i = 0; i < args.Length; i++)
 {
@@ -49,6 +50,11 @@ for (var i = 0; i < args.Length; i++)
         workerPollMs = parsedPollMs;
         i++;
     }
+    else if (args[i] == "--session-store" && i + 1 < args.Length)
+    {
+        sessionStore = args[i + 1];
+        i++;
+    }
     else if (args[i] == "--migrate")
     {
         migrate = true;
@@ -68,14 +74,20 @@ if (migrate && !string.IsNullOrWhiteSpace(connectionString))
 var builder = Application.Configure()
     .WithProviders(providers =>
     {
-        providers.Add(new AppServiceProvider(connectionString, maxPoolSize));
+        providers.Add(new AppServiceProvider(connectionString, maxPoolSize, sessionStore: sessionStore));
     })
     .WithRoutes(routes =>
     {
         if (string.IsNullOrWhiteSpace(connectionString))
+        {
             routes.Load<ApiRoutes>();
+            routes.Load<WebRoutes>();
+        }
         else
+        {
             routes.Map(r => ApiRoutes.Define(r, useDataHelpers));
+            routes.Map(r => WebRoutes.Define(r, withDatabase: true));
+        }
     });
 
 if (enableWorker && !string.IsNullOrWhiteSpace(connectionString))

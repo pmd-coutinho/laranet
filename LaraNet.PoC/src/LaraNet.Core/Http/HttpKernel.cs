@@ -29,6 +29,10 @@ public sealed class HttpKernel : IHttpKernel
     private readonly IServiceProvider _rootServices;
     private readonly IRouter _router;
     private readonly NextMiddleware _pipeline;
+    // Null unless services.AddWeb() ran: an API-only application takes exactly the pre-M9 path.
+    private readonly Web.WebOptions? _web;
+    private readonly bool _hasWebRoutes;
+    private readonly Web.IUnmatchedRequestHandler[] _unmatched;
 
     public HttpKernel(
         IServiceProvider rootServices,
@@ -38,6 +42,9 @@ public sealed class HttpKernel : IHttpKernel
         _rootServices = rootServices;
         _router = router;
         _pipeline = MiddlewareChain.Build(globalMiddlewares ?? [], DispatchMatchedRouteAsync);
+        _web = rootServices.GetService<Web.WebOptions>();
+        _hasWebRoutes = _web is not null && router.Endpoints.Any(static e => e.IsWeb);
+        _unmatched = rootServices.GetServices<Web.IUnmatchedRequestHandler>().ToArray();
     }
 
     public async ValueTask<Response> HandleAsync(Request request, CancellationToken ct, HttpResponse? output = null)
@@ -122,11 +129,90 @@ public sealed class HttpKernel : IHttpKernel
 
     private ValueTask<Response> DispatchMatchedRouteAsync(Request request)
     {
+        // A form POST may carry _method. Only checked when the application has web routes, with two string
+        // comparisons that allocate nothing, so a JSON API request pays nothing measurable.
+        if (_hasWebRoutes && request.Raw is { } raw && request.Method == "POST" &&
+            Web.FormBinding.IsFormContentType(raw.ContentType))
+            return DispatchFormPostAsync(request, raw);
+
         var match = _router.Match(request.Method, request.Path);
         if (!match.IsMatch)
-            return ValueTask.FromResult(CachedNotFound);
+            return DispatchUnmatchedAsync(request);
 
         request.RouteValues = match.Values;
         return match.Endpoint!.Pipeline(request);
+    }
+
+    /// <summary>
+    /// Laravel's method spoofing: a web form POST with <c>_method</c> set to PUT, PATCH or DELETE is routed as that
+    /// method, but only to a web route. An API route never sees a spoofed method, and an API form POST is not read.
+    /// </summary>
+    private async ValueTask<Response> DispatchFormPostAsync(Request request, HttpRequest raw)
+    {
+        var post = _router.Match("POST", request.Path);
+        if (!(post.IsMatch && !post.Endpoint!.IsWeb) && HasWebRouteForSpoofing(request.Path))
+        {
+            IFormCollection? form = null;
+            try
+            {
+                form = await Web.FormBinding.ReadRawAsync(raw, _web!, request.Aborted).ConfigureAwait(false);
+            }
+            catch (Exception error) when (error is InvalidDataException or BadHttpRequestException or IOException or InvalidOperationException)
+            {
+                // Unreadable, too large or a content type the form reader refuses: route as POST. The CSRF check reads
+                // the form again and answers 413 or 400.
+            }
+
+            if (form is not null && form.TryGetValue("_method", out var values) && values.Count == 1 &&
+                SpoofableMethod(values[0]) is { } method &&
+                _router.Match(method, request.Path) is { IsMatch: true } spoofed && spoofed.Endpoint!.IsWeb)
+            {
+                request.OverrideMethod(method);
+                request.RouteValues = spoofed.Values;
+                return await spoofed.Endpoint.Pipeline(request).ConfigureAwait(false);
+            }
+        }
+
+        if (!post.IsMatch)
+            return await DispatchUnmatchedAsync(request).ConfigureAwait(false);
+        request.RouteValues = post.Values;
+        return await post.Endpoint!.Pipeline(request).ConfigureAwait(false);
+    }
+
+    private bool HasWebRouteForSpoofing(string path)
+        => _router.Match("PUT", path) is { IsMatch: true } put && put.Endpoint!.IsWeb ||
+           _router.Match("PATCH", path) is { IsMatch: true } patch && patch.Endpoint!.IsWeb ||
+           _router.Match("DELETE", path) is { IsMatch: true } delete && delete.Endpoint!.IsWeb;
+
+    private static string? SpoofableMethod(string? value)
+    {
+        if (string.Equals(value, "PUT", StringComparison.OrdinalIgnoreCase)) return "PUT";
+        if (string.Equals(value, "PATCH", StringComparison.OrdinalIgnoreCase)) return "PATCH";
+        if (string.Equals(value, "DELETE", StringComparison.OrdinalIgnoreCase)) return "DELETE";
+        return null;
+    }
+
+    /// <summary>
+    /// No route matched: static files and the Vite dev proxy get a chance, then a browser navigation (Accept: text/html)
+    /// in an application with web routes gets the HTML 404 page. Everything else keeps the plain-text 404.
+    /// </summary>
+    private ValueTask<Response> DispatchUnmatchedAsync(Request request)
+    {
+        if (_unmatched.Length == 0 && !_hasWebRoutes)
+            return ValueTask.FromResult(CachedNotFound);
+        return DispatchUnmatchedSlowAsync(request);
+    }
+
+    private async ValueTask<Response> DispatchUnmatchedSlowAsync(Request request)
+    {
+        foreach (var handler in _unmatched)
+        {
+            if (await handler.TryHandleAsync(request).ConfigureAwait(false) is { } handled)
+                return handled;
+        }
+
+        if (_hasWebRoutes && request.Method is "GET" or "HEAD" && Web.WebRequests.AcceptsHtml(request))
+            return request.Services.GetRequiredService<Web.IHtmlErrorPages>().Render(404, request, null);
+        return CachedNotFound;
     }
 }
