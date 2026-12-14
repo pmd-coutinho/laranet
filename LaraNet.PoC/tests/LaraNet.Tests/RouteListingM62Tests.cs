@@ -1,0 +1,301 @@
+using System.Net;
+using System.Net.Sockets;
+using LaraNet.Core.Auth;
+using LaraNet.Core.DependencyInjection;
+using LaraNet.Core.Hosting;
+using LaraNet.Core.Http;
+using LaraNet.Core.Routing;
+using LaraNet.Generated;
+using LaraNet.Generators;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+using IMiddleware = LaraNet.Core.Http.IMiddleware;
+
+namespace LaraNet.Tests;
+
+public sealed class M62GlobalMiddleware : IMiddleware
+{
+    public ValueTask<Response> HandleAsync(Request request, NextMiddleware next) => next(request);
+}
+
+public sealed class M62GroupMiddleware : IMiddleware
+{
+    public ValueTask<Response> HandleAsync(Request request, NextMiddleware next) => next(request);
+}
+
+/// <summary>Never registered: group middleware is not part of the startup service check, so only the listing shows it.</summary>
+public sealed class M62UnregisteredMiddleware : IMiddleware
+{
+    public ValueTask<Response> HandleAsync(Request request, NextMiddleware next) => next(request);
+}
+
+/// <summary>An explicit singleton that replaces the convention's transient M61DocPolicy.</summary>
+[RegisterExplicitly]
+public sealed class M62SingletonDocPolicy : IResourcePolicy<M61User, M61Doc>
+{
+    public PolicyResult Authorize(M61User user, M61Doc doc, string ability) => PolicyResult.Allow();
+}
+
+// The route listing (Application.DescribeRoutes, --routes) reuses the M6.1 document API: M61DocsController.Update has
+// [Middleware<M61Authenticate>], [Can<M61User>("update", nameof(doc))], a convention binder and an IFormRequest body.
+public sealed class RouteListingM62Tests
+{
+    private static Application BuildGroupedApp(Action<IServiceCollection>? configure = null) => Application.Configure()
+        .WithMiddleware(m => m.Use<M62GlobalMiddleware>())
+        .WithServices(s =>
+        {
+            GeneratedRouteRegistry.RegisterControllers(s);
+            s.AddSingleton<M61Docs>();
+            s.AddScoped<M62GroupMiddleware>();
+            configure?.Invoke(s);
+        })
+        .WithRoutes(r => r.Map(router =>
+        {
+            router.Prefix("api").Middleware<M62GroupMiddleware>().Group(api =>
+            {
+                api.Put("docs/{doc:int}", GeneratedDispatchers.M61DocsController_Update);
+                api.Get("me", GeneratedDispatchers.M61DocsController_Me);
+            });
+            router.Middleware<M62UnregisteredMiddleware>().Group(g => g.Get("/ping", static (_, _) => ValueTask.FromResult(Response.Text("pong"))));
+        }))
+        .Build();
+
+    private static RouteDescription Route(IEnumerable<RouteDescription> routes, string method, string template)
+        => Assert.Single(routes, r => r.Method == method && r.Template == template);
+
+    [Fact]
+    public void AttributeRouteListsUserPolicyBinderBodyAndServices()
+    {
+        // MapRoutes maps every attribute route in this assembly; describe them without Build's service check.
+        var router = new RadixRouter();
+        GeneratedRouteRegistry.MapRoutes(router);
+        var services = new ServiceCollection();
+        GeneratedRouteRegistry.RegisterControllers(services);
+        services.AddSingleton<M61Docs>();
+        var routes = RouteListing.Describe(router.Endpoints, services.ToList());
+
+        var update = Route(routes, "PUT", "/m61/docs/{doc:int}");
+        Assert.True(update.IsGenerated);
+        Assert.Equal("M61DocsController.Update", update.Handler);
+        Assert.Equal(RouteUserRequirement.Required, update.User);
+
+        var attribute = Assert.Single(update.Middleware);
+        Assert.Equal((RouteMiddlewareStage.Attribute, typeof(M61Authenticate)), (attribute.Stage, attribute.Type));
+        Assert.Equal(ServiceLifetime.Scoped, attribute.Registration!.Lifetime);
+
+        var policy = Assert.Single(update.Policies);
+        Assert.Equal(("update", "doc"), (policy.Ability, policy.Resource));
+        Assert.Equal(typeof(IResourcePolicy<M61User, M61Doc>), policy.Policy.ServiceType);
+        Assert.Equal(typeof(M61DocPolicy), policy.Policy.ImplementationType);
+        Assert.Equal(ServiceLifetime.Transient, policy.Policy.Lifetime);
+
+        Assert.Equal(["form", "doc", "docs"], update.Parameters.Select(static p => p.Name));
+        var body = update.Body!;
+        Assert.Equal((typeof(M61Form), true), (body.Type, body.IsFormRequest));
+        var binder = Assert.Single(update.RouteModels);
+        Assert.Equal(("doc", typeof(M61Doc)), (binder.RouteKey, binder.Type));
+        Assert.Equal(typeof(IRouteModelBinder<M61Doc, int>), binder.Service!.ServiceType);
+        Assert.Equal((typeof(M61DocBinder), ServiceLifetime.Transient), (binder.Service.ImplementationType, binder.Service.Lifetime));
+        var store = update.Parameters[2];
+        Assert.Equal(("service", ServiceLifetime.Singleton, typeof(M61Docs)), (store.Source, store.Service!.Lifetime, store.Service.ImplementationType));
+        Assert.Equal((typeof(M61DocsController), ServiceLifetime.Scoped), (update.Controller!.ImplementationType, update.Controller.Lifetime));
+
+        var storeRoute = Route(routes, "POST", "/m61/docs");
+        Assert.Equal(RouteUserRequirement.Required, storeRoute.User);
+        var user = Assert.Single(storeRoute.Parameters, static p => p.Source == "current user");
+        Assert.Equal((typeof(M61User), false), (user.Type, user.IsNullable));
+        Assert.Equal(RouteUserRequirement.Optional, Route(routes, "GET", "/m61/me").User);
+
+        var text = RouteListing.Format([update]);
+        Assert.Contains("PUT /m61/docs/{doc:int}  ->  M61DocsController.Update", text);
+        Assert.Contains("  middleware  M61Authenticate  attribute  scoped", text);
+        Assert.Contains("  user        required: M61User (401 if no middleware called SetUser)", text);
+        // A 403 traces to the class: the ability, the resource, the policy interface and what serves it.
+        Assert.Contains("  can         \"update\" on doc (M61Doc)  IResourcePolicy<M61User, M61Doc>  -> transient M61DocPolicy", text);
+        Assert.Contains("form  body, IFormRequest  M61Form", text);
+        Assert.Contains("doc   route model {doc}   M61Doc   via IRouteModelBinder<M61Doc, int>  -> transient M61DocBinder", text);
+        Assert.Contains("docs  service             M61Docs  singleton", text);
+        Assert.Contains("  controller  M61DocsController  scoped", text);
+    }
+
+    [Fact]
+    public void ExplicitGroupedRouteListsMiddlewareInTheOrderItRuns()
+    {
+        using var app = BuildGroupedApp();
+        var routes = app.DescribeRoutes();
+
+        var update = Route(routes, "PUT", "/api/docs/{doc:int}");
+        Assert.Equal("M61DocsController.Update", update.Handler);
+        Assert.Equal(
+            [(RouteMiddlewareStage.Global, typeof(M62GlobalMiddleware)), (RouteMiddlewareStage.Route, typeof(M62GroupMiddleware)), (RouteMiddlewareStage.Attribute, typeof(M61Authenticate))],
+            update.Middleware.Select(static m => (m.Stage, m.Type)));
+        Assert.Single(update.Policies);
+
+        // A hand-written handler: method, template and middleware only.
+        var ping = Route(routes, "GET", "/ping");
+        Assert.False(ping.IsGenerated);
+        Assert.Equal(RouteUserRequirement.Unknown, ping.User);
+        Assert.Empty(ping.Parameters);
+        Assert.StartsWith("lambda in RouteListingM62Tests", ping.Handler);
+
+        var output = new StringWriter();
+        app.WriteRoutes(output);
+        var text = output.ToString();
+        Assert.StartsWith("3 routes.", text);
+        Assert.Contains(
+            """
+            PUT /api/docs/{doc:int}  ->  M61DocsController.Update
+              middleware  M62GlobalMiddleware  global     scoped
+                          M62GroupMiddleware   route      scoped
+                          M61Authenticate      attribute  scoped
+            """.ReplaceLineEndings(), text);
+        Assert.Contains("GET /ping  ->  lambda in RouteListingM62Tests", text);
+        Assert.Contains("(not generated)", text);
+        Assert.Contains("  (hand-written handler: user, [Can] checks, parameters and services are unknown)", text);
+    }
+
+    [Fact]
+    public void PolicyShowsTheConventionOrTheExplicitRegistration()
+    {
+        using var byConvention = BuildGroupedApp();
+        var convention = Assert.Single(Route(byConvention.DescribeRoutes(), "PUT", "/api/docs/{doc:int}").Policies).Policy;
+        Assert.Equal((typeof(M61DocPolicy), ServiceLifetime.Transient, 0), (convention.ImplementationType, convention.Lifetime, convention.OverriddenRegistrations));
+
+        // Registered after RegisterControllers: the container resolves the last registration, a singleton.
+        using var explicitly = BuildGroupedApp(s => s.AddPolicy<M61User, M61Doc, M62SingletonDocPolicy>());
+        var replaced = Assert.Single(Route(explicitly.DescribeRoutes(), "PUT", "/api/docs/{doc:int}").Policies).Policy;
+        Assert.Equal((typeof(M62SingletonDocPolicy), ServiceLifetime.Singleton, 1), (replaced.ImplementationType, replaced.Lifetime, replaced.OverriddenRegistrations));
+        var output = new StringWriter();
+        explicitly.WriteRoutes(output);
+        Assert.Contains("IResourcePolicy<M61User, M61Doc>  -> singleton M62SingletonDocPolicy (replaces 1 earlier registration)", output.ToString());
+
+        // Registered before RegisterControllers: TryAdd keeps it and adds nothing.
+        using var before = Application.Configure()
+            .WithServices(s =>
+            {
+                s.AddPolicy<M61User, M61Doc, M62SingletonDocPolicy>();
+                GeneratedRouteRegistry.RegisterControllers(s);
+                s.AddSingleton<M61Docs>();
+            })
+            .WithRoutes(r => r.Map(router => router.Put("/docs/{doc:int}", GeneratedDispatchers.M61DocsController_Update)))
+            .Build();
+        var kept = Assert.Single(Assert.Single(before.DescribeRoutes()).Policies).Policy;
+        Assert.Equal((typeof(M62SingletonDocPolicy), ServiceLifetime.Singleton, 0), (kept.ImplementationType, kept.Lifetime, kept.OverriddenRegistrations));
+    }
+
+    [Fact]
+    public void MissingRegistrationIsListed()
+    {
+        // Group middleware is resolved per request and not checked by Build(): the listing is where it shows.
+        using var app = BuildGroupedApp();
+        var ping = Route(app.DescribeRoutes(), "GET", "/ping");
+        var missing = Assert.Single(ping.Middleware, static m => m.Type == typeof(M62UnregisteredMiddleware));
+        Assert.False(missing.Registration!.IsRegistered);
+        var output = new StringWriter();
+        app.WriteRoutes(output);
+        Assert.Contains("M62UnregisteredMiddleware  route   NOT REGISTERED", output.ToString());
+
+        // Described without Build's check, a generated route lists each missing service it would resolve.
+        var router = new RadixRouter();
+        router.Put("/docs/{doc:int}", GeneratedDispatchers.M61DocsController_Update);
+        var services = new ServiceCollection();
+        services.AddScoped<M61DocsController>();
+        var update = Assert.Single(RouteListing.Describe(router.Endpoints, services.ToList()));
+        Assert.False(update.Policies[0].Policy.IsRegistered);
+        Assert.False(update.RouteModels.Single().Service!.IsRegistered);
+        Assert.True(update.Controller!.IsRegistered);
+        var text = RouteListing.Format([update]);
+        Assert.Contains("IResourcePolicy<M61User, M61Doc>  NOT REGISTERED", text);
+        Assert.Contains("via IRouteModelBinder<M61Doc, int>  NOT REGISTERED", text);
+    }
+
+    [Fact]
+    public async Task RoutesFlagPrintsAndReturnsWithoutBindingThePort()
+    {
+        Assert.True(Application.IsRouteListingRequested(["--port", "5080", "--routes"]));
+        Assert.False(Application.IsRouteListingRequested(["--port", "5080"]));
+
+        // Hold the port: starting the server would fail to bind it, or keep running until cancelled.
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        await using var app = BuildGroupedApp();
+
+        var run = app.RunAsync(["--routes", "--port", port.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
+        var finished = await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(10)));
+        Assert.Same(run, finished);
+        await run;
+    }
+
+    [Fact]
+    public void GeneratorEmitsListingMetadataOnTheDispatcher()
+    {
+        var (diagnostics, source) = RunGenerator("""
+            public sealed class Note { public int Id { get; set; } }
+            public sealed class Form { public string? Text { get; set; } }
+            public sealed class Notes { }
+            public sealed class Trace : IMiddleware
+            {
+                public ValueTask<Response> HandleAsync(Request request, NextMiddleware next) => next(request);
+            }
+            public sealed class NoteBinder : IRouteModelBinder<Note, int>
+            {
+                public ValueTask<Note?> BindAsync(int key, CancellationToken ct = default) => new((Note?)null);
+            }
+            public sealed class NotePolicy : IResourcePolicy<User, Note>
+            {
+                public PolicyResult Authorize(User user, Note note, string ability) => PolicyResult.Allow();
+            }
+            [Middleware<Trace>]
+            public sealed class NotesController
+            {
+                [Put("/notes/{note:int}")]
+                [Can<User>("update", nameof(note))]
+                public Response Update([FromBody] Form form, Note note, Notes notes, [CurrentUser] User? user) => Response.Text("ok");
+            }
+            """);
+
+        Assert.DoesNotContain(diagnostics, static d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Contains("[global::LaraNet.Core.Routing.RouteAction(typeof(global::NotesController), \"Update\", typeof(global::Trace))]", source);
+        Assert.Contains("[global::LaraNet.Core.Routing.RouteParameter(0, \"form\", typeof(global::Form), \"body\")]", source);
+        Assert.Contains("[global::LaraNet.Core.Routing.RouteParameter(1, \"note\", typeof(global::Note), \"route model\", RouteKey = \"note\", Service = typeof(global::LaraNet.Core.Routing.IRouteModelBinder<global::Note, int>))]", source);
+        Assert.Contains("[global::LaraNet.Core.Routing.RouteParameter(2, \"notes\", typeof(global::Notes), \"service\", Service = typeof(global::Notes))]", source);
+        Assert.Contains("[global::LaraNet.Core.Routing.RouteParameter(3, \"user\", typeof(global::User), \"current user\", IsNullable = true)]", source);
+        Assert.Contains("[global::LaraNet.Core.Routing.RoutePolicy(0, \"update\", \"note\", typeof(global::LaraNet.Core.Auth.IResourcePolicy<global::User, global::Note>))]", source);
+    }
+
+    private const string Prelude = """
+        using System.Threading;
+        using System.Threading.Tasks;
+        using LaraNet.Core.Auth;
+        using LaraNet.Core.Http;
+        using LaraNet.Core.Routing;
+        public sealed class User { }
+
+        """;
+
+    private static (System.Collections.Immutable.ImmutableArray<Diagnostic> Diagnostics, string Source) RunGenerator(string code)
+    {
+        var references = AppDomain.CurrentDomain.GetAssemblies()
+            .Where(static a => !a.IsDynamic && !string.IsNullOrEmpty(a.Location))
+            .Select(static a => MetadataReference.CreateFromFile(a.Location))
+            .Append(MetadataReference.CreateFromFile(typeof(Response).Assembly.Location));
+        var parseOptions = new CSharpParseOptions(LanguageVersion.Latest);
+        var compilation = CSharpCompilation.Create(
+            "M62Listing",
+            [CSharpSyntaxTree.ParseText(Prelude + code, parseOptions)],
+            references,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+
+        var driver = CSharpGeneratorDriver.Create([new RouteDispatcherGenerator().AsSourceGenerator()], parseOptions: parseOptions)
+            .RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
+        var source = string.Concat(driver.GetRunResult().GeneratedTrees.Select(static t => t.ToString()));
+
+        // The generated code, metadata attributes included, must compile.
+        var compileErrors = output.GetDiagnostics().Where(static d => d.Severity == DiagnosticSeverity.Error).ToList();
+        Assert.True(compileErrors.Count == 0, string.Join(Environment.NewLine, compileErrors));
+        return (diagnostics, source);
+    }
+}

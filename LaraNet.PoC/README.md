@@ -241,5 +241,7 @@ dotnet new laranet-api -n MyApi --feed "$PWD/artifacts/packages" --debug:custom-
 
 ## Inspect Roslyn-Generated Code
 
+To see what the generated code does for each route (middleware order, user requirement, `[Can]` checks, binders and the registered class and lifetime of each service) without reading it, run an application with `--routes`, for example `dotnet run -c Release --project samples/IssueTracker.LaraNet -- --routes`. See "Listing routes" in `src/LaraNet.Core/README.md`.
+
 After building `PoC.App`, inspect the compile-time generated dispatchers and route registry at:
 `src/PoC.App/obj/Generated/LaraNet.Generators/LaraNet.Generators.RouteDispatcherGenerator/GeneratedRouteRegistry.g.cs`

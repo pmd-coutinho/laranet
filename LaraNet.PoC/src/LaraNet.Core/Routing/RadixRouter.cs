@@ -85,7 +85,7 @@ public sealed class RadixRouter : IRouter
         => new(this, prefix, []);
 
     public RouteGroupBuilder Middleware<TMiddleware>() where TMiddleware : class, IMiddleware
-        => new(this, string.Empty, [static sp => sp.GetRequiredService<TMiddleware>()]);
+        => new(this, string.Empty, [MiddlewareFactory.For<TMiddleware>()]);
 
     private RadixTree? GetTreeFast(string method)
     {

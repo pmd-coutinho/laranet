@@ -7,5 +7,5 @@ var app = Application.Configure()
     .WithRoutes(routes => routes.Map(GeneratedRouteRegistry.MapRoutes))
     .Build();
 
-// Pass --port 5080 to override the default.
+// Pass --port 5080 to override the default. --routes lists every route and exits.
 await app.RunAsync(args, defaultPort: 8080);

@@ -19,12 +19,23 @@ public sealed class Application : IAsyncDisposable, IDisposable
     public IHttpKernel Kernel { get; }
     public AppConfig Config { get; }
 
-    internal Application(IServiceProvider services, IRouter router, IHttpKernel kernel, AppConfig config)
+    private readonly IReadOnlyList<ServiceDescriptor> _registrations;
+    private readonly Func<IServiceProvider, IMiddleware>[] _globalMiddleware;
+
+    internal Application(
+        IServiceProvider services,
+        IRouter router,
+        IHttpKernel kernel,
+        AppConfig config,
+        IReadOnlyList<ServiceDescriptor> registrations,
+        Func<IServiceProvider, IMiddleware>[] globalMiddleware)
     {
         Services = services;
         Router = router;
         Kernel = kernel;
         Config = config;
+        _registrations = registrations;
+        _globalMiddleware = globalMiddleware;
     }
 
     public static ApplicationBuilder Configure() => new();
@@ -35,9 +46,41 @@ public sealed class Application : IAsyncDisposable, IDisposable
     /// <summary>
     /// Runs on the port given as <c>--port 5080</c> or <c>--port=5080</c> in <paramref name="args"/>, or on
     /// <paramref name="defaultPort"/>. Other arguments are ignored. An invalid port throws <see cref="ArgumentException"/>.
+    /// With <c>--routes</c>, writes the route listing (<see cref="WriteRoutes"/>) to standard output and returns
+    /// without starting the server or any worker.
     /// </summary>
     public Task RunAsync(string[] args, int defaultPort = 8080, CancellationToken ct = default)
-        => RunAsync(ParsePort(args, defaultPort), ct);
+    {
+        if (IsRouteListingRequested(args))
+        {
+            WriteRoutes(Console.Out);
+            return Task.CompletedTask;
+        }
+        return RunAsync(ParsePort(args, defaultPort), ct);
+    }
+
+    /// <summary>True when <paramref name="args"/> contains <c>--routes</c>.</summary>
+    public static bool IsRouteListingRequested(string[] args)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        return Array.IndexOf(args, "--routes") >= 0;
+    }
+
+    /// <summary>
+    /// Describes every mapped route: method, template, action, middleware in the order it runs, whether it needs a user,
+    /// its <c>[Can]</c> checks, its parameters and the class and lifetime registered for each service it resolves.
+    /// Uses reflection over the metadata the source generator emits; call it from tooling, not per request.
+    /// </summary>
+    public IReadOnlyList<RouteDescription> DescribeRoutes()
+        => RouteListing.Describe(Router.Endpoints, _registrations, Services, _globalMiddleware);
+
+    /// <summary>Writes <see cref="DescribeRoutes"/> as plain text, one block per route.</summary>
+    public void WriteRoutes(TextWriter output)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        output.Write(RouteListing.Format(DescribeRoutes()));
+        output.Flush();
+    }
 
     /// <summary>Reads <c>--port N</c> or <c>--port=N</c> from command-line arguments.</summary>
     public static int ParsePort(string[] args, int defaultPort = 8080)
@@ -170,8 +213,9 @@ public sealed class ApplicationBuilder
         RouteBindingValidator.ValidateServices(router.Endpoints, serviceProvider);
         RouteBindingValidator.ValidateAuthentication(router.Endpoints, hasGlobalMiddleware: _globalMiddlewares.Count > 0);
 
-        var kernel = new HttpKernel(serviceProvider, router, _globalMiddlewares.ToArray());
-        return new Application(serviceProvider, router, kernel, config);
+        var globalMiddlewares = _globalMiddlewares.ToArray();
+        var kernel = new HttpKernel(serviceProvider, router, globalMiddlewares);
+        return new Application(serviceProvider, router, kernel, config, services.ToArray(), globalMiddlewares);
     }
 }
 
@@ -197,14 +241,14 @@ public sealed class MiddlewareRegistry(
     public MiddlewareRegistry Use<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TMiddleware>() where TMiddleware : class, IMiddleware
     {
         serviceConfigurators.Add(static s => s.AddScoped<TMiddleware>());
-        globalMiddlewares.Add(static sp => sp.GetRequiredService<TMiddleware>());
+        globalMiddlewares.Add(MiddlewareFactory.For<TMiddleware>());
         return this;
     }
 
     public MiddlewareRegistry UseSingleton<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TMiddleware>() where TMiddleware : class, IMiddleware
     {
         serviceConfigurators.Add(static s => s.AddSingleton<TMiddleware>());
-        globalMiddlewares.Add(static sp => sp.GetRequiredService<TMiddleware>());
+        globalMiddlewares.Add(MiddlewareFactory.For<TMiddleware>());
         return this;
     }
 }

@@ -92,4 +92,5 @@ if (enableWorker && !string.IsNullOrWhiteSpace(connectionString))
 }
 
 await using var app = builder.Build();
-await app.RunAsync(port);
+// --routes prints the route listing and exits; --port was read above (ParsePort accepts the same forms).
+await app.RunAsync(args, defaultPort: port);
