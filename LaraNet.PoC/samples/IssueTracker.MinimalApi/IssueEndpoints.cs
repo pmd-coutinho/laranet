@@ -23,9 +23,14 @@ public static class IssueEndpoints
         => builder.WithMetadata(new AcceptsMetadata([]));
 
     private static Results<Ok<IssueList>, UnprocessableEntity<ValidationErrors>> List(
-        string? status, string? limit, IIssueStore store)
+        HttpRequest request, IIssueStore store)
     {
-        var errors = IssueRules.ValidateListQuery(status, limit, out var parsedLimit);
+        // Scalar binding joins values and drops empty entries. Keep multiplicity for the contract.
+        var statuses = request.Query["status"];
+        var limits = request.Query["limit"];
+        var status = statuses.Count == 1 ? statuses[0] : null;
+        var limit = limits.Count > 1 ? string.Empty : limits.FirstOrDefault();
+        var errors = IssueRules.ValidateListQuery(status, limit, out var parsedLimit, statuses.Count > 1);
         if (errors is not null)
             return TypedResults.UnprocessableEntity(new ValidationErrors(errors));
 

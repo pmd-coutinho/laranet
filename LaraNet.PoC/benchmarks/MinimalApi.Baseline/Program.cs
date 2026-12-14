@@ -73,6 +73,7 @@ if (!string.IsNullOrWhiteSpace(connectionString))
     builder.Services.AddPublishingData(connectionString, maxPoolSize);
     if (enableWorker)
     {
+        MixedWorkload.Configure(builder.Services);
         builder.Services.Replace(ServiceDescriptor.Singleton(new NotificationWorkerOptions
         {
             PollInterval = TimeSpan.FromMilliseconds(workerPollMs)
@@ -97,7 +98,7 @@ app.MapGet("/health", () => Results.Text("OK", "text/plain; charset=utf-8"));
 // Runtime GC / allocation diagnostics endpoint for benchmark harness
 app.MapGet("/_diagnostics/gc", () =>
 {
-    var payload = $"{{\"totalAllocatedBytes\":{GC.GetTotalAllocatedBytes(precise: true)},\"gen0\":{GC.CollectionCount(0)},\"gen1\":{GC.CollectionCount(1)},\"gen2\":{GC.CollectionCount(2)},\"pauseTicks\":{GC.GetTotalPauseDuration().Ticks},\"heapBytes\":{GC.GetTotalMemory(false)},\"threadCount\":{ThreadPool.ThreadCount},\"pendingWorkItems\":{ThreadPool.PendingWorkItemCount}}}";
+    var payload = MixedWorkload.GcSnapshot();
     return Results.Text(payload, "application/json; charset=utf-8");
 });
 

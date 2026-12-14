@@ -102,6 +102,18 @@ expect("status= -> 422", call("GET", "/issues?status="), 422, errors=status_err)
 expect("limit=+5 -> 422", call("GET", "/issues?limit=%2B5"), 422, errors=limit_err)
 expect("limit=-5 -> 422", call("GET", "/issues?limit=-5"), 422, errors=limit_err)
 expect("status=open&status=closed -> 422", call("GET", "/issues?status=open&status=closed"), 422, errors=status_err)
+# Exact bytes matter for deterministic errors. Validation errors precede parse errors.
+for query, expected in [
+    ("limit=5%00", limit_err),
+    ("limit=1&limit=", limit_err),
+    ("limit=&limit=1", limit_err),
+    ("status=open&status=", status_err),
+    ("status=open&status=closed&limit=0", {**limit_err, **status_err}),
+    ("status=open&status=closed&limit=abc", {**status_err, **limit_err}),
+    ("status=bad&limit=abc", {**status_err, **limit_err}),
+]:
+    expect(query, call("GET", "/issues?" + query), 422,
+           body=json.dumps({"errors": expected}, separators=(",", ":")))
 expect("limit=100 ok", call("GET", "/issues?limit=100"), 200)
 
 # Show

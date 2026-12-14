@@ -83,6 +83,7 @@ if (enableWorker && !string.IsNullOrWhiteSpace(connectionString))
     builder
         .WithServices(services =>
         {
+            MixedWorkload.Configure(services);
             services.Replace(ServiceDescriptor.Singleton(new NotificationWorkerOptions
             {
                 PollInterval = TimeSpan.FromMilliseconds(workerPollMs)
@@ -93,4 +94,7 @@ if (enableWorker && !string.IsNullOrWhiteSpace(connectionString))
 
 await using var app = builder.Build(args);
 // --routes prints the route listing and exits; --port was read above (ParsePort accepts the same forms).
-await app.RunAsync(args, defaultPort: port);
+if (args.Contains("--aspnet-host") && !Application.IsRouteListingRequested(args) && app.ValidationErrors.Count == 0)
+    await AspNetHost.RunAsync(app, Application.ParsePort(args, port));
+else
+    await app.RunAsync(args, defaultPort: port);

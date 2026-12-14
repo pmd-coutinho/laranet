@@ -43,10 +43,29 @@ public sealed record M62RequiredQuery(string Term, int? Page) : IFormRequest
 }
 
 // A required settable property is bound through the object initializer (CS9035 otherwise).
-public sealed class M62RequiredSetQuery
+public class M62PublicQueryBase
+{
+    public string Scope { get; set; } = "local";
+}
+
+public sealed class M62RequiredSetQuery : M62PublicQueryBase
 {
     public required string? Name { get; set; }
+    internal new string Scope { get; set; } = "local";
+    internal bool Hidden { get; set; }
+    public bool Archived { get; internal set; }
     public int? Page { get; set; }
+}
+
+public sealed class M62NormalizedQuery(string? sort) : IFormRequest
+{
+    public string Sort { get; } = sort!;
+    public string Term { get; set; } = null!;
+    public Dictionary<string, string[]>? Validate()
+    {
+        Term = Term switch { null => "default", "" => null!, _ => Term };
+        return null;
+    }
 }
 
 public sealed class M62ReviewController
@@ -59,6 +78,12 @@ public sealed class M62ReviewController
 
     [Get("/m62r/required-set")]
     public Response RequiredSet([FromQuery] M62RequiredSetQuery query) => Response.Text($"{query.Name ?? "-"}|{query.Page}");
+
+    [Get("/m62r/normalize")]
+    public Response Normalize([FromQuery] M62NormalizedQuery query) => Response.Text($"{query.Term}|{query.Sort}");
+
+    [Get("/m62r/public")]
+    public Response Public([FromQuery] M62RequiredSetQuery query) => Response.Text($"{query.Scope}|{query.Archived}|{query.Hidden}");
 
     [Get("/m62r/alloc")]
     public Response Alloc([FromQuery] M62Alloc query) => query.Page == 2 ? Ok : Response.Text("unexpected");
@@ -74,6 +99,8 @@ public sealed class QueryBindingReviewM62Tests(ITestOutputHelper output)
         })
         .WithRoutes(r => r.Map(router =>
         {
+            router.Get("/m62r/normalize", GeneratedDispatchers.M62ReviewController_Normalize);
+            router.Get("/m62r/public", GeneratedDispatchers.M62ReviewController_Public);
             router.Get("/m62r/required", GeneratedDispatchers.M62ReviewController_Required);
             router.Get("/m62r/required-set", GeneratedDispatchers.M62ReviewController_RequiredSet);
             router.Get("/m62/kinds", GeneratedDispatchers.M62QueryController_Kinds);
@@ -131,6 +158,23 @@ public sealed class QueryBindingReviewM62Tests(ITestOutputHelper output)
         Assert.Equal((422, """{"errors":{"page":["The page may not be negative."]}}"""), await Get(app, "/m62r/required", "?page=-1&term=t&sort=s"));
 
         Assert.Equal(before + 3, Volatile.Read(ref M62RequiredQuery.Validated));
+    }
+
+    [Fact]
+    public async Task QueryCannotSetNonPublicPropertiesOrSetters()
+    {
+        await using var app = BuildApp();
+        Assert.Equal((200, "local|False|False"), await Get(app, "/m62r/public", "?scope=remote&archived=true&hidden=true"));
+    }
+
+    [Theory]
+    [InlineData("?sort=new", 200, "default|new")]
+    [InlineData("?sort=new&term=", 422, """{"errors":{"term":["The term field is required."]}}""")]
+    [InlineData("?term=x", 422, """{"errors":{"sort":["The sort field is required."]}}""")]
+    public async Task RequiredQueryChecksFinalValues(string query, int status, string body)
+    {
+        await using var app = BuildApp();
+        Assert.Equal((status, body), await Get(app, "/m62r/normalize", query));
     }
 
     // Review #3: a required { get; set; } property generated CS9035.
@@ -241,15 +285,14 @@ public sealed class QueryBindingReviewM62Tests(ITestOutputHelper output)
             """);
 
         Assert.Empty(diagnostics);
-        Assert.Contains("if (p0m0 is null || p0.Sort is null)", source);
-        Assert.Contains("var p0Missing = global::LaraNet.Core.Http.QueryBinding.CollectErrors(p0, p0Errors);", source);
-        // With no required entry to add, Validate()'s errors are merged and sent without the extra copy.
-        Assert.Contains("if (global::LaraNet.Core.Http.QueryBinding.Validate(p0, p0Errors) is { } p0Invalid) return new ValueTask<Response>(p0Invalid);", source);
-        Assert.Contains("""if (p0m0 is null) global::LaraNet.Core.Http.QueryBinding.AddError(ref p0Missing, "term", "The term field is required.");""", source);
+        Assert.Contains("if (p0.Term is null || p0.Sort is null)", source);
+        Assert.Contains("var p0Missing = global::LaraNet.Core.Http.QueryBinding.ValidateAndMerge(p0, p0Errors);", source);
+
+        Assert.Contains("""if (p0.Term is null) global::LaraNet.Core.Http.QueryBinding.AddError(ref p0Missing, "term", "The term field is required.");""", source);
         Assert.Contains("""if (p0.Sort is null) global::LaraNet.Core.Http.QueryBinding.AddError(ref p0Missing, "sort", "The sort field is required.");""", source);
-        Assert.Contains("return new ValueTask<Response>(global::LaraNet.Core.Http.QueryBinding.Failed(p0Missing!));", source);
+        Assert.Contains("return new ValueTask<Response>(global::LaraNet.Core.Http.QueryBinding.Failed(p0Missing));", source);
         // Without IFormRequest there is no check: only C_A's dispatcher has one.
-        Assert.Single(source.Split("CollectErrors(").Skip(1));
+        Assert.Single(source.Split("ValidateAndMerge(").Skip(1));
     }
 
     [Fact]

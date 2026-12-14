@@ -1,0 +1,38 @@
+=== LaraNet PoC Sustained Load Benchmark ===
+Suite: issues | Order: Minimal API Issue Tracker -> LaraNet Issue Tracker
+Concurrency: 64 | Warmup: 3s | Duration: 8s per scenario
+
+--- Starting Minimal API Issue Tracker on port 18081 ---
+  Minimal API Issue Tracker passed all response checks.
+  Running M6 1 (list issues 200) (warmup 3s + load 8s)... 93,913 req/s | P99=2.13ms | 3,824 B/req | GC=38/0/0 | GC pause=64.41ms | err=0
+  Running M6 2 (show issue 200) (warmup 3s + load 8s)... 113,939 req/s | P99=2.21ms | 2,991 B/req | GC=36/0/0 | GC pause=55.47ms | err=0
+  Running M6 3 (invalid create 422) (warmup 3s + load 8s)... 106,876 req/s | P99=2.26ms | 6,848 B/req | GC=77/0/0 | GC pause=116.80ms | err=0
+  Running M6 4 (non-owner update 403) (warmup 3s + load 8s)... 105,964 req/s | P99=2.18ms | 6,638 B/req | GC=74/0/0 | GC pause=105.99ms | err=0
+  Running M6 5 (owner update 200) (warmup 3s + load 8s)... 105,215 req/s | P99=2.14ms | 6,670 B/req | GC=74/1/0 | GC pause=115.08ms | err=0
+  Running M6 6 (create issue 201) (warmup 3s + load 8s)... 102,257 req/s | P99=2.12ms | 6,653 B/req | GC=6/3/2 | GC pause=269.04ms | err=0
+--- Starting LaraNet Issue Tracker on port 18080 ---
+LaraNet listening on all interfaces, port 18080: http://localhost:18080 (Press Ctrl+C to stop)
+  LaraNet Issue Tracker passed all response checks.
+  Running M6 1 (list issues 200) (warmup 3s + load 8s)... 98,242 req/s | P99=2.03ms | 1,184 B/req | GC=12/0/0 | GC pause=16.93ms | err=0
+  Running M6 2 (show issue 200) (warmup 3s + load 8s)... 117,267 req/s | P99=2.05ms | 583 B/req | GC=7/0/0 | GC pause=10.19ms | err=0
+  Running M6 3 (invalid create 422) (warmup 3s + load 8s)... 112,122 req/s | P99=2.21ms | 1,176 B/req | GC=14/0/0 | GC pause=18.51ms | err=0
+  Running M6 4 (non-owner update 403) (warmup 3s + load 8s)... 110,824 req/s | P99=2.16ms | 895 B/req | GC=10/0/0 | GC pause=11.89ms | err=0
+  Running M6 5 (owner update 200) (warmup 3s + load 8s)... 110,532 req/s | P99=2.12ms | 1,159 B/req | GC=13/0/0 | GC pause=20.30ms | err=0
+  Running M6 6 (create issue 201) (warmup 3s + load 8s)... 108,916 req/s | P99=2.13ms | 1,193 B/req | GC=2/2/1 | GC pause=61.13ms | err=0
+
+=== SIDE-BY-SIDE COMPARISON ===
+
+| Scenario | Engine | Req/sec | Lara/Ref | P50 (ms) | P95 (ms) | P99 (ms) | P99 Ratio | Alloc/Req (B) | Alloc Delta | GC (G0/G1/G2) | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|
+| M6 1 (list issues 200) | Minimal API | 93,913 | baseline | 0.59 | 1.75 | 2.13 | baseline | 3,824 | baseline | 38/0/0 | 0 |
+| M6 1 (list issues 200) | **LaraNet** | **98,242** | **104.6%** | 0.57 | 1.66 | 2.03 | 0.954x | 1,184 | -2640 B (-69.0%) | 12/0/0 | 0 |
+| M6 2 (show issue 200) | Minimal API | 113,939 | baseline | 0.51 | 0.81 | 2.21 | baseline | 2,991 | baseline | 36/0/0 | 0 |
+| M6 2 (show issue 200) | **LaraNet** | **117,267** | **102.9%** | 0.51 | 0.76 | 2.05 | 0.928x | 583 | -2408 B (-80.5%) | 7/0/0 | 0 |
+| M6 3 (invalid create 422) | Minimal API | 106,876 | baseline | 0.54 | 0.97 | 2.26 | baseline | 6,848 | baseline | 77/0/0 | 0 |
+| M6 3 (invalid create 422) | **LaraNet** | **112,122** | **104.9%** | 0.52 | 0.84 | 2.21 | 0.979x | 1,176 | -5672 B (-82.8%) | 14/0/0 | 0 |
+| M6 4 (non-owner update 403) | Minimal API | 105,964 | baseline | 0.55 | 1.06 | 2.18 | baseline | 6,638 | baseline | 74/0/0 | 0 |
+| M6 4 (non-owner update 403) | **LaraNet** | **110,824** | **104.6%** | 0.53 | 0.89 | 2.16 | 0.990x | 895 | -5744 B (-86.5%) | 10/0/0 | 0 |
+| M6 5 (owner update 200) | Minimal API | 105,215 | baseline | 0.55 | 1.21 | 2.14 | baseline | 6,670 | baseline | 74/1/0 | 0 |
+| M6 5 (owner update 200) | **LaraNet** | **110,532** | **105.1%** | 0.53 | 0.92 | 2.12 | 0.993x | 1,159 | -5512 B (-82.6%) | 13/0/0 | 0 |
+| M6 6 (create issue 201) | Minimal API | 102,257 | baseline | 0.56 | 0.95 | 2.12 | baseline | 6,653 | baseline | 6/3/2 | 0 |
+| M6 6 (create issue 201) | **LaraNet** | **108,916** | **106.5%** | 0.53 | 0.99 | 2.13 | 1.004x | 1,193 | -5460 B (-82.1%) | 2/2/1 | 0 |

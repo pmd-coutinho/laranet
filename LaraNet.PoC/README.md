@@ -239,6 +239,22 @@ dotnet new install artifacts/packages/LaraNet.Templates.0.4.0-local.nupkg --debu
 dotnet new laranet-api -n MyApi --feed "$PWD/artifacts/packages" --debug:custom-hive /tmp/laranet-hive
 ```
 
+## M7 mixed workload and hosting experiment
+
+The [pilot decision](docs/decisions/2026-12-14-m7-pilot.md) compares raw Kestrel, the same publishing app under ASP.NET Core, and Minimal API. `PoC.App` retains raw hosting by default. Pass `--aspnet-host` to try the adapter with the same application options. For example, `dotnet run -c Release --project src/PoC.App -- --aspnet-host --port 8080` runs the in-memory sample. Both hosts listen on all interfaces. Use a trusted network.
+
+For the benchmark, build the Release solution first. The runner needs PostgreSQL, a role that can create schemas, port 18083 and POSIX signals. It creates and drops its own isolated schemas. The benchmark-only receiver adds a 5 ms delay and persists event IDs in PostgreSQL. The 30-minute runs induce one full collection per minute to measure retained memory. They end by holding a delivery and a read through shutdown and checking recovery. Each run takes about 31 minutes including warmup and lease expiry.
+
+```bash
+export M7_OUTPUT="$PWD/artifacts/m7"
+scripts/run-m7.sh pairs
+M7_PAIR_SECONDS=90 M7_OUTPUT="$PWD/artifacts/m7/retest" scripts/run-m7.sh pairs
+scripts/run-m7.sh soak
+scripts/run-m7.sh adapter
+python3 benchmarks/summarize_mixed.py "$M7_OUTPUT"
+python3 benchmarks/summarize_mixed.py "$M7_OUTPUT/retest"
+```
+
 ## Inspect Roslyn-Generated Code
 
 To see what the generated code does for each route (middleware order, user requirement, `[Can]` checks, binders and the registered class and lifetime of each service) without reading it, run an application with `--routes`, for example `dotnet run -c Release --project samples/IssueTracker.LaraNet -- --routes`. See "Listing routes" in `src/LaraNet.Core/README.md`.

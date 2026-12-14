@@ -13,6 +13,12 @@ using PoC.Data;
 CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
 CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.InvariantCulture;
 
+if (args is ["--mixed", ..])
+{
+    await MixedRun.RunAsync(args, CancelBlockedLookupAsync);
+    return;
+}
+
 var options = RunnerOptions.Parse(args);
 var issues = options.Suite == "issues";
 var minimal = issues
@@ -364,6 +370,7 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
     psi.Environment.Remove("LARANET_DATA_MODE");
     psi.Environment["LARANET_AUTH_SIGNING_KEY"] = PolicyTokens.SigningKey;
     psi.Environment.Remove("LARANET_ENABLE_WORKER");
+    psi.Environment.Remove("LARANET_MIXED_BENCHMARK");
     psi.Environment.Remove("LARANET_WORKER_POLL_MS");
     if (options.Suite == "issues")
         psi.Environment["ISSUES_BENCH_DIAGNOSTICS"] = "1";
@@ -1564,6 +1571,33 @@ static async Task ValidatePolicyBehaviorAsync(
     await Task.WhenAll(tasks);
 }
 
+static async Task CancelBlockedLookupAsync(HttpClient client, string label, string connectionString)
+{
+    await using (var lockConn = new NpgsqlConnection(connectionString))
+    {
+        await lockConn.OpenAsync();
+        await using var tx = await lockConn.BeginTransactionAsync();
+        await using (var lockCmd = new NpgsqlCommand("LOCK TABLE posts IN ACCESS EXCLUSIVE MODE;", lockConn, tx))
+        {
+            await lockCmd.ExecuteNonQueryAsync();
+        }
+
+        using var cancelCts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var lookup = client.GetAsync("/api/v1/posts/hello-laranet", cancelCts.Token);
+        await PostDatabaseInitializer.WaitForPostReaderAsync(tx, blocked: true);
+        cancelCts.Cancel();
+        try
+        {
+            using var response = await lookup;
+            throw new InvalidOperationException($"{label}: in-flight lookup returned {response.StatusCode} after cancellation.");
+        }
+        catch (OperationCanceledException) when (cancelCts.IsCancellationRequested) { }
+
+        await PostDatabaseInitializer.WaitForPostReaderAsync(tx, blocked: false);
+        await tx.RollbackAsync();
+    }
+}
+
 static async Task ValidateDatabaseBehaviorAsync(HttpClient client, string label, string connectionString)
 {
     // 1. Seeded lookup hit -> 200 OK
@@ -1645,29 +1679,7 @@ static async Task ValidateDatabaseBehaviorAsync(HttpClient client, string label,
     }
 
     // 5. Cancel an in-flight lookup while stalled on a table lock and verify subsequent requests acquire connections
-    await using (var lockConn = new NpgsqlConnection(connectionString))
-    {
-        await lockConn.OpenAsync();
-        await using var tx = await lockConn.BeginTransactionAsync();
-        await using (var lockCmd = new NpgsqlCommand("LOCK TABLE posts IN ACCESS EXCLUSIVE MODE;", lockConn, tx))
-        {
-            await lockCmd.ExecuteNonQueryAsync();
-        }
-
-        using var cancelCts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        var lookup = client.GetAsync("/api/v1/posts/hello-laranet", cancelCts.Token);
-        await PostDatabaseInitializer.WaitForPostReaderAsync(tx, blocked: true);
-        cancelCts.Cancel();
-        try
-        {
-            using var response = await lookup;
-            throw new InvalidOperationException($"{label}: in-flight lookup returned {response.StatusCode} after cancellation.");
-        }
-        catch (OperationCanceledException) when (cancelCts.IsCancellationRequested) { }
-
-        await PostDatabaseInitializer.WaitForPostReaderAsync(tx, blocked: false);
-        await tx.RollbackAsync();
-    }
+    await CancelBlockedLookupAsync(client, label, connectionString);
 
     var recoveryTasks = Enumerable.Range(0, 10).Select(async _ =>
     {

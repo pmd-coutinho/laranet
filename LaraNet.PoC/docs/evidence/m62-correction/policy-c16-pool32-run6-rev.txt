@@ -1,0 +1,44 @@
+=== LaraNet PoC Sustained Load Benchmark ===
+Suite: policy | Order: Minimal API Baseline -> LaraNet PoC | DB Pool: 32
+Concurrency: 16 | Warmup: 3s | Duration: 8s per scenario
+
+--- Starting Minimal API Baseline on port 18081 ---
+Minimal API Baseline running on http://localhost:18081
+  Minimal API Baseline passed all response checks.
+  Running M4 1 (owner draft edit 200) (warmup 3s + load 8s)... 16,578 req/s | P99=2.20ms | 30,254 B/req | GC=54/0/0 | GC pause=96.97ms | err=0 | cmd=0.61ms (2.00 cmd/req) | wait=0.00ms
+  Running M4 2 (other author denied 403) (warmup 3s + load 8s)... 33,848 req/s | P99=1.39ms | 15,213 B/req | GC=55/0/0 | GC pause=98.73ms | err=0 | cmd=0.21ms (1.00 cmd/req) | wait=0.00ms
+  Running M4 3 (anonymous denied 401) (warmup 3s + load 8s)... 93,734 req/s | P99=1.03ms | 858 B/req | GC=9/0/0 | GC pause=16.48ms | err=0 | cmd=0.00ms (0.00 cmd/req) | wait=0.00ms
+  Running M4 4 (missing post 404) (warmup 3s + load 8s)... 35,274 req/s | P99=1.29ms | 14,888 B/req | GC=56/0/0 | GC pause=96.58ms | err=0 | cmd=0.20ms (1.00 cmd/req) | wait=0.00ms
+--- Starting LaraNet PoC on port 18080 ---
+LaraNet listening on all interfaces, port 18080: http://localhost:18080 (Press Ctrl+C to stop)
+  LaraNet PoC passed all response checks.
+  Running M4 1 (owner draft edit 200) (warmup 3s + load 8s)... 16,570 req/s | P99=2.15ms | 29,945 B/req | GC=53/0/0 | GC pause=88.59ms | err=0 | cmd=0.62ms (2.00 cmd/req) | wait=0.00ms
+  Running M4 2 (other author denied 403) (warmup 3s + load 8s)... 34,900 req/s | P99=1.26ms | 14,727 B/req | GC=55/0/0 | GC pause=86.44ms | err=0 | cmd=0.20ms (1.00 cmd/req) | wait=0.00ms
+  Running M4 3 (anonymous denied 401) (warmup 3s + load 8s)... 95,999 req/s | P99=0.94ms | 538 B/req | GC=5/0/0 | GC pause=7.81ms | err=0 | cmd=0.00ms (0.00 cmd/req) | wait=0.00ms
+  Running M4 4 (missing post 404) (warmup 3s + load 8s)... 35,940 req/s | P99=1.22ms | 14,120 B/req | GC=54/0/0 | GC pause=89.77ms | err=0 | cmd=0.19ms (1.00 cmd/req) | wait=0.00ms
+
+=== SIDE-BY-SIDE COMPARISON ===
+
+| Scenario | Engine | Req/sec | Lara/Ref | P50 (ms) | P95 (ms) | P99 (ms) | P99 Ratio | Alloc/Req (B) | Alloc Delta | GC (G0/G1/G2) | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|
+| M4 1 (owner draft edit 200) | Minimal API | 16,578 | baseline | 0.89 | 1.45 | 2.20 | baseline | 30,254 | baseline | 54/0/0 | 0 |
+| M4 1 (owner draft edit 200) | **LaraNet PoC** | **16,570** | **100.0%** | 0.90 | 1.40 | 2.15 | 0.976x | 29,945 | -308 B (-1.0%) | 53/0/0 | 0 |
+| M4 2 (other author denied 403) | Minimal API | 33,848 | baseline | 0.45 | 0.65 | 1.39 | baseline | 15,213 | baseline | 55/0/0 | 0 |
+| M4 2 (other author denied 403) | **LaraNet PoC** | **34,900** | **103.1%** | 0.43 | 0.61 | 1.26 | 0.905x | 14,727 | -486 B (-3.2%) | 55/0/0 | 0 |
+| M4 3 (anonymous denied 401) | Minimal API | 93,734 | baseline | 0.16 | 0.23 | 1.03 | baseline | 858 | baseline | 9/0/0 | 0 |
+| M4 3 (anonymous denied 401) | **LaraNet PoC** | **95,999** | **102.4%** | 0.15 | 0.23 | 0.94 | 0.913x | 538 | -320 B (-37.3%) | 5/0/0 | 0 |
+| M4 4 (missing post 404) | Minimal API | 35,274 | baseline | 0.43 | 0.60 | 1.29 | baseline | 14,888 | baseline | 56/0/0 | 0 |
+| M4 4 (missing post 404) | **LaraNet PoC** | **35,940** | **101.9%** | 0.42 | 0.59 | 1.22 | 0.942x | 14,120 | -767 B (-5.2%) | 54/0/0 | 0 |
+
+=== DATABASE TIMING & POOL BREAKDOWN ===
+
+| Scenario | Engine | Cmds/Req | Mean Req (ms) | Command/Req (ms) | Queue/Req (ms) | Other/Req (ms) | Pool Waits | Timeouts |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| M4 1 (owner draft edit 200) | Minimal API | 2.00 | 0.965 | 0.609 | 0.000 | 0.356 | 0 | 0 |
+| M4 1 (owner draft edit 200) | **LaraNet PoC** | 2.00 | 0.965 | 0.623 | 0.000 | 0.342 | 0 | 0 |
+| M4 2 (other author denied 403) | Minimal API | 1.00 | 0.472 | 0.206 | 0.000 | 0.266 | 0 | 0 |
+| M4 2 (other author denied 403) | **LaraNet PoC** | 1.00 | 0.458 | 0.202 | 0.000 | 0.256 | 0 | 0 |
+| M4 3 (anonymous denied 401) | Minimal API | 0.00 | 0.170 | 0.000 | 0.000 | 0.170 | 0 | 0 |
+| M4 3 (anonymous denied 401) | **LaraNet PoC** | 0.00 | 0.166 | 0.000 | 0.000 | 0.166 | 0 | 0 |
+| M4 4 (missing post 404) | Minimal API | 1.00 | 0.453 | 0.196 | 0.000 | 0.257 | 0 | 0 |
+| M4 4 (missing post 404) | **LaraNet PoC** | 1.00 | 0.445 | 0.193 | 0.000 | 0.252 | 0 | 0 |

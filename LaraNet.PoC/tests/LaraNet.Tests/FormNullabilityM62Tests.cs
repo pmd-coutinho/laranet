@@ -171,6 +171,22 @@ public sealed class M62PrivateHidingForm : M62PublicBaseForm
     private new string? Name { get; set; }
 }
 
+public class M62IgnoredBaseForm : IFormRequest
+{
+    [JsonIgnore] public virtual string Name { get; set; } = null!;
+    public Dictionary<string, string[]>? Validate() => null;
+}
+
+public sealed class M62VisibleOverrideForm : M62IgnoredBaseForm
+{
+    public override string Name { get; set; } = null!;
+}
+
+public sealed class M62HiddenByFieldForm : M62PublicBaseForm
+{
+    public new string? Name;
+}
+
 public sealed class M62ReviewFormsController(M62Calls calls)
 {
     private Response Name(string? name)
@@ -196,6 +212,12 @@ public sealed class M62ReviewFormsController(M62Calls calls)
 
     [Post("/m62/review/public-field")]
     public Response PublicField([FromBody] M62PublicFieldForm form) => Name(form.Name);
+
+    [Post("/m62/review/visible")]
+    public Response Visible([FromBody] M62VisibleOverrideForm form) => Name(form.Name);
+
+    [Post("/m62/review/field-hide")]
+    public Response FieldHide([FromBody] M62HiddenByFieldForm form) => Name(((M62PublicBaseForm)form).Name);
 
     [Post("/m62/review/override")]
     public Response Override([FromBody] M62TightenedOverrideForm form) => Name(form.Name);
@@ -225,6 +247,8 @@ public sealed class FormNullabilityM62Tests
             router.Post("/m62/review/public-field", GeneratedDispatchers.M62ReviewFormsController_PublicField);
             router.Post("/m62/review/two-ctor", GeneratedDispatchers.M62ReviewFormsController_TwoCtor);
             router.Post("/m62/review/private-hide", GeneratedDispatchers.M62ReviewFormsController_PrivateHide);
+            router.Post("/m62/review/visible", GeneratedDispatchers.M62ReviewFormsController_Visible);
+            router.Post("/m62/review/field-hide", GeneratedDispatchers.M62ReviewFormsController_FieldHide);
             router.Post("/m62/review/override", GeneratedDispatchers.M62ReviewFormsController_Override);
             router.Post("/m62/review/hiding", GeneratedDispatchers.M62ReviewFormsController_Hiding);
         }))
@@ -442,6 +466,8 @@ public sealed class FormNullabilityM62Tests
     [InlineData("private-ctor")]
     [InlineData("include-field")]
     [InlineData("private-hide")]
+    [InlineData("visible")]
+    [InlineData("field-hide")]
     [InlineData("override")]
     public async Task MembersJsonSetsWithoutAPublicSetterAreRequiredToo(string route)
     {
@@ -517,11 +543,11 @@ public sealed class FormNullabilityM62Tests
             """);
 
         Assert.Empty(diagnostics);
-        // Base declarations first; the override decides the annotation and keeps the base [JsonPropertyName].
+        // Base declarations first; JSON uses the override’s own attributes.
         Assert.Contains("""
             new string[] { "Tightened", "Renamed", "PrivateSetter", "ByConstructor", "IncludedField", "ReadonlyField" },
             """.Trim(), source);
-        Assert.Contains("""new string?[] { null, "inherited_name", null, null, null, null });""", source);
+        Assert.Contains("""new string?[] { null, null, null, null, null, null });""", source);
     }
 
     [Fact]

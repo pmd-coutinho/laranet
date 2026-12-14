@@ -80,7 +80,7 @@ public sealed partial class RouteDispatcherGenerator
         QueryAssign Assign,
         string DefaultValue,
         bool IsNonNullableString,
-        bool CanRead,
+        string? RequiredProperty,
         string InvalidMessage,
         string RepeatedMessage,
         EquatableArray<string> EnumNames);
@@ -212,14 +212,15 @@ public sealed partial class RouteDispatcherGenerator
         // that they read the same key.
         var properties = new Dictionary<string, IPropertySymbol>(StringComparer.Ordinal);
         var propertyOrder = new List<IPropertySymbol>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         for (var current = type; current is not null && current.SpecialType != SpecialType.System_Object; current = current.BaseType)
         {
-            foreach (var property in current.GetMembers().OfType<IPropertySymbol>())
+            foreach (var member in current.GetMembers())
             {
-                if (property.IsStatic || property.IsIndexer ||
-                    property.DeclaredAccessibility is not (Accessibility.Public or Accessibility.Internal or Accessibility.ProtectedOrInternal))
-                    continue;
-                if (properties.ContainsKey(property.Name))
+                // A hidden base property is unsafe to emit: q.Name could assign a non-public
+                // derived member even though the base declaration has a public setter.
+                if (!seen.Add(member.Name) || member is not IPropertySymbol
+                    { IsStatic: false, IsIndexer: false, DeclaredAccessibility: Accessibility.Public } property)
                     continue;
                 properties[property.Name] = property;
                 propertyOrder.Add(property);
@@ -229,7 +230,7 @@ public sealed partial class RouteDispatcherGenerator
         var valid = true;
         var members = new List<QueryMember>();
         var keys = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        void Add(ISymbol symbol, ITypeSymbol memberType, QueryAssign assign, AttributeData? memberAttr)
+        void Add(ISymbol symbol, ITypeSymbol memberType, QueryAssign assign, AttributeData? memberAttr, IPropertySymbol? propertyToCheck)
         {
             var location = symbol.Locations.FirstOrDefault(static l => l.IsInSource) ?? paramLocation;
             var kind = ClassifyQueryKind(memberType, out var underlying, out var isNullableValue);
@@ -292,8 +293,8 @@ public sealed partial class RouteDispatcherGenerator
                     ? DefaultValueExpression(optional.ExplicitDefaultValue, underlying, kind.Value)
                     : "default",
                 kind == QueryKind.String && memberType.NullableAnnotation != NullableAnnotation.Annotated,
-                symbol is not IPropertySymbol readable ||
-                    readable.GetMethod is { DeclaredAccessibility: Accessibility.Public or Accessibility.Internal or Accessibility.ProtectedOrInternal },
+                propertyToCheck is { Type.SpecialType: SpecialType.System_String, NullableAnnotation: NullableAnnotation.NotAnnotated,
+                    GetMethod.DeclaredAccessibility: Accessibility.Public } ? propertyToCheck.Name : null,
                 invalidMessage ?? DefaultInvalidMessage(kind.Value, key, enumNames),
                 invalidMessage ?? $"The {key} field may only be given once.",
                 enumNames));
@@ -306,7 +307,7 @@ public sealed partial class RouteDispatcherGenerator
                 ? exact
                 : propertyOrder.FirstOrDefault(p => properties.ContainsKey(p.Name) && string.Equals(p.Name, ctorParam.Name, StringComparison.OrdinalIgnoreCase));
             var memberAttr = FindAttribute(ctorParam, FromQueryAttributeName) ?? (matching is null ? null : FindAttribute(matching, FromQueryAttributeName));
-            Add(ctorParam, ctorParam.Type, QueryAssign.Constructor, memberAttr);
+            Add(ctorParam, ctorParam.Type, QueryAssign.Constructor, memberAttr, matching);
             if (matching is not null)
                 properties.Remove(matching.Name);
         }
@@ -316,11 +317,11 @@ public sealed partial class RouteDispatcherGenerator
         {
             if (!properties.ContainsKey(property.Name))
                 continue;
-            if (property.SetMethod is not { DeclaredAccessibility: Accessibility.Public or Accessibility.Internal or Accessibility.ProtectedOrInternal })
+            if (property.SetMethod is not { DeclaredAccessibility: Accessibility.Public })
                 continue;
             // A required property must be set in the object initializer (CS9035), so it is bound like an init one.
             var assign = property.SetMethod.IsInitOnly || property.IsRequired ? QueryAssign.Init : QueryAssign.Set;
-            Add(property, property.Type, assign, FindAttribute(property, FromQueryAttributeName));
+            Add(property, property.Type, assign, FindAttribute(property, FromQueryAttributeName), property);
         }
 
         if (!valid)
@@ -479,41 +480,35 @@ public sealed partial class RouteDispatcherGenerator
             sb.AppendLine($"        if ({errors} is not null) " + returnStatement($"{QueryBindingFqn}.Failed({errors})"));
     }
 
-    /// <summary>
-    /// The non-null guarantee of IFormRequest bodies, for query objects: a non-nullable string member that is still
-    /// null (its key was missing) is a 422 "The {key} field is required.", keyed by the query key, in the same
-    /// response as Validate()'s and the binding errors (those keys first; an existing key keeps its message).
-    /// Returns false, emitting nothing, when the type has no such member. The keys are constants, so the messages are literals: unlike a body, nothing depends
-    /// on runtime serializer options, and LaraNet.Core.Http.FormRequiredMembers is not needed. A constructor or init
-    /// member is tested on the value the binder passed in, a settable property through its getter.
-    /// </summary>
+    // Validate may normalize values or supply defaults. Check the instance the action will receive.
+    // For constructor parameters without a readable property, only the input is observable.
     private static bool EmitQueryRequiredMemberCheck(StringBuilder sb, string localVar, QueryObject query, string errors, Func<string, string> returnStatement)
     {
-        var tests = new List<(string Test, QueryMember Member)>();
+        var tests = new List<(string Value, QueryMember Member)>();
         for (var j = 0; j < query.Members.Length; j++)
         {
             var m = query.Members[j];
-            if (!m.IsNonNullableString || !m.CanRead)
-                continue;
-            tests.Add((m.Assign == QueryAssign.Set ? $"{localVar}.{EscapeIdentifier(m.Name)} is null" : $"{localVar}m{j} is null", m));
+            if (m.RequiredProperty is { } property)
+                tests.Add(($"{localVar}.{EscapeIdentifier(property)}", m));
+            else if (m.IsNonNullableString && m.Assign == QueryAssign.Constructor)
+                tests.Add(($"{localVar}m{j}", m));
         }
         if (tests.Count == 0)
             return false;
 
-        // Validate() runs once on either path. Its errors are copied (CollectErrors) only when a required entry has to
-        // be added; otherwise QueryBinding.Validate sends them, merged with the binding errors, as before.
         var missing = $"{localVar}Missing";
-        sb.AppendLine($"        if ({string.Join(" || ", tests.Select(static t => t.Test))})");
+        sb.AppendLine($"        var {missing} = {QueryBindingFqn}.ValidateAndMerge({localVar}, {errors});");
+        sb.AppendLine($"        if ({string.Join(" || ", tests.Select(static t => t.Value + " is null"))})");
         sb.AppendLine("        {");
-        sb.AppendLine($"            var {missing} = {QueryBindingFqn}.CollectErrors({localVar}, {errors});");
-        foreach (var (test, m) in tests)
+        // Validate may return a shared dictionary. Copy only on the required-error path.
+        sb.AppendLine($"            if ({missing} is not null) {missing} = new({missing}, global::System.StringComparer.Ordinal);");
+        foreach (var (value, m) in tests)
         {
-            sb.AppendLine($"            if ({test}) {QueryBindingFqn}.AddError(ref {missing}, {SymbolDisplay.FormatLiteral(m.Key, true)}, " +
+            sb.AppendLine($"            if ({value} is null) {QueryBindingFqn}.AddError(ref {missing}, {SymbolDisplay.FormatLiteral(m.Key, true)}, " +
                 $"{SymbolDisplay.FormatLiteral($"The {m.Key} field is required.", true)});");
         }
-        sb.AppendLine("            " + returnStatement($"{QueryBindingFqn}.Failed({missing}!)"));
         sb.AppendLine("        }");
-        sb.AppendLine($"        if ({QueryBindingFqn}.Validate({localVar}, {errors}) is {{ }} {localVar}Invalid) {returnStatement($"{localVar}Invalid")}");
+        sb.AppendLine($"        if ({missing} is not null) " + returnStatement($"{QueryBindingFqn}.Failed({missing})"));
         return true;
     }
 

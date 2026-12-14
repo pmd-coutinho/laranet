@@ -11,7 +11,7 @@ namespace LaraNet.Generators;
 /// A public instance property of an IFormRequest body that is a non-nullable reference type and that
 /// System.Text.Json can set. JsonName is the [JsonPropertyName] value, or null to use the naming policy.
 /// </summary>
-internal readonly record struct FormRequiredMember(string ClrName, string? JsonName);
+internal readonly record struct FormRequiredMember(string ClrName, string? JsonName, string? DeclaringType);
 
 internal static class FormRequiredMembers
 {
@@ -56,9 +56,8 @@ internal static class FormRequiredMembers
                 if (member is not (IPropertySymbol or IFieldSymbol) || member.IsStatic || member.IsImplicitlyDeclared ||
                     member is IPropertySymbol { IsIndexer: true } || deciding.ContainsKey(member.Name))
                     continue;
-                // JSON does not see a non-public declaration without [JsonInclude]; it binds the next one of that
-                // name (a `private new` member leaves the public base property in play).
-                if (member.DeclaredAccessibility != Accessibility.Public && !HasAttribute(member, JsonIncludeAttributeFqn))
+                // A plain field or invisible property cannot displace a JSON-bound base property.
+                if ((member is IFieldSymbol || member.DeclaredAccessibility != Accessibility.Public) && !HasAttribute(member, JsonIncludeAttributeFqn))
                     continue;
                 deciding[member.Name] = member;
             }
@@ -74,7 +73,10 @@ internal static class FormRequiredMembers
                 if (!deciding.TryGetValue(member.Name, out var symbol) || !emitted.Add(member.Name))
                     continue;
                 if (IsRequired(symbol, ctorParameters, within))
-                    members.Add(new FormRequiredMember(symbol.Name, JsonPropertyName(symbol)));
+                    members.Add(new FormRequiredMember(symbol.Name, JsonPropertyName(symbol),
+                        chain.TakeWhile(t => !SymbolEqualityComparer.Default.Equals(t, symbol.ContainingType))
+                            .Any(t => t.GetMembers(symbol.Name).Length != 0)
+                            ? symbol.ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) : null));
             }
         }
 
@@ -147,7 +149,7 @@ internal static class FormRequiredMembers
 
     private static string? JsonPropertyName(ISymbol symbol)
     {
-        foreach (var attr in Attributes(symbol))
+        foreach (var attr in symbol.GetAttributes())
         {
             if (attr.AttributeClass?.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) == JsonPropertyNameAttributeFqn &&
                 attr.ConstructorArguments.Length == 1 && attr.ConstructorArguments[0].Value is string name)
@@ -158,7 +160,7 @@ internal static class FormRequiredMembers
 
     private static bool IsIgnored(ISymbol symbol)
     {
-        foreach (var attr in Attributes(symbol))
+        foreach (var attr in symbol.GetAttributes())
         {
             var name = attr.AttributeClass?.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
             if (name == JsonExtensionDataAttributeFqn)
@@ -173,16 +175,7 @@ internal static class FormRequiredMembers
         return false;
     }
 
+    // System.Text.Json reads attributes from the selected declaration, without inheriting them from overrides.
     private static bool HasAttribute(ISymbol symbol, string fqn)
-        => Attributes(symbol).Any(a => a.AttributeClass?.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) == fqn);
-
-    // Reflection reads a property's attributes with inheritance, so an override keeps its base declaration's.
-    private static IEnumerable<AttributeData> Attributes(ISymbol symbol)
-    {
-        for (var current = symbol; current is not null; current = (current as IPropertySymbol)?.OverriddenProperty)
-        {
-            foreach (var attr in current.GetAttributes())
-                yield return attr;
-        }
-    }
+        => symbol.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) == fqn);
 }

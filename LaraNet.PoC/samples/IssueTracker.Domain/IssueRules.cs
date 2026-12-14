@@ -37,19 +37,20 @@ public static class IssueRules
     /// <summary>
     /// Validates the <c>GET /issues</c> query string. A missing value uses the default. Returns errors or null.
     /// </summary>
-    public static Dictionary<string, string[]>? ValidateListQuery(string? status, string? limit, out int parsedLimit)
+    public static Dictionary<string, string[]>? ValidateListQuery(string? status, string? limit, out int parsedLimit, bool repeatedStatus = false)
     {
-        Dictionary<string, string[]>? errors = null;
         parsedLimit = DefaultListLimit;
-        if (status is not null && !IssueStatus.IsValid(status))
+        var invalidLimit = limit is not null && (limit.Contains('\0') ||
+            !int.TryParse(limit, System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out parsedLimit));
+        // Report domain validation before binding errors, then binding errors in declaration order.
+        var errors = ValidateListQuery(status, invalidLimit ? null : parsedLimit);
+        if (repeatedStatus)
             Add(ref errors, "status", StatusInvalid);
-        if (limit is not null && (!int.TryParse(limit, System.Globalization.NumberStyles.None,
-                System.Globalization.CultureInfo.InvariantCulture, out parsedLimit) ||
-            parsedLimit is < 1 or > MaxListLimit))
-        {
-            parsedLimit = DefaultListLimit;
+        if (invalidLimit)
             Add(ref errors, "limit", LimitInvalid);
-        }
+        if (invalidLimit || parsedLimit is < 1 or > MaxListLimit)
+            parsedLimit = DefaultListLimit;
         return errors;
     }
 

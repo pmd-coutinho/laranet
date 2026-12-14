@@ -68,40 +68,25 @@ public static class QueryBinding
     /// Returns null when there is nothing to report.
     /// </summary>
     public static Response? Validate(IFormRequest query, Dictionary<string, string[]>? bindingErrors)
-    {
-        var errors = query.Validate();
-        if (bindingErrors is null)
-            return errors is { Count: > 0 } ? Response.ValidationFailed(errors) : null;
-        if (errors is not { Count: > 0 })
-            return Response.ValidationFailed(bindingErrors);
+        => ValidateAndMerge(query, bindingErrors) is { } errors ? Failed(errors) : null;
 
-        // Copy: Validate() may return a dictionary it keeps.
-        var merged = new Dictionary<string, string[]>(errors, StringComparer.Ordinal);
-        foreach (var (key, messages) in bindingErrors)
-            merged[key] = messages;
-        return Response.ValidationFailed(merged);
-    }
-
-    /// <summary>
-    /// Used by generated dispatchers of a query form with required members: the same merge as
-    /// <see cref="Validate"/> (Validate()'s keys first, a binding error replaces Validate()'s message for its key),
-    /// returned as a dictionary the dispatcher owns and can add to, or null when there is nothing to report.
-    /// </summary>
-    public static Dictionary<string, string[]>? CollectErrors(IFormRequest query, Dictionary<string, string[]>? bindingErrors)
+    /// <summary>Validate once. The result can belong to the validator, so copy it before adding required errors.</summary>
+    public static Dictionary<string, string[]>? ValidateAndMerge(IFormRequest query, Dictionary<string, string[]>? bindingErrors)
     {
         var errors = query.Validate();
         if (errors is not { Count: > 0 })
             return bindingErrors;
-
-        // Copy: Validate() may return a dictionary it keeps.
+        if (bindingErrors is null)
+            return errors;
         var merged = new Dictionary<string, string[]>(errors, StringComparer.Ordinal);
-        if (bindingErrors is not null)
-        {
-            foreach (var (key, messages) in bindingErrors)
-                merged[key] = messages;
-        }
+        foreach (var (key, messages) in bindingErrors)
+            merged[key] = messages;
         return merged;
     }
+
+    /// <summary>Compatibility for earlier dispatchers that append required errors directly.</summary>
+    public static Dictionary<string, string[]>? CollectErrors(IFormRequest query, Dictionary<string, string[]>? bindingErrors)
+        => ValidateAndMerge(query, bindingErrors) is { } errors ? new(errors, StringComparer.Ordinal) : null;
 
     public static bool TryParseBoolean(string value, out bool result)
     {

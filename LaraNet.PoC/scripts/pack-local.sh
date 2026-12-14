@@ -5,7 +5,7 @@
 # NuGet caches packages by id and version, so repacking the same version clears the cached copies
 # of it (samples/.packages and ~/.nuget/packages). Remove a consumer's obj/ to restore again.
 set -euo pipefail
-root="$(cd "$(dirname "$0")/.." && pwd)"
+root="$(cd "$(dirname "$0")/.." && pwd -P)"
 version="${1:-0.4.0-local}"
 template_json="$root/src/LaraNet.Templates/content/laranet-api/.template.config/template.json"
 # The laranetVersion symbol's own defaultValue, not any symbol's.

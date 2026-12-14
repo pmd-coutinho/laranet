@@ -490,7 +490,7 @@ public sealed class QueryBindingM62Tests(ITestOutputHelper output)
         Assert.Contains("""if (global::LaraNet.Core.Http.QueryBinding.TryParseBoolean(p0v4, out var p0t4)) p0.Archived = p0t4;""", source);
         Assert.DoesNotContain("Ignored", source);
         // SearchQuery has a required string, so Validate() and the required check share one response.
-        Assert.Contains("""var p0Missing = global::LaraNet.Core.Http.QueryBinding.CollectErrors(p0, p0Errors);""", source);
+        Assert.Contains("""var p0Missing = global::LaraNet.Core.Http.QueryBinding.ValidateAndMerge(p0, p0Errors);""", source);
         // Without IFormRequest the binding errors alone decide. One action with two routes has one dispatcher (no LN008).
         Assert.Contains("""if (p0Errors is not null) return new ValueTask<Response>(global::LaraNet.Core.Http.QueryBinding.Failed(p0Errors));""", source);
         Assert.Contains("""var p0 = new global::ListQuery(p0m0, p0m1);""", source);

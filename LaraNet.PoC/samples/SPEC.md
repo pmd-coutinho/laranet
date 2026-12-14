@@ -25,7 +25,7 @@ Two applications implement this contract: `IssueTracker.LaraNet` (built from the
 
 ### `GET /issues`
 
-`status` is optional (`open` or `closed`). `limit` is optional, an integer from 1 to 100, default 20. Validate both with `IssueRules.ValidateListQuery`. Invalid values return 422 with the errors it returns.
+`status` is optional (`open` or `closed`). `limit` is optional, an integer from 1 to 100, default 20. Validate both with `IssueRules.ValidateListQuery`. Invalid values return 422 with the errors it returns. Both keys take a single value. Repeated keys are invalid even if one entry is empty. A supplied limit must contain only decimal digits. Signs, whitespace, NUL and an empty value are invalid. Return domain validation errors first, then binding errors in declaration order (`status`, `limit`). For example, a repeated `status` with `limit=0` reports `limit` first because it parsed successfully and failed range validation.
 
 ### `POST /issues`
 

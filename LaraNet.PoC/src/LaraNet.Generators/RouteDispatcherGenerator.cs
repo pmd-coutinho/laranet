@@ -1475,7 +1475,12 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
         fields.AppendLine($"            new string?[] {{ {jsonNames} }});");
 
         // One 422 with everything: Validate()'s errors first, then the required members it did not report.
-        var tests = p.RequiredMembers.AsEnumerable().Select(m => $"{localVar}.{FormRequiredMembers.Identifier(m.ClrName)} is null").ToList();
+        var tests = p.RequiredMembers.AsEnumerable().Select(m =>
+        {
+            // A field ignored by JSON can still hide a base property in C#.
+            var target = m.DeclaringType is null ? localVar : $"(({m.DeclaringType}){localVar})";
+            return $"{target}.{FormRequiredMembers.Identifier(m.ClrName)} is null";
+        }).ToList();
         sb.AppendLine($"        if (FormRequest.Validate({localVar}, out var {localVar}Errors) is {{ }} {localVar}Error) return {localVar}Error;");
         // Copy Validate()'s errors only when a required entry has to be added; otherwise send them as they are.
         sb.AppendLine($"        if ({string.Join(" || ", tests)})");
