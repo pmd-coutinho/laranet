@@ -208,7 +208,7 @@ public sealed class RouteDiagnosticsM6Tests
             .Build());
 
         Assert.Contains("GET /posts/{post} (Phase2Controller.ShowBySlug): parameter 'post' needs a route model binder", ex.Message);
-        Assert.Contains("services.AddRouteModelBinder<TestPost, String, YourBinder>()", ex.Message);
+        Assert.Contains("services.AddRouteModelBinder<TestPost, string, YourBinder>()", ex.Message);
         Assert.Contains("controller Phase2Controller is not registered. Call GeneratedRouteRegistry.RegisterControllers(services)", ex.Message);
     }
 

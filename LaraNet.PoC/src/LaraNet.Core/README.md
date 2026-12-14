@@ -63,7 +63,7 @@ using MyApi;
 var app = Application.Configure()
     .WithProviders(providers => providers.Add(new AppServiceProvider()))
     .WithRoutes(routes => routes.Map(GeneratedRouteRegistry.MapRoutes))
-    .Build(args);   // with --routes, validation errors are listed instead of thrown
+    .Build(args);   // a failed startup check is printed by RunAsync(args) and exits with code 1
 
 await app.RunAsync(args, defaultPort: 8080);   // honours --port 5080 or --port=5080; --routes lists routes and exits
 ```
@@ -175,11 +175,33 @@ Route parameter names are written twice, once in the template and once as the ac
 
 `Build()` also checks that every service a mapped generated route resolves is registered: its controller, its DI parameters, its route model binders, its `[Can]` policies and its `[Middleware<T>]` types. A missing one throws `InvalidOperationException` listing each route, the missing service and the call that registers it, instead of failing on the first request. This means an application that maps every generated route must register what every route needs.
 
+When a binder or policy class that implements the missing service exists in the project but the convention skipped it, the message names it and the fix instead of suggesting that you add a class. It covers a class marked `[RegisterExplicitly]`, several classes implementing the same service (LN012), a class with no public constructor, and a private, file-local or generic class. For example:
+
+```text
+parameter 'issue' needs a route model binder: IRouteModelBinder<Issue, int> is not registered. IssueBinder implements it but is marked [RegisterExplicitly], so RegisterControllers skips it. Register it with services.AddRouteModelBinder<Issue, int, IssueBinder>(), or remove [RegisterExplicitly] from IssueBinder.
+```
+
+Types in these messages are written as in C# and in `--routes`: `IRouteModelBinder<Issue, int>`, not `Int32`.
+
 `Build()` also checks group and global middleware: every type added with `router.Middleware<T>()`, a group's `.Middleware<T>()` or `WithMiddleware(m => m.Use<T>())` must be registered. A missing one throws, naming the middleware, the routes it guards (or "global") and the registration to add, for example `services.AddScoped<T>()`. Without the check, every request through that middleware failed with a logged 500. Middleware added with a hand-written factory (`sp => new MyMiddleware()`) is not checked.
 
 `Build()` also rejects a route that needs a user (`[CurrentUser]` or `[Can]`) when no middleware at all runs before it: no `[Middleware<T>]` on the action or controller, no group middleware and no global middleware. Nothing could call `SetUser`, so every request would get 401. This is a coarse check: it cannot tell authentication middleware from any other, so any middleware on the route, or any global middleware, satisfies it. A route whose middleware does not authenticate still fails closed with 401 at request time.
 
 When a route is mapped explicitly (below), `router.Map`/`Get`/… checks that the template supplies every route value the dispatcher reads and throws `InvalidOperationException` at startup otherwise, naming the route, the action and the fix.
+
+How a failed check is reported depends on which `Build` you call:
+
+- `Build(args)`, which the template uses, keeps the errors in `app.ValidationErrors`. `RunAsync(args)` then writes them to standard error, without a stack trace, and returns with exit code 1 without starting anything:
+
+  ```text
+  1 startup check failed, so the application cannot start:
+
+  Some routes resolve services that are not registered, so every request to them would fail:
+    GET /widgets (WidgetController.Index): parameter 'store' resolves IWidgetStore from DI, but it is not registered. ...
+  ```
+
+  On such an application `app.Kernel` and `RunAsync(port)` throw the same messages, so it can never handle a request. `app.Services` stays usable. Code you put between `Build(args)` and `RunAsync(args)` still runs, so check `app.ValidationErrors` before doing work there. `app.WriteValidationErrors(writer)` writes the same text.
+- `Build()` throws the first failed check as an `InvalidOperationException`. Tests and hosts that embed LaraNet use it.
 
 ### Mapping routes explicitly
 
@@ -216,7 +238,7 @@ The authorization checks live in the generated dispatcher and binders and polici
 dotnet run -- --routes
 ```
 
-`RunAsync(args, ...)` prints the listing and returns without starting the server or any worker, so the process exits with code 0. The listing is most useful when the application fails its startup checks, so build it with `Build(args)` (the template does): with `--routes`, `Build(args)` keeps the validation errors instead of throwing them. `RunAsync(args)` then prints the listing, followed on standard error by the messages `Build()` would have thrown, and the process exits with code 1. Without `--routes`, `Build(args)` throws like `Build()`, and an application built with kept errors refuses `RunAsync(port)`. Exceptions thrown by your own providers or route definitions are not kept.
+`RunAsync(args, ...)` prints the listing and returns without starting the server or any worker, so the process exits with code 0. The listing is most useful when the application fails its startup checks, so build it with `Build(args)` (the template does). `Build(args)` keeps the validation errors instead of throwing them, and with `--routes`, `RunAsync(args)` prints the listing, then the same errors on standard error, and the process exits with code 1. Exceptions thrown by your own providers or route definitions are not kept.
 
 `--routes` does not start Kestrel or any worker, but the application is still built: the container is created and every provider's `Register` and `Boot` runs, because the listing shows the real registrations. If `Boot` does work the listing does not need, such as migrating or warming a database or opening connections, skip it when `IsListingRoutes` is true. The property is set on every provider when `Build(args)` sees `--routes`, and is false with `Build()`:
 
@@ -252,7 +274,7 @@ PUT /issues/{issue:int}  ->  IssueController.Update
 - **user**: `required` means the dispatcher answers 401 when no middleware called `SetUser`; `optional` means a nullable `[CurrentUser]`.
 - **can**: each `[Can]` in the order it runs: the ability, the parameter, the policy interface and the class registered for it. A 403 or 409 from a declared policy comes from that class.
 - **parameter**: each action parameter and its source. Route models name the binder and the class that serves it; a body says whether it is an `IFormRequest` (validated, 422).
-- Each service shows its lifetime, and the implementation when another class serves it: `-> transient IssuePolicy`, `instance of …`, `factory (…)`. `(replaces 1 earlier registration)` means a later registration won, for example an `AddPolicy` singleton after `RegisterControllers`. `NOT REGISTERED` marks a service or middleware that would fail at request time. `Build()` rejects it, so you see it only under `--routes` with `Build(args)`, next to the error that names it.
+- Each service shows its lifetime, and the implementation when another class serves it: `-> transient IssuePolicy`, `instance of …`, `factory (…)`. `(replaces 1 earlier registration)` means a later registration won, for example an `AddPolicy` singleton after `RegisterControllers`. `NOT REGISTERED` marks a service or middleware that would fail at request time. `Build()` rejects it, so you see it only under `--routes` with `Build(args)`, next to the error that names it. When the project has a class that implements the service but the convention skipped it, the row says so: `NOT REGISTERED (IssueBinder implements it but is marked [RegisterExplicitly], so RegisterControllers skips it)`.
 
 A hand-written handler (a lambda) lists its method, template and middleware, and says the rest is unknown. Middleware added with a custom factory (`sp => new MyMiddleware()`) is listed as `custom factory`.
 

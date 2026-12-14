@@ -107,7 +107,7 @@ public static class RouteBindingValidator
             {
                 if (isService.IsService(required.ServiceType) || !seen.Add((required.ServiceType, required.Parameter, required.Action)))
                     continue;
-                problems.Add($"  {endpoint.Method} {endpoint.Template} ({required.Action}): {Describe(required)}");
+                problems.Add($"  {endpoint.Method} {endpoint.Template} ({required.Action}): {Describe(required, ConventionCandidates(endpoint, required.ServiceType))}");
             }
         }
 
@@ -208,7 +208,55 @@ public static class RouteBindingValidator
         }
     }
 
-    private static string Describe(RequiresServiceAttribute required)
+    /// <summary>The binder and policy classes the generator saw for <paramref name="service"/> but did not register by convention.</summary>
+    internal static List<ConventionCandidateAttribute> ConventionCandidates(RouteEndpoint endpoint, Type service)
+        => endpoint.Handler.Method.DeclaringType?.GetCustomAttributes<ConventionCandidateAttribute>(inherit: false)
+            .Where(c => c.Service == service).ToList() ?? [];
+
+    /// <summary>
+    /// Why the convention skipped the classes that implement the service, for example
+    /// <c>IssueBinder implements it but is marked [RegisterExplicitly]</c>. Empty when there is none.
+    /// </summary>
+    internal static string ExplainCandidates(IReadOnlyList<ConventionCandidateAttribute> candidates)
+    {
+        var parts = new List<string>();
+        var ambiguous = candidates.Where(static c => c.Reason == "Ambiguous").Select(static c => c.Implementation).ToList();
+        if (ambiguous.Count > 0)
+            parts.Add($"{Join(ambiguous)} {(ambiguous.Count == 2 ? "both" : "all")} implement it, so RegisterControllers registers none of them (warning LN012)");
+        foreach (var c in candidates.Where(static c => c.Reason != "Ambiguous"))
+        {
+            parts.Add(c.Implementation + " implements it but " + c.Reason switch
+            {
+                "RegisterExplicitly" => "is marked [RegisterExplicitly], so RegisterControllers skips it",
+                "NoPublicConstructor" => "has no public constructor, so it cannot be registered by convention",
+                "Generic" => "is generic (or nested in a generic class), so the generated registry cannot name it",
+                "NotAccessible" => "is private or file-local, so the generated registry cannot reference it",
+                var other => $"was not registered by convention ({other})",
+            });
+        }
+        return string.Join("; ", parts);
+    }
+
+    // The fix for the first candidate the developer most likely meant, in the call that registers it.
+    private static string CandidateFix(IReadOnlyList<ConventionCandidateAttribute> candidates, string registerCall)
+    {
+        var ambiguous = candidates.Where(static c => c.Reason == "Ambiguous").Select(static c => c.Implementation).ToList();
+        if (ambiguous.Count > 0)
+            return $"Register the one to use, for example {string.Format(registerCall, ambiguous[0])}, and mark the others [RegisterExplicitly].";
+        var first = candidates[0];
+        return first.Reason switch
+        {
+            "RegisterExplicitly" => $"Register it with {string.Format(registerCall, first.Implementation)}, or remove [RegisterExplicitly] from {first.Implementation}.",
+            "NoPublicConstructor" => $"Give {first.Implementation} a public constructor.",
+            "NotAccessible" => $"Make {first.Implementation} internal or public.",
+            _ => $"Register it yourself, for example {string.Format(registerCall, first.Implementation)} with the closed type.",
+        };
+    }
+
+    private static string Join(List<string> names)
+        => names.Count <= 2 ? string.Join(" and ", names) : string.Join(", ", names[..^1]) + " and " + names[^1];
+
+    private static string Describe(RequiresServiceAttribute required, IReadOnlyList<ConventionCandidateAttribute> candidates)
     {
         var type = TypeName(required.ServiceType);
         if (required.Parameter == "(controller)")
@@ -218,6 +266,11 @@ public static class RouteBindingValidator
         if (required.ServiceType.IsGenericType && required.ServiceType.GetGenericTypeDefinition() == typeof(IRouteModelBinder<,>))
         {
             var args = required.ServiceType.GetGenericArguments();
+            if (candidates.Count > 0)
+            {
+                return $"parameter '{required.Parameter}' needs a route model binder: {type} is not registered. {ExplainCandidates(candidates)}. " +
+                    CandidateFix(candidates, $"services.AddRouteModelBinder<{TypeName(args[0])}, {TypeName(args[1])}, {{0}}>()");
+            }
             return $"parameter '{required.Parameter}' needs a route model binder: {type} is not registered. " +
                 $"Call services.AddRouteModelBinder<{TypeName(args[0])}, {TypeName(args[1])}, YourBinder>(), or add a class that implements it " +
                 "to this project (GeneratedRouteRegistry.RegisterControllers registers it unless it is marked [RegisterExplicitly]).";
@@ -228,6 +281,11 @@ public static class RouteBindingValidator
             var subject = required.Parameter.StartsWith("[Can] ", StringComparison.Ordinal)
                 ? $"[Can<{TypeName(args[0])}>] on '{required.Parameter[6..]}' needs a policy"
                 : $"parameter '{required.Parameter}' needs a policy";
+            if (candidates.Count > 0)
+            {
+                return $"{subject}: {type} is not registered. {ExplainCandidates(candidates)}. " +
+                    CandidateFix(candidates, $"services.AddPolicy<{TypeName(args[0])}, {TypeName(args[1])}, {{0}}>()");
+            }
             return $"{subject}: {type} is not registered (the policy must implement exactly this interface). " +
                 $"Call services.AddPolicy<{TypeName(args[0])}, {TypeName(args[1])}, YourPolicy>(), or add a class that implements it " +
                 "to this project (GeneratedRouteRegistry.RegisterControllers registers it unless it is marked [RegisterExplicitly]).";
@@ -236,11 +294,6 @@ public static class RouteBindingValidator
             "Register it, or if it should come from the route, check that the parameter and template segment names match.";
     }
 
-    private static string TypeName(Type type)
-    {
-        if (!type.IsGenericType)
-            return type.Name;
-        var name = type.Name[..type.Name.IndexOf('`')];
-        return $"{name}<{string.Join(", ", type.GetGenericArguments().Select(TypeName))}>";
-    }
+    // The same C# spelling as the route listing and the README: IRouteModelBinder<Issue, int>, not Int32.
+    private static string TypeName(Type type) => RouteListing.TypeName(type);
 }

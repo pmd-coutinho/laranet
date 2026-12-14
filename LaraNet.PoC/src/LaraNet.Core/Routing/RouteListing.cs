@@ -48,7 +48,14 @@ public sealed record ServiceRegistrationDescription(
     ServiceLifetime? Lifetime,
     Type? ImplementationType,
     string Implementation,
-    int OverriddenRegistrations);
+    int OverriddenRegistrations)
+{
+    /// <summary>
+    /// For a service that is not registered: the classes in the project that implement it and why the convention
+    /// skipped them, for example <c>IssueBinder implements it but is marked [RegisterExplicitly], …</c>. Otherwise null.
+    /// </summary>
+    public string? SkippedCandidates { get; init; }
+}
 
 /// <summary>One middleware of a route.</summary>
 /// <param name="Stage">Where it was attached.</param>
@@ -140,11 +147,18 @@ public static class RouteListing
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(registrations);
-        var lookup = new RegistrationLookup(registrations, services?.GetService(typeof(IServiceProviderIsService)) as IServiceProviderIsService);
+        var endpointList = endpoints as IReadOnlyCollection<RouteEndpoint> ?? endpoints.ToList();
+        // Binder and policy classes the generator saw but did not register, from each generated assembly.
+        var candidates = endpointList
+            .Select(static e => e.Handler.Method.DeclaringType).OfType<Type>().Distinct()
+            .SelectMany(static t => t.GetCustomAttributes<ConventionCandidateAttribute>(inherit: false))
+            .GroupBy(static c => c.Service)
+            .ToDictionary(static g => g.Key, static g => (IReadOnlyList<ConventionCandidateAttribute>)g.ToList());
+        var lookup = new RegistrationLookup(registrations, services?.GetService(typeof(IServiceProviderIsService)) as IServiceProviderIsService, candidates);
         var global = (globalMiddleware ?? []).Select(f => DescribeFactory(RouteMiddlewareStage.Global, f, lookup)).ToList();
 
         var result = new List<RouteDescription>();
-        foreach (var endpoint in endpoints)
+        foreach (var endpoint in endpointList)
         {
             var middleware = new List<RouteMiddlewareDescription>(global);
             middleware.AddRange(endpoint.RouteMiddlewares.Select(f => DescribeFactory(RouteMiddlewareStage.Route, f, lookup)));
@@ -310,7 +324,7 @@ public static class RouteListing
     private static string Registered(ServiceRegistrationDescription registration)
     {
         if (!registration.IsRegistered)
-            return "NOT REGISTERED";
+            return registration.SkippedCandidates is { } skipped ? $"NOT REGISTERED ({skipped})" : "NOT REGISTERED";
         // "scoped" when the class is the service itself, "-> transient IssuePolicy" when another class serves it.
         var text = registration.Lifetime is not { } lifetime
             ? registration.Implementation
@@ -379,13 +393,24 @@ public static class RouteListing
             return TypeName(underlying, substitute) + "?";
         var alias = Type.GetTypeCode(type) switch
         {
-            TypeCode.Int32 => "int",
-            TypeCode.Int64 => "long",
-            TypeCode.String => "string",
             TypeCode.Boolean => "bool",
-            _ => null,
+            TypeCode.Byte => "byte",
+            TypeCode.SByte => "sbyte",
+            TypeCode.Char => "char",
+            TypeCode.Int16 => "short",
+            TypeCode.UInt16 => "ushort",
+            TypeCode.Int32 => "int",
+            TypeCode.UInt32 => "uint",
+            TypeCode.Int64 => "long",
+            TypeCode.UInt64 => "ulong",
+            TypeCode.Single => "float",
+            TypeCode.Double => "double",
+            TypeCode.Decimal => "decimal",
+            TypeCode.String => "string",
+            _ => type == typeof(object) ? "object" : null,
         };
-        if (alias is not null)
+        // An enum's type code is its underlying type's: never alias it.
+        if (alias is not null && !type.IsEnum)
             return alias;
 
         // A nested type's generic arguments start with those of its containing types; the rest are its own.
@@ -412,7 +437,10 @@ public static class RouteListing
             : type;
 
     /// <summary>Answers "which registration does GetRequiredService(type) use?" the way Microsoft.Extensions.DependencyInjection does: the last one wins.</summary>
-    private sealed class RegistrationLookup(IReadOnlyList<ServiceDescriptor> registrations, IServiceProviderIsService? isService)
+    private sealed class RegistrationLookup(
+        IReadOnlyList<ServiceDescriptor> registrations,
+        IServiceProviderIsService? isService,
+        IReadOnlyDictionary<Type, IReadOnlyList<ConventionCandidateAttribute>> candidates)
     {
         private readonly Dictionary<Type, ServiceRegistrationDescription> _cache = [];
 
@@ -438,7 +466,10 @@ public static class RouteListing
             }
             else
             {
-                result = new ServiceRegistrationDescription(serviceType, false, null, null, "not registered", 0);
+                result = new ServiceRegistrationDescription(serviceType, false, null, null, "not registered", 0)
+                {
+                    SkippedCandidates = candidates.TryGetValue(serviceType, out var skipped) ? RouteBindingValidator.ExplainCandidates(skipped) : null,
+                };
             }
 
             _cache[serviceType] = result;

@@ -198,6 +198,7 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
             type.InstanceConstructors.Any(static c => c.DeclaredAccessibility == Accessibility.Public) &&
             !HasAttribute(type, RegisterExplicitlyAttributeName);
         var implementationFqn = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+        var skipReason = registrable ? string.Empty : ConventionSkipReason(type);
 
         var builder = ImmutableArray.CreateBuilder<ConventionService>();
         foreach (var iface in type.AllInterfaces)
@@ -222,7 +223,9 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
                 iface.TypeArguments[kind == ConventionKind.Binder ? 0 : 1].WithNullableAnnotation(NullableAnnotation.NotAnnotated)
                     .ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
                 registrable,
-                LocationInfo.From(type.Locations.FirstOrDefault() ?? Location.None)));
+                LocationInfo.From(type.Locations.FirstOrDefault() ?? Location.None),
+                skipReason,
+                ShortTypeName(type)));
         }
         return builder.ToImmutable();
     }
@@ -968,6 +971,7 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
 
         // 1. Emit static zero-allocation dispatcher methods per action
         // Internal: each assembly owns its dispatchers. Expose routes through your own public types.
+        AppendConventionCandidates(sb, allEndpoints, conventionServices, conventionRegistrations);
         sb.AppendLine("internal static class GeneratedDispatchers");
         sb.AppendLine("{");
         sb.AppendLine("    private static readonly Response MissingModel = Response.NotFound().Freeze();");
@@ -1298,6 +1302,76 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
         _ => source.ToString().ToLowerInvariant(),
     };
 
+    /// <summary>
+    /// Why the convention does not register a binder or policy class: the reason a startup error names
+    /// (ConventionCandidateAttribute.Reason). Checked in the order a developer would fix them.
+    /// </summary>
+    private static string ConventionSkipReason(INamedTypeSymbol type)
+    {
+        if (HasAttribute(type, RegisterExplicitlyAttributeName))
+            return "RegisterExplicitly";
+        if (IsInGenericOrFileLocalType(type))
+            return type.IsFileLocal || ContainingTypes(type).Any(static t => t.IsFileLocal) ? "NotAccessible" : "Generic";
+        if (!IsAccessibleFromAssembly(type))
+            return "NotAccessible";
+        if (!type.InstanceConstructors.Any(static c => c.DeclaredAccessibility == Accessibility.Public))
+            return "NoPublicConstructor";
+        return "NotAClass";
+    }
+
+    private static IEnumerable<INamedTypeSymbol> ContainingTypes(INamedTypeSymbol type)
+    {
+        for (var current = type.ContainingType; current is not null; current = current.ContainingType)
+            yield return current;
+    }
+
+    /// <summary>The class name with its containing types and type parameters, as a developer writes it: Outer.IssuePolicy.</summary>
+    private static string ShortTypeName(INamedTypeSymbol type)
+        => string.Join(".", ContainingTypes(type).Reverse().Append(type)
+            .Select(static t => t.TypeParameters.Length == 0 ? t.Name : $"{t.Name}<{string.Join(", ", t.TypeParameters.Select(static p => p.Name))}>"));
+
+    /// <summary>
+    /// Startup metadata: binder and policy classes that implement a service a route needs, when the convention registers
+    /// none for that service (marked [RegisterExplicitly], several implementations (LN012), no public constructor, ...).
+    /// Read only when the service is missing, so the startup error and --routes can name the class that exists.
+    /// </summary>
+    private static void AppendConventionCandidates(
+        StringBuilder sb,
+        List<EndpointModel> endpoints,
+        List<ConventionService> conventionServices,
+        List<ConventionService> conventionRegistrations)
+    {
+        var registered = new HashSet<string>(conventionRegistrations.Select(static r => r.ServiceFqn), StringComparer.Ordinal);
+        var needed = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var ep in endpoints)
+        {
+            foreach (var p in ep.Parameters)
+            {
+                if (BinderServiceFqn(p) is { } binder)
+                    needed.Add(binder);
+                else if (p.Source == ParamSource.Service)
+                    needed.Add(p.TypeFqn);
+            }
+            foreach (var check in ep.Policies)
+                needed.Add(PolicyServiceFqn(check));
+        }
+
+        foreach (var group in conventionServices
+                     .Where(c => needed.Contains(c.ServiceFqn) && !registered.Contains(c.ServiceFqn))
+                     .GroupBy(static c => c.ServiceFqn)
+                     .OrderBy(static g => g.Key, StringComparer.Ordinal))
+        {
+            // Registrable classes of a service with no registration are the LN012 duplicates.
+            foreach (var candidate in group.GroupBy(static c => c.ImplementationFqn).Select(static g => g.First())
+                         .OrderBy(static c => c.ImplementationName, StringComparer.Ordinal))
+            {
+                var reason = candidate.Registrable ? "Ambiguous" : candidate.SkipReason;
+                sb.AppendLine($"[global::LaraNet.Core.Routing.ConventionCandidate(typeof({group.Key}), " +
+                    $"{SymbolDisplay.FormatLiteral(candidate.ImplementationName, true)}, {SymbolDisplay.FormatLiteral(reason, true)})]");
+            }
+        }
+    }
+
     private static void EmitRouteModelBinding(
         StringBuilder sb,
         string localVar,
@@ -1435,7 +1509,9 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
         string ImplementationFqn,
         string ModelFqn,
         bool Registrable,
-        LocationInfo Location);
+        LocationInfo Location,
+        string SkipReason = "",
+        string ImplementationName = "");
 
     /// <summary>
     /// A Location without its SyntaxTree, so cached incremental models do not keep old syntax trees alive.
