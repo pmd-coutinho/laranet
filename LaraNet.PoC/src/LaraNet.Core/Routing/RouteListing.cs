@@ -67,7 +67,7 @@ public sealed record RouteMiddlewareDescription(
 /// <param name="Source">Where the value comes from: <c>route</c>, <c>route model</c>, <c>body</c>, <c>query</c>, <c>service</c>, <c>current user</c>, <c>request</c>, <c>cancellation token</c>.</param>
 /// <param name="RouteKey">The route value it reads, for route values and route models.</param>
 /// <param name="IsNullable">The parameter is declared nullable: an optional current user (null when anonymous), a route model that receives null instead of 404, or a nullable service, body or query parameter.</param>
-/// <param name="IsFormRequest">A body or query object that implements <c>IFormRequest</c> and is validated before the action.</param>
+/// <param name="IsFormRequest">A body or query object that implements <c>IFormRequest</c>: <c>Validate()</c> runs, and then its non-nullable reference-type members (strings, for a query object) are checked for null, before the action.</param>
 /// <param name="Service">The service resolved for it (the service itself or the route model binder) and its registration.</param>
 public sealed record RouteParameterDescription(
     string Name,

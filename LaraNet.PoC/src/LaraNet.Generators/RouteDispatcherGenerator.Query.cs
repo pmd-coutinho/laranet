@@ -80,12 +80,16 @@ public sealed partial class RouteDispatcherGenerator
         QueryAssign Assign,
         string DefaultValue,
         bool IsNonNullableString,
+        bool CanRead,
         string InvalidMessage,
         string RepeatedMessage,
-        ImmutableArray<string> EnumNames);
+        EquatableArray<string> EnumNames);
 
-    /// <summary>The [FromQuery] type: built once per action parameter, so every route attribute shares it.</summary>
-    private sealed record QueryObject(string TypeFqn, bool IsForm, ImmutableArray<QueryMember> Members);
+    /// <summary>
+    /// The [FromQuery] type: built once per action parameter, so every route attribute shares it. Value equality
+    /// throughout (EquatableArray), so an unchanged query type compares equal between incremental runs.
+    /// </summary>
+    private sealed record QueryObject(string TypeFqn, bool IsForm, EquatableArray<QueryMember> Members);
 
     private static DiagnosticDescriptor? QueryDiagnosticDescriptor(DiagnosticKind kind) => kind switch
     {
@@ -190,7 +194,7 @@ public sealed partial class RouteDispatcherGenerator
 
         // The record copy constructor is not a way to build the type from a query string.
         var constructors = type.InstanceConstructors
-            .Where(c => c.DeclaredAccessibility is Accessibility.Public or Accessibility.Internal or Accessibility.ProtectedOrInternal)
+            .Where(c => c.DeclaredAccessibility == Accessibility.Public)
             .Where(c => !(type.IsRecord && c.Parameters.Length == 1 && SymbolEqualityComparer.Default.Equals(c.Parameters[0].Type, type)))
             .ToList();
         if (constructors.Count != 1)
@@ -203,8 +207,10 @@ public sealed partial class RouteDispatcherGenerator
         }
 
         var constructor = constructors[0];
-        // Declaration order, the most derived type first; an override hides the base property.
-        var properties = new Dictionary<string, IPropertySymbol>(StringComparer.OrdinalIgnoreCase);
+        // Declaration order, the most derived type first; an override or a `new` property hides the base one of the
+        // same name. Names that differ only in case are different properties: both are bound, and LN017 reports
+        // that they read the same key.
+        var properties = new Dictionary<string, IPropertySymbol>(StringComparer.Ordinal);
         var propertyOrder = new List<IPropertySymbol>();
         for (var current = type; current is not null && current.SpecialType != SpecialType.System_Object; current = current.BaseType)
         {
@@ -221,7 +227,7 @@ public sealed partial class RouteDispatcherGenerator
         }
 
         var valid = true;
-        var members = ImmutableArray.CreateBuilder<QueryMember>();
+        var members = new List<QueryMember>();
         var keys = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         void Add(ISymbol symbol, ITypeSymbol memberType, QueryAssign assign, AttributeData? memberAttr)
         {
@@ -267,12 +273,14 @@ public sealed partial class RouteDispatcherGenerator
             }
             keys[key] = symbol.Name;
 
-            if (assign == QueryAssign.Init && HasInitializer((IPropertySymbol)symbol))
+            if (assign == QueryAssign.Init && symbol is IPropertySymbol { SetMethod.IsInitOnly: true } initProperty && HasInitializer(initProperty))
                 diagnostics.Add(new DiagnosticInfo(DiagnosticKind.OverwrittenQueryInitializer, location, symbol.Name, typeName, key, string.Empty, string.Empty));
 
-            var enumNames = kind == QueryKind.Enum
-                ? underlying.GetMembers().OfType<IFieldSymbol>().Where(static f => f.IsConst).Select(static f => f.Name).ToImmutableArray()
-                : ImmutableArray<string>.Empty;
+            // Names match case-insensitively, so of names that differ only in case the first declared wins.
+            var enumNames = new EquatableArray<string>(kind == QueryKind.Enum
+                ? underlying.GetMembers().OfType<IFieldSymbol>().Where(static f => f.IsConst).Select(static f => f.Name)
+                    .Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
+                : Array.Empty<string>());
             members.Add(new QueryMember(
                 symbol.Name,
                 key,
@@ -284,6 +292,8 @@ public sealed partial class RouteDispatcherGenerator
                     ? DefaultValueExpression(optional.ExplicitDefaultValue, underlying, kind.Value)
                     : "default",
                 kind == QueryKind.String && memberType.NullableAnnotation != NullableAnnotation.Annotated,
+                symbol is not IPropertySymbol readable ||
+                    readable.GetMethod is { DeclaredAccessibility: Accessibility.Public or Accessibility.Internal or Accessibility.ProtectedOrInternal },
                 invalidMessage ?? DefaultInvalidMessage(kind.Value, key, enumNames),
                 invalidMessage ?? $"The {key} field may only be given once.",
                 enumNames));
@@ -291,7 +301,10 @@ public sealed partial class RouteDispatcherGenerator
 
         foreach (var ctorParam in constructor.Parameters)
         {
-            properties.TryGetValue(ctorParam.Name, out var matching);
+            // A positional record's property has the parameter's name; a class may differ in case (page / Page).
+            var matching = properties.TryGetValue(ctorParam.Name, out var exact)
+                ? exact
+                : propertyOrder.FirstOrDefault(p => properties.ContainsKey(p.Name) && string.Equals(p.Name, ctorParam.Name, StringComparison.OrdinalIgnoreCase));
             var memberAttr = FindAttribute(ctorParam, FromQueryAttributeName) ?? (matching is null ? null : FindAttribute(matching, FromQueryAttributeName));
             Add(ctorParam, ctorParam.Type, QueryAssign.Constructor, memberAttr);
             if (matching is not null)
@@ -305,14 +318,16 @@ public sealed partial class RouteDispatcherGenerator
                 continue;
             if (property.SetMethod is not { DeclaredAccessibility: Accessibility.Public or Accessibility.Internal or Accessibility.ProtectedOrInternal })
                 continue;
-            Add(property, property.Type, property.SetMethod.IsInitOnly ? QueryAssign.Init : QueryAssign.Set, FindAttribute(property, FromQueryAttributeName));
+            // A required property must be set in the object initializer (CS9035), so it is bound like an init one.
+            var assign = property.SetMethod.IsInitOnly || property.IsRequired ? QueryAssign.Init : QueryAssign.Set;
+            Add(property, property.Type, assign, FindAttribute(property, FromQueryAttributeName));
         }
 
         if (!valid)
             return null;
 
         var isForm = formRequest is not null && type.AllInterfaces.Contains(formRequest, SymbolEqualityComparer.Default);
-        return new QueryObject(typeFqn, isForm, members.ToImmutable());
+        return new QueryObject(typeFqn, isForm, new EquatableArray<QueryMember>(members.ToArray()));
     }
 
     private static bool HasInitializer(IPropertySymbol property)
@@ -328,6 +343,9 @@ public sealed partial class RouteDispatcherGenerator
             string text => SymbolDisplay.FormatLiteral(text, true),
             _ when kind == QueryKind.Enum => $"({fqn})({SymbolDisplay.FormatPrimitive(value, quoteStrings: false, useHexadecimalNumbers: false)})",
             bool flag => flag ? "true" : "false",
+            double number when double.IsNaN(number) => "double.NaN",
+            double number when double.IsPositiveInfinity(number) => "double.PositiveInfinity",
+            double number when double.IsNegativeInfinity(number) => "double.NegativeInfinity",
             double number => $"{number.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}d",
             decimal number => $"{number.ToString(System.Globalization.CultureInfo.InvariantCulture)}m",
             int number => number.ToString(System.Globalization.CultureInfo.InvariantCulture),
@@ -372,7 +390,7 @@ public sealed partial class RouteDispatcherGenerator
         };
     }
 
-    private static string DefaultInvalidMessage(QueryKind kind, string key, ImmutableArray<string> enumNames) => kind switch
+    private static string DefaultInvalidMessage(QueryKind kind, string key, EquatableArray<string> enumNames) => kind switch
     {
         QueryKind.Boolean => $"The {key} field must be true or false.",
         QueryKind.Int32 or QueryKind.Int64 => $"The {key} field must be a whole number.",
@@ -380,7 +398,7 @@ public sealed partial class RouteDispatcherGenerator
         QueryKind.Guid => $"The {key} field must be a GUID.",
         QueryKind.DateOnly => $"The {key} field must be a date (yyyy-MM-dd).",
         QueryKind.DateTimeOffset => $"The {key} field must be a date and time (yyyy-MM-ddTHH:mm:ssZ).",
-        QueryKind.Enum => $"The {key} field must be one of: {string.Join(", ", enumNames.Select(static n => CamelCase(n)))}.",
+        QueryKind.Enum => $"The {key} field must be one of: {string.Join(", ", enumNames.AsEnumerable().Select(static n => CamelCase(n)))}.",
         _ => $"The {key} field is invalid."
     };
 
@@ -433,7 +451,8 @@ public sealed partial class RouteDispatcherGenerator
             EmitQueryMember(sb, localVar, j, m, errors, $"{localVar}m{j}");
         }
 
-        // A missing string reaches a non-nullable member as null, as with JSON bodies: declare it nullable.
+        // A missing string reaches a non-nullable member as null. For an IFormRequest the check after Validate()
+        // below turns that into a 422; otherwise declare the member string?.
         string Arg(int j) => query.Members[j].IsNonNullableString ? $"{localVar}m{j}!" : $"{localVar}m{j}";
         var ctorArgs = Enumerable.Range(0, query.Members.Length).Where(j => query.Members[j].Assign == QueryAssign.Constructor).Select(Arg);
         var initializers = Enumerable.Range(0, query.Members.Length).Where(j => query.Members[j].Assign == QueryAssign.Init)
@@ -452,9 +471,45 @@ public sealed partial class RouteDispatcherGenerator
         }
 
         if (query.IsForm)
+        {
             sb.AppendLine($"        if ({QueryBindingFqn}.Validate({localVar}, {errors}) is {{ }} {localVar}Error) " + returnStatement($"{localVar}Error"));
+            EmitQueryRequiredMemberCheck(sb, localVar, query, returnStatement);
+        }
         else
             sb.AppendLine($"        if ({errors} is not null) " + returnStatement($"{QueryBindingFqn}.Failed({errors})"));
+    }
+
+    /// <summary>
+    /// The non-null guarantee of IFormRequest bodies, for query objects: after Validate() returns no errors, a
+    /// non-nullable string member that is still null (its key was missing) is a 422 "The {key} field is required.",
+    /// keyed by the query key. The keys are constants, so the messages are literals: unlike a body, nothing depends
+    /// on runtime serializer options, and LaraNet.Core.Http.FormRequiredMembers is not needed. A constructor or init
+    /// member is tested on the value the binder passed in, a settable property through its getter.
+    /// </summary>
+    private static void EmitQueryRequiredMemberCheck(StringBuilder sb, string localVar, QueryObject query, Func<string, string> returnStatement)
+    {
+        var tests = new List<(string Test, QueryMember Member)>();
+        for (var j = 0; j < query.Members.Length; j++)
+        {
+            var m = query.Members[j];
+            if (!m.IsNonNullableString || !m.CanRead)
+                continue;
+            tests.Add((m.Assign == QueryAssign.Set ? $"{localVar}.{EscapeIdentifier(m.Name)} is null" : $"{localVar}m{j} is null", m));
+        }
+        if (tests.Count == 0)
+            return;
+
+        var missing = $"{localVar}Missing";
+        sb.AppendLine($"        if ({string.Join(" || ", tests.Select(static t => t.Test))})");
+        sb.AppendLine("        {");
+        sb.AppendLine($"            {ErrorsTypeFqn}? {missing} = null;");
+        foreach (var (test, m) in tests)
+        {
+            sb.AppendLine($"            if ({test}) {QueryBindingFqn}.AddError(ref {missing}, {SymbolDisplay.FormatLiteral(m.Key, true)}, " +
+                $"{SymbolDisplay.FormatLiteral($"The {m.Key} field is required.", true)});");
+        }
+        sb.AppendLine("            " + returnStatement($"{QueryBindingFqn}.Failed({missing}!)"));
+        sb.AppendLine("        }");
     }
 
     private static void EmitQueryMember(StringBuilder sb, string localVar, int j, QueryMember m, string errors, string target)
@@ -474,12 +529,12 @@ public sealed partial class RouteDispatcherGenerator
             case QueryKind.Enum:
                 // Names only, case-insensitive. Enum.TryParse would also accept numbers and comma lists.
                 var prefix = "if";
-                foreach (var name in m.EnumNames)
+                foreach (var name in m.EnumNames.AsEnumerable())
                 {
                     sb.AppendLine($"            {prefix} (string.Equals({raw}, {SymbolDisplay.FormatLiteral(name, true)}, global::System.StringComparison.OrdinalIgnoreCase)) {target} = {m.TypeFqn}.{EscapeIdentifier(name)};");
                     prefix = "else if";
                 }
-                sb.AppendLine(m.EnumNames.IsEmpty ? $"            {addError}" : $"            else {addError}");
+                sb.AppendLine(m.EnumNames.Length == 0 ? $"            {addError}" : $"            else {addError}");
                 break;
             default:
                 sb.AppendLine($"            if ({QueryBindingFqn}.TryParse{m.Kind}({raw}, out var {parsed})) {target} = {parsed};");

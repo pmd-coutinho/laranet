@@ -9,11 +9,18 @@ namespace LaraNet.Core.Http;
 /// </summary>
 public static class QueryBinding
 {
+    // One format per fraction length: "F" would also accept a bare trailing dot.
     private static readonly string[] DateTimeOffsetFormats =
     [
-        "yyyy-MM-dd'T'HH:mm:ssK",
-        "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK",
         "yyyy-MM-dd'T'HH:mmK",
+        "yyyy-MM-dd'T'HH:mm:ssK",
+        "yyyy-MM-dd'T'HH:mm:ss.fK",
+        "yyyy-MM-dd'T'HH:mm:ss.ffK",
+        "yyyy-MM-dd'T'HH:mm:ss.fffK",
+        "yyyy-MM-dd'T'HH:mm:ss.ffffK",
+        "yyyy-MM-dd'T'HH:mm:ss.fffffK",
+        "yyyy-MM-dd'T'HH:mm:ss.ffffffK",
+        "yyyy-MM-dd'T'HH:mm:ss.fffffffK",
     ];
 
     /// <summary>
@@ -86,10 +93,10 @@ public static class QueryBinding
         return value.Equals("false", StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>Digits with an optional leading '-'. No '+', whitespace, decimals or thousands separators.</summary>
+    /// <summary>Digits with an optional leading '-'. No '+', whitespace, NUL, decimals or thousands separators.</summary>
     public static bool TryParseInt32(string value, out int result)
     {
-        if (HasLeadingPlus(value))
+        if (IsRejectedNumber(value))
         {
             result = 0;
             return false;
@@ -97,10 +104,10 @@ public static class QueryBinding
         return int.TryParse(value.AsSpan(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out result);
     }
 
-    /// <summary>Digits with an optional leading '-'. No '+', whitespace, decimals or thousands separators.</summary>
+    /// <summary>Digits with an optional leading '-'. No '+', whitespace, NUL, decimals or thousands separators.</summary>
     public static bool TryParseInt64(string value, out long result)
     {
-        if (HasLeadingPlus(value))
+        if (IsRejectedNumber(value))
         {
             result = 0;
             return false;
@@ -111,7 +118,7 @@ public static class QueryBinding
     /// <summary>Digits, an optional leading '-' and a decimal point. No '+', exponent or whitespace.</summary>
     public static bool TryParseDecimal(string value, out decimal result)
     {
-        if (HasLeadingPlus(value))
+        if (IsRejectedNumber(value))
         {
             result = 0;
             return false;
@@ -126,7 +133,7 @@ public static class QueryBinding
     /// </summary>
     public static bool TryParseDouble(string value, out double result)
     {
-        if (HasLeadingPlus(value))
+        if (IsRejectedNumber(value))
         {
             result = 0;
             return false;
@@ -135,19 +142,61 @@ public static class QueryBinding
                CultureInfo.InvariantCulture, out result) && double.IsFinite(result);
     }
 
-    private static bool HasLeadingPlus(string value) => value.Length > 0 && value[0] == '+';
+    // .NET's parsers ignore trailing NUL characters ("5\0" parses as 5); the query binder does not.
+    private static bool IsRejectedNumber(string value) => (value.Length > 0 && value[0] == '+') || value.Contains('\0');
 
-    public static bool TryParseGuid(string value, out Guid result) => Guid.TryParse(value.AsSpan(), out result);
+    public static bool TryParseGuid(string value, out Guid result)
+    {
+        if (value.Contains('\0'))
+        {
+            result = default;
+            return false;
+        }
+        return Guid.TryParse(value.AsSpan(), out result);
+    }
 
     /// <summary>Accepts <c>yyyy-MM-dd</c> only.</summary>
     public static bool TryParseDateOnly(string value, out DateOnly result)
-        => DateOnly.TryParseExact(value.AsSpan(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out result);
+    {
+        if (value.Contains('\0'))
+        {
+            result = default;
+            return false;
+        }
+        return DateOnly.TryParseExact(value.AsSpan(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out result);
+    }
 
     /// <summary>
-    /// Accepts ISO 8601 <c>yyyy-MM-ddTHH:mm[:ss[.fffffff]]</c> followed by <c>Z</c> or an offset. A value without
-    /// an offset is read as UTC. Clients must send <c>+</c> as <c>%2B</c>; a raw <c>+</c> decodes to a space.
+    /// Accepts ISO 8601 <c>yyyy-MM-ddTHH:mm[:ss[.fffffff]]</c> (one to seven fraction digits) followed by <c>Z</c>,
+    /// an offset written <c>+hh:mm</c> or <c>-hh:mm</c>, or nothing, which is read as UTC. Clients must send
+    /// <c>+</c> as <c>%2B</c>; a raw <c>+</c> decodes to a space.
     /// </summary>
     public static bool TryParseDateTimeOffset(string value, out DateTimeOffset result)
-        => DateTimeOffset.TryParseExact(value.AsSpan(), DateTimeOffsetFormats, CultureInfo.InvariantCulture,
+    {
+        if (value.Contains('\0') || !HasIsoOffsetOrNone(value))
+        {
+            result = default;
+            return false;
+        }
+        return DateTimeOffset.TryParseExact(value.AsSpan(), DateTimeOffsetFormats, CultureInfo.InvariantCulture,
             DateTimeStyles.AssumeUniversal, out result);
+    }
+
+    // The format specifier K also accepts "+0100" and "+01"; the documented form is Z or +hh:mm.
+    private static bool HasIsoOffsetOrNone(string value)
+    {
+        var t = value.IndexOf('T');
+        if (t < 0)
+            return false;
+        var time = value.AsSpan(t + 1);
+        if (time.Length > 0 && time[^1] == 'Z')
+            return time[..^1].IndexOfAny('+', '-') < 0;
+        var sign = time.IndexOfAny('+', '-');
+        if (sign < 0)
+            return true;
+        var offset = time[sign..];
+        return offset.Length == 6 && offset[3] == ':' &&
+            char.IsAsciiDigit(offset[1]) && char.IsAsciiDigit(offset[2]) &&
+            char.IsAsciiDigit(offset[4]) && char.IsAsciiDigit(offset[5]);
+    }
 }
