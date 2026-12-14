@@ -339,10 +339,24 @@ public static class RouteListing
         var owner = type is null ? "?" : TypeName(type);
         if (!method.Name.Contains('<'))
             return $"{owner}.{method.Name}";
+        // The enclosing method is between the first '<' and its matching '>': "<<Main>$>b__0_0" is in "<Main>$",
+        // the compiler's name for top-level statements.
         var start = method.Name.IndexOf('<') + 1;
-        var end = method.Name.IndexOf('>', start);
-        var outer = end > start ? method.Name[start..end] : string.Empty;
-        return outer.Length > 0 ? $"lambda in {owner}.{outer}" : $"lambda in {owner}";
+        var end = start;
+        for (var depth = 1; end < method.Name.Length; end++)
+        {
+            if (method.Name[end] == '<')
+                depth++;
+            else if (method.Name[end] == '>' && --depth == 0)
+                break;
+        }
+        var outer = end > start && end < method.Name.Length ? method.Name[start..end] : string.Empty;
+        return outer switch
+        {
+            "" => $"lambda in {owner}",
+            "<Main>$" => $"lambda in {owner} (top-level statements)",
+            _ => $"lambda in {owner}.{outer}",
+        };
     }
 
     internal static string TypeName(Type type)

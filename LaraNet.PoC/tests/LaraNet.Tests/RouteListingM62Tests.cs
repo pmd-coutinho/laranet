@@ -10,6 +10,7 @@ using LaraNet.Generators;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
 using IMiddleware = LaraNet.Core.Http.IMiddleware;
 
@@ -58,7 +59,7 @@ public sealed class RouteListingM62Tests
                 api.Put("docs/{doc:int}", GeneratedDispatchers.M61DocsController_Update);
                 api.Get("me", GeneratedDispatchers.M61DocsController_Me);
             });
-            router.Middleware<M62UnregisteredMiddleware>().Group(g => g.Get("/ping", static (_, _) => ValueTask.FromResult(Response.Text("pong"))));
+            router.Middleware<M62GroupMiddleware>().Group(g => g.Get("/ping", static (_, _) => ValueTask.FromResult(Response.Text("pong"))));
         }))
         .Build();
 
@@ -138,7 +139,7 @@ public sealed class RouteListingM62Tests
         Assert.False(ping.IsGenerated);
         Assert.Equal(RouteUserRequirement.Unknown, ping.User);
         Assert.Empty(ping.Parameters);
-        Assert.StartsWith("lambda in RouteListingM62Tests", ping.Handler);
+        Assert.Equal("lambda in RouteListingM62Tests.BuildGroupedApp", ping.Handler);
 
         var output = new StringWriter();
         app.WriteRoutes(output);
@@ -185,30 +186,122 @@ public sealed class RouteListingM62Tests
         Assert.Equal((typeof(M62SingletonDocPolicy), ServiceLifetime.Singleton, 0), (kept.ImplementationType, kept.Lifetime, kept.OverriddenRegistrations));
     }
 
-    [Fact]
-    public void MissingRegistrationIsListed()
-    {
-        // Group middleware is resolved per request and not checked by Build(): the listing is where it shows.
-        using var app = BuildGroupedApp();
-        var ping = Route(app.DescribeRoutes(), "GET", "/ping");
-        var missing = Assert.Single(ping.Middleware, static m => m.Type == typeof(M62UnregisteredMiddleware));
-        Assert.False(missing.Registration!.IsRegistered);
-        var output = new StringWriter();
-        app.WriteRoutes(output);
-        Assert.Contains("M62UnregisteredMiddleware  route   NOT REGISTERED", output.ToString());
+    // What the generator emits on a dispatcher that needs a user and has no [Middleware<T>] of its own.
+    [RequiresAuthenticatedUser("M62Controller.Unguarded")]
+    private static ValueTask<Response> UnguardedDispatcher(IServiceProvider services, Request request)
+        => ValueTask.FromResult(Response.Text("never"));
 
-        // Described without Build's check, a generated route lists each missing service it would resolve.
-        var router = new RadixRouter();
-        router.Put("/docs/{doc:int}", GeneratedDispatchers.M61DocsController_Update);
-        var services = new ServiceCollection();
-        services.AddScoped<M61DocsController>();
-        var update = Assert.Single(RouteListing.Describe(router.Endpoints, services.ToList()));
+    // Four startup validation errors: an explicit template that cannot bind {doc}, a missing binder and policy,
+    // unregistered group middleware and a route that needs a user but runs no middleware.
+    private static ApplicationBuilder BrokenApp() => Application.Configure()
+        .WithServices(s =>
+        {
+            s.AddScoped<M61DocsController>();
+            s.AddScoped<M61Authenticate>();
+            s.AddSingleton<M61Docs>();
+        })
+        .WithRoutes(r => r.Map(router =>
+        {
+            router.Put("/bad/{id:int}", GeneratedDispatchers.M61DocsController_Update);
+            router.Put("/docs/{doc:int}", GeneratedDispatchers.M61DocsController_Update);
+            router.Middleware<M62UnregisteredMiddleware>().Group(g => g.Get("/ping", static (_, _) => ValueTask.FromResult(Response.Text("pong"))));
+            router.Post("/unguarded", UnguardedDispatcher);
+        }));
+
+    [Fact]
+    public async Task RoutesFlagListsAnApplicationThatFailsValidation()
+    {
+        // Without --routes, Build() and Build(args) throw as before.
+        Assert.Throws<InvalidOperationException>(() => BrokenApp().Build());
+        Assert.Throws<InvalidOperationException>(() => BrokenApp().Build(["--port", "5080"]));
+
+        await using var app = BrokenApp().Build(["--routes"]);
+        Assert.Equal(4, app.ValidationErrors.Count);
+        Assert.Contains("Route 'PUT /bad/{id:int}' cannot bind 'doc'", app.ValidationErrors[0]);
+        Assert.StartsWith("Some routes resolve services that are not registered", app.ValidationErrors[1]);
+        Assert.StartsWith("Some middleware is not registered", app.ValidationErrors[2]);
+        Assert.StartsWith("Some routes need an authenticated user", app.ValidationErrors[3]);
+
+        // The mismatched route is still mapped, so the listing shows it, with NOT REGISTERED rows where they apply.
+        var routes = app.DescribeRoutes();
+        Assert.Equal(["/bad/{id:int}", "/docs/{doc:int}", "/ping", "/unguarded"], routes.Select(static r => r.Template));
+        var update = Route(routes, "PUT", "/docs/{doc:int}");
         Assert.False(update.Policies[0].Policy.IsRegistered);
         Assert.False(update.RouteModels.Single().Service!.IsRegistered);
         Assert.True(update.Controller!.IsRegistered);
-        var text = RouteListing.Format([update]);
-        Assert.Contains("IResourcePolicy<M61User, M61Doc>  NOT REGISTERED", text);
-        Assert.Contains("via IRouteModelBinder<M61Doc, int>  NOT REGISTERED", text);
+        Assert.False(Route(routes, "GET", "/ping").Middleware.Single().Registration!.IsRegistered);
+
+        var output = new StringWriter();
+        var errors = new StringWriter();
+        Assert.Equal(1, app.WriteRoutes(output, errors));
+        Assert.Contains("IResourcePolicy<M61User, M61Doc>  NOT REGISTERED", output.ToString());
+        Assert.Contains("via IRouteModelBinder<M61Doc, int>  NOT REGISTERED", output.ToString());
+        Assert.Contains("M62UnregisteredMiddleware  route  NOT REGISTERED", output.ToString());
+        Assert.StartsWith(Environment.NewLine + "Build() would have thrown on these 4 startup validation errors:", errors.ToString());
+        foreach (var error in app.ValidationErrors)
+            Assert.Contains(error, errors.ToString());
+
+        // The kept errors never serve requests.
+        Assert.Throws<InvalidOperationException>(() => { _ = app.RunAsync(5080); });
+
+        // RunAsync(args) sets the process exit code to 1. Restore it so the test run is not reported as failed.
+        try
+        {
+            await app.RunAsync(["--routes"]);
+            Assert.Equal(1, Environment.ExitCode);
+        }
+        finally
+        {
+            Environment.ExitCode = 0;
+        }
+
+        using var valid = BuildGroupedApp();
+        Assert.Empty(valid.ValidationErrors);
+        Assert.Equal(0, valid.WriteRoutes(new StringWriter()));
+    }
+
+    [Fact]
+    public async Task UnregisteredGroupOrGlobalMiddlewareFailsAtStartup()
+    {
+        // Before M6.2 this built, and every request through the group failed in GetRequiredService: a logged 500.
+        await using var deferred = BrokenApp().Build(["--routes"]);
+        var response = await deferred.Kernel.HandleAsync(Request.Create("GET", "/ping"), CancellationToken.None);
+        Assert.Equal(500, response.StatusCode);
+
+        var group = Assert.Throws<InvalidOperationException>(() => Application.Configure()
+            .WithRoutes(r => r.Map(router =>
+            {
+                router.Middleware<M62UnregisteredMiddleware>().Group(g =>
+                {
+                    g.Get("/a", static (_, _) => ValueTask.FromResult(Response.Text("a")));
+                    g.Put("/b", static (_, _) => ValueTask.FromResult(Response.Text("b")));
+                });
+            }))
+            .Build());
+        Assert.Equal(
+            "Some middleware is not registered, so every request through it would fail with 500:" + Environment.NewLine +
+            "  M62UnregisteredMiddleware (route middleware) on GET /a, PUT /b: router.Middleware<M62UnregisteredMiddleware>() does not register it. " +
+            "Call services.AddScoped<M62UnregisteredMiddleware>(), or services.AddSingleton<M62UnregisteredMiddleware>() when it keeps no per-request state, in a provider or WithServices.",
+            group.Message);
+
+        // Use<T> registers the type; removing the registration afterwards is caught too.
+        var global = Assert.Throws<InvalidOperationException>(() => Application.Configure()
+            .WithMiddleware(m => m.Use<M62UnregisteredMiddleware>())
+            .WithServices(s => s.RemoveAll<M62UnregisteredMiddleware>())
+            .WithRoutes(r => r.Map(router => router.Get("/a", static (_, _) => ValueTask.FromResult(Response.Text("a")))))
+            .Build());
+        Assert.Contains("  M62UnregisteredMiddleware (global middleware): register it with WithMiddleware(m => m.Use<M62UnregisteredMiddleware>())", global.Message);
+
+        // Registered middleware passes, and a hand-written factory is not checked: its type is unknown.
+        using var registered = Application.Configure()
+            .WithServices(s => s.AddSingleton<M62UnregisteredMiddleware>())
+            .WithRoutes(r => r.Map(router => router.Middleware<M62UnregisteredMiddleware>().Group(g => g.Get("/a", static (_, _) => ValueTask.FromResult(Response.Text("a"))))))
+            .Build();
+        using var factory = Application.Configure()
+            .WithRoutes(r => r.Map(router => router.Get("/a", static (_, _) => ValueTask.FromResult(Response.Text("a")), static _ => new M62UnregisteredMiddleware())))
+            .Build();
+        Assert.Null(Assert.Single(Assert.Single(factory.DescribeRoutes()).Middleware).Type);
+        Assert.Contains("custom factory", RouteListing.Format(factory.DescribeRoutes()));
     }
 
     [Fact]

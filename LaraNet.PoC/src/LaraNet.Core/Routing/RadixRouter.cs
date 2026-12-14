@@ -30,11 +30,29 @@ public sealed class RadixRouter : IRouter
 
     public IReadOnlyList<RouteEndpoint> Endpoints => _endpoints;
 
+    /// <summary>Set by ApplicationBuilder.Build(args) under --routes: template binding errors are collected here instead of thrown.</summary>
+    internal List<string>? DeferredValidationErrors { get; set; }
+
     public void Map(string method, string template, RouteHandler handler, params Func<IServiceProvider, IMiddleware>[] middlewares)
     {
         var normalizedMethod = method.ToUpperInvariant();
         var normalizedTemplate = NormalizeTemplate(template);
-        RouteBindingValidator.Validate(normalizedMethod, normalizedTemplate, handler);
+        if (DeferredValidationErrors is null)
+        {
+            RouteBindingValidator.Validate(normalizedMethod, normalizedTemplate, handler);
+        }
+        else
+        {
+            // Build(args) with --routes: keep the error and map the route anyway, so the listing shows it.
+            try
+            {
+                RouteBindingValidator.Validate(normalizedMethod, normalizedTemplate, handler);
+            }
+            catch (InvalidOperationException error)
+            {
+                DeferredValidationErrors.Add(error.Message);
+            }
+        }
         var endpoint = new RouteEndpoint(normalizedMethod, normalizedTemplate, handler, middlewares);
         _endpoints.Add(endpoint);
 
