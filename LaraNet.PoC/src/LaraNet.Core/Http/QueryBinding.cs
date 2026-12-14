@@ -1,0 +1,121 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
+
+namespace LaraNet.Core.Http;
+
+/// <summary>
+/// Helpers called by generated dispatchers to bind a <c>[FromQuery]</c> object. Every parse uses the invariant
+/// culture and reads the string the query parser already allocated, through a span where the API takes one.
+/// </summary>
+public static class QueryBinding
+{
+    private static readonly string[] DateTimeOffsetFormats =
+    [
+        "yyyy-MM-dd'T'HH:mm:ssK",
+        "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK",
+        "yyyy-MM-dd'T'HH:mmK",
+    ];
+
+    /// <summary>
+    /// Reads one query value. Returns false for a missing key or an empty value (the member keeps its default),
+    /// and for a repeated key, which also records <paramref name="repeatedMessage"/> under <paramref name="key"/>.
+    /// </summary>
+    public static bool TryGet(
+        Request request,
+        string key,
+        string repeatedMessage,
+        ref Dictionary<string, string[]>? errors,
+        [NotNullWhen(true)] out string? value)
+    {
+        var values = request.QueryValues(key);
+        switch (values.Count)
+        {
+            case 0:
+                value = null;
+                return false;
+            case 1:
+                value = values[0];
+                if (string.IsNullOrEmpty(value))
+                {
+                    value = null;
+                    return false;
+                }
+                return true;
+            default:
+                AddError(ref errors, key, repeatedMessage);
+                value = null;
+                return false;
+        }
+    }
+
+    /// <summary>Records a binding error. The first error of a key wins.</summary>
+    public static void AddError(ref Dictionary<string, string[]>? errors, string key, string message)
+    {
+        errors ??= new Dictionary<string, string[]>(StringComparer.Ordinal);
+        errors.TryAdd(key, [message]);
+    }
+
+    /// <summary>A 422 for binding errors on a query type that does not implement <see cref="IFormRequest"/>.</summary>
+    public static Response Failed(Dictionary<string, string[]> errors) => Response.ValidationFailed(errors);
+
+    /// <summary>
+    /// Runs <see cref="IFormRequest.Validate"/> on a bound query object, even when binding failed (a member that
+    /// failed keeps its default, as if the key were missing), and merges the binding errors: the keys
+    /// <c>Validate()</c> returned come first, and a binding error replaces <c>Validate()</c>'s message for its key.
+    /// Returns null when there is nothing to report.
+    /// </summary>
+    public static Response? Validate(IFormRequest query, Dictionary<string, string[]>? bindingErrors)
+    {
+        var errors = query.Validate();
+        if (bindingErrors is null)
+            return errors is { Count: > 0 } ? Response.ValidationFailed(errors) : null;
+        if (errors is not { Count: > 0 })
+            return Response.ValidationFailed(bindingErrors);
+
+        // Copy: Validate() may return a dictionary it keeps.
+        var merged = new Dictionary<string, string[]>(errors, StringComparer.Ordinal);
+        foreach (var (key, messages) in bindingErrors)
+            merged[key] = messages;
+        return Response.ValidationFailed(merged);
+    }
+
+    public static bool TryParseBoolean(string value, out bool result)
+    {
+        if (value.Equals("true", StringComparison.OrdinalIgnoreCase))
+        {
+            result = true;
+            return true;
+        }
+        result = false;
+        return value.Equals("false", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static bool TryParseInt32(string value, out int result)
+        => int.TryParse(value.AsSpan(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out result);
+
+    public static bool TryParseInt64(string value, out long result)
+        => long.TryParse(value.AsSpan(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out result);
+
+    public static bool TryParseDecimal(string value, out decimal result)
+        => decimal.TryParse(value.AsSpan(), NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+            CultureInfo.InvariantCulture, out result);
+
+    /// <summary>Accepts a sign, a decimal point and an exponent. NaN and infinities are rejected.</summary>
+    public static bool TryParseDouble(string value, out double result)
+        => double.TryParse(value.AsSpan(), NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent,
+               CultureInfo.InvariantCulture, out result) && double.IsFinite(result);
+
+    public static bool TryParseGuid(string value, out Guid result) => Guid.TryParse(value.AsSpan(), out result);
+
+    /// <summary>Accepts <c>yyyy-MM-dd</c> only.</summary>
+    public static bool TryParseDateOnly(string value, out DateOnly result)
+        => DateOnly.TryParseExact(value.AsSpan(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out result);
+
+    /// <summary>
+    /// Accepts ISO 8601 <c>yyyy-MM-ddTHH:mm[:ss[.fffffff]]</c> followed by <c>Z</c> or an offset. A value without
+    /// an offset is read as UTC. Clients must send <c>+</c> as <c>%2B</c>; a raw <c>+</c> decodes to a space.
+    /// </summary>
+    public static bool TryParseDateTimeOffset(string value, out DateTimeOffset result)
+        => DateTimeOffset.TryParseExact(value.AsSpan(), DateTimeOffsetFormats, CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal, out result);
+}

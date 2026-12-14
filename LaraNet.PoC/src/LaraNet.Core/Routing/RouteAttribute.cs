@@ -37,3 +37,19 @@ public sealed class MiddlewareAttribute<TMiddleware> : Attribute
 /// </summary>
 [AttributeUsage(AttributeTargets.Parameter, AllowMultiple = false)]
 public sealed class FromBodyAttribute : Attribute;
+
+/// <summary>
+/// On an action parameter: bind the query string into this class or record (see the README, "Query strings").
+/// On a member of that type (a property or a positional constructor parameter): set the query key it reads
+/// (<see cref="Name"/>, default the camelCase member name) and the message of its 422 when the value does not
+/// parse or is repeated (<see cref="InvalidMessage"/>). Processed at compile time by LaraNet.Generators.
+/// </summary>
+[AttributeUsage(AttributeTargets.Parameter | AttributeTargets.Property, AllowMultiple = false)]
+public sealed class FromQueryAttribute : Attribute
+{
+    /// <summary>The query key a member reads. Only valid on a member of the query type.</summary>
+    public string? Name { get; init; }
+
+    /// <summary>Replaces the default 422 message of a member. Only valid on a member of the query type.</summary>
+    public string? InvalidMessage { get; init; }
+}

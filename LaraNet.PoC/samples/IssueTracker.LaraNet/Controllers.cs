@@ -14,15 +14,8 @@ public sealed class HealthController
 public sealed class IssueController
 {
     [Get("/issues")]
-    public Response Index(Request request, IIssueStore store)
-    {
-        var errors = IssueRules.ValidateListQuery(request.Query("status"), request.Query("limit"), out var limit);
-        if (errors is not null)
-            return Response.ValidationFailed(errors);
-
-        var items = store.List(request.Query("status"), limit);
-        return Response.Json(new IssueList(items), AppJsonContext.Default.IssueList);
-    }
+    public Response Index([FromQuery] IssueListQuery query, IIssueStore store)
+        => Response.Json(new IssueList(store.List(query.Status, query.ListLimit)), AppJsonContext.Default.IssueList);
 
     [Get("/issues/{issue:int}")]
     public Response Show(Issue issue) => Response.Json(issue, AppJsonContext.Default.Issue);

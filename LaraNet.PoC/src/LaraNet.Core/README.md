@@ -133,6 +133,7 @@ An action returns `Response`, `Task<Response>` or `ValueTask<Response>`. Its par
 | `CancellationToken` | `request.Aborted`, cancelled when the client disconnects |
 | `[CurrentUser] T` | The authenticated user (see [The current user](#the-current-user)) |
 | `[FromBody] T` | The JSON request body (see [Form requests](#form-requests)) |
+| `[FromQuery] T` | The query string, bound into a class or record (see [Query strings](#query-strings)) |
 | A name that matches a `{parameter}` in the route template (case-insensitive) | The route value. `int`, `long`, `Guid` and `string` are parsed directly. A class type is loaded through [route model binding](#route-model-binding) |
 | Any other class or interface type | The request's DI scope (`GetRequiredService<T>()`) |
 
@@ -164,6 +165,12 @@ Route parameter names are written twice, once in the template and once as the ac
 | LN011 | Error | `[Can]` names a parameter it cannot authorize: a nullable one, the `Request`, the `CancellationToken` or the current user |
 | LN012 | Warning | Two classes in the project implement the same binder or policy and a route needs it, so neither is registered by convention. Register the one to use and mark the others `[RegisterExplicitly]` |
 | LN013 | Error | `[Can]` has a null ability or resource. The route is not generated, so it can never run without its check |
+| LN014 | Error | A `[FromQuery]` parameter is not a class or record (`int`, `string`, an enum, a struct, an interface, an abstract class), is the `Request` or `CancellationToken`, is also `[FromBody]` or `[CurrentUser]`, or sets `Name`/`InvalidMessage`, which belong on the members |
+| LN015 | Error | A `[FromQuery]` type does not have exactly one public constructor |
+| LN016 | Error | A member of a `[FromQuery]` type has a type the binder does not parse, for example `int[]` or `TimeSpan` |
+| LN017 | Error | Two members of a `[FromQuery]` type read the same query key |
+| LN018 | Error | `[FromQuery]` on a member has an empty `Name` or `InvalidMessage` |
+| LN019 | Warning | An `init` property of a `[FromQuery]` type has an initializer. The binder always sets `init` properties, so a missing key gives `default`, not the initializer. Use `{ get; set; }` or a constructor parameter default |
 
 `Build()` also checks that every service a mapped generated route resolves is registered: its controller, its DI parameters, its route model binders, its `[Can]` policies and its `[Middleware<T>]` types. A missing one throws `InvalidOperationException` listing each route, the missing service and the call that registers it, instead of failing on the first request. This means an application that maps every generated route must register what every route needs.
 
@@ -201,7 +208,8 @@ You can also map a plain lambda: `router.Get("/ping", static (services, request)
 ## Requests
 
 ```csharp
-request.Query("limit");         // first query-string value, or null
+request.Query("limit");         // the query-string value (repeated values joined with commas), or null
+request.QueryValues("tag");     // every value of a repeated key, as StringValues
 request.Header("Authorization"); // header value, or null
 request.RouteParam("id");       // raw route value, or null
 request.Path; request.Method; request.Aborted;
@@ -276,6 +284,71 @@ The generated dispatcher returns these responses without calling the action:
 | `Validate()` returns errors | 422 | `{"errors":{"title":["The title field is required."]}}` |
 
 A `[FromBody]` type that does not implement `IFormRequest` gets the same 415 and 400 handling but no validation. Parameters are bound in declaration order, which decides which check wins. Put `[FromBody]` before a route-bound model to return 422 before 404, and before services that are expensive to construct (a DbContext, for example) to reject malformed requests before those services are resolved.
+
+## Query strings
+
+Take the query string as a typed object instead of a `Request`. Mark a class or record parameter `[FromQuery]`; the generator emits the code that reads and parses each member:
+
+```csharp
+using LaraNet.Core.Http;
+using LaraNet.Core.Routing;
+
+public enum IssueSort { Newest, Oldest }
+
+public sealed record IssueListQuery(
+    string? Status,
+    [FromQuery(InvalidMessage = "The limit must be an integer between 1 and 100.")] int? Limit,
+    IssueSort Sort = IssueSort.Newest,
+    [FromQuery(Name = "created_after")] DateOnly? CreatedAfter = null) : IFormRequest
+{
+    public int ListLimit => Limit ?? 20;   // get-only: computed, not bound
+
+    public Dictionary<string, string[]>? Validate()
+        => Limit is < 1 or > 100 ? new() { ["limit"] = ["The limit must be an integer between 1 and 100."] } : null;
+}
+
+[Get("/issues")]
+public Response Index([FromQuery] IssueListQuery query, IIssueStore store)
+    => Response.Json(new IssueList(store.List(query.Status, query.ListLimit)), AppJsonContext.Default.IssueList);
+```
+
+**Members.** The type needs exactly one public constructor. Its parameters are bound, and so are public properties with a `set` or `init` accessor that no constructor parameter covers. A positional record and a class with settable properties both work. Get-only properties are not bound.
+
+**Keys.** A member reads the camelCase form of its name (`CreatedAfter` reads `createdAfter`), the same rule as the JSON naming policy. `[FromQuery(Name = "created_after")]` on the member, or on the positional record parameter, changes the key. Keys match case-insensitively. Keys that match no member are ignored.
+
+**Types.** Values are parsed with the invariant culture, so a server culture with a decimal comma changes nothing:
+
+| Member type | Accepts | Default 422 message |
+|---|---|---|
+| `string` | any non-empty value | (never fails) |
+| `bool` | `true`, `false`, any case | `The {key} field must be true or false.` |
+| `int`, `long` | digits with an optional sign: no spaces, decimals or thousands separators | `The {key} field must be a whole number.` |
+| `decimal` | digits, a sign and a decimal point | `The {key} field must be a number.` |
+| `double` | digits, a sign, a decimal point and an exponent (`1.5e3`). Not `NaN` or infinities | `The {key} field must be a number.` |
+| `Guid` | any format `Guid.TryParse` accepts | `The {key} field must be a GUID.` |
+| `DateOnly` | `yyyy-MM-dd` | `The {key} field must be a date (yyyy-MM-dd).` |
+| `DateTimeOffset` | `yyyy-MM-ddTHH:mm[:ss[.fffffff]]` with `Z` or an offset; without one it is UTC. Send `+` as `%2B`: a raw `+` decodes to a space | `The {key} field must be a date and time (yyyy-MM-ddTHH:mm:ssZ).` |
+| an enum | a member name, any case. Numbers and comma lists are rejected | `The {key} field must be one of: newest, oldest.` |
+
+The nullable form of each (`int?`, `IssueSort?`) is supported too. Any other member type is a build error (LN016).
+
+**Missing, empty and repeated keys.**
+
+- A missing key and an empty value (`?limit=`) are the same: the member keeps its default. That is `null` for a nullable member, `default` for a non-nullable one, the constructor parameter's default value when it has one (`IssueSort Sort = IssueSort.Newest`), and the property's initializer for a `{ get; set; }` property. A settable property is assigned only when its key has a value. An `init` property is always assigned, so its initializer is lost (warning LN019).
+- A repeated key (`?limit=5&limit=6`) is a 422: `The {key} field may only be given once.` Use `request.QueryValues` in an action that takes a `Request` if you need every value.
+- A string member that is declared non-nullable still receives `null` for a missing key, as a JSON body does. Declare it `string?`.
+
+**Errors.** A value that does not parse, or a repeated key, is a 422 in the shape of `Response.ValidationFailed`, keyed by the query key: `{"errors":{"limit":["The limit field must be a whole number."]}}`. Every member is read first, so one response lists every bad value. `[FromQuery(InvalidMessage = "...")]` on a member replaces both of its messages. Use it to keep an existing contract, as above, where `limit=abc` and `limit=0` give the same message.
+
+**Validation.** When the type implements `IFormRequest`, `Validate()` runs after binding, **even if binding failed**. A member that did not parse keeps its default, exactly as if its key were missing, which `Validate()` must handle anyway. The response then holds the keys `Validate()` returned, in its order, followed by the binding errors; a binding error replaces `Validate()`'s message for the same key. So `?status=bogus&limit=abc` reports both fields, and the action is never called with an invalid query.
+
+**Order.** The query object is bound where its parameter is declared, like `[FromBody]` and route models:
+
+1. `[CurrentUser]` (401) always comes first, whatever its position, so an anonymous request is rejected before the query is read.
+2. Then each parameter in declaration order: the body (415, 400, 422), the query (422) and route models (404). Put `[FromQuery]` before a route model to return the query's 422 without loading the model; put it after `[FromBody]` to let the body's errors win.
+3. Then each `[Can]` policy, then the action.
+
+Binding uses no reflection. The generated code reads each key once, parses with spans, and allocates only the query object (and the error dictionary when a value is bad). Look under `obj/Generated` to see it.
 
 ## Route model binding
 

@@ -124,6 +124,21 @@ public sealed class Request
         return null;
     }
 
+    /// <summary>
+    /// Every value of a query-string key, without joining them. Empty when the key is absent.
+    /// The strings are the ones the query parser already allocated.
+    /// </summary>
+    public Microsoft.Extensions.Primitives.StringValues QueryValues(string name)
+    {
+        if (Raw is not null)
+            return Raw.Query.TryGetValue(name, out var val) ? val : Microsoft.Extensions.Primitives.StringValues.Empty;
+
+        if (_testQuery is not null && _testQuery.TryGetValue(name, out var testVal))
+            return new Microsoft.Extensions.Primitives.StringValues(testVal);
+
+        return Microsoft.Extensions.Primitives.StringValues.Empty;
+    }
+
     public string? RouteParam(string name) => RouteValues.GetString(name);
     public int RouteInt(string name) => RouteValues.GetInt(name);
     public long RouteLong(string name) => RouteValues.GetLong(name);

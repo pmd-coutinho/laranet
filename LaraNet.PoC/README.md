@@ -11,7 +11,7 @@ The [M1 database retest](docs/decisions/2026-12-13-m1-persistent-posts.md#retest
 ## Solution Structure
 
 - `src/LaraNet.Core` — Transport (`ServerBootstrap`, `FrameworkHttpApplication`), HTTP abstractions (`Request`, `Response`, `IMiddleware`, `HttpKernel`), `RadixRouter` & fluent route groups, two-phase `ServiceProvider`, `AppConfig`, and `Application` builder.
-- `src/LaraNet.Generators` — `netstandard2.0` Roslyn `IIncrementalGenerator` emitting static zero-reflection action dispatchers, DI/route/body parameter binding, `[CurrentUser]` and `[Can<TUser>]` checks, binder and policy registration by convention, compile-time diagnostics (`LN001`–`LN013`) and the metadata for the startup route and service checks. Packed inside `LaraNet.Core` as an analyzer.
+- `src/LaraNet.Generators` — `netstandard2.0` Roslyn `IIncrementalGenerator` emitting static zero-reflection action dispatchers, DI/route/body parameter binding, `[CurrentUser]` and `[Can<TUser>]` checks, typed `[FromQuery]` query-string binding, binder and policy registration by convention, compile-time diagnostics (`LN001`–`LN019`) and the metadata for the startup route and service checks. Packed inside `LaraNet.Core` as an analyzer.
 - `src/LaraNet.Data` — Optional provider-agnostic EF Core helpers (`IQueryScope<T>`, `PageRequest`/`PagedResult<T>`/`ToPageAsync`, `ITransactionRunner<TDbContext>`, and non-throwing `FirstOrNotFoundAsync`).
 - `src/LaraNet.Templates` — `dotnet new laranet-api` project template (package `LaraNet.Templates`).
 - `samples/` — The M6 issue tracker built from the local packages (`IssueTracker.LaraNet`) and with Minimal API (`IssueTracker.MinimalApi`), the shared `IssueTracker.Domain`, the HTTP contract (`SPEC.md`) and its executable check (`contract_check.py`).
