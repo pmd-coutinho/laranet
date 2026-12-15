@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- M18 proof: a Native AOT publish of an app that renders a Markdown mailable (components, the theme CSS inlined,
+       Markdig) and sends it through the array mailer, sends a queued mailable through the sync queue (generated
+       payload) and an on-demand notification through the mail channel. Not part of the solution, so the normal build
+       and test need no native toolchain. See docs/decisions/2026-12-15-m18-mail.md for the command. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <!-- Set here, not with -p:PublishAot=true, which would also reach the netstandard2.0 generator (NETSDK1207). -->
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\LaraNet.Core\LaraNet.Core.csproj" />
+    <ProjectReference Include="..\..\src\LaraNet.Mail\LaraNet.Mail.csproj" />
+    <ProjectReference Include="..\..\src\LaraNet.Generators\LaraNet.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <Import Project="..\..\src\LaraNet.Core\buildTransitive\LaraNet.Core.targets" />
+  <Import Project="..\..\src\LaraNet.Mail\buildTransitive\LaraNet.Mail.targets" />
+</Project>

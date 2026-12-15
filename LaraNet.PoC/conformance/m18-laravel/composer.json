@@ -1,0 +1,18 @@
+{
+    "require": {
+        "illuminate/mail": "^12.0",
+        "illuminate/notifications": "^12.0",
+        "illuminate/view": "^12.0",
+        "illuminate/translation": "^12.0",
+        "illuminate/events": "^12.0",
+        "illuminate/filesystem": "^12.0",
+        "illuminate/support": "^12.0",
+        "illuminate/config": "^12.0",
+        "illuminate/log": "^12.0",
+        "league/commonmark": "^2.6",
+        "tijsverkoyen/css-to-inline-styles": "^2.2",
+        "symfony/mailer": "^7.2",
+        "nesbot/carbon": "^3.0"
+    },
+    "config": { "allow-plugins": false }
+}

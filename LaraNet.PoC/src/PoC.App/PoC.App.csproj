@@ -26,6 +26,8 @@
     <ProjectReference Include="..\LaraNet.Core\LaraNet.Core.csproj" />
     <ProjectReference Include="..\LaraNet.Data\LaraNet.Data.csproj" />
     <ProjectReference Include="..\PoC.Data\PoC.Data.csproj" />
+    <!-- M18: mail and notifications (the author is notified when a post is published). -->
+    <ProjectReference Include="..\LaraNet.Mail\LaraNet.Mail.csproj" />
     <ProjectReference Include="..\LaraNet.Generators\LaraNet.Generators.csproj"
                       OutputItemType="Analyzer"
                       ReferenceOutputAssembly="false" />
@@ -33,4 +35,5 @@
 
   <!-- M10: compiles Views/**/*.blade.html (a package reference imports this from buildTransitive). -->
   <Import Project="..\LaraNet.Core\buildTransitive\LaraNet.Core.targets" />
+  <Import Project="..\LaraNet.Mail\buildTransitive\LaraNet.Mail.targets" />
 </Project>

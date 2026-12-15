@@ -38,12 +38,12 @@ benchmarks were run. Paths are relative to `LaraNet.PoC/`. Test counts come from
 | 13 | Cache | **High→Full** | S | Parity table, Laravel tests ported. Missing: memcached/dynamodb/apc drivers and Artisan commands |
 | 14 | Rate limiting | High | S | `RateLimiter`, `Limit`, `throttle` with headers |
 | 15 | Localization | High | S | 649 cases conformance-checked against Laravel. Missing: non-English `spell`, locales beyond en/pt |
-| 16 | Broadcasting (M12) | High | S–M | Reverb protocol (differential: 0 undocumented differences); official clients work. Notifications are manual calls. Since M16, queued broadcasts are durable on the job queue and model broadcasting is automatic |
+| 16 | Broadcasting (M12) | High | S–M | Reverb protocol (differential: 0 undocumented differences); official clients work. Notifications broadcast through M18's channel. Since M16, queued broadcasts are durable on the job queue and model broadcasting is automatic |
 | 17 | Events & listeners (M16) | High | S | Class listeners with DI discovered by the generator, subscribers, wildcards, string events, halting, queued listeners, after-commit dispatch, EF model events and observers. `Event::fake` is in M19's testing helpers |
 | 18 | Queues & jobs (M16) | High | S–M | `sync`, `database` (PostgreSQL `SKIP LOCKED`), `redis`, `null`; Laravel's payload, worker, retries, `failed_jobs`, unique jobs, middleware, chains, batches and `queue:*` commands; real-process crash tests. No SQS/Beanstalkd, `queue:listen` or Horizon (`Queue::fake` and `Bus::fake` are in M19's testing helpers); benchmarks pending |
 | 19 | Task scheduling | None | S–M | Cache locks needed for `withoutOverlapping` already exist |
-| 20 | Mail | None | M | Views render to string; there is no mailer |
-| 21 | Notifications | None | M | Only the broadcast notification event (M12) exists |
+| 20 | Mail (M18) | High | S–M | Mailables with Blade and Markdown views (Laravel's components and theme, byte-identical for the shared corpus), own SMTP client, `log`/`array`/`failover`/`roundrobin`, attachments and embeds, queued mail, localized mail, preview. No SES/Postmark/Mailgun/sendmail, no storage attachments, no `Mail::fake` (M19, after M18); benchmarks pending |
+| 21 | Notifications (M18) | High | S | `Notifiable`, `Via`, the mail, database (`notifications` table, read/unread) and broadcast channels, queued, on-demand and localized notifications, custom channels. No Slack/SMS channels, no `Notification::fake` (M19, after M18); benchmarks pending |
 | 22 | Database (Eloquent, builder, migrations, seeders, factories, pagination) | Partial (via EF Core) | M for DX; L+ and unwise for an Eloquent clone | Deliberate: EF Core is the ORM (M3) |
 | 23 | File storage | None | M | Streamed uploads and static files only |
 | 24 | Logging | Partial | S | `Microsoft.Extensions.Logging`, correlation IDs |
@@ -368,7 +368,7 @@ source-generator approach well, and could give build-time checking that Laravel 
 
 **Gaps:**
 - ~~In-memory queued broadcasts~~: since M16, `services.AddQueue(...)` sends queued broadcasts through the job queue (`BroadcastEventJob`), durable on `database` and `redis`. Without a queue the in-memory fallback, and its startup warning, stay.
-- Notifications are **manual calls** (`BroadcastNotificationCreated`): there is no notification system yet. Model broadcasting is automatic since M16 for `created`, `updated` and `deleted` (EF interceptors); `trashed` and `restored` stay manual.
+- ~~Notifications are manual calls~~: since M18, a notification's `broadcast` channel sends `BroadcastNotificationCreated` (see section 21). Model broadcasting is automatic since M16 for `created`, `updated` and `deleted` (EF interceptors); `trashed` and `restored` stay manual.
 - No `pusher:signin`, and no `guards` channel option.
 - In the publishing app, the new `/inertia/live` page and the draft editor are live; the existing post list and the public post page are not. The AOT proof does not cover `/broadcasting/auth`, the channel rules or live props.
 - Soak tests and benchmarks are pending.
@@ -402,19 +402,24 @@ source-generator approach well, and could give build-time checking that Laravel 
 
 **Easy because:** cache locks (`Locks.cs`) give `withoutOverlapping` and `onOneServer` already, and LaraNet is a long-lived process, so a hosted scheduler replaces the system cron entry.
 
-### 20. Mail — None (M)
-**Exists:** `ViewRenderer.RenderToString(...)` renders a Blade view without a request. The dialect doc names e-mail bodies as a use.
+### 20. Mail — High (S–M), M18 implemented, benchmarks pending
+**Exists** (`LaraNet.Mail`):
+- Mailables (`Envelope`, `Content`, `Attachments`, `Headers`, or the fluent `Build()` style) with Blade views for the HTML and text parts, and Markdown mail with Laravel's `x-mail::` components and default theme, the CSS inlined as `CssToInlineStyles` and libxml2 do it. Rendered output is byte-identical to Laravel 12's for 104 recorded cases (`conformance/m18-laravel`).
+- `Mail.To(...).SendAsync`, `QueueAsync`, `LaterAsync` through M16's queue, `IShouldQueue` mailables with a source-generated payload (LN280–LN286), localized mail (M14), attachments and inline embeds, tags and metadata, `MessageSending`/`MessageSent`, a browser preview response.
+- Mailers `smtp` (our own client: STARTTLS, implicit TLS, AUTH PLAIN/LOGIN, connection reuse), `log`, `array`, `failover` and `roundrobin`; `Extend` for others.
+- Tests: Laravel conformance, Mailpit (container `laranet-mailpit`) for SMTP, and worker processes killed with SIGKILL during a send; a Native AOT proof.
 
-**Gaps:**
-- Mailables, the mailer (SMTP, SES, Postmark, log, array), markdown mail and its components, attachments, queued mail, `Mail::fake` and previews.
+**Gaps:** no SES, Postmark, Resend, Mailgun or sendmail transports; no attachments from storage disks or URLs; no `Mail::fake` yet (M19's remaining fakes, which waited for M18); Laravel's PHP mail views must be rewritten in the LaraNet Blade dialect. See [docs/mail/parity.md](../mail/parity.md).
 
-**.NET:** MailKit for SMTP.
+### 21. Notifications — High (S), M18 implemented, benchmarks pending
+**Exists** (`LaraNet.Mail`, namespace `LaraNet.Notifications`):
+- `Notification` with `Via`, `ShouldSend`, locale, and the channel interfaces `IMailNotification`, `IDatabaseNotification`, `IBroadcastableNotification`, `IArrayNotification`; a `Via` that names a channel without its interface is a build error (LN287).
+- `INotifiable` users, `Notification.Route(...)` on-demand notifications, `NotificationSending`/`Sent`/`Failed`, custom channels.
+- The mail channel (Laravel's `notifications::email` view), the database channel (Laravel's `notifications` table and row, read/unread, mark as read) and the broadcast channel (M12, `BroadcastNotificationCreated` on the user's private channel).
+- Queued notifications: one job per notifiable and channel, `viaQueues`, `viaConnections`, `withDelay`, notifiables stored by key.
+- The publishing app notifies a post's author by mail and in the database when the post is published, with an inbox API.
 
-### 21. Notifications — None (M, after mail and queues)
-**Exists:** only M12's `BroadcastNotificationCreated` event, sent directly.
-
-**Gaps:**
-- `Notifiable`, channels (mail, database, broadcast, Slack, SMS), the `notifications` table, read/unread and `Notification::fake`.
+**Gaps:** no Slack, SMS or other vendor channels; no `Notification::fake` yet (M19, which waited for M18); no `deleteWhenMissingModels`; the database channel's queries are methods, not Eloquent scopes. See [docs/mail/parity.md](../mail/parity.md).
 
 ### 22. Database layer — Partial, via EF Core (M for developer experience; L+ and unwise for an Eloquent clone)
 **Exists:**

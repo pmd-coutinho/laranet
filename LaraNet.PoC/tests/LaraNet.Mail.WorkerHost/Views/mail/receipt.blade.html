@@ -1,0 +1,13 @@
+@use(LaraNet.Mail)
+@model(LaraNet.Mail.WorkerHost.ReceiptMail)
+<x-mail::message>
+# Receipt {{ Model.Index }}
+
+Thanks for your order, {{ Model.Marker }}.
+
+<x-mail::button :url="Model.ReceiptUrl">
+View receipt
+</x-mail::button>
+
+{{ MailTemplate.AppName }}
+</x-mail::message>

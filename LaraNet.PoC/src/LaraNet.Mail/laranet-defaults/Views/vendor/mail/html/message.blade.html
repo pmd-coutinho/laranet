@@ -1,0 +1,30 @@
+@use(LaraNet.Mail)
+@props(Slot? subcopy = null)
+<x-mail::layout>
+{{-- Header --}}
+<x-slot:header>
+<x-mail::header :url="MailTemplate.AppUrl">
+{{ MailTemplate.AppName }}
+</x-mail::header>
+</x-slot:header>
+
+{{-- Body --}}
+{!! MailTemplate.Html(Slot) !!}
+
+{{-- Subcopy: Laravel passes this slot only when the message has one (@isset); LaraNet slots cannot be conditional,
+     so the layout gets it always, empty when the message has none. --}}
+<x-slot:subcopy>
+@if (MailTemplate.HasContent(subcopy))
+<x-mail::subcopy>
+{!! MailTemplate.Html(subcopy) !!}
+</x-mail::subcopy>
+@endif
+</x-slot:subcopy>
+
+{{-- Footer --}}
+<x-slot:footer>
+<x-mail::footer>
+© {{ MailTemplate.Year }} {{ MailTemplate.AppName }}. {{ MailTemplate.Trans("All rights reserved.") }}
+</x-mail::footer>
+</x-slot:footer>
+</x-mail::layout>

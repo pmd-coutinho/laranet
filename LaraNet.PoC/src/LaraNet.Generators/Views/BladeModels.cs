@@ -40,7 +40,8 @@ internal readonly record struct TemplateSignature(
     EquatableArray<PropSignature> Props,
     string? Extends,
     bool UsesRequest = false,
-    EquatableArray<string> References = default);
+    EquatableArray<string> References = default,
+    bool IsDefault = false);
 
 /// <summary>One template file. Compared by value, so an unchanged file keeps its outputs cached.</summary>
 internal sealed record ParsedTemplate(string Path, string Namespace, string Text, TemplateSignature Signature, bool HotReloadLiterals = false)
@@ -48,7 +49,7 @@ internal sealed record ParsedTemplate(string Path, string Namespace, string Text
     public static ParsedTemplate Create(string path, string text, ViewOptions options)
     {
         var viewName = ViewNames.FromPath(path, options.ViewsRoot);
-        var isComponent = viewName.StartsWith("components.", StringComparison.Ordinal);
+        var isComponent = viewName.StartsWith("components.", StringComparison.Ordinal) || MailViews.IsMailComponent(viewName);
         var document = BladeParser.Parse(text);
         var props = new List<PropSignature>();
         if (isComponent && document.Props?.Arguments is { } propsCode)
@@ -67,7 +68,8 @@ internal sealed record ParsedTemplate(string Path, string Namespace, string Text
             props.ToEquatableArray(),
             extends,
             RequestUse.Reads(document, out var references),
-            references.ToEquatableArray());
+            references.ToEquatableArray(),
+            MailViews.IsPackageDefault(path));
         return new ParsedTemplate(path, options.Namespace, text, signature, options.HotReloadLiterals);
     }
 }
@@ -116,7 +118,8 @@ internal sealed record GeneratedTemplate(
     int ModelStart,
     int ModelEnd,
     bool Collides,
-    EquatableArray<TemplateDiagnostic> Diagnostics)
+    EquatableArray<TemplateDiagnostic> Diagnostics,
+    bool Overridden = false)
 {
     public bool HasErrors => !Diagnostics.IsEmpty;
 }

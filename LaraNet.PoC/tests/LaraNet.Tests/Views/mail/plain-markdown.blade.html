@@ -1,0 +1,15 @@
+@use(LaraNet.Mail)
+@model(LaraNet.Tests.Mail.PlainMarkdownModel)
+<x-mail::message>
+## {{ MailTemplate.Trans("Hello :name", ("name", Model.Name)) }}
+
+You have {{ Model.Count }} new {{ Model.Count == 1 ? "message" : "messages" }}.
+
+- First point
+- Second point with `code`
+
+> A quote
+
+{{ MailTemplate.Trans("Regards,") }}<br>
+{{ MailTemplate.AppName }}
+</x-mail::message>

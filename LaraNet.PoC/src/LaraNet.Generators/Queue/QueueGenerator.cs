@@ -18,7 +18,7 @@ namespace LaraNet.Generators.Queue;
 /// serializer too. Everything is registered from a module initializer. Diagnostics LN220–LN239.
 /// </summary>
 [Generator]
-public sealed class QueueGenerator : IIncrementalGenerator
+public sealed partial class QueueGenerator : IIncrementalGenerator
 {
     private const string Category = "LaraNet.Queue";
     private const string JobType = "LaraNet.Core.Queue.Job";
@@ -169,6 +169,8 @@ public sealed class QueueGenerator : IIncrementalGenerator
             kind = "callback";
         else if (Implements(symbol, ListenerInterface))
             kind = "listener";
+        else
+            kind = MailKind(symbol); // M18: mailables and notifications, QueueGenerator.Mail.cs
         if (kind is null || symbol.IsAbstract)
             return null;
         return Analyse(symbol, kind, ct);
@@ -185,12 +187,12 @@ public sealed class QueueGenerator : IIncrementalGenerator
         if (symbol.IsGenericType)
         {
             Report(Generic, location, symbol.Name);
-            return Empty(kind, name, display, diags);
+            return Empty(kind, name, display, MailDiagnostics(kind, diags)) with { Queued = MailQueued(symbol, kind) };
         }
         if (!Reachable(symbol))
         {
             Report(NotAccessible, location, symbol.Name);
-            return Empty(kind, name, display, diags);
+            return Empty(kind, name, display, MailDiagnostics(kind, diags)) with { Queued = MailQueued(symbol, kind) };
         }
 
         var props = EquatableArray<PropModel>.Empty;
@@ -204,7 +206,12 @@ public sealed class QueueGenerator : IIncrementalGenerator
         var events = new List<TypeModel>();
         var queued = false;
 
-        if (kind is "job" or "callback")
+        if (kind is MailableKind or NotificationKind)
+        {
+            (props, ctorArgs, hasCtor) = Payload(symbol, kind == MailableKind ? MailableType : NotificationType, diags, location, ct);
+            queued = Implements(symbol, ShouldQueue);
+        }
+        else if (kind is "job" or "callback")
         {
             (props, ctorArgs, hasCtor) = Payload(symbol, kind == "job" ? JobType : CallbackType, diags, location, ct);
             var stop = kind == "job" ? JobType : CallbackType;
@@ -256,7 +263,7 @@ public sealed class QueueGenerator : IIncrementalGenerator
 
         var deleteWhenMissing = kind == "job" && DeletesWhenMissingModels(symbol, ct);
         return new TypeModel(kind, name, display, props, ctorArgs, hasCtor, handle, failed, handlers.ToEquatableArray(), failedHandlers.ToEquatableArray(),
-            listenerCtor.ToEquatableArray(), queued, deleteWhenMissing, events.ToEquatableArray(), diags.ToEquatableArray());
+            listenerCtor.ToEquatableArray(), queued, deleteWhenMissing, events.ToEquatableArray(), MailDiagnostics(kind, diags).ToEquatableArray());
     }
 
     private static TypeModel Empty(string kind, string name, string display, List<DiagInfo> diags)
@@ -601,7 +608,7 @@ public sealed class QueueGenerator : IIncrementalGenerator
     {
         NotAccessible, NoHandle, TwoHandles, BadReturn, UnsupportedProperty, NoConstructor, UnmatchedParameter, Generic,
         NoListenerHandle, EventNotSerializable, BadModelKey, LostProperty, BadParameter,
-    }.ToDictionary(static d => d.Id);
+    }.Concat(MailDescriptors).ToDictionary(static d => d.Id);
 
     private static void Emit(SourceProductionContext spc, System.Collections.Immutable.ImmutableArray<TypeModel> types, System.Collections.Immutable.ImmutableArray<JsonContextModel> contexts)
     {
@@ -623,7 +630,8 @@ public sealed class QueueGenerator : IIncrementalGenerator
             foreach (var d in model.Diagnostics)
             {
                 var descriptor = Descriptors[d.Id];
-                spc.ReportDiagnostic(Diagnostic.Create(descriptor, d.Location?.ToLocation(), d.Args.ToArray()));
+                if (!QuietMail(model))
+                    spc.ReportDiagnostic(Diagnostic.Create(descriptor, d.Location?.ToLocation(), d.Args.ToArray()));
                 failed |= descriptor.DefaultSeverity == DiagnosticSeverity.Error;
             }
             if (failed || !emitted.Add(model.FullName))
@@ -799,7 +807,8 @@ public sealed class QueueGenerator : IIncrementalGenerator
                 default:
                     if (TypeInfo(p.Type, json) is not { } info)
                     {
-                        spc.ReportDiagnostic(Diagnostic.Create(UnsupportedProperty, p.Location?.ToLocation(), model.Display.Replace("global::", string.Empty), p.Name, p.Type.Replace("global::", string.Empty)));
+                        if (!QuietMail(model))
+                            spc.ReportDiagnostic(Diagnostic.Create(UnsupportedPropertyFor(model), p.Location?.ToLocation(), model.Display.Replace("global::", string.Empty), p.Name, p.Type.Replace("global::", string.Empty)));
                         failed = true;
                         break;
                     }

@@ -154,6 +154,8 @@ public sealed class AppServiceProvider : LaraNet.Core.DependencyInjection.Servic
             options.AddJsonContext(PublishedPostsCacheJsonContext.Default);
         });
         services.AddSingleton<PublishedPostsCache>();
+        // M18: mail (config/mail.php) and notifications; a published post notifies its author by mail and in the database.
+        PoC.App.App.Notifications.AppNotifications.Register(services, withDatabase: _connectionString is not null);
         if (_sessionStore == "cache")
             services.AddCacheSessions();
         var publicDirectory = Path.Combine(AppContext.BaseDirectory, "public");

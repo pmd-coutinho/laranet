@@ -39,7 +39,19 @@ public sealed class HtmlWriter
     // HTML-encoded for the attribute: template text, values, @json. The helpers that write attribute syntax throw.
     private int _attributeDepth;
 
-    internal HtmlWriter(IBufferWriter<byte> target) => Target = target;
+    // M18: Laravel's Markdown::withSecuredEncoding(). While a Markdown mail's HTML renders, echoed strings also get
+    // '\', '[' and ']' backslash-escaped, so data cannot add Markdown links. Read once when a writer is made, so
+    // other views pay nothing.
+    [ThreadStatic]
+    internal static bool SecuredMarkdownEncoding;
+
+    private bool _securedMarkdown;
+
+    internal HtmlWriter(IBufferWriter<byte> target)
+    {
+        Target = target;
+        _securedMarkdown = SecuredMarkdownEncoding;
+    }
 
     /// <summary>
     /// Writes template text exactly as it appears in the template; in attribute-value mode it is HTML-encoded, so
@@ -126,6 +138,11 @@ public sealed class HtmlWriter
     {
         if (value is null)
             return;
+        if (_securedMarkdown)
+        {
+            WriteMarkdownSecured(value);
+            return;
+        }
         var span = value.AsSpan();
         while (!span.IsEmpty)
         {
@@ -136,6 +153,26 @@ public sealed class HtmlWriter
                 return;
             WriteEntity(span[special]);
             span = span[(special + 1)..];
+        }
+    }
+
+    private void WriteMarkdownSecured(string value)
+    {
+        var escaped = new System.Text.StringBuilder(value.Length + 8);
+        foreach (var c in value)
+        {
+            if (c is '\\' or '[' or ']')
+                escaped.Append('\\');
+            escaped.Append(c);
+        }
+        _securedMarkdown = false;
+        try
+        {
+            Write(escaped.ToString());
+        }
+        finally
+        {
+            _securedMarkdown = true;
         }
     }
 

@@ -36,15 +36,35 @@ internal sealed class BladeEmitter
 
     private const string DoubleQuotes = "C# strings take double quotes, as in old(\"email\"); single quotes hold one character";
 
-    private BladeEmitter(ParsedTemplate template, EquatableArray<TemplateSignature> signatures)
+    /// <summary>M18: the variant <c>&lt;x-mail::&gt;</c> tags resolve to (<c>html</c> or <c>text</c>).</summary>
+    private readonly string _variant;
+
+    /// <summary>M18: this emitter writes the text twin of a Markdown mail view.</summary>
+    private readonly bool _twin;
+
+    /// <summary>M18: the view uses mail components, so a text twin is written after it.</summary>
+    private bool _hasTwin;
+
+    private BladeEmitter(ParsedTemplate template, EquatableArray<TemplateSignature> signatures, string? variant = null, bool twin = false)
     {
         _template = template;
         _text = SourceText.From(template.Text);
         _document = BladeParser.Parse(template.Text);
+        _variant = variant ?? MailViews.VariantOf(template.Signature.ViewName);
+        _twin = twin;
         _views = new Dictionary<string, TemplateSignature>(StringComparer.Ordinal);
         foreach (var signature in signatures)
+        {
+            // A package's default view gives way to the application's view of the same name.
+            if (signature.IsDefault && _views.TryGetValue(signature.ViewName, out var existing) && !existing.IsDefault)
+                continue;
             _views[signature.ViewName] = signature;
+        }
     }
+
+    private bool TryComponent(string tag, out TemplateSignature target)
+        => _views.TryGetValue(MailViews.ComponentView(tag, _variant), out target)
+            || (!tag.StartsWith(MailViews.Prefix, StringComparison.Ordinal) && _views.TryGetValue("components." + tag + ".index", out target));
 
     private TemplateSignature Signature => _template.Signature;
 
@@ -56,7 +76,16 @@ internal sealed class BladeEmitter
     private Code? ValidModel => _document.Model?.Arguments is { } model && !IsComponent && _modelValid ? model : null;
 
     public static GeneratedTemplate Emit(ParsedTemplate template, EquatableArray<TemplateSignature> signatures)
-        => new BladeEmitter(template, signatures).Run(signatures);
+    {
+        var signature = template.Signature;
+        if (signature.IsDefault && signatures.Any(s => s.ViewName == signature.ViewName && !s.IsDefault))
+        {
+            // Replaced by the application's view: nothing is generated for it.
+            return new GeneratedTemplate(template.Path, signature.ViewName, signature.ClassName + ".default.g.cs", template.Text,
+                null, string.Empty, string.Empty, -1, -1, Collides: true, default, Overridden: true);
+        }
+        return new BladeEmitter(template, signatures).Run(signatures);
+    }
 
     private GeneratedTemplate Run(EquatableArray<TemplateSignature> signatures)
     {
@@ -90,7 +119,20 @@ internal sealed class BladeEmitter
 
         var body = new CodeBuilder(_template.Path, _text, 3);
         EmitTopLevel(body);
-        var source = _diagnostics.Count == 0 ? BuildClass(body, stub: false, untyped: false) : null;
+        string? twinSource = null;
+        if (!_twin && !IsComponent && Signature.References.Any(static r => r.StartsWith(RequestUse.ComponentPrefix + MailViews.Prefix, StringComparison.Ordinal)))
+        {
+            _hasTwin = true;
+            var twinTemplate = _template with { Signature = Signature with { ClassName = Signature.ClassName + MailViews.TwinSuffix } };
+            var twin = new BladeEmitter(twinTemplate, signatures, "text", twin: true).Run(signatures);
+            foreach (var diagnostic in twin.Diagnostics)
+            {
+                if (!_diagnostics.Contains(diagnostic))
+                    _diagnostics.Add(diagnostic with { Message = "In the text part of this mail view: " + diagnostic.Message });
+            }
+            twinSource = twin.Source;
+        }
+        var source = _diagnostics.Count == 0 ? BuildClass(body, stub: false, untyped: false) + twinSource : null;
         var stub = BuildClass(null, stub: true, untyped: false);
         var untypedStub = BuildClass(null, stub: true, untyped: true);
         var hint = collides
@@ -346,7 +388,7 @@ internal sealed class BladeEmitter
                 if (reference.StartsWith(RequestUse.ComponentPrefix, StringComparison.Ordinal))
                 {
                     var tag = reference.Substring(RequestUse.ComponentPrefix.Length);
-                    if (_views.TryGetValue("components." + tag, out var component) || _views.TryGetValue("components." + tag + ".index", out component))
+                    if (TryComponent(tag, out var component))
                         pending.Push(component);
                 }
                 else if (_views.TryGetValue(reference, out var target))
@@ -394,6 +436,7 @@ internal sealed class BladeEmitter
         code.Line("[global::System.CodeDom.Compiler.GeneratedCode(\"LaraNet.Generators\", \"0.4\")]");
 
         var modelType = untyped ? "object?" : ModelType;
+        var markdownMail = _hasTwin && !stub ? ", global::LaraNet.Mail.IMarkdownMailView" : string.Empty;
         if (IsComponent)
         {
             code.Line($"internal sealed partial class {cls} : {ViewsNs}.ComponentTemplate");
@@ -401,14 +444,29 @@ internal sealed class BladeEmitter
         else if (!untyped && ValidModel is { } modelCode)
         {
             code.Line($"internal sealed partial class {cls} : {ViewsNs}.ViewTemplate<");
-            code.Mapped(modelCode.Trim(), string.Empty, ">");
+            code.Mapped(modelCode.Trim(), string.Empty, ">" + markdownMail);
         }
         else
         {
-            code.Line($"internal sealed partial class {cls} : {ViewsNs}.ViewTemplate<object?>");
+            code.Line($"internal sealed partial class {cls} : {ViewsNs}.ViewTemplate<object?>{markdownMail}");
         }
         code.Line("{");
         code.Indent++;
+        if (markdownMail.Length > 0)
+        {
+            code.Line("/// <summary>The text part of this Markdown mail: the same view with the text mail components.</summary>");
+            code.Line($"public {ViewsNs}.Template CreateTextView() => new {cls}{MailViews.TwinSuffix}(Model);");
+            code.Line(string.Empty);
+        }
+        if (!stub && !_twin && Signature.ViewName == MailViews.NotificationEmail)
+        {
+            code.Line("/// <summary>Registers this view as the notification mail template (Laravel's notifications::email).</summary>");
+            code.Line("#pragma warning disable CA2255");
+            code.Line("[global::System.Runtime.CompilerServices.ModuleInitializer]");
+            code.Line("#pragma warning restore CA2255");
+            code.Line($"internal static void __RegisterNotificationEmail() => global::LaraNet.Notifications.NotificationMailViews.Register(static model => new {cls}(model));");
+            code.Line(string.Empty);
+        }
 
         if (!IsComponent)
         {
@@ -432,6 +490,10 @@ internal sealed class BladeEmitter
                     code.Line($"{prop.Identifier} {{ get; init; }} = default!;");
                 }
             }
+        }
+        else if (_twin)
+        {
+            code.Line($"public {cls}({modelType} model) : base(model) {{ }}");
         }
         else if (modelType == "object?")
         {
@@ -547,8 +609,17 @@ internal sealed class BladeEmitter
 
     private void EmitNodes(CodeBuilder code, List<BladeNode> nodes, bool extending)
     {
+        BladeNode? previous = null;
         foreach (var node in nodes)
-            EmitNode(code, node, extending);
+        {
+            // M18: Laravel compiles a component tag to PHP, whose closing ?> eats the newline after it; the mail
+            // components follow it, so a Markdown mail's text part has Laravel's line breaks (MailViews.cs).
+            if (previous is ComponentNode closed && node is TextNode text && MailViews.EatsNewlineAfter(closed.Name, text.Text, out var rest))
+                EmitNode(code, new TextNode(rest, text.Start, text.End), extending);
+            else
+                EmitNode(code, node, extending);
+            previous = node;
+        }
     }
 
     private void EmitNode(CodeBuilder code, BladeNode node, bool extending)
@@ -1196,8 +1267,7 @@ internal sealed class BladeEmitter
     {
         var tagStart = node.Start + 1;
         var tagLength = node.Name.Length + 2;
-        if (!_views.TryGetValue("components." + node.Name, out var target) &&
-            !_views.TryGetValue("components." + node.Name + ".index", out target))
+        if (!TryComponent(node.Name, out var target))
         {
             Report(ViewDiagnosticKind.UnknownComponent, tagStart, tagLength,
                 $"Unknown component <x-{node.Name}>. Components are templates under Views/components/; this one would be components/{node.Name.Replace('.', '/')}{ViewNames.Extension}");

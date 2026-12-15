@@ -1,0 +1,36 @@
+@use(LaraNet.Mail)
+@model(LaraNet.Tests.Mail.OrderShippedModel)
+<x-mail::message>
+# Order #{{ Model.OrderId }} shipped
+
+Hello {{ Model.Customer }}, your order is on its way.
+
+<x-mail::button :url="Model.Url">
+View order
+</x-mail::button>
+
+@if (Model.Items.Count > 0)
+<x-mail::table>
+| Item | Qty | Price |
+|:-----|:---:|------:|
+@foreach (var item in Model.Items)
+| {{ item.Name }} | {{ item.Qty }} | {{ item.Price }} |
+@endforeach
+</x-mail::table>
+@endif
+
+<x-mail::panel>
+Delivery takes **3–5** days.
+</x-mail::panel>
+
+@isset(Model.Note)
+{{ Model.Note }}
+@endisset
+
+Thanks,<br>
+{{ MailTemplate.AppName }}
+
+<x-slot:subcopy>
+Questions? Reply to this e-mail or visit [our help page]({{ Model.Url }}/help).
+</x-slot:subcopy>
+</x-mail::message>

@@ -1,0 +1,709 @@
+{
+  "app": {
+    "name": "LaraNet Mail",
+    "url": "http://localhost:8080"
+  },
+  "lang": {
+    "en": {},
+    "pt": {
+      "Hello!": "Olá!",
+      "Whoops!": "Opa!",
+      "Regards,": "Atenciosamente,",
+      "All rights reserved.": "Todos os direitos reservados.",
+      "If you're having trouble clicking the \":actionText\" button, copy and paste the URL below\ninto your web browser:": "Se tiver problemas ao clicar no botão \":actionText\", copie e cole o URL abaixo\nno seu navegador:",
+      "Hello :name": "Olá :name"
+    }
+  },
+  "markdown": [
+    {
+      "id": "paragraph",
+      "text": "Hello world."
+    },
+    {
+      "id": "two-paragraphs",
+      "text": "First line\nsame paragraph.\n\nSecond paragraph."
+    },
+    {
+      "id": "headings",
+      "text": "# One\n## Two\n### Three\n#### Four\n##### Five\n###### Six"
+    },
+    {
+      "id": "setext",
+      "text": "Title\n=====\n\nSub\n---"
+    },
+    {
+      "id": "emphasis",
+      "text": "*em* _em_ **strong** __strong__ ***both*** a*b*c"
+    },
+    {
+      "id": "links",
+      "text": "[Laravel](https://laravel.com) and [titled](https://example.com \"The title\") and <https://auto.example.com> and <mail@example.com>"
+    },
+    {
+      "id": "unsafe-links",
+      "text": "[js](javascript:alert(1)) [vb](vbscript:x) [file](file:///etc/passwd) [data](data:text/html,x) [img](data:image/png;base64,AAAA)"
+    },
+    {
+      "id": "images",
+      "text": "![Alt text](https://example.com/a.png \"T\") ![unsafe](javascript:x)"
+    },
+    {
+      "id": "reference-links",
+      "text": "[foo][bar]\n\n[bar]: https://example.com/ref \"Ref\""
+    },
+    {
+      "id": "lists",
+      "text": "- one\n- two\n  - nested\n- three\n\n1. first\n2. second\n\n3) third"
+    },
+    {
+      "id": "loose-list",
+      "text": "- a\n\n- b\n\n  continued\n"
+    },
+    {
+      "id": "blockquote",
+      "text": "> quoted\n> > nested\n\nafter"
+    },
+    {
+      "id": "code",
+      "text": "Use `code` here.\n\n```php\n<?php echo \"hi\"; ?>\n```\n\n    indented <b>code</b>\n"
+    },
+    {
+      "id": "html-block",
+      "text": "<table class=\"x\">\n<tr>\n<td>cell</td>\n</tr>\n</table>\n\nAfter *table*."
+    },
+    {
+      "id": "html-block-indented",
+      "text": "<div>\n    <p>kept</p>\n</div>\n\n    code now"
+    },
+    {
+      "id": "html-inline",
+      "text": "Text with <span class=\"a\">span</span> and <br> break."
+    },
+    {
+      "id": "html-comment",
+      "text": "<!-- comment -->\n\nText"
+    },
+    {
+      "id": "hard-breaks",
+      "text": "line one  \nline two\\\nline three<br>\nline four"
+    },
+    {
+      "id": "entities",
+      "text": "&copy; &amp; &#039; &#39; &quot; &nbsp; &bogus; AT&T 5 < 6 > 4 \"q\" 'a'"
+    },
+    {
+      "id": "escapes",
+      "text": "\\*not em\\* \\[not link\\] \\# \\\\ \\` \\_"
+    },
+    {
+      "id": "table",
+      "text": "| Name | Qty | Price |\n|:-----|:---:|------:|\n| Apple | 1 | $1.00 |\n| *Pear* | 20 | `$2` |"
+    },
+    {
+      "id": "table-escaped-pipe",
+      "text": "| a | b |\n|---|---|\n| x \\| y | z |\n| only |"
+    },
+    {
+      "id": "table-no-body",
+      "text": "| h1 | h2 |\n| -- | -- |"
+    },
+    {
+      "id": "thematic",
+      "text": "a\n\n***\n\nb\n\n- - -"
+    },
+    {
+      "id": "unicode",
+      "text": "Olá — ação ✓ 日本 😀 «quote»"
+    },
+    {
+      "id": "strikethrough-off",
+      "text": "~~not struck~~"
+    },
+    {
+      "id": "empty",
+      "text": ""
+    },
+    {
+      "id": "whitespace-only",
+      "text": "   \n  \n"
+    },
+    {
+      "id": "trailing-newlines",
+      "text": "text\n\n\n"
+    },
+    {
+      "id": "tabs",
+      "text": "\tcode with tab\n\n-\tlist with tab"
+    },
+    {
+      "id": "mail-button-like",
+      "text": "Intro line.\n\n<table class=\"action\" align=\"center\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" role=\"presentation\">\n<tr>\n<td align=\"center\">\n<a href=\"https://example.com/a?b=1&c=2\" class=\"button button-primary\" target=\"_blank\" rel=\"noopener\">Go</a>\n</td>\n</tr>\n</table>\nOutro after table without blank line.\n\nRegards,<br>\nApp"
+    },
+    {
+      "id": "autolink-not-extension",
+      "text": "www.example.com and https://bare.example.com stay text"
+    },
+    {
+      "id": "link-with-ampersand",
+      "text": "[a](https://example.com/?a=1&b=2) [b](<https://example.com/with space>) [c](https://example.com/q?x=\"y\")"
+    },
+    {
+      "id": "nested-emphasis-link",
+      "text": "**[bold link](https://example.com)** and *[em](/relative)*"
+    },
+    {
+      "id": "numbered-start",
+      "text": "7. seven\n8. eight"
+    },
+    {
+      "id": "heading-trailing-hashes",
+      "text": "# Title #\n## Two ##   "
+    },
+    {
+      "id": "setext-paragraph-continuation",
+      "text": "a\nb\n==="
+    },
+    {
+      "id": "html-entities-in-code",
+      "text": "`<tag> & \"q\"`"
+    },
+    {
+      "id": "lazy-blockquote",
+      "text": "> a\nb"
+    },
+    {
+      "id": "backslash-newline-end",
+      "text": "end\\"
+    },
+    {
+      "id": "list-interrupt-paragraph",
+      "text": "para\n- item\n\npara\n2. not a list"
+    },
+    {
+      "id": "table-pipe-in-code",
+      "text": "| a | b |\n|:-|-:|\n| 1 |\n| 1 | 2 | 3 |\n| `|` | \\| |\n"
+    },
+    {
+      "id": "image-alt-html",
+      "text": "![x](javascript:alert(1)) ![y](data:image/png;base64,AA) ![z <b>](a.png \"t&\") ![*em* `c` &amp; x](b.png)"
+    }
+  ],
+  "inline": [
+    {
+      "id": "simple",
+      "html": "<html><body><p>Hi</p></body></html>",
+      "css": "p { color: red; }"
+    },
+    {
+      "id": "no-html-element",
+      "html": "<p>Hi</p><div>there</div>",
+      "css": "p { color: red; }"
+    },
+    {
+      "id": "html5-doctype",
+      "html": "<!DOCTYPE html>\n<html>\n<head>\n<title>T</title>\n</head>\n<body>\n<p class=\"a\">x</p>\n</body>\n</html>\n",
+      "css": "body { color: red; } p { margin: 0; } .a { font-weight: bold; } #id { color: blue; } p.a { color: green; } div p { padding: 1px; } div > p { padding: 2px; } a { color: #18181b; } a:hover { color: red; } p::first-line { x: y; } .b, .c { border: 1px solid red; } [title] { title: yes; } [data-x=\"1\"] { data: one; } li:first-child { first: yes; } li:last-child { last: yes; } span:not(.a) { not-a: yes; } .imp { color: red !important; } .imp2 { color: blue; } p:last-of-type { last-type: yes; } td:empty { empty: yes; } li:nth-child(2) { nth: two; }"
+    },
+    {
+      "id": "xhtml-doctype",
+      "html": "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Transitional//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd\">\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\">\n<head>\n<title>T</title>\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n<meta http-equiv=\"Content-Type\" content=\"text/html; charset=UTF-8\" />\n<style>\n@media only screen and (max-width: 600px) {\n.inner-body {\nwidth: 100% !important;\n}\n}\n</style>\n</head>\n<body>\n\n<table class=\"wrapper\" width=\"100%\">\n<tr>\n<td align=\"center\">\n<p class=\"a b\" id=\"id\">x <span>s</span> <span class=\"a\">t</span></p>\n</td>\n</tr>\n</table>\n</body>\n</html>\n",
+      "css": "body { color: red; } p { margin: 0; } .a { font-weight: bold; } #id { color: blue; } p.a { color: green; } div p { padding: 1px; } div > p { padding: 2px; } a { color: #18181b; } a:hover { color: red; } p::first-line { x: y; } .b, .c { border: 1px solid red; } [title] { title: yes; } [data-x=\"1\"] { data: one; } li:first-child { first: yes; } li:last-child { last: yes; } span:not(.a) { not-a: yes; } .imp { color: red !important; } .imp2 { color: blue; } p:last-of-type { last-type: yes; } td:empty { empty: yes; } li:nth-child(2) { nth: two; }"
+    },
+    {
+      "id": "existing-style",
+      "html": "<html><body><p style=\"color: black; margin:5px\">x</p><p style=\"\">y</p><p style=\"color:pink;\">z</p></body></html>",
+      "css": "p { color: red; padding: 0; } p { margin: 1px; }"
+    },
+    {
+      "id": "important",
+      "html": "<html><body><p class=\"imp imp2\">x</p><p class=\"imp2 imp\" style=\"color: green\">y</p></body></html>",
+      "css": "body { color: red; } p { margin: 0; } .a { font-weight: bold; } #id { color: blue; } p.a { color: green; } div p { padding: 1px; } div > p { padding: 2px; } a { color: #18181b; } a:hover { color: red; } p::first-line { x: y; } .b, .c { border: 1px solid red; } [title] { title: yes; } [data-x=\"1\"] { data: one; } li:first-child { first: yes; } li:last-child { last: yes; } span:not(.a) { not-a: yes; } .imp { color: red !important; } .imp2 { color: blue; } p:last-of-type { last-type: yes; } td:empty { empty: yes; } li:nth-child(2) { nth: two; }"
+    },
+    {
+      "id": "specificity-order",
+      "html": "<html><body><div><p class=\"a\" id=\"id\">x</p><p>y</p></div></body></html>",
+      "css": "body { color: red; } p { margin: 0; } .a { font-weight: bold; } #id { color: blue; } p.a { color: green; } div p { padding: 1px; } div > p { padding: 2px; } a { color: #18181b; } a:hover { color: red; } p::first-line { x: y; } .b, .c { border: 1px solid red; } [title] { title: yes; } [data-x=\"1\"] { data: one; } li:first-child { first: yes; } li:last-child { last: yes; } span:not(.a) { not-a: yes; } .imp { color: red !important; } .imp2 { color: blue; } p:last-of-type { last-type: yes; } td:empty { empty: yes; } li:nth-child(2) { nth: two; }"
+    },
+    {
+      "id": "lists",
+      "html": "<html><body><ul><li>1</li><li>2</li><li>3</li></ul><ol>\n<li>a</li>\n<li>b</li>\n</ol></body></html>",
+      "css": "body { color: red; } p { margin: 0; } .a { font-weight: bold; } #id { color: blue; } p.a { color: green; } div p { padding: 1px; } div > p { padding: 2px; } a { color: #18181b; } a:hover { color: red; } p::first-line { x: y; } .b, .c { border: 1px solid red; } [title] { title: yes; } [data-x=\"1\"] { data: one; } li:first-child { first: yes; } li:last-child { last: yes; } span:not(.a) { not-a: yes; } .imp { color: red !important; } .imp2 { color: blue; } p:last-of-type { last-type: yes; } td:empty { empty: yes; } li:nth-child(2) { nth: two; }"
+    },
+    {
+      "id": "attributes",
+      "html": "<html><body><p title=\"t\" data-x=\"1\">x</p><p data-x=\"2\">y</p><td></td></body></html>",
+      "css": "body { color: red; } p { margin: 0; } .a { font-weight: bold; } #id { color: blue; } p.a { color: green; } div p { padding: 1px; } div > p { padding: 2px; } a { color: #18181b; } a:hover { color: red; } p::first-line { x: y; } .b, .c { border: 1px solid red; } [title] { title: yes; } [data-x=\"1\"] { data: one; } li:first-child { first: yes; } li:last-child { last: yes; } span:not(.a) { not-a: yes; } .imp { color: red !important; } .imp2 { color: blue; } p:last-of-type { last-type: yes; } td:empty { empty: yes; } li:nth-child(2) { nth: two; }"
+    },
+    {
+      "id": "void-elements",
+      "html": "<html><head><meta charset=\"utf-8\"><link rel=\"stylesheet\" href=\"x.css\"></head><body><p>a<br>b<br/>c</p><img src=\"a.png\" alt=\"A\"><hr><input type=\"checkbox\" checked disabled></body></html>",
+      "css": "img { max-width: 100%; } br { x: y; } hr { border: 0; }"
+    },
+    {
+      "id": "implied-end-tags",
+      "html": "<html><body><p>one<p>two<div>three</div><ul><li>a<li>b</ul></body></html>",
+      "css": "p { color: red; }"
+    },
+    {
+      "id": "entities-and-unicode",
+      "html": "<html><body><p>&copy; &amp; &lt;b&gt; &nbsp; &quot;q&quot; &#039;a&#039; Olá ✓ 😀 日本</p><a href=\"https://example.com/?a=1&amp;b=2\" title=\"a &amp; b &quot;c&quot; Olá\">l</a></body></html>",
+      "css": "a { color: red; }"
+    },
+    {
+      "id": "href-escaping",
+      "html": "<html><body><a href=\"https://example.com/a b?c=d e&amp;f=ç#frag ment\">x</a><a href=\"mailto:a@b.com\">m</a><img src=\"https://x.test/ü.png\"><a name=\"n a\">n</a></body></html>",
+      "css": "a { color: red; }"
+    },
+    {
+      "id": "comments",
+      "html": "<html><body><!-- Email Body --><p>x</p>\n<!-- another -->\n</body></html>",
+      "css": "p { color: red; }"
+    },
+    {
+      "id": "whitespace",
+      "html": "<html>\n<head>\n<title>T</title>\n</head>\n<body>\n\n<p>\n  spaced   text\n</p>\n\n<div>\n<span>a</span> <span>b</span>\n</div>\n</body>\n</html>",
+      "css": "span { color: red; }"
+    },
+    {
+      "id": "inline-formatting",
+      "html": "<html><body><table><tr><td><a href=\"x\"><b>bold</b></a> <em>em</em> <strong>s</strong> <code>c</code></td></tr></table><p>text<span>x</span><a>y</a></p><div><div><p>deep</p></div></div></body></html>",
+      "css": "td { padding: 0; }"
+    },
+    {
+      "id": "pre-textarea",
+      "html": "<html><body><pre>\n  line1\n  line2\n</pre><textarea>\n t </textarea><pre><code>x\ny</code></pre></body></html>",
+      "css": "pre { color: red; }"
+    },
+    {
+      "id": "script-style-body",
+      "html": "<html><head><style>p { color: blue; }</style></head><body><p>x</p><script>var a = '<p>';</script></body></html>",
+      "css": "p { margin: 0; }"
+    },
+    {
+      "id": "style-tag-rules",
+      "html": "<html><head><style type=\"text/css\">\n/* comment */ p { color: blue; } .x { y: z; }\n</style><style>div { a: b; }</style></head><body><p class=\"x\">x</p><div>d</div></body></html>",
+      "css": null
+    },
+    {
+      "id": "empty-css",
+      "html": "<html><body><p>x</p></body></html>",
+      "css": ""
+    },
+    {
+      "id": "css-comments-charset",
+      "html": "<html><body><p class=\"a\">x</p></body></html>",
+      "css": "@charset \"UTF-8\";\n/* c */ p { color: red; /* inner */ background: url(\"x.png\"); }\n.a{font-family:\"Segoe UI\", Arial}\n@media print { p { color: black; } }\n@font-face { font-family: x; src: url(x.woff); }"
+    },
+    {
+      "id": "base64",
+      "html": "<html><body><p>x</p></body></html>",
+      "css": "p { background: url(data:image/png;base64,iVBORw0KGgo=); color: red; }"
+    },
+    {
+      "id": "not-selectors",
+      "html": "<html><body><p>a</p><span>b</span><span class=\"a\">c</span><br><code>d</code><table><tr><td>e</td></tr></table></body></html>",
+      "css": "body, body *:not(html):not(style):not(br):not(tr):not(code) { box-sizing: border-box; }"
+    },
+    {
+      "id": "panel-last-of-type",
+      "html": "<html><body><table><tr><td class=\"panel-item\"><p>one</p><p>two</p><div>x</div></td></tr></table></body></html>",
+      "css": ".panel-item p:last-of-type { margin-bottom: 0; } .panel-item { padding: 0; }"
+    },
+    {
+      "id": "siblings",
+      "html": "<html><body><h1>t</h1><p>a</p><p>b</p><h2>u</h2><p>c</p></body></html>",
+      "css": "h1 + p { first: yes; } h1 ~ p { after: yes; } h2 + p { h2: yes; }"
+    },
+    {
+      "id": "case-insensitive-tags",
+      "html": "<HTML><BODY><P CLASS=\"A\">x</P><Div>y</Div></BODY></HTML>",
+      "css": "p { color: red; } div { a: b; } .A { c: d; }"
+    },
+    {
+      "id": "uppercase-selector",
+      "html": "<html><body><p>x</p></body></html>",
+      "css": "P { color: red; }"
+    },
+    {
+      "id": "invalid-selector",
+      "html": "<html><body><p>x</p></body></html>",
+      "css": "p:hover { a: b; } p[ { c: d; } p { e: f; } ::selection { g: h; } :not(p) { i: j; }"
+    },
+    {
+      "id": "nbsp-and-tabs",
+      "html": "<html><body><p>a&nbsp;b\tc</p></body></html>",
+      "css": "p { color: red; }"
+    },
+    {
+      "id": "empty-elements",
+      "html": "<html><body><p></p><div></div><span></span><td></td><a href=\"x\"></a></body></html>",
+      "css": "p { a: b; }"
+    },
+    {
+      "id": "body-text-direct",
+      "html": "<html><body>text directly<p>p</p>tail</body></html>",
+      "css": "p { a: b; }"
+    },
+    {
+      "id": "head-only",
+      "html": "<html><head><title>x</title></head></html>",
+      "css": "title { a: b; }"
+    },
+    {
+      "id": "only-text",
+      "html": "plain text",
+      "css": "p { a: b; }"
+    },
+    {
+      "id": "table-structure",
+      "html": "<html><body><table class=\"t\">\n<thead>\n<tr>\n<th align=\"left\">A</th>\n<th align=\"center\">B</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td align=\"left\">1</td>\n<td align=\"center\">2</td>\n</tr>\n</tbody>\n</table></body></html>",
+      "css": ".t th { a: b; } .t td { c: d; }"
+    },
+    {
+      "id": "boolean-attributes",
+      "html": "<html><body><input type=\"checkbox\" checked=\"checked\"><option selected>x</option><td nowrap>y</td></body></html>",
+      "css": "input { a: b; }"
+    },
+    {
+      "id": "attribute-quotes",
+      "html": "<html><body><p title='single \"double\"' data-a=\"it's\">x</p></body></html>",
+      "css": "p { font-family: \"Segoe UI\"; }"
+    }
+  ],
+  "notifications": [
+    {
+      "id": "basic",
+      "locale": "en",
+      "calls": [
+        [
+          "greeting",
+          [
+            "Hello Ana!"
+          ]
+        ],
+        [
+          "line",
+          [
+            "Your post was published."
+          ]
+        ],
+        [
+          "action",
+          [
+            "View post",
+            "https://example.com/posts/1"
+          ]
+        ],
+        [
+          "line",
+          [
+            "Thank you for writing."
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "defaults",
+      "locale": "en",
+      "calls": [
+        [
+          "line",
+          [
+            "Only a line."
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "error",
+      "locale": "en",
+      "calls": [
+        [
+          "error",
+          []
+        ],
+        [
+          "subject",
+          [
+            "Failed"
+          ]
+        ],
+        [
+          "line",
+          [
+            "Something failed."
+          ]
+        ],
+        [
+          "action",
+          [
+            "Retry",
+            "https://example.com/retry"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "success",
+      "locale": "en",
+      "calls": [
+        [
+          "success",
+          []
+        ],
+        [
+          "line",
+          [
+            "It worked."
+          ]
+        ],
+        [
+          "action",
+          [
+            "See",
+            "https://example.com/see?a=1&b=2"
+          ]
+        ],
+        [
+          "salutation",
+          [
+            "Bye, team"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "no-action",
+      "locale": "en",
+      "calls": [
+        [
+          "greeting",
+          [
+            "Hi"
+          ]
+        ],
+        [
+          "line",
+          [
+            "Intro one."
+          ]
+        ],
+        [
+          "line",
+          [
+            "Intro two with *markdown* and <b>html</b>."
+          ]
+        ],
+        [
+          "salutation",
+          [
+            "Thanks"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "mailto-action",
+      "locale": "en",
+      "calls": [
+        [
+          "line",
+          [
+            "Contact us."
+          ]
+        ],
+        [
+          "action",
+          [
+            "Email us",
+            "mailto:help@example.com"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "special-chars",
+      "locale": "en",
+      "calls": [
+        [
+          "greeting",
+          [
+            "Olá & <Ana> \"quoted\" it's"
+          ]
+        ],
+        [
+          "line",
+          [
+            "Price: 5 < 6 & 7 > 3 — ação ✓"
+          ]
+        ],
+        [
+          "action",
+          [
+            "Go & see \"it\"",
+            "https://example.com/?q=a&r=<b>"
+          ]
+        ],
+        [
+          "line",
+          [
+            "[not a link] *em* `code`"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "multiline-line",
+      "locale": "en",
+      "calls": [
+        [
+          "line",
+          [
+            "first\n   second\r\nthird  "
+          ]
+        ],
+        [
+          "lines",
+          [
+            [
+              "a",
+              "b"
+            ]
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "localized",
+      "locale": "pt",
+      "calls": [
+        [
+          "line",
+          [
+            "Linha."
+          ]
+        ],
+        [
+          "action",
+          [
+            "Ver",
+            "https://example.com/ver"
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "localized-error",
+      "locale": "pt",
+      "calls": [
+        [
+          "error",
+          []
+        ],
+        [
+          "line",
+          [
+            "Falhou."
+          ]
+        ]
+      ]
+    }
+  ],
+  "strip_tags": [
+    {
+      "id": "basic",
+      "text": "<p>Hello <b>world</b></p>"
+    },
+    {
+      "id": "comments",
+      "text": "a<!-- c -->b<?php x ?>c"
+    },
+    {
+      "id": "attributes-with-gt",
+      "text": "<a href=\"x>y\">link</a> after"
+    },
+    {
+      "id": "unclosed",
+      "text": "text <b unclosed"
+    },
+    {
+      "id": "lt-not-tag",
+      "text": "5 < 6 and 7 > 3"
+    },
+    {
+      "id": "entities",
+      "text": "&amp; &lt;b&gt; stays"
+    },
+    {
+      "id": "table",
+      "text": "<tr>\n<td class=\"header\">\n<a href=\"http://x\">\nApp\n</a>\n</td>\n</tr>"
+    },
+    {
+      "id": "quotes-in-text",
+      "text": "it's \"quoted\" <i>x</i>"
+    },
+    {
+      "id": "doctype",
+      "text": "<!DOCTYPE html><html>x</html>"
+    }
+  ],
+  "mailables": [
+    {
+      "id": "order-shipped",
+      "view": "mail.order-shipped",
+      "data": {
+        "orderId": 1042,
+        "customer": "Ana & Bob",
+        "url": "https://shop.example.com/orders/1042",
+        "items": [
+          {
+            "name": "Book <one>",
+            "qty": 1,
+            "price": "$10.00"
+          },
+          {
+            "name": "Pen",
+            "qty": 3,
+            "price": "$3.00"
+          }
+        ],
+        "note": "Thanks for *shopping*!"
+      }
+    },
+    {
+      "id": "order-shipped-no-items",
+      "view": "mail.order-shipped",
+      "data": {
+        "orderId": 7,
+        "customer": "Zé",
+        "url": "https://shop.example.com/orders/7",
+        "items": [],
+        "note": null
+      }
+    },
+    {
+      "id": "buttons",
+      "view": "mail.buttons",
+      "data": {
+        "url": "https://example.com/a?b=1&c=2"
+      }
+    },
+    {
+      "id": "plain-markdown",
+      "view": "mail.plain-markdown",
+      "data": {
+        "name": "Ana",
+        "count": 3
+      }
+    },
+    {
+      "id": "localized",
+      "view": "mail.plain-markdown",
+      "locale": "pt",
+      "data": {
+        "name": "Ana",
+        "count": 1
+      }
+    }
+  ]
+}

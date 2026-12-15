@@ -1,0 +1,20 @@
+@model(string)
+<x-mail::message>
+Buttons in every colour:
+
+<x-mail::button :url="Model">
+Primary
+</x-mail::button>
+
+<x-mail::button :url="Model" color="success">
+Success
+</x-mail::button>
+
+<x-mail::button :url="Model" color="error" align="left">
+Error, left
+</x-mail::button>
+
+<x-mail::button :url="Model" color="blue" align="right">
+Blue & right
+</x-mail::button>
+</x-mail::message>

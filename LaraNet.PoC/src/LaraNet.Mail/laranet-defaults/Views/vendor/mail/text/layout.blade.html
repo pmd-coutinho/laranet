@@ -1,0 +1,11 @@
+@use(LaraNet.Mail)
+@props(Slot? head = null, Slot? header = null, Slot? subcopy = null, Slot? footer = null)
+{!! MailTemplate.StripTags(header) !!}
+
+{!! MailTemplate.StripTags(Slot) !!}
+@if (MailTemplate.HasContent(subcopy))
+
+{!! MailTemplate.StripTags(subcopy) !!}
+@endif
+
+{!! MailTemplate.StripTags(footer) !!}

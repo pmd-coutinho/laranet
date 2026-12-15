@@ -35,6 +35,8 @@
     <InternalsVisibleTo Include="LaraNet.Tests" />
     <!-- M19: the test client sets the session login, the middleware filter and the view recorder (Http/TestingHooks.cs). -->
     <InternalsVisibleTo Include="LaraNet.Testing" />
+    <!-- M18: Markdown mail captures component slots and writes trusted Markdown HTML (HtmlContent). -->
+    <InternalsVisibleTo Include="LaraNet.Mail" />
   </ItemGroup>
 
   <!-- The generator ships inside this package so consumers install one package.

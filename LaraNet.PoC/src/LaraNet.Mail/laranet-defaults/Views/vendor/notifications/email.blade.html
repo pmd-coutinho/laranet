@@ -1,0 +1,49 @@
+@use(LaraNet.Mail)
+@model(LaraNet.Notifications.MailMessage)
+<x-mail::message>
+{{-- Greeting --}}
+@if (!string.IsNullOrEmpty(Model.Greeting))
+# {{ Model.Greeting }}
+@else
+@if (Model.Level == "error")
+# {{ MailTemplate.Trans("Whoops!") }}
+@else
+# {{ MailTemplate.Trans("Hello!") }}
+@endif
+@endif
+
+{{-- Intro Lines --}}
+@foreach (var line in Model.IntroLines)
+{{ line }}
+
+@endforeach
+
+{{-- Action Button --}}
+@isset(Model.ActionText)
+<x-mail::button :url="Model.ActionUrl ?? string.Empty" :color="Model.ActionColor">
+{{ Model.ActionText }}
+</x-mail::button>
+@endisset
+
+{{-- Outro Lines --}}
+@foreach (var line in Model.OutroLines)
+{{ line }}
+
+@endforeach
+
+{{-- Salutation --}}
+@if (!string.IsNullOrEmpty(Model.Salutation))
+{{ Model.Salutation }}
+@else
+{{ MailTemplate.Trans("Regards,") }}<br>
+{{ MailTemplate.AppName }}
+@endif
+
+{{-- Subcopy: always passed (LaraNet slots cannot be conditional); empty without an action, which the message
+     treats as no subcopy. --}}
+<x-slot:subcopy>
+@isset(Model.ActionText)
+{{ MailTemplate.Trans("If you're having trouble clicking the \":actionText\" button, copy and paste the URL below\ninto your web browser:", ("actionText", Model.ActionText)) }} <span class="break-all">[{{ Model.DisplayableActionUrl }}]({{ Model.ActionUrl }})</span>
+@endisset
+</x-slot:subcopy>
+</x-mail::message>

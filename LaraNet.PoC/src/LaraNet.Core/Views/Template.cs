@@ -27,6 +27,9 @@ public abstract class Template
     /// </summary>
     public virtual string? ViewName => null;
 
+    /// <summary>M18: the context of the render running on this thread, for LaraNet.Mail's template helpers.</summary>
+    internal static ViewContext? Current => t_current;
+
     /// <summary>Renders this template, and its layout if it has one, into <paramref name="context"/>.</summary>
     public void Execute(ViewContext context)
     {

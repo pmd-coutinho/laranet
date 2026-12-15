@@ -373,6 +373,8 @@ public sealed class KestrelRulesM19Tests
     {
         // The hook is internal to LaraNet.Core, visible only to LaraNet.Testing (and this test assembly); the only
         // public addition is MiddlewareChain.Factory<T>(), which returns the cached factory and skips nothing.
+        // M18's LaraNet.Mail also sees Core's internals (slot capture and HtmlContent for Markdown mail); it is a
+        // first-party package and does not touch TestingHooks.
         var hooks = typeof(MiddlewareChain).Assembly.GetType("LaraNet.Core.Http.TestingHooks", throwOnError: true)!;
         Assert.False(hooks.IsPublic);
         var visibleTo = typeof(MiddlewareChain).Assembly
@@ -380,7 +382,7 @@ public sealed class KestrelRulesM19Tests
             .Cast<System.Runtime.CompilerServices.InternalsVisibleToAttribute>()
             .Select(static a => a.AssemblyName)
             .Order(StringComparer.Ordinal);
-        Assert.Equal(["LaraNet.Testing", "LaraNet.Tests"], visibleTo);
+        Assert.Equal(["LaraNet.Mail", "LaraNet.Testing", "LaraNet.Tests"], visibleTo);
         Assert.Same(MiddlewareChain.Factory<TestAuthMiddleware>(), MiddlewareChain.Factory<TestAuthMiddleware>());
     }
 }

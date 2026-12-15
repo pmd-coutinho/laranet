@@ -1,0 +1,11 @@
+  Determining projects to restore...
+  Restored /home/pedrocoutinho/orca/workspaces/laranet/m18-mail/LaraNet.PoC/src/LaraNet.Core/LaraNet.Core.csproj (in 2.29 sec).
+  Restored /home/pedrocoutinho/orca/workspaces/laranet/m18-mail/LaraNet.PoC/src/LaraNet.Mail/LaraNet.Mail.csproj (in 2.29 sec).
+  Restored /home/pedrocoutinho/orca/workspaces/laranet/m18-mail/LaraNet.PoC/src/LaraNet.Generators/LaraNet.Generators.csproj (in 2.3 sec).
+  1 of 4 projects are up-to-date for restore.
+  LaraNet.Generators -> /home/pedrocoutinho/orca/workspaces/laranet/m18-mail/LaraNet.PoC/src/LaraNet.Generators/bin/Release/netstandard2.0/LaraNet.Generators.dll
+  LaraNet.Core -> /home/pedrocoutinho/orca/workspaces/laranet/m18-mail/LaraNet.PoC/src/LaraNet.Core/bin/Release/net10.0/LaraNet.Core.dll
+  LaraNet.Mail -> /home/pedrocoutinho/orca/workspaces/laranet/m18-mail/LaraNet.PoC/src/LaraNet.Mail/bin/Release/net10.0/LaraNet.Mail.dll
+  LaraNet.Mail.AotProof -> /home/pedrocoutinho/orca/workspaces/laranet/m18-mail/LaraNet.PoC/tests/LaraNet.Mail.AotProof/bin/Release/net10.0/linux-x64/LaraNet.Mail.AotProof.dll
+  Generating native code
+  LaraNet.Mail.AotProof -> /tmp/claude-1000/-home-pedrocoutinho-orca-workspaces-laranet-m18-mail/5bc8e1fc-6eef-468e-b8cd-3c359a172884/scratchpad/aot/LaraNet.Mail.AotProof/

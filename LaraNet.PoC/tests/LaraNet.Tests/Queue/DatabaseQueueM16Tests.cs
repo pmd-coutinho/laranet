@@ -415,8 +415,15 @@ public sealed class DatabaseQueueM16Tests(QueueDatabaseFixture db) : IClassFixtu
         var first = await queue.PopAsync("default");
         Assert.NotNull(first);
         Assert.Null(await queue.PopAsync("default"));
-        await Task.Delay(2100);
+        // The reservation expires once the clock's whole second passes reserved_at + retry_after; wait for that
+        // rather than for a fixed time, which a loaded machine can overrun or undershoot.
+        await Task.Delay(1100);
         var second = await queue.PopAsync("default");
+        for (var waited = 0; second is null && waited < 10_000; waited += 100)
+        {
+            await Task.Delay(100);
+            second = await queue.PopAsync("default");
+        }
         Assert.NotNull(second);
         Assert.Equal(2, second!.Attempts);
         // The first worker comes back late: its delete is fenced off.

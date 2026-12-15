@@ -1,0 +1,1 @@
+OK: Markdown mailable, queued mailable and mail notification through the array mailer

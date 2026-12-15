@@ -46,6 +46,9 @@
     <ProjectReference Include="..\LaraNet.Broadcasting.NodeHost\LaraNet.Broadcasting.NodeHost.csproj" ReferenceOutputAssembly="false" />
     <!-- M16: the queue worker process of the robustness tests. -->
     <ProjectReference Include="..\LaraNet.Queue.WorkerHost\LaraNet.Queue.WorkerHost.csproj" ReferenceOutputAssembly="false" />
+    <!-- M18: mail and notifications, and the worker process of the queued-mail crash test. -->
+    <ProjectReference Include="..\..\src\LaraNet.Mail\LaraNet.Mail.csproj" />
+    <ProjectReference Include="..\LaraNet.Mail.WorkerHost\LaraNet.Mail.WorkerHost.csproj" ReferenceOutputAssembly="false" />
     <!-- The second strict [FromQuery] consumer: the issue tracker's search query type, compiled here by the
          in-repo generator instead of the packaged one. -->
     <ProjectReference Include="..\..\samples\IssueTracker.Domain\IssueTracker.Domain.csproj" />
@@ -55,4 +58,6 @@
   </ItemGroup>
   <!-- M10: compiles Views/**/*.blade.html with the in-repo generator, as the package's targets do for an app. -->
   <Import Project="..\..\src\LaraNet.Core\buildTransitive\LaraNet.Core.targets" />
+  <!-- M18: compiles LaraNet.Mail's default mail views, as the package's targets do for an app. -->
+  <Import Project="..\..\src\LaraNet.Mail\buildTransitive\LaraNet.Mail.targets" />
 </Project>

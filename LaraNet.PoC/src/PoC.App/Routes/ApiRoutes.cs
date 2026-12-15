@@ -85,6 +85,10 @@ public sealed class ApiRoutes : IRouteDefinition
                    .Group(authored =>
                    {
                        authored.Put("posts/{post}", GeneratedDispatchers.DirectPublishingController_UpdateDraft);
+
+                       // M18: the author's database notifications.
+                       authored.Get("me/notifications", PoC.App.App.Notifications.NotificationInbox.Index);
+                       authored.Post("me/notifications/{id}/read", PoC.App.App.Notifications.NotificationInbox.MarkAsRead);
                    });
             }
 

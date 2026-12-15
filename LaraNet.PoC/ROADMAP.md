@@ -60,7 +60,7 @@ The [M7 pilot decision](docs/decisions/2026-12-14-m7-pilot.md) compared raw Kest
 | M15 · Validation rules | Can LaraNet run Laravel's validation rules, checked at build time? | Implemented, benchmarks pending ([decision](docs/decisions/2026-12-15-m15-validation.md), [parity table](docs/validation/parity.md)) |
 | M16 · Queues, jobs and events | Can LaraNet offer Laravel's durable queues, jobs, batches and events? | Implemented, benchmarks pending ([decision](docs/decisions/2026-12-15-m16-queues.md), [parity table](docs/queue/parity.md)) |
 | M17 · Authentication | Can LaraNet match Laravel's guards, hashing, remember-me and API tokens? | Phase 1 implemented; phase 2 on hold (owner decision); benchmarks pending ([decision](docs/decisions/2026-12-15-m17-auth.md), [parity table](docs/auth/parity.md)) |
-| M18 · Mail and notifications | Can LaraNet send Laravel-style mail and notifications? | Planned, after M16 ([plan](#m18--mail-and-notifications)) |
+| M18 · Mail and notifications | Can LaraNet send Laravel-style mail and notifications? | Implemented, benchmarks pending ([decision](docs/decisions/2026-12-15-m18-mail.md), [parity table](docs/mail/parity.md)) |
 | M19 · Testing helpers and factories | Can app tests read like Laravel feature tests? | Phase 1 and phase 2a (Event/Queue/Bus fakes) implemented; Mail/Notification fakes after M18; benchmarks pending ([decision](docs/decisions/2026-12-15-m19-testing.md), [plan](#m19--testing-helpers-and-factories)) |
 | R1 · Repository layout and documentation | Is the repository laid out and documented like a framework someone else could pick up? | Planned, after the benchmark backlog and before M20 ([plan](#r1--repository-layout-and-documentation)) |
 | M20 · File storage | Can LaraNet match Laravel's `Storage` disks (local, public, S3), uploads, URLs and fakes? | Planned, after R1 ([plan](#m20--file-storage-with-laravel-parity)) |
@@ -542,17 +542,18 @@ Add Laravel's [authentication](https://laravel.com/docs/12.x/authentication): gu
 
 Add Laravel's [mail](https://laravel.com/docs/12.x/mail) and [notifications](https://laravel.com/docs/12.x/notifications). Starts when M16 (queues) is on `main`.
 
-- [ ] **Mailables.**
+- [x] **Mailables.**
   - Blade (M10) views as the HTML and text parts, and Markdown mail components.
   - Attachments and inline embeds, `Mail.To(...).Send`, `Queue` and `Later` (M16).
   - Localized mail (M14), and a browser preview of a mailable.
-- [ ] **Mailers.**
+- [x] **Mailers.**
   - `smtp`, `log`, `array`, `failover` and `roundrobin`.
   - Tests send through a Mailpit container and check the received message.
-- [ ] **Notifications.**
+- [x] **Notifications.**
   - `Notifiable` users, `Via` channels, and the `mail`, `database` (a notifications table with read and unread state) and `broadcast` (M12) channels.
   - Queued notifications (M16), on-demand notifications, and localized notifications.
-- [ ] **Publishing app.** When a post is published, notify the author by mail and in the database, replacing M5's test receiver with a real notification.
+- [x] **Publishing app.** When a post is published, notify the author by mail and in the database, replacing M5's test receiver with a real notification.
+- [x] **Independent review.** 7 major, 4 minor and 6 nit findings (SMTP smuggling and header injection, RFC 2231 names, per-read timeouts, dropping the connection after a cancellation, preset notification ids, queued `[email => name]` routes, on-demand broadcast routes) are fixed, each with a test ([review table](docs/decisions/2026-12-15-m18-mail.md#independent-review)).
 - [ ] **Unblocks M17 phase 2.** Password reset and email verification mails.
 - [ ] **Benchmarks.** Measure the cost of rendering a mailable and queueing it on the request path.
 

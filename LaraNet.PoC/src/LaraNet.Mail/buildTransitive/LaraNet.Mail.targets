@@ -1,0 +1,11 @@
+<Project>
+  <!--
+    M18: the mail views that ship with LaraNet.Mail (Laravel's mail components, html/ and text/, and the
+    notifications::email view) are compiled into the app by the LaraNet view generator, as Laravel loads them from the
+    framework. An app view with the same name (Views/vendor/mail/html/button.blade.html, ...) replaces the package's,
+    as a published vendor view does. EnableLaraNetViews=false opts out with the app's own views.
+  -->
+  <ItemGroup Condition="'$(EnableLaraNetViews)' != 'false'">
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../laranet-defaults/Views/**/*.blade.html" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,3 @@
+@use(LaraNet.Mail)
+@props(string url)
+{{ MailTemplate.Html(Slot) }}: {{ url }}

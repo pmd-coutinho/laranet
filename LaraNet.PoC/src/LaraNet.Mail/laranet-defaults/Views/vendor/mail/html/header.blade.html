@@ -1,0 +1,13 @@
+@use(LaraNet.Mail)
+@props(string url)
+<tr>
+<td class="header">
+<a href="{{ url }}" style="display: inline-block;">
+@if (MailTemplate.Text(Slot) == "Laravel")
+<img src="https://laravel.com/img/notification-logo-v2.1.png" class="logo" alt="Laravel Logo">
+@else
+{!! MailTemplate.Html(Slot) !!}
+@endif
+</a>
+</td>
+</tr>

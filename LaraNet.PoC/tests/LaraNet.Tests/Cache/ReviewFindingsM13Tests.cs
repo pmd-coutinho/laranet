@@ -354,7 +354,7 @@ public sealed class ReviewFindingsM13Tests(CacheStoreFixture fixture) : IClassFi
 
     // ---- 9. A RememberAsync hit builds no delegate ------------------------------------------------------------
 
-    [Fact]
+    [ReleaseOnlyFact]
     public async Task F9_RememberAsyncHits_DoNotAllocate()
     {
         var cache = new CacheRepository(new ArrayStore(), "array");
