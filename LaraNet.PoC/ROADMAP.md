@@ -1,6 +1,6 @@
 # LaraNet feasibility roadmap
 
-**Next — close the biggest Laravel gaps ([M15–M19](#m15--validation-rules-with-laravel-parity)): validation rules, queues and events, authentication, mail and notifications, and testing helpers.** The [M8 pilot](#m8--run-the-pilot-and-measure-the-cost-of-owning-hosting) waits until after them. Browser support is in [M9–M12](#m9--browser-foundations): M9 and M10 are kept, full Inertia v3 with Vue (M11) is implemented, and broadcasting with Inertia live props (M12) is implemented, with benchmarks pending. [Caching](#m13--caching-with-laravel-parity) (M13) and [localization](#m14--localization-with-laravel-parity) (M14) are implemented with Laravel parity. Benchmarks for M11–M14 run at the end. The [parity report](docs/parity/overview.md) rates every Laravel area against LaraNet and ranks the biggest gaps. It can proceed alongside the pilot, which covers only the JSON API. M7 chose raw Kestrel, with the ASP.NET Core hosting adapter kept as an opt-in alternative ([decision](docs/decisions/2026-12-14-m7-pilot.md)). Build one small publishing API and evolve it through the milestones. A developer creates a draft, edits it, publishes it and sends one notification. Each step should leave a working application and enough evidence to decide what to keep.
+**Next — finish the Laravel gaps in flight ([M15–M19](#m15--validation-rules-with-laravel-parity)): M18 mail and notifications, then M17 phase 2 and M19's mail fakes. Then run the benchmark backlog (M11–M18), one at a time on a quiet machine, before starting new features. After that: [file storage](#m20--file-storage-with-laravel-parity) (M20), [routing and API resources](#m21--routing-controllers-and-api-resources) (M21), [Artisan, configuration and scheduling](#m22--artisan-configuration-and-task-scheduling) (M22), [database developer experience](#m23--database-developer-experience-on-ef-core) (M23), and [HTTP client, gates, encryption and error handling](#m24--http-client-gates-encryption-and-error-handling) (M24).** The [M8 pilot](#m8--run-the-pilot-and-measure-the-cost-of-owning-hosting) waits until after them. Browser support is in [M9–M12](#m9--browser-foundations): M9 and M10 are kept, full Inertia v3 with Vue (M11) is implemented, and broadcasting with Inertia live props (M12) is implemented, with benchmarks pending. [Caching](#m13--caching-with-laravel-parity) (M13) and [localization](#m14--localization-with-laravel-parity) (M14) are implemented with Laravel parity. Benchmarks for M11–M14 run at the end. The [parity report](docs/parity/overview.md) rates every Laravel area against LaraNet and ranks the biggest gaps. It can proceed alongside the pilot, which covers only the JSON API. M7 chose raw Kestrel, with the ASP.NET Core hosting adapter kept as an opt-in alternative ([decision](docs/decisions/2026-12-14-m7-pilot.md)). Build one small publishing API and evolve it through the milestones. A developer creates a draft, edits it, publishes it and sends one notification. Each step should leave a working application and enough evidence to decide what to keep.
 
 ## Where we are
 
@@ -62,7 +62,11 @@ The [M7 pilot decision](docs/decisions/2026-12-14-m7-pilot.md) compared raw Kest
 | M17 · Authentication | Can LaraNet match Laravel's guards, hashing, remember-me and API tokens? | Phase 1 implemented; phase 2 on hold (owner decision); benchmarks pending ([decision](docs/decisions/2026-12-15-m17-auth.md), [parity table](docs/auth/parity.md)) |
 | M18 · Mail and notifications | Can LaraNet send Laravel-style mail and notifications? | Planned, after M16 ([plan](#m18--mail-and-notifications)) |
 | M19 · Testing helpers and factories | Can app tests read like Laravel feature tests? | Phase 1 and phase 2a (Event/Queue/Bus fakes) implemented; Mail/Notification fakes after M18; benchmarks pending ([decision](docs/decisions/2026-12-15-m19-testing.md), [plan](#m19--testing-helpers-and-factories)) |
-| M20 · File storage | Can LaraNet match Laravel's `Storage` disks (local, public, S3), uploads, URLs and fakes? | Planned, after M18 ([plan](#m20--file-storage-with-laravel-parity)) |
+| M20 · File storage | Can LaraNet match Laravel's `Storage` disks (local, public, S3), uploads, URLs and fakes? | Planned, after the benchmark backlog ([plan](#m20--file-storage-with-laravel-parity)) |
+| M21 · Routing, controllers and API resources | Does LaraNet route like Laravel: resource routes, 405/HEAD/OPTIONS, fallback, API Resources? | Planned, after M20 ([plan](#m21--routing-controllers-and-api-resources)) |
+| M22 · Artisan, configuration and scheduling | Can LaraNet match Laravel's `.env` and config, the Artisan console and the task scheduler? | Planned, after M21 ([plan](#m22--artisan-configuration-and-task-scheduling)) |
+| M23 · Database developer experience | Can EF Core apps get Laravel's pagination, soft deletes, `findOrFail` and migration commands? | Planned, after M22 ([plan](#m23--database-developer-experience-on-ef-core)) |
+| M24 · HTTP client, gates, encryption, errors | Can LaraNet match Laravel's `Http` client and fake, Gates, `Crypt` and exception handler? | Planned, after M23 ([plan](#m24--http-client-gates-encryption-and-error-handling)) |
 
 Update each status with a link to a [decision record](#decision-record) when the evidence is in. M3 is optional. M4 onward can use plain EF Core even if the data API experiment stops.
 
@@ -613,6 +617,123 @@ Add Laravel's [file storage](https://laravel.com/docs/12.x/filesystem): the `Sto
 - every public method in the parity table behaves like Laravel's on the local and S3 drivers, backed by tests;
 - no path escapes its disk root;
 - downloads and uploads stream without buffering whole files, within the [comparison rules](#comparison-rules) against plain ASP.NET Core.
+
+## M21 · Routing, controllers and API resources
+
+Close the [routing](https://laravel.com/docs/12.x/routing), [controller](https://laravel.com/docs/12.x/controllers) and [API resource](https://laravel.com/docs/12.x/eloquent-resources) gaps. These are areas the parity report rates as Partial, and a Laravel developer meets them on the first day. Record Laravel's behaviour under `conformance/m21-laravel/` and test against it, as M11, M14 and M15 did.
+
+- [ ] **Fix the method handling.**
+  - A HEAD request to a GET route answers like the GET, without a body. Today it returns 404.
+  - A known path with the wrong method returns 405 with Laravel's `Allow` header. Today it returns 404.
+  - OPTIONS answers with `Allow`, as Laravel's `RouteCollection` does.
+- [ ] **Routes.**
+  - Optional parameters (`{id?}`) and `where` constraints: `whereNumber`, `whereAlpha`, `whereAlphaNumeric`, `whereUuid`, `whereUlid`, `whereIn`, and global patterns.
+  - `Route.Fallback`, `Route.Redirect`, `Route.PermanentRedirect` and `Route.View`.
+  - Model binding: custom keys (`{post:slug}`), scoped bindings, `WithTrashed`, the `Missing` callback, and enum binding.
+  - `Can` on routes and groups.
+- [ ] **Controllers.**
+  - `Route.Resource`, `ApiResource`, `Resources` and `ApiResources`, with `Only`, `Except`, `Names`, `Parameters`, nested and shallow resources, scoped resources, and `Missing`.
+  - Singleton resources.
+  - Single-action controllers (`Invoke`).
+  - Controller middleware, as in Laravel's `HasMiddleware`.
+  - The generator reports a resource action the controller lacks, and a route that clashes with another, as diagnostics.
+- [ ] **API Resources.**
+  - `JsonResource` and `ResourceCollection`, with `When`, `WhenLoaded`, `WhenCounted`, `WhenNotNull`, `MergeWhen`, `Additional`, `With`, and `Wrap`/`WithoutWrapping`.
+  - Source-generated and AOT-clean.
+  - Paginated collections add Laravel's `meta` and `links` once M23's paginator exists.
+- [ ] **Responses.** `Download`, `StreamDownload`, `Stream`, `EventStream` (server-sent events), `NoContent`, and Laravel's JSON options.
+- [ ] **Benchmarks.**
+  - Route matching with many resource routes, against today's router.
+  - `JsonResource` against returning a plain DTO.
+
+**Keep** when:
+- the differential against Laravel shows no undocumented differences;
+- existing routes stay within the [comparison rules](#comparison-rules) against today's router.
+
+## M22 · Artisan, configuration and task scheduling
+
+Add Laravel's [configuration](https://laravel.com/docs/12.x/configuration), an [Artisan](https://laravel.com/docs/12.x/artisan)-style console and the [task scheduler](https://laravel.com/docs/12.x/scheduling). These areas are rated Minimal or None, and they depend on each other.
+
+- [ ] **Environment and configuration.**
+  - `.env` loading with `vlucas/phpdotenv`'s rules: quoting, `${VAR}` interpolation, multiline values, comments, `export`, and real environment variables winning. Also `.env.{APP_ENV}`.
+  - A config repository with dot-notation access over nested config files, `config:cache` and `config:clear`, and `App.Environment(...)`.
+  - Test against a phpdotenv conformance corpus.
+- [ ] **The console.**
+  - One Artisan entry point, in the app's own binary and under Native AOT.
+  - Laravel's command signature syntax (`{user} {--queue=default}`), parsed by the generator.
+  - Output helpers: `Info`, `Error`, `Table`, `Ask`, `Confirm` and progress bars. `Artisan.Call` from code.
+  - Built-in commands: `list`, `help`, `about`, `env`, `key:generate`, `down` and `up` (maintenance mode with a secret bypass), `route:list` (replacing `--routes`), and `config:*`.
+  - The existing commands under it: `migrate*` and `db:seed` (with M23), `queue:*` (M16), `cache:*` (M13) and `storage:link` (M20).
+  - `make:*` generators for controllers, requests, jobs, mail, notifications, policies and tests.
+- [ ] **The scheduler.**
+  - Commands, queued jobs (M16) and closures, scheduled with cron expressions and Laravel's frequency helpers, including time zones.
+  - `WithoutOverlapping` and `OnOneServer` on M13's locks, `RunInBackground`, `EvenInMaintenanceMode`, `Between`, `When` and `Skip`, before and after hooks, and output to a file.
+  - The `schedule:run`, `schedule:work`, `schedule:list` and `schedule:test` commands.
+  - Next run times match Laravel's (`dragonmantank/cron-expression`) for a corpus of expressions.
+  - `OnOneServer` is tested with two real runner processes.
+- [ ] **Benchmarks.** Startup time with `.env` and config loading, and the scheduler's overhead per tick.
+
+**Keep** when:
+- the dotenv and cron corpora match Laravel;
+- a task marked `OnOneServer` never runs twice;
+- the console works in the AOT binary.
+
+## M23 · Database developer experience on EF Core
+
+M3 kept EF Core as the ORM, and an Eloquent clone stays out of scope. Add the [Laravel database conveniences](https://laravel.com/docs/12.x/pagination) that EF Core apps miss most.
+
+- [ ] **Pagination.**
+  - `Paginate`, `SimplePaginate` and `CursorPaginate` on `IQueryable`.
+  - The JSON shape is identical to Laravel's: `current_page`, `data`, `links`, `meta` and the rest.
+  - `WithQueryString`, `Appends`, `Fragment` and `OnEachSide`.
+  - Laravel's Tailwind and Bootstrap `links()` views, ported to the Blade dialect, with the same HTML.
+  - Inertia props and the `meta`/`links` of M21's paginated API resource collections.
+  - No more queries than Laravel runs: one count plus one page query.
+- [ ] **Model conveniences.**
+  - `FindOrFail` and `FirstOrFail`, returning a 404 as Laravel's `ModelNotFoundException` does.
+  - Soft deletes through EF global query filters: `WithTrashed`, `OnlyTrashed`, `Restore` and `ForceDelete`, plus `WithTrashed` route binding (M21).
+  - Automatic timestamps, and global scopes through query filters.
+  - `DB.Transaction` with retry attempts on deadlock, as Laravel's `attempts` argument does.
+  - `Prunable` and `MassPrunable` with `model:prune`.
+- [ ] **Migrations and seeding through the console (M22).**
+  - `migrate`, `migrate:rollback`, `migrate:fresh`, `migrate:status` and `migrate:install`, over EF Core migrations.
+  - `db:seed` with M19's seeders.
+- [ ] **Benchmarks.** `Paginate` against hand-written `Skip`/`Take` plus `Count`.
+
+**Keep** when:
+- the pagination JSON and link HTML match Laravel for a recorded corpus;
+- the helpers add no queries beyond Laravel's;
+- the helpers stay within the [comparison rules](#comparison-rules) against hand-written EF Core.
+
+## M24 · HTTP client, gates, encryption and error handling
+
+Close four smaller gaps together.
+
+- [ ] **HTTP client.**
+  - Laravel's [`Http`](https://laravel.com/docs/12.x/http-client) API: `WithHeaders`, `WithToken`, `AsForm`, `Attach`, `Timeout`, `Retry` (with times, sleep and a when callback), `Throw`, `Pool`, and named clients with a base URL.
+  - Response helpers: `Json`, `Successful`, `Failed` and `Collect`.
+  - Built on `HttpClient`, AOT-clean.
+  - `Http.Fake` with URL patterns and sequences, `AssertSent`, `AssertNothingSent` and `PreventStrayRequests`, in M19's testing helpers.
+  - Unblocks `Attachment.FromUrl` in M18's mail.
+- [ ] **Authorization gates.**
+  - `Gate.Define`, `Allows`, `Denies`, `Check`, `Any`, `None` and `Authorize`, with `Before` and `After` hooks.
+  - Abilities that are not tied to a resource, guest users, and `Response.Allow`, `Deny`, `DenyWithStatus` and `DenyAsNotFound`.
+  - Gates work through `@can`, the `can` middleware and form request `Authorize`, beside M4's policies.
+- [ ] **Encryption.**
+  - `Crypt.EncryptString`, `DecryptString`, `Encrypt` and `Decrypt` in Laravel's payload format (AES-256-CBC with an HMAC, or GCM), readable both ways with PHP.
+  - Key rotation with `APP_PREVIOUS_KEYS`.
+  - Encrypted EF value converters, matching Laravel's `encrypted` casts.
+- [ ] **Error handling.**
+  - An exception handler registry like Laravel's `withExceptions`: `Report`, `Render`, `DontReport`, `Throttle` and `Context`.
+  - The `Abort`, `AbortIf`, `Report` and `Rescue` helpers, and per-status error views (`errors/404`).
+  - A debug error page when `APP_DEBUG` is on.
+  - Blade's `e()` writes `&#039;` as Laravel does. Today it writes `&#39;`.
+- [ ] **Benchmarks.** The HTTP client against plain `HttpClient`, and the gate check cost on a request.
+
+**Keep** when:
+- `Crypt` payloads decrypt both ways with PHP;
+- the `Http` fake asserts what Laravel's asserts;
+- gates and policies give the same answers as Laravel for a shared set of cases.
 
 ## Comparison rules
 
