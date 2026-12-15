@@ -1,6 +1,6 @@
 # LaraNet feasibility roadmap
 
-**Next — finish the Laravel gaps in flight ([M15–M19](#m15--validation-rules-with-laravel-parity)): M18 mail and notifications, then M17 phase 2 and M19's mail fakes. Then run the benchmark backlog (M11–M18), one at a time on a quiet machine, before starting new features. After that: [file storage](#m20--file-storage-with-laravel-parity) (M20), [routing and API resources](#m21--routing-controllers-and-api-resources) (M21), [Artisan, configuration and scheduling](#m22--artisan-configuration-and-task-scheduling) (M22), [database developer experience](#m23--database-developer-experience-on-ef-core) (M23), [HTTP client, gates, encryption and error handling](#m24--http-client-gates-encryption-and-error-handling) (M24), [the request layer](#m25--finish-the-request-layer) (M25), [helpers](#m26--helpers-str-arr-collections-and-friends) (M26), and [a starter kit with a usability test](#m27--starter-kit-and-the-feels-at-home-test) (M27).** The [M8 pilot](#m8--run-the-pilot-and-measure-the-cost-of-owning-hosting) waits until after M27, so it runs on the full stack. After M8 come Laravel's [first-party packages](#m28m33--first-party-packages), in the owner's order: Telescope and Pulse, Pennant, Scout, Passport, Horizon, Socialite. Browser support is in [M9–M12](#m9--browser-foundations): M9 and M10 are kept, full Inertia v3 with Vue (M11) is implemented, and broadcasting with Inertia live props (M12) is implemented, with benchmarks pending. [Caching](#m13--caching-with-laravel-parity) (M13) and [localization](#m14--localization-with-laravel-parity) (M14) are implemented with Laravel parity. Benchmarks for M11–M14 run at the end. The [parity report](docs/parity/overview.md) rates every Laravel area against LaraNet and ranks the biggest gaps. It can proceed alongside the pilot, which covers only the JSON API. M7 chose raw Kestrel, with the ASP.NET Core hosting adapter kept as an opt-in alternative ([decision](docs/decisions/2026-12-14-m7-pilot.md)). Build one small publishing API and evolve it through the milestones. A developer creates a draft, edits it, publishes it and sends one notification. Each step should leave a working application and enough evidence to decide what to keep.
+**Next — finish the Laravel gaps in flight ([M15–M19](#m15--validation-rules-with-laravel-parity)): M18 mail and notifications, then M17 phase 2 and M19's mail fakes. Then run the benchmark backlog (M11–M18), one at a time on a quiet machine, before starting new features. Then [reorganize the repository and its documentation](#r1--repository-layout-and-documentation) (R1) while no worker is in flight. After that: [file storage](#m20--file-storage-with-laravel-parity) (M20), [routing and API resources](#m21--routing-controllers-and-api-resources) (M21), [Artisan, configuration and scheduling](#m22--artisan-configuration-and-task-scheduling) (M22), [database developer experience](#m23--database-developer-experience-on-ef-core) (M23), [HTTP client, gates, encryption and error handling](#m24--http-client-gates-encryption-and-error-handling) (M24), [the request layer](#m25--finish-the-request-layer) (M25), [helpers](#m26--helpers-str-arr-collections-and-friends) (M26), and [a starter kit with a usability test](#m27--starter-kit-and-the-feels-at-home-test) (M27).** The [M8 pilot](#m8--run-the-pilot-and-measure-the-cost-of-owning-hosting) waits until after M27, so it runs on the full stack. After M8 come Laravel's [first-party packages](#m28m33--first-party-packages), in the owner's order: Telescope and Pulse, Pennant, Scout, Passport, Horizon, Socialite. Browser support is in [M9–M12](#m9--browser-foundations): M9 and M10 are kept, full Inertia v3 with Vue (M11) is implemented, and broadcasting with Inertia live props (M12) is implemented, with benchmarks pending. [Caching](#m13--caching-with-laravel-parity) (M13) and [localization](#m14--localization-with-laravel-parity) (M14) are implemented with Laravel parity. Benchmarks for M11–M14 run at the end. The [parity report](docs/parity/overview.md) rates every Laravel area against LaraNet and ranks the biggest gaps. It can proceed alongside the pilot, which covers only the JSON API. M7 chose raw Kestrel, with the ASP.NET Core hosting adapter kept as an opt-in alternative ([decision](docs/decisions/2026-12-14-m7-pilot.md)). Build one small publishing API and evolve it through the milestones. A developer creates a draft, edits it, publishes it and sends one notification. Each step should leave a working application and enough evidence to decide what to keep.
 
 ## Where we are
 
@@ -62,7 +62,8 @@ The [M7 pilot decision](docs/decisions/2026-12-14-m7-pilot.md) compared raw Kest
 | M17 · Authentication | Can LaraNet match Laravel's guards, hashing, remember-me and API tokens? | Phase 1 implemented; phase 2 on hold (owner decision); benchmarks pending ([decision](docs/decisions/2026-12-15-m17-auth.md), [parity table](docs/auth/parity.md)) |
 | M18 · Mail and notifications | Can LaraNet send Laravel-style mail and notifications? | Planned, after M16 ([plan](#m18--mail-and-notifications)) |
 | M19 · Testing helpers and factories | Can app tests read like Laravel feature tests? | Phase 1 and phase 2a (Event/Queue/Bus fakes) implemented; Mail/Notification fakes after M18; benchmarks pending ([decision](docs/decisions/2026-12-15-m19-testing.md), [plan](#m19--testing-helpers-and-factories)) |
-| M20 · File storage | Can LaraNet match Laravel's `Storage` disks (local, public, S3), uploads, URLs and fakes? | Planned, after the benchmark backlog ([plan](#m20--file-storage-with-laravel-parity)) |
+| R1 · Repository layout and documentation | Is the repository laid out and documented like a framework someone else could pick up? | Planned, after the benchmark backlog and before M20 ([plan](#r1--repository-layout-and-documentation)) |
+| M20 · File storage | Can LaraNet match Laravel's `Storage` disks (local, public, S3), uploads, URLs and fakes? | Planned, after R1 ([plan](#m20--file-storage-with-laravel-parity)) |
 | M21 · Routing, controllers and API resources | Does LaraNet route like Laravel: resource routes, 405/HEAD/OPTIONS, fallback, API Resources? | Planned, after M20 ([plan](#m21--routing-controllers-and-api-resources)) |
 | M22 · Artisan, configuration and scheduling | Can LaraNet match Laravel's `.env` and config, the Artisan console and the task scheduler? | Planned, after M21 ([plan](#m22--artisan-configuration-and-task-scheduling)) |
 | M23 · Database developer experience | Can EF Core apps get Laravel's pagination, soft deletes, `findOrFail` and migration commands? | Planned, after M22 ([plan](#m23--database-developer-experience-on-ef-core)) |
@@ -582,6 +583,51 @@ Add Laravel's [testing](https://laravel.com/docs/12.x/testing) helpers, so that 
 - the helpers cover the Laravel feature-test API that the PoC needs;
 - the rewritten tests are clearly shorter;
 - the fakes assert what Laravel's fakes assert.
+
+## R1 · Repository layout and documentation
+
+The code lives under a nested `LaraNet.PoC/` folder, the sample app sits beside the framework packages, and the documentation is spread across package READMEs, per-area folders, a long ROADMAP and decision records. Fix that before M20 adds more files (owner decision, 15 December 2026). Run it while no other worker is in flight, because moving every file conflicts with every open worktree. Use `git mv` throughout, so file history survives.
+
+- [ ] **Flatten and split.**
+  - Move everything out of `LaraNet.PoC/` to the repository root, and rename the solution `LaraNet.sln`. "PoC" disappears from paths and project names.
+  - `src/` keeps the framework packages only (`LaraNet.*`).
+  - The publishing sample moves to `samples/Publishing/`, renamed from `PoC.App` and `PoC.Data` to `Publishing.App` and `Publishing.Data`, namespaces included. IssueTracker stays in `samples/`.
+  - `tests/` holds `LaraNet.Tests`, plus `tests/aot/` for the AOT proofs and `tests/browser/` for the Playwright suites and their hosts.
+  - `benchmarks/` and `conformance/` keep their contents.
+  - `scripts/` is grouped into `bench/`, `browser/` and `dev/`, with the per-milestone scripts behind one entry point where they share steps.
+- [ ] **Documentation.**
+  - A new root `README`: what LaraNet is, its current status, a quick start, and links to everything below. The current one is stale; it still says there is no job queue.
+  - `CONTRIBUTING.md`: building, the test services, running the suites, the AOT proofs and the benchmarks.
+  - `docs/guide/`: how to use each feature, organized like Laravel's docs (routing, middleware, requests and validation, views, Inertia, auth, cache, queues, events, mail, notifications, broadcasting, localization, testing). The usage parts of the package READMEs move here.
+  - `docs/parity/`: the overview, plus one table per area, moved from `docs/<area>/parity.md`.
+  - `docs/decisions/` stays as it is.
+  - `docs/evidence/` gets an index.
+  - `docs/history/` holds:
+    - the finished milestone plans (M0–M19), moved out of the ROADMAP, which keeps the status table and the milestones still ahead;
+    - the original plan, converted from `Laravel-Style .NET Framework Architecture & PoC Plan.docx` to Markdown. The `.docx` is then deleted; Git history keeps it.
+  - `BENCHMARK_REPORT.md` moves to `docs/benchmarks/`.
+  - Delete the stale `docs/HANDOFF-M62-M7.md`.
+  - Fix every link and path the move breaks, and check them with a link checker.
+- [ ] **Repository hygiene.**
+  - Stop tracking `artifacts/`: gitignore the packed packages, and move the M7 run into `docs/evidence/m7`.
+  - Add `Directory.Build.props` (shared settings), `global.json` (pins the SDK) and `.editorconfig`.
+  - Add `docker-compose.yml` for the development services: PostgreSQL, Redis and Mailpit. Use new container names, so it never touches the existing `laranet-pg`.
+- [ ] **CI and license.**
+  - A GitHub Actions workflow with the PostgreSQL, Redis and Mailpit services: the Release build, the full suite, the AOT proofs and `git diff --check`. Browser suites can run on a schedule.
+  - A `LICENSE` file: MIT, as Laravel uses. The owner confirms the license before it is added.
+- [ ] **Proof that nothing broke.** From the new paths, all of these pass:
+  - the full suite;
+  - every AOT proof;
+  - the M11 and M12 browser suites;
+  - the conformance runners;
+  - `samples/contract_check.py`;
+  - one benchmark script in a short smoke mode;
+  - the template check (`check-template.sh`) with locally packed packages.
+
+**Done** when:
+- a newcomer can go from the root README to a running sample and a passing test suite using only the docs;
+- nothing under the old `LaraNet.PoC/` path remains;
+- every link resolves.
 
 ## M20 · File storage with Laravel parity
 
