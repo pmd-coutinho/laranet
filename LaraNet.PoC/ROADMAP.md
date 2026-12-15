@@ -1,6 +1,6 @@
 # LaraNet feasibility roadmap
 
-**Next — run the [M8 pilot](#m8--run-the-pilot-and-measure-the-cost-of-owning-hosting).** Browser support follows in [M9–M12](#m9--browser-foundations): Blade-style views, then full Inertia v3 with Vue. It can proceed alongside the pilot, which covers only the JSON API. M7 chose raw Kestrel, with the ASP.NET Core hosting adapter kept as an opt-in alternative ([decision](docs/decisions/2026-12-14-m7-pilot.md)). Build one small publishing API and evolve it through the milestones. A developer creates a draft, edits it, publishes it and sends one notification. Each step should leave a working application and enough evidence to decide what to keep.
+**Next — run the [M8 pilot](#m8--run-the-pilot-and-measure-the-cost-of-owning-hosting).** Browser support is in [M9–M12](#m9--browser-foundations): M9 and M10 are kept, and full Inertia v3 with Vue (M11) is in progress. [Caching](#m13--caching-with-laravel-parity) (M13) and [localization](#m14--localization-with-laravel-parity) (M14) aim for Laravel parity. It can proceed alongside the pilot, which covers only the JSON API. M7 chose raw Kestrel, with the ASP.NET Core hosting adapter kept as an opt-in alternative ([decision](docs/decisions/2026-12-14-m7-pilot.md)). Build one small publishing API and evolve it through the milestones. A developer creates a draft, edits it, publishes it and sends one notification. Each step should leave a working application and enough evidence to decide what to keep.
 
 ## Where we are
 
@@ -55,6 +55,8 @@ The [M7 pilot decision](docs/decisions/2026-12-14-m7-pilot.md) compared raw Kest
 | M10 · Blade-style views | Is a source-generated Blade dialect worth it compared with Razor? | Kept: the same pages meet the comparison rules against Razor Pages, build errors point at the template, and the dev loop matches Razor's ([decision](docs/decisions/2026-12-14-m10-blade-views.md#2026-12-15--benchmark-against-razor-pages)) |
 | M11 · Inertia v3 | Can LaraNet pass the full Inertia v3 protocol with Vue? | Planned, after M9 and M10 ([plan](#m11--full-inertia-v3-support)) |
 | M12 · Broadcasting and live props | Can LaraNet push live updates to Inertia pages? | Planned, after M11 ([plan](#m12--broadcasting-and-inertia-live-props)) |
+| M13 · Caching | Can LaraNet match Laravel's cache API, stores, locks and rate limiting? | Planned ([plan](#m13--caching-with-laravel-parity)) |
+| M14 · Localization | Can LaraNet match Laravel's translations, pluralization and locale formatting? | Planned ([plan](#m14--localization-with-laravel-parity)) |
 
 Update each status with a link to a [decision record](#decision-record) when the evidence is in. M3 is optional. M4 onward can use plain EF Core even if the data API experiment stops.
 
@@ -296,6 +298,67 @@ Inertia v3's live props push updates over a websocket broadcaster. LaraNet has n
 - [ ] Broadcast from controllers and the background worker. Start with a single node, then fan out across nodes, for example with PostgreSQL `LISTEN/NOTIFY`.
 - [ ] Emit `liveProps` metadata, send `__inertia.props` payloads, and honor `X-Socket-Id` to skip the sender.
 - [ ] Test reconnects, authorization failures, ordering and backpressure. Measure memory and connections per open socket over a 30-minute run, as in M7.
+
+## M13 · Caching with Laravel parity
+
+Build a cache that behaves like [Laravel's](https://laravel.com/docs/12.x/cache): the same operations, stores, expiry rules, locks and events, with C# names. Where Laravel's PHP semantics cannot carry over, record the difference. Values are typed and serialized with source-generated `System.Text.Json`, so the cache stays reflection-free and AOT-clean. Time comes from `TimeProvider`, so tests can control expiry.
+
+- [ ] **API.** Write a parity table first: every public method of Laravel's `Cache` facade and `Repository`, with its LaraNet equivalent or the reason it is left out. Cover:
+  - `get` with a default or factory, `has`, `missing`, `put` with a TTL or an absolute time, `add`, `forever`, `forget`, `pull`, `flush`;
+  - `increment` and `decrement`, `many` and `putMany`, `remember`, `rememberForever`, `flexible` (stale-while-revalidate), and `Cache::memo()`;
+  - `Cache::store(name)`, a configurable key prefix, and the `cache()` helper.
+- [ ] **Stores.**
+  - `array`, `file`, `database` (PostgreSQL `cache` and `cache_locks` tables, with a migration), `redis`, `null` and `failover`, configured as in `config/cache.php`.
+  - Run Redis in a separate Docker container. Never touch `laranet-pg`.
+  - One contract test suite runs unchanged against every store.
+- [ ] **Tags.** Support tags on the stores where Laravel 12 still does, and reject them clearly elsewhere.
+- [ ] **Atomic locks.**
+  - `lock(name, seconds)` with `get`, `get(callback)`, `block`, `release`, `forceRelease`, owner tokens and `restoreLock`.
+  - Test contention, expiry and release by a non-owner.
+- [ ] **Events.** Emit `CacheHit`, `CacheMissed`, `KeyWritten`, `KeyWriteFailed`, `KeyForgotten` and `KeyForgetFailed` through the M5 event system.
+- [ ] **Built on the cache.**
+  - A `RateLimiter` with named limiters and a `throttle` middleware that returns 429 with `Retry-After` and `X-RateLimit-*` headers.
+  - A cache-backed session store for M9.
+- [ ] **Publishing app.** Cache the post list and invalidate it on publish and edit. Show the invalidation in a browser contract test.
+- [ ] **Benchmarks.** Compare `get`, `put` and `remember` per store against .NET's `HybridCache` and `IDistributedCache` with the same store. Compare the cached post list with the uncached one. Check that a stampede on one missing key runs the factory once per node.
+
+**Keep** when:
+- the parity table has no unexplained gaps;
+- every store passes the contract suite;
+- locks hold under contention;
+- the benchmarks meet the comparison rules against `HybridCache`.
+
+**Revise** if a store needs reflection or per-call allocation that `HybridCache` avoids.
+
+## M14 · Localization with Laravel parity
+
+Translate apps the way [Laravel](https://laravel.com/docs/12.x/localization) does. Use the same file layout, keys, placeholder rules and pluralization. Use JSON files where Laravel uses PHP arrays.
+
+- [ ] **Files and lookup.**
+  - Groups go in `lang/{locale}/{group}.json` for keys like `messages.welcome`, and string keys go in `lang/{locale}.json`.
+  - Support package namespaces (`package::group.key`), a fallback locale, and a missing key that returns the key itself, with a hook for missing keys.
+  - Load the files at startup or embed them, AOT-clean.
+- [ ] **API.**
+  - `__()`, `trans()` and `trans_choice()`, with placeholders `:name`, `:Name` and `:NAME`.
+  - Pluralization with `apple|apples` and `{0} none|[1,19] some|[20,*] many`, using Laravel's per-locale plural rules.
+  - `App.SetLocale`, `CurrentLocale` and `IsLocale`.
+  - A per-request locale taken from the session, the user or `Accept-Language`, through middleware.
+- [ ] **Blade.** Support `@lang`, `@choice`, `{{ __('...') }}` and `trans_choice` in views. The generator checks that each literal key exists in the fallback locale and that its placeholders match, as LN110 does for route names. A missing key fails the build. Other locales get a report of the keys they lack.
+- [ ] **Validation.**
+  - `IFormRequest` messages come from `lang/{locale}/validation.json`, with `attributes` and `custom` sections, as in Laravel.
+  - Ship Laravel's English validation messages, the equivalent of `lang:publish`.
+- [ ] **Formatting.**
+  - Laravel's `Number` helpers (`format`, `currency`, `percentage`, `fileSize`, `forHumans`, `spell` where .NET allows) use the current locale.
+  - Dates get a `translatedFormat` and `diffForHumans` equivalent.
+- [ ] **Inertia.** Share the current locale and its translations with Vue pages, in the style of `laravel-vue-i18n`. This item waits for M11.
+- [ ] **Publishing app.** Translate every page and validation message into a second locale. A browser contract test switches locale and checks the pages, errors and formatted numbers and dates.
+- [ ] **Benchmarks.** Compare a translated page with the same page untranslated, and LaraNet's lookup with ASP.NET Core `IStringLocalizer` over `.resx`.
+
+**Keep** when:
+- the parity table has no unexplained gaps;
+- Laravel's plural rules pass a test ported from Laravel's own `MessageSelector` tests;
+- missing keys fail the build;
+- a translated page meets the comparison rules against the untranslated page.
 
 ## Comparison rules
 
