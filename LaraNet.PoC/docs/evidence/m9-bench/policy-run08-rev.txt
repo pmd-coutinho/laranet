@@ -1,0 +1,46 @@
+# m9-bench policy | started 2026-12-15T03:39:13Z rev 7a510c8 base 5e348cb load 1.67 7.82 8.88
+=== LaraNet PoC Sustained Load Benchmark ===
+Suite: policy | Order: LaraNet PoC (base build) -> LaraNet PoC (current build) | DB Pool: 32
+Concurrency: 16 | Warmup: 5s | Duration: 10s per scenario
+
+--- Starting LaraNet PoC (base build) on port 18081 ---
+LaraNet listening on all interfaces, port 18081: http://localhost:18081 (Press Ctrl+C to stop)
+  LaraNet PoC (base build) passed all response checks.
+  Running M4 1 (owner draft edit 200) (warmup 5s + load 10s)... 1,451 req/s | P99=19.17ms | 29,796 B/req | GC=83/0/0 | GC pause=317.45ms | err=0 | cmd=9.70ms (2.00 cmd/req) | wait=0.00ms
+  Running M4 2 (other author denied 403) (warmup 5s + load 10s)... 48,461 req/s | P99=0.81ms | 14,678 B/req | GC=407/0/0 | GC pause=192.61ms | err=0 | cmd=0.20ms (1.00 cmd/req) | wait=0.00ms
+  Running M4 3 (anonymous denied 401) (warmup 5s + load 10s)... 280,476 req/s | P99=0.42ms | 0 B/req | GC=242/2/2 | GC pause=109.75ms | err=0 | cmd=0.00ms (0.00 cmd/req) | wait=0.00ms
+  Running M4 4 (missing post 404) (warmup 5s + load 10s)... 50,646 req/s | P99=0.84ms | 19,990 B/req | GC=494/1/1 | GC pause=248.19ms | err=0 | cmd=0.19ms (1.00 cmd/req) | wait=0.00ms
+--- Starting LaraNet PoC (current build) on port 18080 ---
+LaraNet listening on all interfaces, port 18080: http://localhost:18080 (Press Ctrl+C to stop)
+  LaraNet PoC (current build) passed all response checks.
+  Running M4 1 (owner draft edit 200) (warmup 5s + load 10s)... 1,309 req/s | P99=21.13ms | 29,820 B/req | GC=78/1/1 | GC pause=327.36ms | err=0 | cmd=10.73ms (2.00 cmd/req) | wait=0.00ms
+  Running M4 2 (other author denied 403) (warmup 5s + load 10s)... 48,370 req/s | P99=0.81ms | 14,639 B/req | GC=405/0/0 | GC pause=194.12ms | err=0 | cmd=0.20ms (1.00 cmd/req) | wait=0.00ms
+  Running M4 3 (anonymous denied 401) (warmup 5s + load 10s)... 266,794 req/s | P99=0.43ms | 0 B/req | GC=225/3/3 | GC pause=106.10ms | err=0 | cmd=0.00ms (0.00 cmd/req) | wait=0.00ms
+  Running M4 4 (missing post 404) (warmup 5s + load 10s)... 50,430 req/s | P99=0.85ms | 14,032 B/req | GC=564/0/0 | GC pause=277.80ms | err=0 | cmd=0.19ms (1.00 cmd/req) | wait=0.00ms
+
+=== SIDE-BY-SIDE COMPARISON ===
+
+| Scenario | Engine | Req/sec | Current/Base | P50 (ms) | P95 (ms) | P99 (ms) | P99 Ratio | Alloc/Req (B) | Alloc Delta | GC (G0/G1/G2) | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|
+| M4 1 (owner draft edit 200) | Base build | 1,451 | baseline | 10.74 | 14.56 | 19.17 | baseline | 29,796 | baseline | 83/0/0 | 0 |
+| M4 1 (owner draft edit 200) | **Current build** | **1,309** | **90.2%** | 11.73 | 17.37 | 21.13 | 1.103x | 29,820 | +24 B (+0.1%) | 78/1/1 | 0 |
+| M4 2 (other author denied 403) | Base build | 48,461 | baseline | 0.31 | 0.46 | 0.81 | baseline | 14,678 | baseline | 407/0/0 | 0 |
+| M4 2 (other author denied 403) | **Current build** | **48,370** | **99.8%** | 0.31 | 0.46 | 0.81 | 1.008x | 14,639 | -39 B (-0.3%) | 405/0/0 | 0 |
+| M4 3 (anonymous denied 401) | Base build | 280,476 | baseline | 0.04 | 0.16 | 0.42 | baseline | 0 | baseline | 242/2/2 | 0 |
+| M4 3 (anonymous denied 401) | **Current build** | **266,794** | **95.1%** | 0.04 | 0.17 | 0.43 | 1.025x | 0 | 0 B (0.0%) | 225/3/3 | 0 |
+| M4 4 (missing post 404) | Base build | 50,646 | baseline | 0.30 | 0.45 | 0.84 | baseline | 19,990 | baseline | 494/1/1 | 0 |
+| M4 4 (missing post 404) | **Current build** | **50,430** | **99.6%** | 0.30 | 0.45 | 0.85 | 1.007x | 14,032 | -5958 B (-29.8%) | 564/0/0 | 0 |
+
+=== DATABASE TIMING & POOL BREAKDOWN ===
+
+| Scenario | Engine | Cmds/Req | Mean Req (ms) | Command/Req (ms) | Queue/Req (ms) | Other/Req (ms) | Pool Waits | Timeouts |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| M4 1 (owner draft edit 200) | Base build | 2.00 | 11.022 | 9.703 | 0.000 | 1.319 | 0 | 0 |
+| M4 1 (owner draft edit 200) | **Current build** | 2.00 | 12.221 | 10.730 | 0.000 | 1.490 | 0 | 0 |
+| M4 2 (other author denied 403) | Base build | 1.00 | 0.330 | 0.198 | 0.000 | 0.132 | 0 | 0 |
+| M4 2 (other author denied 403) | **Current build** | 1.00 | 0.330 | 0.198 | 0.000 | 0.133 | 0 | 0 |
+| M4 3 (anonymous denied 401) | Base build | 0.00 | 0.057 | 0.000 | 0.000 | 0.057 | 0 | 0 |
+| M4 3 (anonymous denied 401) | **Current build** | 0.00 | 0.060 | 0.000 | 0.000 | 0.060 | 0 | 0 |
+| M4 4 (missing post 404) | Base build | 1.00 | 0.316 | 0.187 | 0.000 | 0.129 | 0 | 0 |
+| M4 4 (missing post 404) | **Current build** | 1.00 | 0.317 | 0.187 | 0.000 | 0.130 | 0 | 0 |
+# exit 0 finished 2026-12-15T03:41:18Z

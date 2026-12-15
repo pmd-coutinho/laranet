@@ -51,7 +51,7 @@ The [M7 pilot decision](docs/decisions/2026-12-14-m7-pilot.md) compared raw Kest
 | M6.2 · Query strings, form fields, route listing | Can we remove the last repeated step and make the generated wiring visible? | Kept `[FromQuery]`, guaranteed form fields and `--routes` ([decision](docs/decisions/2026-12-14-m6.2-developer-experience.md)) |
 | M7 · Pilot | Is owning the HTTP runtime worth the ongoing cost? | Limited pilot on raw Kestrel. ASP.NET Core adapter kept as an opt-in alternative ([decision](docs/decisions/2026-12-14-m7-pilot.md)) |
 | M8 · Pilot run | Does owning hosting stay cheap with real traffic and a real provider? | Next. Thresholds to agree ([plan](#m8--run-the-pilot-and-measure-the-cost-of-owning-hosting)) |
-| M9 · Browser foundations | Can LaraNet serve a browser safely: forms, sessions, CSRF, redirects, cookie login? | Implemented, benchmarks pending ([decision](docs/decisions/2026-12-14-m9-browser-foundations.md)) |
+| M9 · Browser foundations | Can LaraNet serve a browser safely: forms, sessions, CSRF, redirects, cookie login? | Kept: publishing API unchanged within the comparison rules, no extra allocation on API routes after a fix ([decision](docs/decisions/2026-12-14-m9-browser-foundations.md#2026-12-15--benchmarks)) |
 | M10 · Blade-style views | Is a source-generated Blade dialect worth it compared with Razor? | Implemented, benchmarks pending ([decision](docs/decisions/2026-12-14-m10-blade-views.md)) |
 | M11 · Inertia v3 | Can LaraNet pass the full Inertia v3 protocol with Vue? | Planned, after M9 and M10 ([plan](#m11--full-inertia-v3-support)) |
 | M12 · Broadcasting and live props | Can LaraNet push live updates to Inertia pages? | Planned, after M11 ([plan](#m12--broadcasting-and-inertia-live-props)) |
@@ -193,6 +193,15 @@ LaraNet serves only JSON and plain text today. It has no HTML responses, static 
 - [x] Add adversarial tests: CSRF bypass attempts, session fixation, cookie tampering, open redirects, and session isolation across concurrent requests in the M4 style.
 
 **Keep** when the security tests pass, the publishing API's contract and benchmarks are unchanged within the [comparison rules](#comparison-rules), and the web pieces allocate nothing on API routes. Raw Kestrel has to build what the ASP.NET Core host gives for free: sessions, antiforgery and static files. Record the effort in the [M8 hosting log](#m8--run-the-pilot-and-measure-the-cost-of-owning-hosting) as evidence for the hosting decision.
+
+**Kept** (15 December 2026). The [benchmarks](docs/decisions/2026-12-14-m9-browser-foundations.md#2026-12-15--benchmarks) ran on one machine, comparing the PoC.App build before M9 (`5e348cb`) with main. They used 12 interleaved paired runs per set: the M3, M4 and M6 workloads.
+
+- **Database workloads:** throughput 99–101% and P99 0.98–1.01× at the median, with the same SQL and zero errors.
+- **In-memory routes:** throughput 93–98% and P99 1.00–1.07×. Kernel microbenchmarks put the per-request difference at 1–3 ns.
+- **Allocations:** the benchmark found API responses 8 B larger. `Response` had gained a cookie field; it was fixed in a separate commit, after which API routes show +0 B.
+- **Web page cycle** (GET form, PUT with CSRF, follow the redirect, render the flash): the cookie store ran 2,390 cycles/s with a P99 of 23 ms and 4 SQL commands per cycle. The PostgreSQL store ran 716 cycles/s with a P99 of 63 ms and 10 SQL commands, because it writes the session on every request.
+
+Next for M9: skip unchanged session writes in the PostgreSQL store.
 
 ## M10 · Blade-style server-rendered views
 

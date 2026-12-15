@@ -1,0 +1,29 @@
+# m9-bench inmemory | started 2026-12-15T04:16:49Z rev 7a510c8 base 5e348cb load 1.86 6.45 8.50
+=== LaraNet PoC Sustained Load Benchmark ===
+Suite: inmemory | Order: LaraNet PoC (current build) -> LaraNet PoC (base build)
+Concurrency: 64 | Warmup: 5s | Duration: 10s per scenario
+
+--- Starting LaraNet PoC (current build) on port 18080 ---
+LaraNet listening on all interfaces, port 18080: http://localhost:18080 (Press Ctrl+C to stop)
+  LaraNet PoC (current build) passed all response checks.
+  Running Scenario 1 (GET /health) (warmup 5s + load 10s)... 335,859 req/s | P99=1.04ms | 360 B/req | GC=457/0/0 | GC pause=304.39ms | err=0
+  Running Scenario 2 (GET /api/v1/users/42) (warmup 5s + load 10s)... 300,329 req/s | P99=1.15ms | 688 B/req | GC=402/0/0 | GC pause=271.69ms | err=0
+  Running Scenario 3 (POST /api/v1/users + 3 MW) (warmup 5s + load 10s)... 265,280 req/s | P99=1.30ms | 1,112 B/req | GC=390/0/0 | GC pause=234.08ms | err=0
+--- Starting LaraNet PoC (base build) on port 18081 ---
+LaraNet listening on all interfaces, port 18081: http://localhost:18081 (Press Ctrl+C to stop)
+  LaraNet PoC (base build) passed all response checks.
+  Running Scenario 1 (GET /health) (warmup 5s + load 10s)... 381,296 req/s | P99=0.96ms | 360 B/req | GC=380/0/0 | GC pause=250.54ms | err=0
+  Running Scenario 2 (GET /api/v1/users/42) (warmup 5s + load 10s)... 339,902 req/s | P99=1.11ms | 688 B/req | GC=397/0/0 | GC pause=344.50ms | err=0
+  Running Scenario 3 (POST /api/v1/users + 3 MW) (warmup 5s + load 10s)... 267,087 req/s | P99=1.29ms | 1,112 B/req | GC=394/0/0 | GC pause=220.52ms | err=0
+
+=== SIDE-BY-SIDE COMPARISON ===
+
+| Scenario | Engine | Req/sec | Current/Base | P50 (ms) | P95 (ms) | P99 (ms) | P99 Ratio | Alloc/Req (B) | Alloc Delta | GC (G0/G1/G2) | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|
+| Scenario 1 (GET /health) | Base build | 381,296 | baseline | 0.11 | 0.47 | 0.96 | baseline | 360 | baseline | 380/0/0 | 0 |
+| Scenario 1 (GET /health) | **Current build** | **335,859** | **88.1%** | 0.12 | 0.54 | 1.04 | 1.081x | 360 | 0 B (0.0%) | 457/0/0 | 0 |
+| Scenario 2 (GET /api/v1/users/42) | Base build | 339,902 | baseline | 0.12 | 0.52 | 1.11 | baseline | 688 | baseline | 397/0/0 | 0 |
+| Scenario 2 (GET /api/v1/users/42) | **Current build** | **300,329** | **88.4%** | 0.14 | 0.60 | 1.15 | 1.038x | 688 | 0 B (0.0%) | 402/0/0 | 0 |
+| Scenario 3 (POST /api/v1/users + 3 MW) | Base build | 267,087 | baseline | 0.16 | 0.65 | 1.29 | baseline | 1,112 | baseline | 394/0/0 | 0 |
+| Scenario 3 (POST /api/v1/users + 3 MW) | **Current build** | **265,280** | **99.3%** | 0.16 | 0.65 | 1.30 | 1.010x | 1,112 | 0 B (0.0%) | 390/0/0 | 0 |
+# exit 0 finished 2026-12-15T04:18:20Z

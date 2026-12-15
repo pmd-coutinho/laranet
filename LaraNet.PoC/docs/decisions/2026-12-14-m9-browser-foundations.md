@@ -1,5 +1,7 @@
 # M9 · Browser foundations
 
+**2026-12-15 · Kept** after the [benchmarks](#2026-12-15--benchmarks): the publishing API is unchanged within the comparison rules, and API routes allocate nothing extra once a regression the benchmark found was fixed (`Response` had grown by 8 B).
+
 **2026-12-14 · Implemented, benchmarks pending.** LaraNet can serve a browser on raw Kestrel: HTML pages and error pages, forms and uploads, encrypted cookies, sessions in a cookie or PostgreSQL, CSRF protection, redirects with flash data and old input, named routes, cookie login, static files and Vite assets. The security tests pass on raw Kestrel and through the ASP.NET Core adapter, including the regression tests for an independent review's findings ([Review](#review)). An allocation test shows that API routes allocate nothing extra when an app also has web routes. The load benchmarks that the [M9 keep rule](../../ROADMAP.md#m9--browser-foundations) needs have not been run; they will run with the other benchmarks on a quiet machine.
 
 ## What we built
@@ -88,7 +90,7 @@ The first review found that `PostController_Store` and `DirectPublishingControll
 
 ## Known gaps
 
-- **Benchmarks not run.** The keep rule needs the publishing API's benchmarks unchanged within the comparison rules. They will run at the end on a quiet machine.
+- **The PostgreSQL session store writes on every request**, even when nothing in the session changed, so a page view costs one synchronous commit more than with the cookie store ([benchmarks](#2026-12-15--benchmarks)).
 - **Cookie store cannot revoke.** A copied cookie works until its idle or absolute timeout, and a request in flight during logout sends its stale cookie back to the same browser. Use the PostgreSQL store when logout must end the session everywhere.
 - **Cookie store and large forms.** Old input that does not fit in 2,800 bytes is dropped, so a long field is not refilled after a failed submission. Use a server store for such forms.
 - **Concurrent requests in one session** write last-wins, as in Laravel without session locking.
@@ -117,6 +119,84 @@ An independent adversarial review of the uncommitted diff found 0 critical, 3 ma
 | 10 (nit) | This record misstated the clock-skew tolerance | Reworded under [Key decisions](#key-decisions) to match the code | Documentation only |
 | N1 (minor, verification pass) | The Vite proxy checked only the `Host` header, so a machine on the network sending `Host: localhost` was proxied | The proxy also requires a loopback peer address (IPv4-mapped included). `ViteOptions.ProxyAllowRemoteClients` opts out for a deliberate setup such as a dev container; `ProxyAllowedHosts` is documented as not an access control | `ViteDevProxy_ServesOnlyLoopbackPeers_EvenWithHostLocalhost` (7 cases) |
 
+## 2026-12-15 · Benchmarks
+
+Evidence: [README](../evidence/m9-bench/README.md) (machine, protocol, reproduction), [summary](../evidence/m9-bench/summary.md), the 48 run logs, the [pre-fix runs](../evidence/m9-bench/pre-fix-cc13728/summary.md) and the [kernel microbenchmarks](../evidence/m9-bench/kernel-microbench/).
+
+**Pass criteria, set before the run:** the [M9 keep rule](../../ROADMAP.md#m9--browser-foundations). The publishing API's contract and benchmarks must be unchanged within the [comparison rules](../../ROADMAP.md#comparison-rules): median paired throughput at least 90%, median paired P99 at most 1.10×, the same SQL, and zero errors. Allocations must be within the rules, and the web pieces must allocate nothing on API routes.
+
+**Method.** The M1 Pro results cannot be compared, so the same PoC.App ran as two builds on this machine (i9-14900HX, PostgreSQL 17 in `laranet-pg`, not modified):
+
+- `5e348cb`, main before M9.
+- `7a510c8`, which is main (`cc13728`, M9 + M10 + the M3 retest) plus the fix below.
+
+The existing load runner gained `--baseline-build` to drive two builds, and `--suite web` for the page cycle. It ran the M3 and M6 workloads, the M4 policy set and the web cycle with:
+
+- 12 runs per set, interleaved, alternately starting with either host;
+- a fresh schema and seed per host and run;
+- 5 s of warmup and 10 s of measurement per scenario;
+- a 1-minute load average of at most 2 at every start (1.62–1.99).
+
+All 48 runs completed with zero errors; none were dropped.
+
+### Regression found and fixed
+
+Every dynamically built API response allocated 8 B more than before M9. M9 had given `Response` a field for `Set-Cookie` values, and every response paid for it. The 6 [pre-fix runs](../evidence/m9-bench/pre-fix-cc13728/summary.md) on `cc13728` show user read at 688 → 696 B/request. A separate commit (`7a510c8`) stores cookies in the existing overflow header array under a marker key, so `Response` has exactly its pre-M9 fields. The regression test `Response_HasNoFieldBeyondItsPreM9Layout` fails without the fix. With the fix, the in-memory routes show +0 B in all 12 runs.
+
+### Publishing API: current build / base build
+
+Median over 12 paired runs, with the range in brackets. SQL per request is identical on every route.
+
+| Workload | Throughput | P99 ratio | B/request (base → current, median delta) | SQL/request | Errors |
+|---|---:|---:|---:|---:|---:|
+| `GET /health` (64 workers) | 93.2% (64.7–121.9%) | 1.066× (0.823–1.487×) | 360 → 360 (+0) | — | 0 |
+| `GET /api/v1/users/42` | 95.9% (69.3–114.3%) | 1.016× (0.855–1.429×) | 688 → 688 (+0) | — | 0 |
+| `POST /api/v1/users` + 3 middlewares | 98.4% (87.7–118.2%) | 1.003× (0.825–1.127×) | 1,112 → 1,112 (+0) | — | 0 |
+| M3 published lookup hit (32 workers) | 100.6% (99.0–101.6%) | 0.999× (0.979–1.036×) | 14,681 → 14,688 (−12) | 1 | 0 |
+| M3 published lookup miss 404 | 99.0% (97.8–104.3%) | 0.994× (0.947–1.038×) | 13,856 → 13,837 (−2) | 1 | 0 |
+| M3 posts page with author | 100.0% (97.8–101.9%) | 1.002× (0.973–1.033×) | 37,654 → 37,760 (+90) | 2 | 0 |
+| M3 publish + event transaction | 99.1% (92.5–112.8%) | 0.980× (0.899–1.057×) | 63,627 → 63,635 (+8)¹ | 5 | 0 |
+| M4 owner edit (16 workers) | 100.8% (90.2–119.6%) | 0.979× (0.850–1.103×) | 29,746 → 29,806 (+14) | 2 | 0 |
+| M4 other author 403 | 99.8% (97.8–101.0%) | 1.007× (0.946–1.079×) | 14,679 → 14,658 (−4) | 1 | 0 |
+| M4 anonymous 401 | 100.0% (95.0–110.0%) | 1.003× (0.911–1.035×) | 0 → 0 | 0 | 0 |
+| M4 missing post 404 | 100.0% (99.5–100.6%) | 0.998× (0.966–1.055×) | 14,074 → 14,053 (−2) | 1 | 0 |
+
+¹ Nine runs. In 3 runs the base build reported 0 B/request during a Gen2 collection, a snapshot artifact that both builds share ([README](../evidence/m9-bench/README.md#measurement-artifact)).
+
+**The database workloads** are within ±1% throughput and ±2% P99 at the median. The forward and reversed medians agree, and allocation deltas are under 0.3%.
+
+**The in-memory routes** pass the thresholds, but they are noisy. At 330–370k requests/s, the runner and the host share 32 CPUs, and single runs range from 65% to 122%. Health returns a cached frozen response, and its only new per-request work is the kernel's `_hasWebRoutes && POST` check. The [kernel microbenchmarks](../evidence/m9-bench/kernel-microbench/) price the M9/M10 path at +1–3 ns per request, with equal allocations (health 65–67 ns against 67–68 ns). We therefore read the health median of 93% as runner contention rather than a framework cost. A 64-worker HTTP run on this machine cannot resolve a few nanoseconds.
+
+### A web page view on both session stores
+
+One cycle on `7a510c8`, with 32 signed-in browsers, each with its own draft:
+
+1. GET the M10 edit form.
+2. PUT it through POST + `_method`, with the session's CSRF token and cookies.
+3. Follow the 302 and render the `Draft saved.` flash.
+
+Every cycle checks the flash, that the flash is gone on the next GET, and the saved title. Medians over 12 interleaved runs, with the range in brackets:
+
+| Session store | Cycles/s | HTTP requests/s | Cycle P99 | HTTP request P99 | B/HTTP request | SQL/cycle | SQL/HTTP request |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Cookie | 2,390 (2,345–2,572) | 7,172 | 23.0 ms (21.1–24.5) | 15.9 ms (15.1–16.2) | 37,864 | 4.00 | 1.33 |
+| PostgreSQL | 716 (689–756) | 2,146 | 63.1 ms (57.1–68.8) | 29.6 ms (26.7–32.2) | 40,054 | 10.03 | 3.34 |
+
+Paired per run, the PostgreSQL store runs at 30.0% (27.8–31.7%) of the cookie store's throughput, with a P99 of 2.78× (2.41–2.91×) and +6.6 KB per cycle.
+
+- **SQL per cycle.** The page work is 4 commands: the edit binding, then the update binding and `UPDATE`, then the edit binding. The PostgreSQL store adds one load and one save per request. The extra 0.03 is the 1-in-100 prune.
+- **Where the time goes.** Every save is a synchronous commit, and on this btrfs volume the commit's WAL flush dominates; the [M3 retest](2026-12-13-m3-data-access.md#2026-12-15--retest-of-helper-publishing-at-32-workers) found the same for publishing. The two GETs change nothing in the session, yet they still write it.
+- **Allocations.** The PostgreSQL store allocates about 2.2 KB more per HTTP request than the cookie store, for its two extra commands. The cookie store's encryption and decryption cost less than that.
+
+The M9 keep rule sets no target for web pages. These numbers are the baseline for M10's Razor Pages comparison and for M11.
+
+### Decision
+
+**Keep M9.** The security tests pass. The publishing API's contract, SQL and benchmarks are unchanged within the comparison rules, and API routes allocate nothing extra after `7a510c8`.
+
+- **What would change it:** a controlled rerun that puts an in-memory route's median below 90%, or a kernel microbenchmark that shows a real per-request cost.
+- **Next smallest experiment:** make the PostgreSQL store skip the write when the session is unchanged and its expiry refresh is not yet due, then rerun `--suite web`. Two of the three requests per cycle would then issue no session write.
+
 ## Next
 
-Run the M9 benchmarks with the others on a quiet machine: the publishing API workloads against their previous results, and a web page view (session load, CSRF, save) on both session stores. Then M10 replaces the HTML strings with Blade-style views.
+M10 is on main. Its Razor Pages comparison can reuse `--suite web` for the page cycle. See the next smallest experiment above for the PostgreSQL session store.

@@ -1,0 +1,30 @@
+# m9-bench web | started 2026-12-15T03:12:23Z rev 7a510c8 base 5e348cb load 1.84 7.42 8.82
+=== LaraNet PoC Sustained Load Benchmark ===
+Suite: web | Order: LaraNet PoC (cookie sessions) -> LaraNet PoC (PostgreSQL sessions) | DB Pool: 32
+Concurrency: 32 | Warmup: 5s | Duration: 10s per scenario
+
+--- Starting LaraNet PoC (cookie sessions) on port 18081 ---
+LaraNet listening on all interfaces, port 18081: http://localhost:18081 (Press Ctrl+C to stop)
+  LaraNet PoC (cookie sessions) passed all response checks.
+  Running M9 web edit cycle (GET form + PUT + redirect GET) (warmup 5s + load 10s)... 2,347 req/s | P99=23.17ms | 113,756 B/req | GC=137/0/0 | GC pause=260.63ms | err=0 | cmd=10.94ms (4.00 cmd/req) | wait=0.00ms
+  web: 70,569 HTTP requests (3 per cycle) | request P50=2.11ms P95=14.03ms P99=16.12ms
+--- Starting LaraNet PoC (PostgreSQL sessions) on port 18080 ---
+LaraNet listening on all interfaces, port 18080: http://localhost:18080 (Press Ctrl+C to stop)
+  LaraNet PoC (PostgreSQL sessions) passed all response checks.
+  Running M9 web edit cycle (GET form + PUT + redirect GET) (warmup 5s + load 10s)... 726 req/s | P99=64.65ms | 120,431 B/req | GC=65/30/1 | GC pause=311.39ms | err=0 | cmd=40.18ms (10.03 cmd/req) | wait=0.00ms
+  web: 21,870 HTTP requests (3 per cycle) | request P50=11.31ms P95=25.25ms P99=30.31ms
+
+=== SIDE-BY-SIDE COMPARISON ===
+
+| Scenario | Engine | Req/sec | Postgres/Cookie | P50 (ms) | P95 (ms) | P99 (ms) | P99 Ratio | Alloc/Req (B) | Alloc Delta | GC (G0/G1/G2) | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|
+| M9 web edit cycle (GET form + PUT + redirect GET) | Cookie store | 2,347 | baseline | 13.07 | 20.43 | 23.17 | baseline | 113,756 | baseline | 137/0/0 | 0 |
+| M9 web edit cycle (GET form + PUT + redirect GET) | **PostgreSQL store** | **726** | **30.9%** | 42.69 | 54.94 | 64.65 | 2.790x | 120,431 | +6675 B (+5.9%) | 65/30/1 | 0 |
+
+=== DATABASE TIMING & POOL BREAKDOWN ===
+
+| Scenario | Engine | Cmds/Req | Mean Req (ms) | Command/Req (ms) | Queue/Req (ms) | Other/Req (ms) | Pool Waits | Timeouts |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| M9 web edit cycle (GET form + PUT + redirect GET) | Cookie store | 4.00 | 13.613 | 10.938 | 0.000 | 2.675 | 0 | 0 |
+| M9 web edit cycle (GET form + PUT + redirect GET) | **PostgreSQL store** | 10.03 | 43.983 | 40.185 | 0.000 | 3.798 | 0 | 0 |
+# exit 0 finished 2026-12-15T03:12:59Z

@@ -1,0 +1,10 @@
+# kernel microbench base | started 2026-12-15T04:51:52Z rev 5e348cb load 1.23 3.62 6.97
+| Method                                 | Job        | Toolchain              | IterationCount | LaunchCount | WarmupCount | Mean      | Error     | StdDev    | Gen0   | Allocated |
+|--------------------------------------- |----------- |----------------------- |--------------- |------------ |------------ |----------:|----------:|----------:|-------:|----------:|
+| Scenario1_Health_KernelOnly            | Job-ASLDXL | InProcessEmitToolchain | Default        | Default     | Default     |  66.71 ns |  0.519 ns |  0.405 ns | 0.0068 |     128 B |
+| Scenario2_UserRead_KernelOnly          | Job-ASLDXL | InProcessEmitToolchain | Default        | Default     | Default     | 152.85 ns |  1.116 ns |  0.932 ns | 0.0284 |     536 B |
+| Scenario3_ComplexPipeline_3Middlewares | Job-ASLDXL | InProcessEmitToolchain | Default        | Default     | Default     | 800.72 ns | 15.417 ns | 17.136 ns | 0.0801 |    1520 B |
+| Scenario1_Health_KernelOnly            | ShortRun   | Default                | 3              | 1           | 3           |  61.75 ns | 24.718 ns |  1.355 ns | 0.0068 |     128 B |
+| Scenario2_UserRead_KernelOnly          | ShortRun   | Default                | 3              | 1           | 3           | 134.14 ns | 13.175 ns |  0.722 ns | 0.0284 |     536 B |
+| Scenario3_ComplexPipeline_3Middlewares | ShortRun   | Default                | 3              | 1           | 3           | 726.30 ns | 51.538 ns |  2.825 ns | 0.0801 |    1520 B |
+

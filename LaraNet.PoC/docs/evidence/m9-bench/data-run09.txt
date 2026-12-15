@@ -1,0 +1,48 @@
+# m9-bench data | started 2026-12-15T03:49:41Z rev 7a510c8 base 5e348cb load 1.90 6.09 7.97
+=== LaraNet PoC Sustained Load Benchmark ===
+Suite: data | Order: LaraNet PoC (current build) -> LaraNet PoC (base build) | DB Pool: 32
+Concurrency: 32 | Warmup: 5s | Duration: 10s per scenario
+
+--- Starting LaraNet PoC (current build) on port 18080 ---
+LaraNet listening on all interfaces, port 18080: http://localhost:18080 (Press Ctrl+C to stop)
+  LaraNet PoC (current build) passed all response checks.
+  Running M3 1a (published lookup hit 200) (warmup 5s + load 10s)... 50,838 req/s | P99=1.31ms | 14,658 B/req | GC=463/1/1 | GC pause=268.70ms | err=0 | cmd=0.39ms (1.00 cmd/req) | wait=0.00ms
+  Running M3 1b (published lookup miss 404) (warmup 5s + load 10s)... 51,683 req/s | P99=1.25ms | 13,837 B/req | GC=410/0/0 | GC pause=236.34ms | err=0 | cmd=0.39ms (1.00 cmd/req) | wait=0.00ms
+  Running M3 2 (posts page w/ author, size=20) (warmup 5s + load 10s)... 27,948 req/s | P99=2.05ms | 37,921 B/req | GC=438/0/0 | GC pause=291.26ms | err=0 | cmd=0.82ms (2.00 cmd/req) | wait=0.00ms
+  Running M3 3 (publish + event tx 200) (warmup 5s + load 10s)... 2,280 req/s | P99=22.82ms | 63,721 B/req | GC=78/0/0 | GC pause=172.78ms | err=0 | cmd=4.47ms (5.00 cmd/req) | wait=0.00ms
+  Verified 22,827 committed publishes with matching events.
+--- Starting LaraNet PoC (base build) on port 18081 ---
+LaraNet listening on all interfaces, port 18081: http://localhost:18081 (Press Ctrl+C to stop)
+  LaraNet PoC (base build) passed all response checks.
+  Running M3 1a (published lookup hit 200) (warmup 5s + load 10s)... 50,987 req/s | P99=1.29ms | 14,852 B/req | GC=432/0/0 | GC pause=253.64ms | err=0 | cmd=0.39ms (1.00 cmd/req) | wait=0.00ms
+  Running M3 1b (published lookup miss 404) (warmup 5s + load 10s)... 50,570 req/s | P99=1.28ms | 14,038 B/req | GC=407/0/0 | GC pause=238.60ms | err=0 | cmd=0.40ms (1.00 cmd/req) | wait=0.00ms
+  Running M3 2 (posts page w/ author, size=20) (warmup 5s + load 10s)... 27,540 req/s | P99=2.06ms | 37,654 B/req | GC=431/0/0 | GC pause=288.20ms | err=0 | cmd=0.83ms (2.00 cmd/req) | wait=0.00ms
+  Running M3 3 (publish + event tx 200) (warmup 5s + load 10s)... 2,320 req/s | P99=25.32ms | 63,509 B/req | GC=78/3/0 | GC pause=177.41ms | err=0 | cmd=4.36ms (5.00 cmd/req) | wait=0.00ms
+  Verified 23,219 committed publishes with matching events.
+
+=== SIDE-BY-SIDE COMPARISON ===
+
+| Scenario | Engine | Req/sec | Current/Base | P50 (ms) | P95 (ms) | P99 (ms) | P99 Ratio | Alloc/Req (B) | Alloc Delta | GC (G0/G1/G2) | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|
+| M3 1a (published lookup hit 200) | Base build | 50,987 | baseline | 0.59 | 0.96 | 1.29 | baseline | 14,852 | baseline | 432/0/0 | 0 |
+| M3 1a (published lookup hit 200) | **Current build** | **50,838** | **99.7%** | 0.59 | 0.97 | 1.31 | 1.018x | 14,658 | -194 B (-1.3%) | 463/1/1 | 0 |
+| M3 1b (published lookup miss 404) | Base build | 50,570 | baseline | 0.60 | 0.96 | 1.28 | baseline | 14,038 | baseline | 407/0/0 | 0 |
+| M3 1b (published lookup miss 404) | **Current build** | **51,683** | **102.2%** | 0.59 | 0.94 | 1.25 | 0.970x | 13,837 | -200 B (-1.4%) | 410/0/0 | 0 |
+| M3 2 (posts page w/ author, size=20) | Base build | 27,540 | baseline | 1.12 | 1.69 | 2.06 | baseline | 37,654 | baseline | 431/0/0 | 0 |
+| M3 2 (posts page w/ author, size=20) | **Current build** | **27,948** | **101.5%** | 1.10 | 1.66 | 2.05 | 0.997x | 37,921 | +267 B (+0.7%) | 438/0/0 | 0 |
+| M3 3 (publish + event tx 200) | Base build | 2,320 | baseline | 14.42 | 19.87 | 25.32 | baseline | 63,509 | baseline | 78/3/0 | 0 |
+| M3 3 (publish + event tx 200) | **Current build** | **2,280** | **98.3%** | 14.71 | 19.92 | 22.82 | 0.901x | 63,721 | +211 B (+0.3%) | 78/0/0 | 0 |
+
+=== DATABASE TIMING & POOL BREAKDOWN ===
+
+| Scenario | Engine | Cmds/Req | Mean Req (ms) | Command/Req (ms) | Queue/Req (ms) | Other/Req (ms) | Pool Waits | Timeouts |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| M3 1a (published lookup hit 200) | Base build | 1.00 | 0.627 | 0.387 | 0.000 | 0.240 | 0 | 0 |
+| M3 1a (published lookup hit 200) | **Current build** | 1.00 | 0.629 | 0.389 | 0.000 | 0.240 | 0 | 0 |
+| M3 1b (published lookup miss 404) | Base build | 1.00 | 0.632 | 0.396 | 0.000 | 0.237 | 0 | 0 |
+| M3 1b (published lookup miss 404) | **Current build** | 1.00 | 0.619 | 0.387 | 0.000 | 0.231 | 0 | 0 |
+| M3 2 (posts page w/ author, size=20) | Base build | 2.00 | 1.162 | 0.834 | 0.000 | 0.327 | 0 | 0 |
+| M3 2 (posts page w/ author, size=20) | **Current build** | 2.00 | 1.145 | 0.821 | 0.000 | 0.324 | 0 | 0 |
+| M3 3 (publish + event tx 200) | Base build | 5.00 | 13.790 | 4.357 | 0.000 | 9.433 | 0 | 0 |
+| M3 3 (publish + event tx 200) | **Current build** | 5.00 | 14.026 | 4.471 | 0.000 | 9.555 | 0 | 0 |
+# exit 0 finished 2026-12-15T03:51:55Z
