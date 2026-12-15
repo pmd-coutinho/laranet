@@ -1,0 +1,31 @@
+<script setup lang="ts">
+import { router, useForm } from '@inertiajs/vue3'
+import AppLayout from '../../Layouts/AppLayout.vue'
+import type { PostsEditPage } from '../../types/inertia.generated'
+
+// The editor's history entries are encrypted by the server (encryptHistory), and sign-out sends clearHistory, so
+// Back after sign-out cannot show the draft.
+const props = defineProps<PostsEditPage>()
+const form = useForm({ title: props.post.title, body: props.post.body })
+
+function save() {
+  form.put(`/inertia/posts/${props.post.slug}`, { preserveScroll: true })
+}
+
+function publish() {
+  router.post(`/inertia/posts/${props.post.slug}/publish`)
+}
+</script>
+
+<template>
+  <AppLayout title="Edit draft">
+    <form @submit.prevent="save">
+      <label>Title <input v-model="form.title" name="title"></label>
+      <p v-if="form.errors.title" class="error" data-field="title">{{ form.errors.title }}</p>
+      <label>Body <textarea v-model="form.body" name="body" /></label>
+      <p v-if="form.errors.body" class="error" data-field="body">{{ form.errors.body }}</p>
+      <button type="submit" :disabled="form.processing">Save draft</button>
+    </form>
+    <button v-if="props.canPublish" type="button" class="publish" @click="publish">Publish</button>
+  </AppLayout>
+</template>

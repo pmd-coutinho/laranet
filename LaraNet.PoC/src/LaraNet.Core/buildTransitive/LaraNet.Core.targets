@@ -33,4 +33,56 @@
     <EmbeddedResource Include="$(LaraNetLangRoot)**/*.json" LogicalName="laranet/lang/%(RecursiveDir)%(Filename)%(Extension)" WithCulture="false" />
     <Watch Include="$(LaraNetLangRoot)**/*.json" />
   </ItemGroup>
+
+  <!--
+    Inertia TypeScript types (M11). The LaraNet generator embeds the TypeScript of the [InertiaPage] models in the
+    assembly; set LaraNetInertiaTypesOutput (for example resources/js/types/inertia.generated.d.ts) to have the build
+    write it to that file. The file is rewritten only when its text changes.
+  -->
+  <UsingTask TaskName="LaraNetWriteInertiaTypes" TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll"
+             Condition="'$(LaraNetInertiaTypesOutput)' != ''">
+    <ParameterGroup>
+      <Assembly ParameterType="System.String" Required="true" />
+      <Output ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Text" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        var bytes = File.ReadAllBytes(Assembly);
+        var begin = Encoding.UTF8.GetBytes("// <laranet-inertia-types>");
+        var end = Encoding.UTF8.GetBytes("// </laranet-inertia-types>");
+        int Find(byte[] needle, int from)
+        {
+          for (var i = from; i <= bytes.Length - needle.Length; i++)
+          {
+            var j = 0;
+            while (j < needle.Length && bytes[i + j] == needle[j]) j++;
+            if (j == needle.Length) return i;
+          }
+          return -1;
+        }
+        var start = Find(begin, 0);
+        var stop = start < 0 ? -1 : Find(end, start);
+        if (stop < 0)
+        {
+          Log.LogWarning("LaraNet: no Inertia TypeScript types in " + Assembly + "; " + Output + " was not written.");
+          return true;
+        }
+        var text = Encoding.UTF8.GetString(bytes, start, stop - start + end.Length) + "\n";
+        if (File.Exists(Output) && File.ReadAllText(Output) == text) return true;
+        var directory = Path.GetDirectoryName(Output);
+        if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+        File.WriteAllText(Output, text, new UTF8Encoding(false));
+        Log.LogMessage(MessageImportance.High, "LaraNet: wrote Inertia types to " + Output);
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="LaraNetWriteInertiaTypes" AfterTargets="Build"
+          Condition="'$(LaraNetInertiaTypesOutput)' != '' and '$(DesignTimeBuild)' != 'true'">
+    <LaraNetWriteInertiaTypes Assembly="@(IntermediateAssembly->'%(FullPath)')"
+                              Output="$([System.IO.Path]::Combine('$(MSBuildProjectDirectory)', '$(LaraNetInertiaTypesOutput)'))" />
+  </Target>
 </Project>

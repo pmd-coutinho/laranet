@@ -1,0 +1,12 @@
+{
+  "name": "laranet-m11-browser",
+  "private": true,
+  "description": "M11 browser suite: the PoC app's Vue pages through Inertia, in Chromium, with and without SSR.",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.56.0",
+    "@types/node": "22.20.8"
+  }
+}

@@ -1,0 +1,118 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using LaraNet.Core.Inertia;
+using PoC.App.App.Http.Views;
+using PoC.Data;
+
+namespace PoC.App.App.Http.InertiaPages;
+
+// M11: the props of the Vue pages under /inertia. The LaraNet generator implements IInertiaPage for each class and
+// writes their TypeScript types to resources/js/types/inertia.generated.d.ts, which the Vue pages import; renaming a
+// property here makes `vue-tsc` fail on every page that still reads the old name.
+
+/// <summary>The props every page gets: the signed-in author (null for a guest).</summary>
+[InertiaSharedProps]
+public sealed partial class AppSharedProps
+{
+    public required SharedAuth Auth { get; init; }
+}
+
+public sealed record SharedAuth(SharedUser? User);
+
+public sealed record SharedUser(int Id, string Name, string Email);
+
+/// <summary>The one-time flash data (<c>Inertia.Flash</c>): the status message after a form.</summary>
+[InertiaFlashData]
+public sealed class AppFlashData
+{
+    public string? Status { get; init; }
+}
+
+[InertiaPage("Home")]
+public sealed partial class HomePage
+{
+    public required string Framework { get; init; }
+
+    /// <summary>Whether the posts pages exist (the host has PostgreSQL).</summary>
+    public required bool HasPosts { get; init; }
+}
+
+[InertiaPage("Auth/Login")]
+public sealed partial class LoginPage
+{
+    /// <summary>The demo password, shown on the sign-in page like the Blade version's hint.</summary>
+    public required string DemoPassword { get; init; }
+}
+
+/// <summary>
+/// The posts page. <c>Published</c> scrolls (each next page is merged by the client), <c>Drafts</c> is deferred to
+/// a second request, <c>Authors</c> is sent once and remembered, and <c>Stats</c> is polled with a partial reload.
+/// </summary>
+[InertiaPage("Posts/Index")]
+public sealed partial class PostsIndexPage
+{
+    public required InertiaProp<ScrollPage<PublishedPostRow>> Published { get; init; }
+
+    /// <summary>The signed-in author's drafts; null for a guest. Loaded after the page renders.</summary>
+    public required DeferProp<IReadOnlyList<DraftRow>?> Drafts { get; init; }
+
+    public required InertiaProp<IReadOnlyList<AuthorRow>> Authors { get; init; }
+
+    public required InertiaProp<PostStats> Stats { get; init; }
+}
+
+public sealed record AuthorRow(int Id, string Name);
+
+public sealed record PostStats(int Published, int Drafts, DateTimeOffset CheckedAt);
+
+[InertiaPage("Posts/Create")]
+public sealed partial class PostsCreatePage
+{
+    /// <summary>The longest title the validation accepts, shown as a hint.</summary>
+    public required int MaxTitleLength { get; init; }
+}
+
+/// <summary>The draft editor. Its history entries are encrypted (Inertia's <c>encryptHistory</c>).</summary>
+[InertiaPage("Posts/Edit")]
+public sealed partial class PostsEditPage
+{
+    public required EditableDraft Post { get; init; }
+
+    public required bool CanPublish { get; init; }
+}
+
+public sealed record EditableDraft(string Slug, string Title, string Body);
+
+[InertiaPage("Uploads/Create")]
+public sealed partial class UploadsCreatePage
+{
+    public required long MaxUploadBytes { get; init; }
+}
+
+[InertiaPage("Uploads/Show")]
+public sealed partial class UploadsShowPage
+{
+    public required UploadedFilePage File { get; init; }
+}
+
+[InertiaPage("Error")]
+public sealed partial class ErrorPageProps
+{
+    public required int Status { get; init; }
+
+    public required string Title { get; init; }
+
+    public required string Message { get; init; }
+}
+
+/// <summary>Every type the Inertia pages serialize, for System.Text.Json source generation (trimming and AOT).</summary>
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[JsonSerializable(typeof(SharedAuth))]
+[JsonSerializable(typeof(ScrollPage<PublishedPostRow>))]
+[JsonSerializable(typeof(IReadOnlyList<DraftRow>))]
+[JsonSerializable(typeof(IReadOnlyList<AuthorRow>))]
+[JsonSerializable(typeof(PostStats))]
+[JsonSerializable(typeof(EditableDraft))]
+[JsonSerializable(typeof(UploadedFilePage))]
+[JsonSerializable(typeof(long))]
+public sealed partial class AppInertiaJsonContext : JsonSerializerContext;

@@ -53,7 +53,7 @@ The [M7 pilot decision](docs/decisions/2026-12-14-m7-pilot.md) compared raw Kest
 | M8 · Pilot run | Does owning hosting stay cheap with real traffic and a real provider? | Next. Thresholds to agree ([plan](#m8--run-the-pilot-and-measure-the-cost-of-owning-hosting)) |
 | M9 · Browser foundations | Can LaraNet serve a browser safely: forms, sessions, CSRF, redirects, cookie login? | Kept: publishing API unchanged within the comparison rules, no extra allocation on API routes after a fix ([decision](docs/decisions/2026-12-14-m9-browser-foundations.md#2026-12-15--benchmarks)) |
 | M10 · Blade-style views | Is a source-generated Blade dialect worth it compared with Razor? | Kept: the same pages meet the comparison rules against Razor Pages, build errors point at the template, and the dev loop matches Razor's ([decision](docs/decisions/2026-12-14-m10-blade-views.md#2026-12-15--benchmark-against-razor-pages)) |
-| M11 · Inertia v3 | Can LaraNet pass the full Inertia v3 protocol with Vue? | Planned, after M9 and M10 ([plan](#m11--full-inertia-v3-support)) |
+| M11 · Inertia v3 | Can LaraNet pass the full Inertia v3 protocol with Vue? | Implemented, benchmarks pending ([decision](docs/decisions/2026-12-15-m11-inertia.md)) |
 | M12 · Broadcasting and live props | Can LaraNet broadcast like Laravel (Reverb protocol, Echo clients) and push Inertia live props? | Planned, starts when M11 lands ([plan](#m12--broadcasting-and-inertia-live-props)) |
 | M13 · Caching | Can LaraNet match Laravel's cache API, stores, locks and rate limiting? | Implemented, benchmarks pending ([decision](docs/decisions/2026-12-15-m13-cache.md), [parity table](docs/cache/parity.md)) |
 | M14 · Localization | Can LaraNet match Laravel's translations, pluralization and locale formatting? | Implemented except Inertia sharing (waits for M11), benchmarks pending ([decision](docs/decisions/2026-12-15-m14-localization.md), [parity table](docs/localization/parity.md)) |
@@ -253,16 +253,16 @@ Implement a server-side adapter for the [Inertia v3 protocol](https://laravel.co
 - prop types and `only`/`except` work on nested dot paths;
 - `lazy` became `optional`.
 
-- [ ] **Responses.** The first visit renders an M10 root view with `@inertia` and `@inertiaHead`, and embeds the page object in the script element with `<` and `/` escaped. Requests with `X-Inertia` get JSON with `X-Inertia: true`. Every response has `Vary: X-Inertia`. Both paths build the page object from one code path. Error pages render through Inertia.
-- [ ] **Page object.** Send `component`, `props`, `url` and `version`, plus each optional field when it applies: `encryptHistory`, `clearHistory`, `preserveFragment`, `preserveBigIntegers`, `mergeProps`, `prependProps`, `deepMergeProps`, `matchPropsOn`, `scrollProps`, `deferredProps`, `rescuedProps`, `onceProps`, `sharedProps` and `flash`. Encode empty `errors` as `{}`.
-- [ ] **Asset versioning and redirects.**
+- [x] **Responses.** The first visit renders an M10 root view with `@inertia` and `@inertiaHead`, and embeds the page object in the script element with `<` and `/` escaped. Requests with `X-Inertia` get JSON with `X-Inertia: true`. Every response has `Vary: X-Inertia`. Both paths build the page object from one code path. Error pages render through Inertia.
+- [x] **Page object.** Send `component`, `props`, `url` and `version`, plus each optional field when it applies: `encryptHistory`, `clearHistory`, `preserveFragment`, `preserveBigIntegers`, `mergeProps`, `prependProps`, `deepMergeProps`, `matchPropsOn`, `scrollProps`, `deferredProps`, `rescuedProps`, `onceProps`, `sharedProps` and `flash`. Encode empty `errors` as `{}`.
+- [x] **Asset versioning and redirects.**
   - A GET with a version mismatch gets 409 with `X-Inertia-Location`, and the flash data is kept.
   - A 302 after PUT, PATCH, DELETE or QUERY becomes 303, including early-returned responses.
-  - External redirects get 409 with `X-Inertia-Location`.
+  - `Inertia.Location` gets 409 with `X-Inertia-Location` (an external redirect for the client).
   - Redirects to a URL with a fragment get 409 with `X-Inertia-Redirect`.
   - Prefetch requests (`Purpose: prefetch`) get their redirects unchanged.
-- [ ] **Partial reloads.** Read `X-Inertia-Partial-Component`, `-Partial-Data`, `-Partial-Except` and `X-Inertia-Reset`, all with dot paths. A different component means a full visit. Resolve props lazily, applying the filters before any prop runs its query.
-- [ ] **Prop types.** Support:
+- [x] **Partial reloads.** Read `X-Inertia-Partial-Component`, `-Partial-Data`, `-Partial-Except` and `X-Inertia-Reset`, all with dot paths. A different component means a full visit. Resolve props lazily, applying the filters before any prop runs its query.
+- [x] **Prop types.** Support:
   - shared props;
   - always props;
   - optional props;
@@ -272,21 +272,23 @@ Implement a server-side adapter for the [Inertia v3 protocol](https://laravel.co
   - scroll props for infinite scroll, with reset and merge intent.
 
   Generate TypeScript types for each page's props from the C# page model, so a Vue page fails to type-check when a prop changes.
-- [ ] **Forms.**
+- [x] **Forms.**
   - Validation errors and error bags (`X-Inertia-Error-Bag`) arrive through the session and the M9 redirect-back flow.
   - Flash data uses the `flash` field.
   - Support Precognition (`Precognition`, `Precognition-Validate-Only`, 204 on success, 422 on failure) by reusing `IFormRequest.Validate()`.
   - CSRF uses the M9 `XSRF-TOKEN` cookie.
-- [ ] **History encryption.** Support per-response and global `encryptHistory`. A `clearHistory` set before a redirect must survive it.
-- [ ] **Server-side rendering.**
+- [x] **History encryption.** Support per-response and global `encryptHistory`. A `clearHistory` set before a redirect must survive it.
+- [x] **Server-side rendering.**
   - Post the page object to the Node SSR process at `POST /render` and inject `head` and `body`.
   - On an error or timeout, fall back to client rendering and log it.
   - Check the process's `/health`.
   - In development, use the Vite plugin's `/__inertia_ssr`.
-- [ ] **Conformance evidence.**
+- [x] **Conformance evidence.**
   - Add one test per header and page-object field in the protocol.
   - Run a differential test: send the same scripted requests to a minimal Laravel app using the official adapter, and diff the status, headers and page objects. Document every intended difference.
   - Add browser tests with the official Vue client (Playwright) covering navigation, forms and validation, deferred and once props, infinite scroll, prefetch, polling, history encryption and SSR hydration.
+
+Status: implemented, benchmarks pending ([decision](docs/decisions/2026-12-15-m11-inertia.md)). The review's 12 findings are fixed. The differential test shows no undocumented differences in 106 steps, the browser suite passes 9 of 9 with and without SSR, and a Native AOT proof serves Inertia pages. The JSON API's benchmarks have not been run.
 
 **Keep** when every protocol item has a passing test, the differential test shows only documented differences, the browser suite passes with and without SSR, and the JSON API's benchmarks are unchanged. Live props are out of scope here (M12).
 

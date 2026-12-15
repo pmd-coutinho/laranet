@@ -27,6 +27,24 @@ public interface IHtmlErrorPages
     Response Render(int statusCode, Request request, string? message);
 }
 
+/// <summary>
+/// Error pages that may wait for I/O while rendering (M11: Inertia error pages, which can call the SSR server or await
+/// shared props). The web group awaits <see cref="RenderAsync"/> instead of blocking a thread on <see cref="IHtmlErrorPages.Render"/>.
+/// </summary>
+public interface IAsyncHtmlErrorPages : IHtmlErrorPages
+{
+    /// <summary>The page for <paramref name="statusCode"/>, rendered without blocking.</summary>
+    ValueTask<Response> RenderAsync(int statusCode, Request request, string? message);
+}
+
+/// <summary>Helpers for <see cref="IHtmlErrorPages"/>.</summary>
+public static class HtmlErrorPagesExtensions
+{
+    /// <summary>Renders through <see cref="IAsyncHtmlErrorPages.RenderAsync"/> when the pages support it, otherwise <see cref="IHtmlErrorPages.Render"/>.</summary>
+    public static ValueTask<Response> RenderPageAsync(this IHtmlErrorPages pages, int statusCode, Request request, string? message)
+        => pages is IAsyncHtmlErrorPages async ? async.RenderAsync(statusCode, request, message) : new(pages.Render(statusCode, request, message));
+}
+
 /// <summary>Plain, self-contained error pages, like Laravel's defaults. The message is HTML-encoded.</summary>
 public sealed class DefaultHtmlErrorPages : IHtmlErrorPages
 {

@@ -32,13 +32,13 @@ public sealed class RenderWebErrors(IHtmlErrorPages pages, ILogger<RenderWebErro
                 logger.LogError(error, "Unhandled web request failure {CorrelationId}", correlationId);
             else
                 Console.Error.WriteLine($"Unhandled web request failure {correlationId} {error}");
-            return pages.Render(500, request, null).WithHeader("X-Correlation-Id", correlationId);
+            return (await pages.RenderPageAsync(500, request, null).ConfigureAwait(false)).WithHeader("X-Correlation-Id", correlationId);
         }
 
-        if (response.StatusCode < 400 || WebRequests.IsHtml(response) || WebRequests.ExpectsJson(request))
+        if (response.StatusCode < 400 || WebRequests.IsHtml(response) || WebRequests.ExpectsJson(request) || IsProtocolResponse(response))
             return response;
 
-        var page = pages.Render(response.StatusCode, request, WebRequests.ErrorMessage(response));
+        var page = await pages.RenderPageAsync(response.StatusCode, request, WebRequests.ErrorMessage(response)).ConfigureAwait(false);
         foreach (var name in PreservedHeaders)
         {
             if (response.GetHeader(name) is { } value)
@@ -49,7 +49,18 @@ public sealed class RenderWebErrors(IHtmlErrorPages pages, ILogger<RenderWebErro
         return page;
     }
 
-    private static readonly string[] PreservedHeaders = ["WWW-Authenticate", "Retry-After", "X-Correlation-Id", "Allow", "X-RateLimit-Limit", "X-RateLimit-Remaining", "X-RateLimit-Reset"];
+    // Vary (M11): the page still varies on what the response did, for example X-Inertia from the Inertia middleware.
+    private static readonly string[] PreservedHeaders = ["WWW-Authenticate", "Retry-After", "X-Correlation-Id", "Allow", "X-RateLimit-Limit", "X-RateLimit-Remaining", "X-RateLimit-Reset", "Vary"];
+
+    // M11: an Inertia 409 (X-Inertia-Location, X-Inertia-Redirect) or a Precognition answer is read by the client
+    // script, not shown, so it keeps its headers and body. So does an Inertia page (X-Inertia: true) rendered with an
+    // error status: the client renders any response that carries X-Inertia as a page, whatever its status, and the
+    // Laravel adapter never replaces one (Response::toResponse: `return new JsonResponse($page, 200, [Header::INERTIA
+    // => 'true']);`, its status then set by the application).
+    private static bool IsProtocolResponse(Response response)
+        => response.GetHeader("X-Inertia-Location") is not null || response.GetHeader("X-Inertia-Redirect") is not null
+           || response.GetHeader("Precognition") is not null
+           || string.Equals(response.GetHeader("X-Inertia"), "true", StringComparison.Ordinal);
 }
 
 /// <summary>
@@ -77,13 +88,19 @@ public sealed class StartSession(
 
         var response = await next(request).ConfigureAwait(false);
 
-        if (!WebRequests.ExpectsJson(request))
+        if (!WebRequests.ExpectsJson(request) && !Precognition.IsPrecognitive(request))
         {
             if (response.StatusCode == 422 && WebRequests.ValidationErrors(response) is { } errors)
                 response = await RedirectBackWithErrorsAsync(request, session, errors).ConfigureAwait(false);
             else if (response.StatusCode == 401 && urls.Has(options.LoginRouteName))
-                response = RedirectToLogin(request, session);
+                response = RedirectToLogin(request, session, urls.Route(options.LoginRouteName));
         }
+
+        // M11: Inertia's EnsureGetOnRedirect. A 302 after an Inertia PUT, PATCH or DELETE becomes 303, also when an
+        // earlier middleware returned it, so the browser follows it with a GET.
+        if (response.StatusCode == 302 && request.Method is "PUT" or "PATCH" or "DELETE"
+            && !string.IsNullOrEmpty(request.Header(Inertia.InertiaHeaders.Inertia)))
+            response = response.WithStatus(303);
 
         // Laravel's _previous.url: the last page the browser displayed, for Redirect.Back without a usable Referer.
         if (request.Method == "GET" && !WebRequests.IsAjax(request) && response.StatusCode == 200 && WebRequests.IsHtml(response))
@@ -139,19 +156,20 @@ public sealed class StartSession(
         return null;
     }
 
-    private async ValueTask<Response> RedirectBackWithErrorsAsync(Request request, Session session, Dictionary<string, string[]> errors)
+    // Shared with the Inertia middleware (M11), which converts these before its own redirect handling.
+    internal static async ValueTask<Response> RedirectBackWithErrorsAsync(Request request, Session session, Dictionary<string, string[]> errors)
     {
         session.FlashErrors(errors);
         if (await FormBinding.TryReadAsync(request).ConfigureAwait(false) is { } form)
-            session.FlashInput(FormBinding.OldInput(form, options));
+            session.FlashInput(FormBinding.OldInput(form, Cookies.WebState(request).Options));
         return Redirect.Back(request);
     }
 
-    private Response RedirectToLogin(Request request, Session session)
+    internal static Response RedirectToLogin(Request request, Session session, string loginUrl)
     {
         if (request.Method == "GET" && !WebRequests.IsAjax(request))
             session.Put(Session.IntendedUrlKey, WebRequests.PathAndQuery(request));
-        return Response.Redirect(urls.Route(options.LoginRouteName));
+        return Response.Redirect(loginUrl);
     }
 }
 

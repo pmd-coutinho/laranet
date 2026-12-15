@@ -95,6 +95,19 @@ The posts page caches its list of published posts (M13) under a versioned key; p
 - Static files come from `src/PoC.App/public`.
 - The pages are Blade-style views in [`src/PoC.App/Views`](src/PoC.App/Views): `layouts/app` (navigation, signed-in author, flash message), components `field`, `textarea` and `flash`, the pages under `pages/`, and `errors/error` for every HTML error page. Controllers return `Views_Pages_Posts_Index.Render(request, model)`. View models are in [`ViewModels.cs`](src/PoC.App/App/Http/Views/ViewModels.cs). See [Server-rendered views](src/LaraNet.Core/README.md#server-rendered-views) and the [dialect specification](docs/views/blade-dialect.md). For a fast loop, run `dotnet watch --project src/PoC.App` (Debug): template edits show without a restart.
 
+### Vue pages through Inertia (M11)
+
+The same pages also exist as Vue 3 pages through [Inertia](src/LaraNet.Core/README.md#inertia), under `/inertia` (`/inertia/login`, `/inertia/uploads`, and with PostgreSQL `/inertia/posts`). They sit next to the Blade pages, which are unchanged. The Vue code is in [`src/PoC.App/resources/js`](src/PoC.App/resources/js), the controllers are in `App/Http/Controllers/Vue`, the page models are in `App/Http/InertiaPages`, and the root view is `Views/inertia/app.blade.html`. Build the front end before running the app (Node 22; on NixOS use `nix shell nixpkgs#nodejs_22`):
+
+```bash
+cd src/PoC.App
+npm ci
+npm run build        # public/build (client) and bootstrap/ssr/app.js (SSR)
+npm run typecheck    # vue-tsc against the generated resources/js/types/inertia.generated.d.ts
+```
+
+For server-side rendering, run `node bootstrap/ssr/app.js` (port 13714) and start the app with `LARANET_INERTIA_SSR=1`. A .NET build regenerates `resources/js/types/inertia.generated.d.ts` from the page models. `scripts/run-m11-browser.sh` runs the Playwright suite in `tests/browser-m11` with and without SSR. The Laravel differential test is in [`conformance/`](conformance) (see the [M11 decision](docs/decisions/2026-12-15-m11-inertia.md)).
+
 ## Validating draft requests
 
 A typed `[FromBody]` parameter can implement `IFormRequest`. Its `Validate()` method returns field names and message arrays, or `null` on success. In the [draft endpoint](src/PoC.App/App/Http/Controllers/PostController.cs), the body comes first so the generated dispatcher validates it before resolving the controller and post store. Both hosts use the [same rules](src/PoC.Data/Contracts.cs).

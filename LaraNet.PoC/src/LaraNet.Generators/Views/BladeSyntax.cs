@@ -383,6 +383,9 @@ internal static class BladeDirectives
         // Localization (M14): echoes of __() and trans_choice()
         ["lang"] = Arguments.Required,
         ["choice"] = Arguments.Required,
+        // Inertia (M11): the root view's page element and SSR head
+        ["inertia"] = Arguments.Optional,
+        ["inertiaHead"] = Arguments.None,
     };
 
 
@@ -420,8 +423,6 @@ internal static class BladeDirectives
         ["dd"] = "not supported",
         ["dump"] = "not supported",
         ["livewire"] = "not supported",
-        ["inertia"] = "Inertia arrives in M11",
-        ["inertiaHead"] = "Inertia arrives in M11",
     };
 
     /// <summary>CSS at-rules: <c>@media</c> in a style element stays text instead of failing as an unknown directive.</summary>

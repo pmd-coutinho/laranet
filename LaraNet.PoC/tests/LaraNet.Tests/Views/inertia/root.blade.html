@@ -1,0 +1,12 @@
+{{-- M11 tests: an Inertia root view with the head and a custom root element id from the view data. --}}
+@model(LaraNet.Core.Inertia.InertiaRootModel)
+<!DOCTYPE html>
+<html>
+<head>
+<title>{{ Model["title"] ?? "root" }}</title>
+@inertiaHead
+</head>
+<body>
+@inertia
+</body>
+</html>

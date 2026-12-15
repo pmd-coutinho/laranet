@@ -458,7 +458,7 @@ internal static class RequestUse
                 return echo.Helper is not null || HelperCall.IsMatch(echo.Expression.Text, langIsLocal);
             case DirectiveNode directive:
             {
-                var reads = directive.Name is "csrf" or "vite" || directive.Arguments is { } a && HelperCall.IsMatch(a.Text, langIsLocal);
+                var reads = directive.Name is "csrf" or "vite" or "inertia" or "inertiaHead" || directive.Arguments is { } a && HelperCall.IsMatch(a.Text, langIsLocal);
                 if (directive.Name == "include" && directive.Arguments is { } args && BladeParser.TrySplitName(args, "include", [], out var view, out _))
                     references.Add(view);
                 return reads;

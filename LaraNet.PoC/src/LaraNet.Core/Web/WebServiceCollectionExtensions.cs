@@ -71,15 +71,26 @@ public static class WebServiceCollectionExtensions
         return services;
     }
 
-    /// <summary>Registers <see cref="Vite"/> and, for development, the dev-server proxy.</summary>
+    /// <summary>
+    /// Registers <see cref="Vite"/> and, for development, the dev-server proxy. A later call replaces the
+    /// <see cref="Vite"/> settings (M11: an app's provider registers Vite for its root view; a test or host can still
+    /// point it elsewhere).
+    /// </summary>
     public static IServiceCollection AddVite(this IServiceCollection services, ViteOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        services.TryAddSingleton(new Vite(options));
-        services.AddSingleton<IUnmatchedRequestHandler>(sp => new ViteDevProxy(
-            sp.GetRequiredService<Vite>(),
-            new HttpClient { Timeout = TimeSpan.FromSeconds(30) },
-            options));
+        services.Replace(ServiceDescriptor.Singleton(new Vite(options)));
+        // One proxy however often AddVite is called. It reads its host rules from the registered Vite, so the last
+        // call's settings apply to both the tags and the proxy.
+        if (!services.Any(static d => d.ServiceType == typeof(ViteDevProxyRegistration)))
+        {
+            services.AddSingleton<ViteDevProxyRegistration>();
+            services.AddSingleton<IUnmatchedRequestHandler>(static sp => new ViteDevProxy(
+                sp.GetRequiredService<Vite>(),
+                new HttpClient { Timeout = TimeSpan.FromSeconds(30) }));
+        }
         return services;
     }
+
+    private sealed class ViteDevProxyRegistration;
 }

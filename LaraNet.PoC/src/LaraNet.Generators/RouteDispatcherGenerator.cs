@@ -1239,6 +1239,10 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
                         Return($"global::LaraNet.Core.Auth.RouteAuthorization.Denied(services, request, authz{c})"));
                 }
 
+                // M11: a precognitive request stops here, after binding, validation and policies, without the action.
+                if (webForm)
+                    sb.AppendLine("        if (global::LaraNet.Core.Web.Precognition.Intercept(request) is { } precognition) " + Return("precognition"));
+
                 sb.AppendLine($"        var controller = services.GetRequiredService<{ep.ControllerFqn}>();");
                 var call = $"controller.{ep.MethodName}({string.Join(", ", argNames)})";
                 if (needsAsync)

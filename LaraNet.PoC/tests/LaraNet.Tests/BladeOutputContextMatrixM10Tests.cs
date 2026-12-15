@@ -254,6 +254,21 @@ public sealed class BladeOutputContextMatrixM10Tests
                 Place.DoubleQuoted or Place.SingleQuoted => Rule.Throws,
                 _ => Rule.Encoded,
             }),
+        // M11: the Inertia root view's page element and SSR head write elements, like @vite.
+        new("@inertia", ["inertia"],
+            wrap => [("page", Page + wrap("@inertia"))],
+            OnlyInText),
+        new("@inertiaHead", ["inertiaHead"],
+            wrap => [("page", Page + wrap("@inertiaHead"))],
+            OnlyInText),
+        new("@inertia through @yield", ["inertia", "yield"],
+            wrap => [("layouts.l", wrap("@yield('s')")), ("page", Page + "@extends('layouts.l')\n@section('s')@inertia@endsection")],
+            place => place switch
+            {
+                Place.Unquoted or Place.BetweenAttributes => Rule.BuildError,
+                Place.DoubleQuoted or Place.SingleQuoted => Rule.Throws,
+                _ => Rule.Encoded,
+            }),
         new("@error", ["error", "enderror"],
             wrap => [("page", Page + wrap("@error('f'){{ message }}@enderror"))],
             Echo, CheckEcho),
@@ -477,6 +492,8 @@ public sealed class BladeOutputContextMatrixM10Tests
         public override bool Can<TResource>(string ability, TResource resource) => true;
         public override string Route(string name, (string Name, object? Value)[] values) => "/posts/" + values[0].Value;
         public override string ViteTags(string[] entries) => "<script type=\"module\" src=\"/build/assets/app.js\"></script>";
+        public override string InertiaBody(string id) => "<script data-page=\"" + id + "\" type=\"application/json\">{}</script><div id=\"" + id + "\"></div>";
+        public override string InertiaHead() => "<meta name=\"ssr\" content=\"1\">";
     }
 
     private static IDocument Parse(string html) => Parser.ParseDocument(html);

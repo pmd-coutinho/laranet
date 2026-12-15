@@ -1,0 +1,151 @@
+{
+  "description": "M11 differential test: each scenario runs in a fresh browser (cookie jar). Steps with \"inertia\": true send X-Inertia, X-Requested-With and X-Inertia-Version (\"v1\" unless \"version\" is given). Unsafe methods send X-XSRF-TOKEN from the XSRF-TOKEN cookie. \"referer\" sends a Referer for that path. Laravel is recorded by record-laravel.mjs; LaraNet is replayed by InertiaDifferentialM11Tests.",
+  "scenarios": [
+    { "name": "first-visit", "steps": [
+      { "method": "GET", "path": "/m11/basic" },
+      { "method": "GET", "path": "/m11/view-data" }
+    ] },
+    { "name": "inertia-visit", "steps": [
+      { "method": "GET", "path": "/m11/basic", "inertia": true },
+      { "method": "GET", "path": "/m11/basic?b=hello+world&a=1", "inertia": true },
+      { "method": "GET", "path": "/m11/basic/", "inertia": true }
+    ] },
+    { "name": "version", "steps": [
+      { "method": "GET", "path": "/m11/basic" },
+      { "method": "POST", "path": "/m11/flash", "inertia": true },
+      { "method": "GET", "path": "/m11/basic", "inertia": true, "version": "old-version" },
+      { "method": "GET", "path": "/m11/basic" },
+      { "method": "GET", "path": "/m11/basic", "inertia": true },
+      { "method": "POST", "path": "/m11/redirect", "inertia": true, "version": "old-version" }
+    ] },
+    { "name": "partial", "steps": [
+      { "method": "GET", "path": "/m11/partial", "inertia": true },
+      { "method": "GET", "path": "/m11/partial", "inertia": true, "headers": { "X-Inertia-Partial-Component": "Partial", "X-Inertia-Partial-Data": "a,nested.y" } },
+      { "method": "GET", "path": "/m11/partial", "inertia": true, "headers": { "X-Inertia-Partial-Component": "Partial", "X-Inertia-Partial-Except": "a,appName" } },
+      { "method": "GET", "path": "/m11/partial", "inertia": true, "headers": { "X-Inertia-Partial-Component": "Other", "X-Inertia-Partial-Data": "a" } },
+      { "method": "GET", "path": "/m11/partial", "inertia": true, "headers": { "X-Inertia-Partial-Component": "Partial", "X-Inertia-Partial-Data": "optional" } },
+      { "method": "GET", "path": "/m11/partial", "inertia": true, "headers": { "X-Inertia-Partial-Component": "Partial", "X-Inertia-Partial-Data": "nested", "X-Inertia-Partial-Except": "nested.x" } }
+    ] },
+    { "name": "deferred", "steps": [
+      { "method": "GET", "path": "/m11/deferred", "inertia": true },
+      { "method": "GET", "path": "/m11/deferred" },
+      { "method": "GET", "path": "/m11/deferred", "inertia": true, "headers": { "X-Inertia-Partial-Component": "Deferred", "X-Inertia-Partial-Data": "d1,d3" } },
+      { "method": "GET", "path": "/m11/deferred", "inertia": true, "headers": { "X-Inertia-Partial-Component": "Deferred", "X-Inertia-Partial-Data": "d2" } }
+    ] },
+    { "name": "merge", "steps": [
+      { "method": "GET", "path": "/m11/merge", "inertia": true },
+      { "method": "GET", "path": "/m11/merge", "inertia": true, "headers": { "X-Inertia-Partial-Component": "Merge", "X-Inertia-Partial-Data": "m,p", "X-Inertia-Reset": "m" } },
+      { "method": "GET", "path": "/m11/merge", "inertia": true, "headers": { "X-Inertia-Partial-Component": "Merge", "X-Inertia-Partial-Data": "dm" } }
+    ] },
+    { "name": "once", "steps": [
+      { "method": "GET", "path": "/m11/once", "inertia": true },
+      { "method": "GET", "path": "/m11/once", "inertia": true, "headers": { "X-Inertia-Except-Once-Props": "plans,shared-key" } },
+      { "method": "GET", "path": "/m11/once", "inertia": true, "headers": { "X-Inertia-Partial-Component": "Once", "X-Inertia-Partial-Data": "plans", "X-Inertia-Except-Once-Props": "plans" } }
+    ] },
+    { "name": "scroll", "steps": [
+      { "method": "GET", "path": "/m11/scroll?page=2", "inertia": true },
+      { "method": "GET", "path": "/m11/scroll?page=1", "inertia": true, "headers": { "X-Inertia-Partial-Component": "Scroll", "X-Inertia-Partial-Data": "items", "X-Inertia-Infinite-Scroll-Merge-Intent": "prepend" } },
+      { "method": "GET", "path": "/m11/scroll?page=3", "inertia": true, "headers": { "X-Inertia-Partial-Component": "Scroll", "X-Inertia-Partial-Data": "items", "X-Inertia-Infinite-Scroll-Merge-Intent": "append" } },
+      { "method": "GET", "path": "/m11/scroll?page=3", "inertia": true, "headers": { "X-Inertia-Partial-Component": "Scroll", "X-Inertia-Partial-Data": "items", "X-Inertia-Reset": "items" } }
+    ] },
+    { "name": "history", "steps": [
+      { "method": "GET", "path": "/m11/history", "inertia": true },
+      { "method": "GET", "path": "/m11/basic" },
+      { "method": "POST", "path": "/m11/clear-history", "inertia": true },
+      { "method": "GET", "path": "/m11/basic", "inertia": true },
+      { "method": "GET", "path": "/m11/basic", "inertia": true },
+      { "method": "POST", "path": "/m11/preserve-fragment", "inertia": true },
+      { "method": "GET", "path": "/m11/basic", "inertia": true }
+    ] },
+    { "name": "redirects", "steps": [
+      { "method": "GET", "path": "/m11/basic" },
+      { "method": "PUT", "path": "/m11/redirect", "inertia": true },
+      { "method": "PATCH", "path": "/m11/redirect", "inertia": true },
+      { "method": "DELETE", "path": "/m11/redirect", "inertia": true },
+      { "method": "PUT", "path": "/m11/redirect" },
+      { "method": "POST", "path": "/m11/redirect", "inertia": true },
+      { "method": "GET", "path": "/m11/fragment", "inertia": true },
+      { "method": "GET", "path": "/m11/fragment", "inertia": true, "headers": { "Purpose": "prefetch" } },
+      { "method": "GET", "path": "/m11/fragment" },
+      { "method": "GET", "path": "/m11/empty", "inertia": true, "referer": "/m11/status" },
+      { "method": "GET", "path": "/m11/location", "inertia": true },
+      { "method": "GET", "path": "/m11/location" },
+      { "method": "GET", "path": "/m11/unauthenticated", "inertia": true }
+    ] },
+    { "name": "validation", "steps": [
+      { "method": "GET", "path": "/m11/status" },
+      { "method": "PUT", "path": "/m11/form", "inertia": true, "referer": "/m11/status", "json": { "name": "", "age": 5 } },
+      { "method": "GET", "path": "/m11/status", "inertia": true },
+      { "method": "GET", "path": "/m11/status", "inertia": true },
+      { "method": "PUT", "path": "/m11/form", "inertia": true, "referer": "/m11/status", "json": { "name": "", "age": 30 }, "headers": { "X-Inertia-Error-Bag": "signup" } },
+      { "method": "GET", "path": "/m11/status", "inertia": true, "headers": { "X-Inertia-Error-Bag": "signup" } },
+      { "method": "PUT", "path": "/m11/form", "inertia": true, "referer": "/m11/status", "json": { "name": "Ada", "age": 36 } },
+      { "method": "GET", "path": "/m11/basic", "inertia": true },
+      { "method": "GET", "path": "/m11/basic", "inertia": true }
+    ] },
+    { "name": "errors", "steps": [
+      { "method": "GET", "path": "/m11/forbidden", "inertia": true },
+      { "method": "GET", "path": "/m11/forbidden" },
+      { "method": "GET", "path": "/m11/teapot", "inertia": true }
+    ] },
+    { "name": "precognition", "steps": [
+      { "method": "GET", "path": "/m11/status" },
+      { "method": "POST", "path": "/m11/precognitive", "json": { "name": "Ada", "age": 36 }, "headers": { "Precognition": "true", "Accept": "application/json" } },
+      { "method": "POST", "path": "/m11/precognitive", "json": { "name": "", "age": 5 }, "headers": { "Precognition": "true", "Accept": "application/json" } },
+      { "method": "POST", "path": "/m11/precognitive", "json": { "name": "", "age": 5 }, "headers": { "Precognition": "true", "Accept": "application/json", "Precognition-Validate-Only": "age" } },
+      { "method": "POST", "path": "/m11/precognitive", "json": { "name": "Ada", "age": 5 }, "headers": { "Precognition": "true", "Accept": "application/json", "Precognition-Validate-Only": "name" } },
+      { "method": "POST", "path": "/m11/precognitive", "json": { "name": "", "age": 5 }, "headers": { "Precognition": "true", "Accept": "application/json", "Precognition-Validate-Only": "a*" } },
+      { "method": "POST", "path": "/m11/precognitive", "json": { "name": "", "age": 30 }, "headers": { "Precognition": "true", "Accept": "application/json", "Precognition-Validate-Only": "a*" } },
+      { "method": "POST", "path": "/m11/precognitive-denied", "json": { "name": "", "age": 5 }, "headers": { "Precognition": "true", "Accept": "application/json" } },
+      { "method": "GET", "path": "/m11/precognitive-page", "headers": { "Precognition": "true" } },
+      { "method": "POST", "path": "/m11/precognitive", "json": { "name": "Ada", "age": 36 } }
+    ] },
+    { "name": "render-status", "steps": [
+      { "method": "GET", "path": "/m11/render-403" },
+      { "method": "GET", "path": "/m11/render-403", "inertia": true },
+      { "method": "GET", "path": "/m11/render-404" },
+      { "method": "GET", "path": "/m11/render-404", "inertia": true },
+      { "method": "GET", "path": "/m11/render-419" },
+      { "method": "GET", "path": "/m11/render-419", "inertia": true },
+      { "method": "GET", "path": "/m11/render-422" },
+      { "method": "GET", "path": "/m11/render-422", "inertia": true },
+      { "method": "GET", "path": "/m11/no-such-page", "inertia": true },
+      { "method": "GET", "path": "/m11/no-such-page" }
+    ] },
+    { "name": "csrf", "steps": [
+      { "method": "POST", "path": "/m11/redirect", "inertia": true },
+      { "method": "GET", "path": "/m11/basic", "inertia": true },
+      { "method": "POST", "path": "/m11/redirect", "inertia": true }
+    ] },
+    { "name": "query-and-early-redirects", "steps": [
+      { "method": "GET", "path": "/m11/basic" },
+      { "method": "QUERY", "path": "/m11/redirect", "inertia": true },
+      { "method": "QUERY", "path": "/m11/redirect" },
+      { "method": "QUERY", "path": "/m11/plain-redirect", "inertia": true },
+      { "method": "PUT", "path": "/m11/plain-redirect", "inertia": true },
+      { "method": "PUT", "path": "/m11/plain-redirect" }
+    ] },
+    { "name": "big-integers", "steps": [
+      { "method": "GET", "path": "/m11/big-integers", "inertia": true },
+      { "method": "GET", "path": "/m11/big-integers" }
+    ] },
+    { "name": "dot-keys", "steps": [
+      { "method": "GET", "path": "/m11/dots", "inertia": true },
+      { "method": "GET", "path": "/m11/dots", "inertia": true, "headers": { "X-Inertia-Partial-Component": "Dots", "X-Inertia-Partial-Data": "auth.user" } },
+      { "method": "GET", "path": "/m11/dots", "inertia": true, "headers": { "X-Inertia-Partial-Component": "Dots", "X-Inertia-Partial-Except": "auth.role" } }
+    ] },
+    { "name": "shared-once", "steps": [
+      { "method": "GET", "path": "/m11/shared-once", "inertia": true },
+      { "method": "GET", "path": "/m11/shared-once", "inertia": true, "headers": { "X-Inertia-Except-Once-Props": "countries" } },
+      { "method": "GET", "path": "/m11/shared-once-inline", "inertia": true },
+      { "method": "GET", "path": "/m11/shared-once-inline", "inertia": true, "headers": { "X-Inertia-Except-Once-Props": "flags" } }
+    ] },
+    { "name": "all-errors", "steps": [
+      { "method": "GET", "path": "/m11/all-errors/status" },
+      { "method": "PUT", "path": "/m11/all-errors/form", "inertia": true, "referer": "/m11/all-errors/status", "json": { "name": "", "age": 5 } },
+      { "method": "GET", "path": "/m11/all-errors/status", "inertia": true },
+      { "method": "PUT", "path": "/m11/all-errors/form", "inertia": true, "referer": "/m11/all-errors/status", "json": { "name": "", "age": 30 }, "headers": { "X-Inertia-Error-Bag": "signup" } },
+      { "method": "GET", "path": "/m11/all-errors/status", "inertia": true, "headers": { "X-Inertia-Error-Bag": "signup" } }
+    ] }
+  ]
+}

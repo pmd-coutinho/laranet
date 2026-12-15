@@ -99,6 +99,9 @@ internal sealed class ViewAuthorizer<TUser>(IAuthorizer authorizer) : IViewAutho
 /// </summary>
 public sealed class WebViewEnvironment(Request request) : ViewEnvironment
 {
+    /// <summary>The request the view renders for (M11: <c>@inertia</c> reads its page from it).</summary>
+    public Request Request => request;
+
     public override string CsrfToken => request.Session().Token;
 
     public override string? Old(string field, string? fallback) => request.IsWeb() ? request.Old(field, fallback) : fallback;
@@ -134,6 +137,10 @@ public sealed class WebViewEnvironment(Request request) : ViewEnvironment
             ?? throw new InvalidOperationException("@vite needs the Vite integration: call services.AddVite(...).");
         return vite.Tags(entries);
     }
+
+    public override string? InertiaBody(string id) => Inertia.InertiaViewDirectives.Body(request, id);
+
+    public override string? InertiaHead() => Inertia.InertiaViewDirectives.Head(request);
 
     private LaraNet.Core.Localization.Lang? _lang;
 

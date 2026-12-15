@@ -37,10 +37,21 @@ public sealed class RouteEndpoint
         RouteMiddlewares = routeMiddlewares ?? [];
         IsWeb = Array.IndexOf(RouteMiddlewares, Web.WebRoutes.SessionFactory) >= 0;
         // A web route runs the generated dispatcher's form-capable twin, when it has one; API routes never do.
+        var formTwin = false;
         if (IsWeb)
-            handler = Web.WebFormDispatchers.ForWeb(handler);
+        {
+            var twin = Web.WebFormDispatchers.ForWeb(handler);
+            formTwin = !ReferenceEquals(twin, handler);
+            handler = twin;
+        }
         Handler = handler;
-        Pipeline = MiddlewareChain.Build(RouteMiddlewares, request => handler(request.Services, request));
+        // M11: a precognitive request never runs a web action. A form twin answers after binding and validation; any
+        // other web route answers before its action.
+        Pipeline = IsWeb && !formTwin
+            ? MiddlewareChain.Build(RouteMiddlewares, request => Web.Precognition.Intercept(request) is { } answer
+                ? new ValueTask<Response>(answer)
+                : handler(request.Services, request))
+            : MiddlewareChain.Build(RouteMiddlewares, request => handler(request.Services, request));
     }
 }
 

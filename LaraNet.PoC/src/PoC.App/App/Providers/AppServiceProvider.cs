@@ -1,5 +1,6 @@
 using LaraNet.Core.Auth;
 using LaraNet.Core.Cache;
+using LaraNet.Core.Inertia;
 using LaraNet.Core.Localization;
 using LaraNet.Core.Web;
 using LaraNet.Data;
@@ -135,6 +136,17 @@ public sealed class AppServiceProvider : LaraNet.Core.DependencyInjection.Servic
         var publicDirectory = Path.Combine(AppContext.BaseDirectory, "public");
         if (Directory.Exists(publicDirectory))
             services.AddStaticFiles(publicDirectory);
+
+        // M11: the Vue pages under /inertia. SSR is on when LARANET_INERTIA_SSR=1 (node bootstrap/ssr/app.js).
+        services.AddVite(new ViteOptions { PublicPath = publicDirectory });
+        services.AddInertia(options =>
+        {
+            options.JsonTypeInfoResolver = PoC.App.App.Http.InertiaPages.AppInertiaJsonContext.Default;
+            options.Ssr.Enabled = Environment.GetEnvironmentVariable("LARANET_INERTIA_SSR") is "1" or "true";
+            options.Ssr.EnsureBundleExists = false;
+        });
+        services.AddInertiaMiddleware<PoC.App.App.Http.InertiaPages.AppInertiaMiddleware>();
+        services.AddInertiaErrorPages(PoC.App.App.Http.Controllers.Vue.InertiaErrors.Render);
     }
 
     /// <summary>"cookie", "database" or "cache".</summary>

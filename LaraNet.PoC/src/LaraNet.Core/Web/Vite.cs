@@ -56,6 +56,9 @@ public sealed class Vite(ViteOptions options)
     private DateTime _manifestWrite;
     private readonly object _gate = new();
 
+    /// <summary>The settings this instance was built with (the dev proxy reads its host rules from here).</summary>
+    public ViteOptions Options => options;
+
     /// <summary>The dev server URL when development mode is on, otherwise null.</summary>
     public string? DevServerUrl
     {
@@ -67,6 +70,9 @@ public sealed class Vite(ViteOptions options)
             return File.Exists(hot) ? File.ReadAllText(hot).Trim().TrimEnd('/') : null;
         }
     }
+
+    /// <summary>The build's manifest, <c>{PublicPath}/{BuildDirectory}/.vite/manifest.json</c> (M11 hashes it for the Inertia asset version).</summary>
+    public string ManifestPath => Path.Combine(options.PublicPath, options.BuildDirectory, ".vite", "manifest.json");
 
     /// <summary>The HTML tags for <paramref name="entries"/>, such as <c>resources/js/app.ts</c>.</summary>
     public string Tags(params string[] entries)
@@ -153,7 +159,7 @@ public sealed class Vite(ViteOptions options)
     /// <summary>The manifest, read again when the file changes (a new build while the app runs).</summary>
     private Dictionary<string, ViteChunk> Manifest()
     {
-        var path = Path.Combine(options.PublicPath, options.BuildDirectory, ".vite", "manifest.json");
+        var path = ManifestPath;
         var write = File.GetLastWriteTimeUtc(path);
         lock (_gate)
         {
@@ -227,7 +233,7 @@ public sealed class ViteDevProxy(Vite vite, HttpClient client, ViteOptions? opti
         var host = request.Raw?.Host.Host ?? HostName(request.Header("Host"));
         if (string.IsNullOrEmpty(host))
             return false;
-        if (options is { ProxyAllowedHosts.Count: > 0 } configured)
+        if ((options ?? vite.Options) is { ProxyAllowedHosts.Count: > 0 } configured)
             return configured.ProxyAllowedHosts.Contains(host, StringComparer.OrdinalIgnoreCase);
         return host is "localhost" or "127.0.0.1" or "[::1]" or "::1" ||
                host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase);
@@ -235,7 +241,7 @@ public sealed class ViteDevProxy(Vite vite, HttpClient client, ViteOptions? opti
 
     private bool IsAllowedPeer(Request request)
     {
-        if (options is { ProxyAllowRemoteClients: true } || request.Raw is not { } raw)
+        if ((options ?? vite.Options) is { ProxyAllowRemoteClients: true } || request.Raw is not { } raw)
             return true; // configured, or an in-process kernel call with no connection
         return raw.HttpContext.Connection.RemoteIpAddress is { } remote &&
                System.Net.IPAddress.IsLoopback(remote.IsIPv4MappedToIPv6 ? remote.MapToIPv4() : remote);

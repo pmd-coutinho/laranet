@@ -1,0 +1,81 @@
+{
+  "description": "Differences between Laravel (recorded/laravel.json) and LaraNet in the M11 differential test (InertiaDifferentialM11Tests). Each entry's 'where' is '<scenario>#<step> <field>' as the test prints it, or a pattern in which * stands for any text. An entry with 'laravel' and 'laranet' values covers only a difference with exactly those values; the test fails on an unlisted difference and on a listed one that no longer occurs. A key present on one side only is a difference even when its value is null.",
+  "differences": [
+    {
+      "where": "* header cache-control",
+      "laravel": "no-cache, private",
+      "laranet": "(none)",
+      "why": "Symfony gives every response 'Cache-Control: no-cache, private' when the application sets none. LaraNet's web group sends no Cache-Control on dynamic responses (an M9 behavior shared by the Blade pages, not an Inertia rule). No Inertia client reads it, and a response with neither freshness information nor validators is not stored by browsers or shared caches. Adding it would change every M9/M10 page response and is left to an M9 decision."
+    },
+    {
+      "where": "precognition#7 header content-type",
+      "why": "A precognitive request (Accept: application/json) denied by a policy. Laravel's handleExceptionsUsing callback runs for every exception, so the conformance app's callback renders the Inertia 'Error' page as HTML even though the client asked for JSON; LaraNet's web group keeps a JSON error for a request that expects JSON (RenderWebErrors never renders a page for it). The status (403), Precognition and Vary headers match; the Precognition client treats any non-422/204 answer as a failure either way."
+    },
+    {
+      "where": "precognition#7 body.page",
+      "why": "See 'precognition#7 header content-type': Laravel's body is the Inertia Error page."
+    },
+    {
+      "where": "precognition#7 body.error",
+      "why": "See 'precognition#7 header content-type': LaraNet's body is its JSON error, {\"error\": \"This action is unauthorized.\"}."
+    },
+    {
+      "where": "render-status#8 header vary",
+      "why": "An Inertia visit to a URL no route matches. The conformance app attaches its Inertia middleware per route group, so Laravel's ExceptionResponse finds no middleware (resolveMiddlewareFromRoute and resolveMiddlewareFromKernel both return null): no version and no shared props. LaraNet uses the registered HandleInertiaRequests, which is what Laravel does for the version and shared props when the middleware is in the web group, its documented setup (bootstrap/app.php appends it to 'web'). Vary is different: Laravel adds 'Vary: X-Inertia' only in Middleware::handle, which never runs for an unmatched URL (the router throws first), and ExceptionResponse adds none, so Laravel sends no Vary even with the documented setup. LaraNet's InertiaErrorPages adds 'Vary: X-Inertia' to every Inertia error page; that is harmless and keeps caches from serving the JSON page for a document load. The component, status and X-Inertia match."
+    },
+    {
+      "where": "render-status#8 body.version",
+      "why": "See 'render-status#8 header vary'."
+    },
+    {
+      "where": "render-status#8 body.props.errors",
+      "why": "See 'render-status#8 header vary': LaraNet applies the middleware's shared 'errors'."
+    },
+    {
+      "where": "render-status#8 body.props.appName",
+      "why": "See 'render-status#8 header vary': LaraNet applies the middleware's shared props."
+    },
+    {
+      "where": "render-status#8 body.sharedProps",
+      "why": "See 'render-status#8 header vary'."
+    },
+    {
+      "where": "render-status#8 body.props.message",
+      "why": "Laravel passes the NotFoundHttpException's message ('The route m11/no-such-page could not be found.') to the callback; LaraNet's kernel passes no message for an unmatched URL (the M9 HTML 404 shows its own text), so the test app's callback sends ''. The message is the application's choice of what to show."
+    },
+    {
+      "where": "render-status#9 body",
+      "why": "A browser GET (not an Inertia visit) to a URL no route matches. Laravel's exception handler renders the Inertia 'Error' page as a first visit; LaraNet answers with the HTML 404 page, because routing fails before any route's middleware runs and the request is not an Inertia visit. Status and headers match; the client is not involved (a document load)."
+    }
+  ],
+  "normalizations": [
+    {
+      "what": "Location, X-Inertia-Location and X-Inertia-Redirect: the origin is removed",
+      "why": "Laravel's redirects are absolute (http://127.0.0.1:19150/m11/basic); LaraNet's are relative (/m11/basic), an M9 decision. The browser and the Inertia client resolve both to the same URL."
+    },
+    {
+      "what": "Redirect bodies are not compared",
+      "why": "Symfony writes a meta-refresh HTML page into every redirect; LaraNet sends an empty body. No client reads it."
+    },
+    {
+      "what": "Content-Type: the media type only, and none for an empty body",
+      "why": "Laravel labels empty 409 and 204 answers text/html; charset=utf-8. The charset parameter and a label on an empty body change nothing for the client."
+    },
+    {
+      "what": "Vary: compared as a set of tokens",
+      "why": "Header order and case are not meaningful."
+    },
+    {
+      "what": "First visits: the page JSON is parsed out of the root view; the rest of the HTML is not compared",
+      "why": "The root views are each framework's own template. The script element's raw bytes are escaped the same way (JSON_HEX_TAG and escaped slashes); InertiaProtocolM11Tests checks LaraNet's bytes."
+    },
+    {
+      "what": "Cookies: only the names set by each response are compared, with the session cookie's name normalized to <session>",
+      "why": "Session and XSRF cookie values are random and encrypted differently, and the session cookie is named laravel-session or laranet_session. Which cookies a response sets is compared."
+    },
+    {
+      "what": "Non-Inertia error pages: compared as '<html page>'",
+      "why": "Laravel renders Symfony's error page, LaraNet its own HTML error page; status and headers are still compared."
+    }
+  ]
+}

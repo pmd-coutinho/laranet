@@ -1,7 +1,10 @@
 using LaraNet.Core.Localization;
+using LaraNet.Core.Http;
 using LaraNet.Core.Routing;
 using LaraNet.Core.Web;
 using LaraNet.Generated;
+using Microsoft.Extensions.DependencyInjection;
+using PoC.App.App.Http.InertiaPages;
 
 namespace PoC.App.Routes;
 
@@ -12,6 +15,8 @@ namespace PoC.App.Routes;
 public sealed class WebRoutes : IRouteDefinition
 {
     public static void Define(IRouter router) => Define(router, withDatabase: false);
+
+    private static IMiddleware Precognitive(IServiceProvider services) => services.GetRequiredService<HandlePrecognitiveRequests>();
 
     public static void Define(IRouter router, bool withDatabase)
     {
@@ -34,6 +39,29 @@ public sealed class WebRoutes : IRouteDefinition
             web.Get("/posts/{post}/edit", GeneratedDispatchers.DraftPageController_Edit).Name("posts.edit");
             web.Put("/posts/{post}", GeneratedDispatchers.DraftPageController_Update).Name("posts.update");
             web.Post("/posts/{post}/publish", GeneratedDispatchers.DraftPageController_Publish).Name("posts.publish");
+        });
+
+        // M11: the same UI as Vue 3 pages through Inertia, under /inertia, beside the Blade pages. SetLocale (M14) runs
+        // first, as a Laravel app puts its locale middleware before HandleInertiaRequests: the actions' validation
+        // messages and the shared props are built in the request's locale.
+        router.Web().Middleware<SetLocale>().Middleware<AppInertiaMiddleware>().Group(inertia =>
+        {
+            inertia.Get("/inertia", GeneratedDispatchers.InertiaHomeController_Index).Name("inertia.home");
+            inertia.Get("/inertia/login", GeneratedDispatchers.InertiaSessionController_Create).Name("inertia.login");
+            inertia.Post("/inertia/login", GeneratedDispatchers.InertiaSessionController_Store).Name("inertia.login.store");
+            inertia.Post("/inertia/logout", GeneratedDispatchers.InertiaSessionController_Destroy).Name("inertia.logout");
+            inertia.Get("/inertia/uploads", GeneratedDispatchers.InertiaHomeController_CreateUpload).Name("inertia.uploads.create");
+            inertia.Post("/inertia/uploads", GeneratedDispatchers.InertiaHomeController_StoreUpload).Name("inertia.uploads.store");
+
+            if (!withDatabase)
+                return;
+            inertia.Get("/inertia/posts", GeneratedDispatchers.InertiaPostController_Index).Name("inertia.posts.index");
+            inertia.Get("/inertia/posts/create", GeneratedDispatchers.InertiaPostController_Create).Name("inertia.posts.create");
+            // Live validation of the create form (Laravel's HandlePrecognitiveRequests on the route).
+            inertia.Post("/inertia/posts", GeneratedDispatchers.InertiaPostController_Store, Precognitive).Name("inertia.posts.store");
+            inertia.Get("/inertia/posts/{post}/edit", GeneratedDispatchers.InertiaPostController_Edit).Name("inertia.posts.edit");
+            inertia.Put("/inertia/posts/{post}", GeneratedDispatchers.InertiaPostController_Update).Name("inertia.posts.update");
+            inertia.Post("/inertia/posts/{post}/publish", GeneratedDispatchers.InertiaPostController_Publish).Name("inertia.posts.publish");
         });
     }
 }

@@ -11,11 +11,15 @@
     <Nullable>enable</Nullable>
     <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
     <CompilerGeneratedFilesOutputPath>$(BaseIntermediateOutputPath)Generated</CompilerGeneratedFilesOutputPath>
+    <!-- M11: the TypeScript types of the Inertia page models, for the Vue pages. -->
+    <LaraNetInertiaTypesOutput>resources/js/types/inertia.generated.d.ts</LaraNetInertiaTypesOutput>
   </PropertyGroup>
 
   <ItemGroup>
     <!-- M9: static files served for requests no route matches. -->
     <None Update="public\**" CopyToOutputDirectory="PreserveNewest" />
+    <!-- M11: the Vite manifest (public/build/.vite/manifest.json); the default globs skip dot folders. -->
+    <None Include="public\build\.vite\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

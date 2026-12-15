@@ -34,6 +34,8 @@ internal sealed class BladeEmitter
     /// <summary>The locals holding the message of each enclosing @error, innermost last (for lambdas inside them).</summary>
     private readonly List<string> _errorScopes = [];
 
+    private const string DoubleQuotes = "C# strings take double quotes, as in old(\"email\"); single quotes hold one character";
+
     private BladeEmitter(ParsedTemplate template, EquatableArray<TemplateSignature> signatures)
     {
         _template = template;
@@ -264,8 +266,6 @@ internal sealed class BladeEmitter
         }
         return CheckCode(list, code.Start, 1);
     }
-
-    private const string DoubleQuotes = "C# strings take double quotes, as in old(\"email\"); single quotes hold one character";
 
     /// <summary>P2-7: Blade's <c>old('email')</c> is a C# character literal with too many characters (CS1012).</summary>
     private static string QuoteHint(Diagnostic error) => error.Id == "CS1012" ? ". " + DoubleQuotes : string.Empty;
@@ -927,7 +927,7 @@ internal sealed class BladeEmitter
             return;
         }
         var args = directive.Arguments;
-        if (args is null && name is not ("break" or "continue" or "parent" or "csrf"))
+        if (args is null && name is not ("break" or "continue" or "parent" or "csrf" or "inertia" or "inertiaHead"))
             return; // The parser reported the missing arguments.
         switch (name)
         {
@@ -1054,6 +1054,33 @@ internal sealed class BladeEmitter
                 code.Line($"__ctx.WriteVite({string.Join(", ", entries.Select(Literal))});");
                 return;
             }
+            case "inertia":
+            {
+                if (!WritesElement(directive, name))
+                    return;
+                var id = "app";
+                if (args is { IsBlank: false } given)
+                {
+                    var text = given.Text.Trim();
+                    var valid = text.Length >= 3 && (text[0] is '\'' or '"') && text[text.Length - 1] == text[0];
+                    var inner = valid ? text.Substring(1, text.Length - 2) : string.Empty;
+                    valid &= inner.Length > 0 && char.IsLetter(inner[0])
+                        && inner.All(static c => char.IsLetterOrDigit(c) || c is '-' or '_' or ':' or '.');
+                    if (!valid)
+                    {
+                        Report(ViewDiagnosticKind.Syntax, given.Start, given.Text.Length,
+                            "@inertia takes the root element's id as a quoted name, for example @inertia('app'): letters, digits, '-', '_', ':' and '.'");
+                        return;
+                    }
+                    id = inner;
+                }
+                code.Line($"global::LaraNet.Core.Inertia.InertiaViewDirectives.WriteInertia(__ctx, {Literal(id)});");
+                return;
+            }
+            case "inertiaHead":
+                if (WritesElement(directive, name))
+                    code.Line("global::LaraNet.Core.Inertia.InertiaViewDirectives.WriteInertiaHead(__ctx);");
+                return;
             case "json":
                 CheckArguments(args!.Value, name, out _);
                 switch (directive.Context)
@@ -1076,7 +1103,8 @@ internal sealed class BladeEmitter
     }
 
     /// <summary>
-    /// @csrf, @method and @vite write elements (a hidden input, script and link tags), so they are only valid in text.
+    /// @csrf, @method, @vite, @inertia and @inertiaHead write elements (a hidden input, script, link and div tags), so
+    /// they are only valid in text.
     /// Inside a tag they would add markup to it; in a script or a comment the element would not be one.
     /// </summary>
     private bool WritesElement(DirectiveNode directive, string name)

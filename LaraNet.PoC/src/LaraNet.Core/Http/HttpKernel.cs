@@ -212,7 +212,7 @@ public sealed class HttpKernel : IHttpKernel
         }
 
         if (_hasWebRoutes && request.Method is "GET" or "HEAD" && Web.WebRequests.AcceptsHtml(request))
-            return request.Services.GetRequiredService<Web.IHtmlErrorPages>().Render(404, request, null);
+            return await Web.HtmlErrorPagesExtensions.RenderPageAsync(request.Services.GetRequiredService<Web.IHtmlErrorPages>(), 404, request, null).ConfigureAwait(false);
         return CachedNotFound;
     }
 }
