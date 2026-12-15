@@ -1,0 +1,7 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  LaraNet.Generators -> <repo>/src/LaraNet.Generators/bin/Release/netstandard2.0/LaraNet.Generators.dll
+  LaraNet.Core -> <repo>/src/LaraNet.Core/bin/Release/net10.0/LaraNet.Core.dll
+  LaraNet.Broadcasting.AotProof -> <repo>/tests/LaraNet.Broadcasting.AotProof/bin/Release/net10.0/linux-x64/LaraNet.Broadcasting.AotProof.dll
+  Generating native code
+  LaraNet.Broadcasting.AotProof -> <out>/aot/

@@ -212,6 +212,20 @@ internal sealed class PageMetadata
     public List<string> RescuedProps { get; } = [];
     public List<(string Path, ScrollMetadata Metadata, bool Reset)> ScrollProps { get; } = [];
     public List<(string Key, string Prop, long? ExpiresAt)> OnceProps { get; } = [];
+    public List<(string Path, IReadOnlyList<LiveListener> Listeners, int? Throttle)> LiveProps { get; } = [];
+
+    public void SetLive(string path, IReadOnlyList<LiveListener> listeners, int? throttle)
+    {
+        for (var i = 0; i < LiveProps.Count; i++)
+        {
+            if (LiveProps[i].Path == path)
+            {
+                LiveProps[i] = (path, listeners, throttle);
+                return;
+            }
+        }
+        LiveProps.Add((path, listeners, throttle));
+    }
 
     public void AddDeferred(string group, string path)
     {
@@ -299,6 +313,16 @@ internal sealed class PageMetadata
                 else
                     writer.WriteNull("expiresAt");
                 writer.WriteEndObject();
+            }
+            writer.WriteEndObject();
+        }
+        if (LiveProps.Count > 0)
+        {
+            writer.WriteStartObject("liveProps");
+            foreach (var (path, listeners, throttle) in LiveProps)
+            {
+                writer.WritePropertyName(path);
+                InertiaLive.Write(writer, listeners, throttle);
             }
             writer.WriteEndObject();
         }

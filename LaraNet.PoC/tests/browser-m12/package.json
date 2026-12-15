@@ -1,0 +1,12 @@
+{
+  "name": "laranet-m12-browser",
+  "private": true,
+  "description": "M12 browser suite: broadcasting and Inertia live props in the PoC app, two browsers at once, in Chromium.",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.56.0",
+    "@types/node": "22.20.8"
+  }
+}

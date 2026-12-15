@@ -43,6 +43,14 @@ public abstract class InertiaProp
     // ScrollProp
     internal string ScrollWrapper { get; set; } = "data";
 
+    // SupportsLiveUpdates (AlwaysProp, OptionalProp, DeferProp, OnceProp, LiveProp): see InertiaLive.
+    internal List<LiveDeclaration>? LiveDeclarations { get; set; }
+    internal int? LiveThrottle { get; set; }
+
+    internal bool IsLive => LiveDeclarations is not null;
+
+    internal bool SupportsLive => Kind is InertiaPropKind.Always or InertiaPropKind.Optional or InertiaPropKind.Defer or InertiaPropKind.Once or InertiaPropKind.Live;
+
     /// <summary>Never sent on a full visit: optional and deferred props (Laravel's <c>IgnoreFirstLoad</c>).</summary>
     internal bool IgnoresFirstLoad => Kind is InertiaPropKind.Optional or InertiaPropKind.Defer;
 
@@ -107,6 +115,8 @@ public enum InertiaPropKind
     Once,
     /// <summary><c>Inertia::scroll()</c>: infinite scroll.</summary>
     Scroll,
+    /// <summary><c>Inertia::live()</c>: a closure the client reloads when a broadcast event arrives.</summary>
+    Live,
 }
 
 /// <summary>A prop whose value has type <typeparamref name="T"/>. The TypeScript type of the prop is <typeparamref name="T"/>.</summary>
@@ -203,6 +213,7 @@ public static class InertiaPropExtensions
     public static TProp Merge<TProp>(this TProp prop) where TProp : InertiaProp
     {
         prop.Require(prop.IsMergeable, "Merge()");
+        InertiaLive.RejectMergeOnLive(prop);
         prop.MergeEnabled = true;
         return prop;
     }
@@ -211,6 +222,7 @@ public static class InertiaPropExtensions
     public static TProp DeepMerge<TProp>(this TProp prop) where TProp : InertiaProp
     {
         prop.Require(prop.IsMergeable, "DeepMerge()");
+        InertiaLive.RejectMergeOnLive(prop);
         prop.DeepMergeEnabled = true;
         prop.MergeEnabled = true;
         return prop;

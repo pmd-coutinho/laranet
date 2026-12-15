@@ -1,4 +1,5 @@
 using LaraNet.Core.Auth;
+using LaraNet.Core.Broadcasting;
 using LaraNet.Core.Cache;
 using LaraNet.Core.Inertia;
 using LaraNet.Core.Localization;
@@ -147,7 +148,32 @@ public sealed class AppServiceProvider : LaraNet.Core.DependencyInjection.Servic
         });
         services.AddInertiaMiddleware<PoC.App.App.Http.InertiaPages.AppInertiaMiddleware>();
         services.AddInertiaErrorPages(PoC.App.App.Http.Controllers.Vue.InertiaErrors.Render);
+
+        // M12: broadcasting (config/broadcasting.php and config/reverb.php). The websocket server runs in this process on
+        // the app's port; the "reverb" connection broadcasts to it directly. The channel rules are the [BroadcastChannel]
+        // classes, mapped by the source generator.
+        var broadcastApp = BroadcastApp();
+        services.AddBroadcastServer(options => options.Apps.Add(broadcastApp));
+        services.AddBroadcasting(options =>
+        {
+            options.AddServer("reverb", broadcastApp);
+            options.Default = "reverb";
+            options.JsonTypeInfoResolver = PoC.App.App.Broadcasting.LiveBroadcastJsonContext.Default;
+            options.UserIdentifier = static user => (user as PoC.Data.AuthenticatedAuthor)?.IdText;
+            options.Channels(static channels => channels.Map());
+        });
     }
+
+    /// <summary>
+    /// The broadcasting app (REVERB_APP_ID, REVERB_APP_KEY, REVERB_APP_SECRET). The key is public (the Vue pages
+    /// connect with it); without a configured secret each process makes its own, as only this process signs.
+    /// </summary>
+    private static LaraNet.Core.Broadcasting.Server.BroadcastApplication BroadcastApp() => new()
+    {
+        Id = Environment.GetEnvironmentVariable("REVERB_APP_ID") ?? "laranet",
+        Key = Environment.GetEnvironmentVariable("REVERB_APP_KEY") ?? "laranet-key",
+        Secret = Environment.GetEnvironmentVariable("REVERB_APP_SECRET") ?? Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(20)),
+    };
 
     /// <summary>"cookie", "database" or "cache".</summary>
     public string SessionStore => _sessionStore;

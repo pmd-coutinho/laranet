@@ -46,7 +46,16 @@
     "edit": {
       "title": "Editar rascunho",
       "submit": "Guardar rascunho",
-      "publish": "Publicar"
+      "publish": "Publicar",
+      "changed": "Este rascunho foi guardado noutro sítio.",
+      "load_saved": "Carregar a versão guardada"
+    },
+    "live": {
+      "title": "Ao vivo",
+      "latest": "Últimas publicações",
+      "none": "Ainda não há publicações.",
+      "readers": "A ler agora",
+      "no_drafts": "Sem rascunhos."
     }
   },
   "uploads": {

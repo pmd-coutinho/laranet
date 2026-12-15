@@ -1,0 +1,60 @@
+negative control MAJ3 (FullyQualifiedName~MAJ3):
+  Failed LaraNet.Tests.Broadcasting.ReviewFixesM12Tests.MAJ3_two_hundred_concurrent_opens_admit_exactly_max_connections [172 ms]
+  Error Message:
+Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 182 ms - LaraNet.Tests.dll (net10.0)
+negative control MAJ1 (FullyQualifiedName~MAJ1):
+  Failed LaraNet.Tests.Broadcasting.ReviewFixesM12Tests.MAJ1_a_failed_publish_answers_4200_and_the_connection_stays_open [113 ms]
+  Error Message:
+  Failed LaraNet.Tests.Broadcasting.ReviewFixesM12Tests.MAJ1_closing_cleans_up_locally_when_the_store_fails_and_the_leave_is_retried(kind: "redis") [10 s]
+  Error Message:
+  Failed LaraNet.Tests.Broadcasting.ReviewFixesM12Tests.MAJ1_closing_cleans_up_locally_when_the_store_fails_and_the_leave_is_retried(kind: "local") [10 s]
+  Error Message:
+  Failed LaraNet.Tests.Broadcasting.ReviewFixesM12Tests.MAJ1_closing_cleans_up_locally_when_the_store_fails_and_the_leave_is_retried(kind: "postgres") [10 s]
+  Error Message:
+  Failed LaraNet.Tests.Broadcasting.ReviewFixesM12Tests.MAJ1_a_failed_join_answers_4200_and_leaves_no_ghost_member [14 ms]
+  Error Message:
+Failed!  - Failed:     5, Passed:     0, Skipped:     0, Total:     5, Duration: 31 s - LaraNet.Tests.dll (net10.0)
+negative control MAJ2 (FullyQualifiedName~A_paused_node):
+  Failed LaraNet.Tests.Broadcasting.MultiNodeM12Tests.A_paused_node_restores_its_members_and_counts_when_it_heartbeats_again(kind: "postgres") [13 s]
+  Error Message:
+  Failed LaraNet.Tests.Broadcasting.MultiNodeM12Tests.A_paused_node_restores_its_members_and_counts_when_it_heartbeats_again(kind: "redis") [12 s]
+  Error Message:
+Failed!  - Failed:     2, Passed:     0, Skipped:     0, Total:     2, Duration: 25 s - LaraNet.Tests.dll (net10.0)
+negative control MIN1 (FullyQualifiedName~MIN1):
+  Failed LaraNet.Tests.Broadcasting.ReviewFixesM12Tests.MIN1_falsy_member_info_denies_like_laravel(kind: "zero") [33 ms]
+  Error Message:
+  Failed LaraNet.Tests.Broadcasting.ReviewFixesM12Tests.MIN1_falsy_member_info_denies_like_laravel(kind: "empty") [1 ms]
+  Error Message:
+  Failed LaraNet.Tests.Broadcasting.ReviewFixesM12Tests.MIN1_falsy_member_info_denies_like_laravel(kind: "array") [< 1 ms]
+  Error Message:
+  Failed LaraNet.Tests.Broadcasting.ReviewFixesM12Tests.MIN1_falsy_member_info_denies_like_laravel(kind: "zero-string") [1 ms]
+  Error Message:
+  Failed LaraNet.Tests.Broadcasting.ReviewFixesM12Tests.MIN1_falsy_member_info_denies_like_laravel(kind: "false") [< 1 ms]
+  Error Message:
+  Failed LaraNet.Tests.Broadcasting.ReviewFixesM12Tests.MIN1_falsy_member_info_denies_like_laravel(kind: "record") [1 ms]
+  Error Message:
+  Failed LaraNet.Tests.Broadcasting.ReviewFixesM12Tests.MIN1_falsy_member_info_denies_like_laravel(kind: "object") [< 1 ms]
+  Error Message:
+  Failed LaraNet.Tests.Broadcasting.ReviewFixesM12Tests.MIN1_truthy_member_info_allows_and_a_falsy_result_falls_through_to_the_next_rule [1 ms]
+  Error Message:
+Failed!  - Failed:     8, Passed:     0, Skipped:     0, Total:     8, Duration: 50 ms - LaraNet.Tests.dll (net10.0)
+negative control MIN2 (FullyQualifiedName~MIN2):
+  Failed LaraNet.Tests.Broadcasting.ReviewFixesM12Tests.MIN2_channel_data_on_a_public_channel_is_ignored_so_client_events_carry_no_forged_user_id [102 ms]
+  Error Message:
+Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 119 ms - LaraNet.Tests.dll (net10.0)
+negative control MIN3 (FullyQualifiedName~MIN3):
+  Failed LaraNet.Tests.Broadcasting.ReviewFixesM12Tests.MIN3_pusher_js_reconnects_after_a_rate_limit_termination [15 s]
+  Error Message:
+Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 15 s - LaraNet.Tests.dll (net10.0)
+negative control MIN8 (FullyQualifiedName~MIN8):
+  Failed LaraNet.Tests.Broadcasting.ReviewFixesM12Tests.MIN8_the_channel_list_reads_the_counts_once [102 ms]
+  Error Message:
+Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 113 ms - LaraNet.Tests.dll (net10.0)
+negative control MIN7 (FullyQualifiedName~MIN7):
+  Failed LaraNet.Tests.Broadcasting.ReviewFixesM12Tests.MIN7_a_full_queue_drops_the_broadcast_after_a_bounded_wait_instead_of_blocking [5 s]
+  Error Message:
+Failed!  - Failed:     1, Passed:     1, Skipped:     0, Total:     2, Duration: 5 s - LaraNet.Tests.dll (net10.0)
+negative control NIT1 (FullyQualifiedName~NIT1):
+  Failed LaraNet.Tests.Broadcasting.ReviewFixesM12Tests.NIT1_a_generated_Can_rule_without_a_registered_policy_denies_with_403 [20 ms]
+  Error Message:
+Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 30 ms - LaraNet.Tests.dll (net10.0)

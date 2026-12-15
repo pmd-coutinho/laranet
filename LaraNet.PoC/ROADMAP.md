@@ -1,6 +1,6 @@
 # LaraNet feasibility roadmap
 
-**Next — close the biggest Laravel gaps ([M15–M19](#m15--validation-rules-with-laravel-parity)): validation rules, queues and events, authentication, mail and notifications, and testing helpers.** The [M8 pilot](#m8--run-the-pilot-and-measure-the-cost-of-owning-hosting) waits until after them. Browser support is in [M9–M12](#m9--browser-foundations): M9 and M10 are kept, full Inertia v3 with Vue (M11) is implemented, and broadcasting with Inertia live props (M12) is in review. [Caching](#m13--caching-with-laravel-parity) (M13) and [localization](#m14--localization-with-laravel-parity) (M14) are implemented with Laravel parity. Benchmarks for M11–M14 run at the end. The [parity report](docs/parity/overview.md) rates every Laravel area against LaraNet and ranks the biggest gaps. It can proceed alongside the pilot, which covers only the JSON API. M7 chose raw Kestrel, with the ASP.NET Core hosting adapter kept as an opt-in alternative ([decision](docs/decisions/2026-12-14-m7-pilot.md)). Build one small publishing API and evolve it through the milestones. A developer creates a draft, edits it, publishes it and sends one notification. Each step should leave a working application and enough evidence to decide what to keep.
+**Next — close the biggest Laravel gaps ([M15–M19](#m15--validation-rules-with-laravel-parity)): validation rules, queues and events, authentication, mail and notifications, and testing helpers.** The [M8 pilot](#m8--run-the-pilot-and-measure-the-cost-of-owning-hosting) waits until after them. Browser support is in [M9–M12](#m9--browser-foundations): M9 and M10 are kept, full Inertia v3 with Vue (M11) is implemented, and broadcasting with Inertia live props (M12) is implemented, with benchmarks pending. [Caching](#m13--caching-with-laravel-parity) (M13) and [localization](#m14--localization-with-laravel-parity) (M14) are implemented with Laravel parity. Benchmarks for M11–M14 run at the end. The [parity report](docs/parity/overview.md) rates every Laravel area against LaraNet and ranks the biggest gaps. It can proceed alongside the pilot, which covers only the JSON API. M7 chose raw Kestrel, with the ASP.NET Core hosting adapter kept as an opt-in alternative ([decision](docs/decisions/2026-12-14-m7-pilot.md)). Build one small publishing API and evolve it through the milestones. A developer creates a draft, edits it, publishes it and sends one notification. Each step should leave a working application and enough evidence to decide what to keep.
 
 ## Where we are
 
@@ -54,7 +54,7 @@ The [M7 pilot decision](docs/decisions/2026-12-14-m7-pilot.md) compared raw Kest
 | M9 · Browser foundations | Can LaraNet serve a browser safely: forms, sessions, CSRF, redirects, cookie login? | Kept: publishing API unchanged within the comparison rules, no extra allocation on API routes after a fix ([decision](docs/decisions/2026-12-14-m9-browser-foundations.md#2026-12-15--benchmarks)) |
 | M10 · Blade-style views | Is a source-generated Blade dialect worth it compared with Razor? | Kept: the same pages meet the comparison rules against Razor Pages, build errors point at the template, and the dev loop matches Razor's ([decision](docs/decisions/2026-12-14-m10-blade-views.md#2026-12-15--benchmark-against-razor-pages)) |
 | M11 · Inertia v3 | Can LaraNet pass the full Inertia v3 protocol with Vue? | Implemented, benchmarks pending ([decision](docs/decisions/2026-12-15-m11-inertia.md)) |
-| M12 · Broadcasting and live props | Can LaraNet broadcast like Laravel (Reverb protocol, Echo clients) and push Inertia live props? | Planned, starts when M11 lands ([plan](#m12--broadcasting-and-inertia-live-props)) |
+| M12 · Broadcasting and live props | Can LaraNet broadcast like Laravel (Reverb protocol, Echo clients) and push Inertia live props? | Implemented, benchmarks pending ([decision](docs/decisions/2026-12-15-m12-broadcasting.md), [protocol](docs/broadcasting/protocol.md), [parity table](docs/broadcasting/parity.md)) |
 | M13 · Caching | Can LaraNet match Laravel's cache API, stores, locks and rate limiting? | Implemented, benchmarks pending ([decision](docs/decisions/2026-12-15-m13-cache.md), [parity table](docs/cache/parity.md)) |
 | M14 · Localization | Can LaraNet match Laravel's translations, pluralization and locale formatting? | Implemented, benchmarks pending ([decision](docs/decisions/2026-12-15-m14-localization.md), [parity table](docs/localization/parity.md)) |
 | M15 · Validation rules | Can LaraNet run Laravel's validation rules, checked at build time? | Planned ([plan](#m15--validation-rules-with-laravel-parity)) |
@@ -303,7 +303,7 @@ Status: implemented, benchmarks pending ([decision](docs/decisions/2026-12-15-m1
 
 Add Laravel-style [broadcasting](https://laravel.com/docs/12.x/broadcasting) and Inertia v3 live props. Speak the Pusher channels protocol that Laravel Reverb implements, so the official clients (`laravel-echo` with `pusher-js`, and `@laravel/echo-vue`) work unchanged. Do not invent a protocol. Starts once M11 is on `main`. Uses M13's Redis for fan-out when that has landed.
 
-- [ ] **Protocol spec first.** Write down the subset of the Pusher protocol (version 7) that Reverb serves, as the contract:
+- [x] **Protocol spec first.** Write down the subset of the Pusher protocol (version 7) that Reverb serves, as the contract:
   - the websocket path `/app/{key}`;
   - `pusher:connection_established` with `socket_id` and `activity_timeout`;
   - `pusher:subscribe`/`unsubscribe`, `pusher_internal:subscription_succeeded`;
@@ -315,32 +315,32 @@ Add Laravel-style [broadcasting](https://laravel.com/docs/12.x/broadcasting) and
   - the HTTP API for triggering events (`POST /apps/{id}/events` and `/batch_events`, signed with `auth_key`, `auth_timestamp`, `auth_version`, `body_md5` and `auth_signature`), and channel queries.
 
   List what is left out and why.
-- [ ] **Websocket server on raw Kestrel.** Run it in-process with the app, or as a standalone host like `reverb:start`. Cover:
+- [x] **Websocket server on raw Kestrel.** Run it in-process with the app, or as a standalone host like `reverb:start`. Cover:
   - app keys and allowed origins;
   - an activity timeout with ping/pong;
   - limits on message size and connections;
   - per-connection send queues with backpressure: a slow client is disconnected, never allowed to grow memory without bound.
-- [ ] **Channel authorization.**
+- [x] **Channel authorization.**
   - `POST /broadcasting/auth`, protected by the M9 session and CSRF, returns the HMAC `auth`. For presence channels it also returns `channel_data`.
   - Channel rules work like `routes/channels.php`: `Broadcast.Channel("posts.{post}", (user, post) => ...)` with route-model binding and M4 policies, source-generated like the rest of routing.
-- [ ] **Broadcasting API (Laravel parity).** Write a parity table first.
+- [x] **Broadcasting API (Laravel parity).** Write a parity table first.
   - `ShouldBroadcast` and `ShouldBroadcastNow` events, with `broadcastOn`, `broadcastAs`, `broadcastWith`, `broadcastWhen` and `broadcastQueue`.
   - `Broadcast.On(...)` anonymous events, and `toOthers()` driven by `X-Socket-Id`.
   - Broadcasting notifications and model broadcasting where it fits.
   - Queued broadcasts go through the M5 background worker.
   - Broadcasters: the in-process server, the Pusher HTTP API (so a real Reverb or Pusher can be the server), `log` and `null`.
-- [ ] **Multiple nodes.**
+- [x] **Multiple nodes.**
   - Fan out across several server processes through Redis pub/sub, as Reverb does.
   - PostgreSQL `LISTEN/NOTIFY` is an option for apps without Redis.
   - Presence membership stays correct when a node dies.
-- [ ] **Inertia live props.**
+- [x] **Inertia live props.**
   - Implement v3's live props as the docs and the reference `inertia-laravel` adapter define them: `liveProps` metadata in the page object, `__inertia.props` payloads, channel and authorization wiring, and skipping the sender with `X-Socket-Id`.
   - In the publishing app, make the post list and a post's page update live when a post is published or edited.
-- [ ] **Conformance.**
+- [x] **Conformance.**
   - Run the official `pusher-js`/Echo client against LaraNet in tests.
   - Do a differential run of a scripted client against Laravel Reverb (pinned version) and against LaraNet. Diff the frames, error codes and HTTP API responses, and document every difference.
   - Add Playwright tests with two browsers: a publish in one browser updates the other, and private and presence channels deny an unauthorized user.
-- [ ] **Robustness.** Test:
+- [x] **Robustness.** Test:
   - reconnects and resubscribes;
   - authorization failures and expired sessions;
   - message ordering per channel;

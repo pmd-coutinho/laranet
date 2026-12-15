@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using LaraNet.Core.Auth;
+using LaraNet.Core.Broadcasting;
 using LaraNet.Core.Http;
 using LaraNet.Core.Inertia;
 using LaraNet.Core.Localization;
@@ -8,6 +9,7 @@ using LaraNet.Core.Routing;
 using LaraNet.Core.Web;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using PoC.App.App.Broadcasting;
 using PoC.App.App.Http.InertiaPages;
 using PoC.App.App.Http.Requests;
 using PoC.App.App.Http.Views;
@@ -200,9 +202,11 @@ public sealed class InertiaPostController
     public ValueTask<Response> Edit(EditablePost post, Request request)
     {
         Inertia.EncryptHistory(request);
+        var draft = new EditableDraft(post.Slug, post.Title, post.Body);
         return Inertia.Render(request, new PostsEditPage
         {
-            Post = new EditableDraft(post.Slug, post.Title, post.Body),
+            // M12: the author's other tabs on this editor reload the draft when it is saved here.
+            Post = Inertia.Always(draft).Live(on: DraftSaved.Name, channel: new PrivateChannel(DraftsChannel.For(post.AuthorId))),
             CanPublish = post.Status == PostStatus.Draft,
         });
     }
@@ -215,6 +219,7 @@ public sealed class InertiaPostController
         EditablePost post,
         Request request,
         PublishingDbContext db,
+        IBroadcastManager broadcasts,
         CancellationToken ct)
     {
         var updated = await db.Posts
@@ -224,6 +229,8 @@ public sealed class InertiaPostController
         if (updated == 0)
             return Response.Error(Policies.DraftEditPolicy.AlreadyPublishedReason, 409);
 
+        // M12: the author's other tabs on the live page and the editor reload the draft.
+        await broadcasts.Event(new DraftSaved(author.Id, post.Slug)).ToOthers(request);
         return Redirect.Route(request, "inertia.posts.edit", ("post", post.Slug)).InertiaFlash(request, "status", request.Trans("messages.status.draft_saved"));
     }
 
@@ -237,6 +244,8 @@ public sealed class InertiaPostController
         IPublishFailureInjector faults,
         NotificationWorkerSignal workerSignal,
         TimeProvider time,
+        IBroadcastManager broadcasts,
+        IServiceProvider services,
         CancellationToken ct)
     {
         var result = await PostPublication.PublishAsync(db, post.Slug, faults, time, ct).ConfigureAwait(false);
@@ -244,6 +253,14 @@ public sealed class InertiaPostController
             return Response.Error(Policies.DraftEditPolicy.AlreadyPublishedReason, 409);
 
         workerSignal.Notify();
+        // M12: everyone on the live page gets the new list in the event (queued, so the redirect does not wait).
+        // A draft publish also changes the author's drafts.
+        var author = request.GetUser<AuthenticatedAuthor>()!;
+        await broadcasts.Event(new PostPublished(post.Slug, post.Title, author.Name)
+        {
+            Live = await LivePosts.LatestEnvelopeAsync(services, db, ct).ConfigureAwait(false),
+        }).ToOthers(request);
+        await broadcasts.Event(new DraftSaved(author.Id, post.Slug)).ToOthers(request);
         return Redirect.Route(request, "inertia.posts.index").InertiaFlash(request, "status", request.Trans("messages.status.published", ("title", post.Title)));
     }
 }

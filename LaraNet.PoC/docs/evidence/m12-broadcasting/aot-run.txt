@@ -1,0 +1,1 @@
+M12 AOT proof passed: server, socket, public/private/presence/encrypted channels, manager and Pusher driver.

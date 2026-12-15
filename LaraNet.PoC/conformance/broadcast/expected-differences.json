@@ -1,0 +1,54 @@
+{
+  "unknownApp": [
+    {
+      "reverb": "a closed 1006",
+      "laranet": "a closed 4001",
+      "why": "D1: after a pusher:error that ends the connection, Reverb drops the TCP connection (the client sees 1006); LaraNet sends a close frame with the Pusher error code, as the Pusher protocol defines (4000-4099: do not reconnect)."
+    }
+  ],
+  "terminate": [
+    {
+      "reverb": "a closed 1006",
+      "laranet": "a closed 1000",
+      "why": "D3: terminate_connections closes the user's sockets with a normal close frame; Reverb drops the TCP connection."
+    }
+  ],
+  "quotaAndLimits": [
+    {
+      "reverb": "c closed 1006",
+      "laranet": "c closed 4004",
+      "why": "D1: over connection quota, LaraNet closes with 4004 after the same pusher:error."
+    }
+  ],
+  "origins": [
+    {
+      "reverb": "none closed 1006",
+      "laranet": "none closed 4009",
+      "why": "D1: origin not allowed, LaraNet closes with 4009 after the same pusher:error."
+    },
+    {
+      "reverb": "wrong closed 1006",
+      "laranet": "wrong closed 4009",
+      "why": "D1: origin not allowed, LaraNet closes with 4009 after the same pusher:error."
+    }
+  ],
+  "rateLimitTerminate": [
+    {
+      "reverb": "a closed 1006",
+      "laranet": "a < {\"event\":\"pusher:error\",\"data\":\"{\\\"code\\\":4301,\\\"message\\\":\\\"Rate limit exceeded\\\"}\"}",
+      "why": "D4: with terminate_on_limit, Reverb drops the connection silently; LaraNet sends the 4301 error first, then closes with 4100 (pusher-js backs off and reconnects, as it does after Reverb's 1006), so the client knows why."
+    },
+    {
+      "reverb": null,
+      "laranet": "a closed 4100",
+      "why": "D4 (the close that follows the error): 4100 is in pusher-js's 'back off, then reconnect' range; 4301 would make it stop reconnecting."
+    }
+  ],
+  "clientEvents": [
+    {
+      "reverb": "b < {\"event\":\"client-typing\",\"channel\":\"public\",\"data\":[],\"user_id\":\"admin\"}",
+      "laranet": "b < {\"event\":\"client-typing\",\"channel\":\"public\",\"data\":[]}",
+      "why": "D5: on a public channel, Reverb stores the unverified channel_data a client sent with its subscribe and adds its user_id to that client's events; LaraNet ignores channel_data on public channels, so a client cannot claim a user id."
+    }
+  ]
+}

@@ -46,7 +46,16 @@
     "edit": {
       "title": "Edit draft",
       "submit": "Save draft",
-      "publish": "Publish"
+      "publish": "Publish",
+      "changed": "This draft was saved somewhere else.",
+      "load_saved": "Load the saved version"
+    },
+    "live": {
+      "title": "Live",
+      "latest": "Latest posts",
+      "none": "Nothing published yet.",
+      "readers": "Reading now",
+      "no_drafts": "No drafts."
     }
   },
   "uploads": {

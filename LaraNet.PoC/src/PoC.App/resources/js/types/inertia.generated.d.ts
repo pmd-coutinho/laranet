@@ -80,6 +80,12 @@ export interface PostsIndexPage {
   stats: PostStats
 }
 
+/** The props of the 'Posts/Live' page. */
+export interface PostsLivePage {
+  latest: PublishedPostRow[]
+  drafts?: DraftRow[] | null
+}
+
 export interface PublishedPostRow {
   slug: string
   title: string
@@ -126,6 +132,7 @@ export interface InertiaPages {
   'Posts/Create': PostsCreatePage
   'Posts/Edit': PostsEditPage
   'Posts/Index': PostsIndexPage
+  'Posts/Live': PostsLivePage
   'Uploads/Create': UploadsCreatePage
   'Uploads/Show': UploadsShowPage
 }
@@ -167,9 +174,16 @@ export type TranslationKey =
   | 'messages.posts.count'
   | 'messages.posts.create.submit'
   | 'messages.posts.create.title'
+  | 'messages.posts.edit.changed'
+  | 'messages.posts.edit.load_saved'
   | 'messages.posts.edit.publish'
   | 'messages.posts.edit.submit'
   | 'messages.posts.edit.title'
+  | 'messages.posts.live.latest'
+  | 'messages.posts.live.no_drafts'
+  | 'messages.posts.live.none'
+  | 'messages.posts.live.readers'
+  | 'messages.posts.live.title'
   | 'messages.posts.no_drafts'
   | 'messages.posts.published'
   | 'messages.posts.title'

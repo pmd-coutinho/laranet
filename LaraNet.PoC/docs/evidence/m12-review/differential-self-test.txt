@@ -1,0 +1,9 @@
+control (unmutated): passes — 5 scenarios, 89 Reverb lines, 1 documented differences, 0 undocumented
+M1 caught (the 4009 "not a member" client-event error becomes 4008) — 1 scenarios, 20 Reverb lines, 1 documented differences, 1 undocumented
+M2 caught (POST /events answers 202 instead of 200) — 1 scenarios, 14 Reverb lines, 0 documented differences, 4 undocumented
+M3 caught (private and presence channel signatures are never checked) — 1 scenarios, 12 Reverb lines, 0 documented differences, 3 undocumented
+M4 caught (POST /events ignores socket_id (toOthers)) — 1 scenarios, 14 Reverb lines, 0 documented differences, 6 undocumented
+M5 caught (the HTTP API signs with the client's body_md5 instead of hashing the body it received) — 1 scenarios, 25 Reverb lines, 0 documented differences, 16 undocumented
+M6 caught (member_removed is never broadcast) — 1 scenarios, 18 Reverb lines, 0 documented differences, 7 undocumented
+M7 caught (the HTTP API has no timestamp window) — 1 scenarios, 25 Reverb lines, 0 documented differences, 14 undocumented
+all mutations caught

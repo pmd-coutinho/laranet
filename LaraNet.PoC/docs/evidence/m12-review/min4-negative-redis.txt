@@ -1,0 +1,8 @@
+[xUnit.net 00:00:00.58]     LaraNet.Tests.Broadcasting.ReviewFixesM12Tests.MIN4_the_reaper_and_a_concurrent_leave_or_join_announce_a_change_exactly_once(kind: "redis") [FAIL]
+  Failed LaraNet.Tests.Broadcasting.ReviewFixesM12Tests.MIN4_the_reaper_and_a_concurrent_leave_or_join_announce_a_change_exactly_once(kind: "redis") [202 ms]
+Collection: ["presence-race-0: the leave and the reaper announce"···, "presence-race-1: the reaper announced 1 departures"···, "presence-race-2: the leave and the reaper announce"···, "presence-race-3: the reaper announced 1 departures"···, "presence
+Failed!  - Failed:     1, Passed:     1, Skipped:     0, Total:     2, Duration: 6 s - LaraNet.Tests.dll (net10.0)
+[xUnit.net 00:00:00.52]     LaraNet.Tests.Broadcasting.ReviewFixesM12Tests.MIN4_the_reaper_and_a_concurrent_leave_or_join_announce_a_change_exactly_once(kind: "redis") [FAIL]
+  Failed LaraNet.Tests.Broadcasting.ReviewFixesM12Tests.MIN4_the_reaper_and_a_concurrent_leave_or_join_announce_a_change_exactly_once(kind: "redis") [177 ms]
+Collection: ["presence-race-0: the leave and the reaper announce"···, "presence-race-1: the reaper announced 1 departures"···, "presence-race-2: the leave and the reaper announce"···, "presence-race-3: the reaper announced 1 departures"···, "presence
+Failed!  - Failed:     1, Passed:     1, Skipped:     0, Total:     2, Duration: 6 s - LaraNet.Tests.dll (net10.0)

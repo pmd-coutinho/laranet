@@ -1,0 +1,12 @@
+[xUnit.net 00:00:07.08]     LaraNet.Tests.Broadcasting.ReviewFixesM12Tests.MIN4_the_reaper_and_a_concurrent_leave_announce_a_departure_exactly_once(kind: "postgres") [FAIL]
+  Failed LaraNet.Tests.Broadcasting.ReviewFixesM12Tests.MIN4_the_reaper_and_a_concurrent_leave_announce_a_departure_exactly_once(kind: "postgres") [6 s]
+Collection: ["presence-race-1: join+reap removed 1, added 0", "presence-race-2: leave+reap announced 0", "presence-race-3: join+reap removed 1, added 0", "presence-race-4: leave+reap announced 0", "presence-race-5: join+reap removed 1, added 0", ···]
+Failed!  - Failed:     1, Passed:     1, Skipped:     0, Total:     2, Duration: 7 s - LaraNet.Tests.dll (net10.0)
+[xUnit.net 00:00:06.70]     LaraNet.Tests.Broadcasting.ReviewFixesM12Tests.MIN4_the_reaper_and_a_concurrent_leave_announce_a_departure_exactly_once(kind: "postgres") [FAIL]
+  Failed LaraNet.Tests.Broadcasting.ReviewFixesM12Tests.MIN4_the_reaper_and_a_concurrent_leave_announce_a_departure_exactly_once(kind: "postgres") [6 s]
+Collection: ["presence-race-1: join+reap removed 1, added 0", "presence-race-2: leave+reap announced 0", "presence-race-3: join+reap removed 1, added 0", "presence-race-4: leave+reap announced 0", "presence-race-5: join+reap removed 1, added 0", ···]
+Failed!  - Failed:     1, Passed:     1, Skipped:     0, Total:     2, Duration: 6 s - LaraNet.Tests.dll (net10.0)
+[xUnit.net 00:00:07.29]     LaraNet.Tests.Broadcasting.ReviewFixesM12Tests.MIN4_the_reaper_and_a_concurrent_leave_announce_a_departure_exactly_once(kind: "postgres") [FAIL]
+  Failed LaraNet.Tests.Broadcasting.ReviewFixesM12Tests.MIN4_the_reaper_and_a_concurrent_leave_announce_a_departure_exactly_once(kind: "postgres") [6 s]
+Collection: ["presence-race-1: join+reap removed 1, added 0", "presence-race-2: leave+reap announced 0", "presence-race-3: join+reap removed 1, added 0", "presence-race-4: leave+reap announced 0", "presence-race-5: join+reap removed 1, added 0", ···]
+Failed!  - Failed:     1, Passed:     1, Skipped:     0, Total:     2, Duration: 7 s - LaraNet.Tests.dll (net10.0)

@@ -1,0 +1,469 @@
+using System.Buffers;
+using System.IO.Pipelines;
+using System.Security.Cryptography;
+using System.Text.Unicode;
+using System.Threading.Channels;
+
+namespace LaraNet.Core.Broadcasting.Server;
+
+/// <summary>
+/// One websocket connection: Reverb's <c>Connection</c>. It owns a bounded send queue drained by one writer loop,
+/// and a reader loop that parses frames and hands complete messages to the server. A connection whose queue goes
+/// over its byte or message bound is told it is over capacity (4100) and closed: memory per connection never grows
+/// without limit.
+/// </summary>
+internal sealed class ServerConnection
+{
+    private const int StateOpen = 0;
+    private const int StateClosing = 1;
+
+    private static readonly TimeSpan CloseHandshakeTimeout = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan OverCapacityGrace = TimeSpan.FromSeconds(1);
+
+    private readonly BroadcastServer _server;
+    private readonly Stream _stream;
+    private readonly Action _abortTransport;
+    private readonly Channel<byte[]> _queue = System.Threading.Channels.Channel.CreateUnbounded<byte[]>(new UnboundedChannelOptions
+    {
+        SingleReader = true,
+        SingleWriter = false,
+        AllowSynchronousContinuations = false,
+    });
+    private readonly CancellationTokenSource _abort = new();
+    private readonly HashSet<string> _channels = new(StringComparer.Ordinal);
+    private readonly Lock _channelsGate = new();
+    private long _queuedBytes;
+    private int _queuedCount;
+    private int _state;
+    private long _lastSeen;
+    private int _pinged;
+    private long _rateWindowEnd;
+    private int _rateCount;
+
+    public ServerConnection(BroadcastServer server, BroadcastApplication app, string? origin, Stream stream, Action abortTransport)
+    {
+        _server = server;
+        App = app;
+        Origin = origin;
+        _stream = stream;
+        _abortTransport = abortTransport;
+        Id = GenerateId();
+        _lastSeen = server.NowSeconds;
+    }
+
+    /// <summary>The socket id: two random integers from 1 to 1,000,000,000 (Reverb's <c>GeneratesIdentifiers</c>).</summary>
+    public string Id { get; }
+
+    public BroadcastApplication App { get; }
+
+    public string? Origin { get; }
+
+    /// <summary>The client has sent websocket ping or pong frames: ping it the same way.</summary>
+    public bool UsesControlFrames { get; private set; }
+
+    /// <summary>Set when the connection was counted in the registry (open passed its checks).</summary>
+    private int _registered;
+
+    /// <summary>Whether the server counts this connection (set once it is registered).</summary>
+    public bool Registered
+    {
+        get => Volatile.Read(ref _registered) == 1;
+        set => Volatile.Write(ref _registered, value ? 1 : 0);
+    }
+
+    /// <summary>Unregisters once: true for the one caller that did it (the read loop's end, or a server stop).</summary>
+    public bool TryUnregister() => Interlocked.Exchange(ref _registered, 0) == 1;
+
+    public bool IsOpen => Volatile.Read(ref _state) == StateOpen;
+
+    /// <summary>Bytes waiting in the send queue (for tests and diagnostics).</summary>
+    public long QueuedBytes => Interlocked.Read(ref _queuedBytes);
+
+    private static string GenerateId()
+        => $"{RandomNumberGenerator.GetInt32(1, 1_000_000_001)}.{RandomNumberGenerator.GetInt32(1, 1_000_000_001)}";
+
+    // ---- activity (Reverb's touch / ping / isActive / isStale)
+
+    public void Touch()
+    {
+        Volatile.Write(ref _lastSeen, _server.NowSeconds);
+        Volatile.Write(ref _pinged, 0);
+    }
+
+    public void MarkPinged() => Volatile.Write(ref _pinged, 1);
+
+    public bool IsActive => _server.NowSeconds < Volatile.Read(ref _lastSeen) + App.PingInterval;
+
+    public bool IsStale => !IsActive && Volatile.Read(ref _pinged) == 1;
+
+    /// <summary>A fixed window as Laravel's <c>RateLimiter</c>: false when this message is over the limit.</summary>
+    public bool TryHitRateLimit()
+    {
+        var limits = App.RateLimiting;
+        var now = _server.NowSeconds;
+        lock (_channelsGate)
+        {
+            if (now >= _rateWindowEnd)
+            {
+                _rateCount = 0;
+                _rateWindowEnd = now + Math.Max(1, limits.DecaySeconds);
+            }
+            if (_rateCount >= limits.MaxAttempts)
+                return false;
+            _rateCount++;
+            return true;
+        }
+    }
+
+    // ---- channels held by this connection
+
+    public bool HasChannel(string channel)
+    {
+        lock (_channelsGate)
+            return _channels.Contains(channel);
+    }
+
+    /// <summary>Reverb's <c>canSubscribeTo</c>: already subscribed, or under <c>max_channels_per_connection</c>.</summary>
+    public bool CanSubscribeTo(string channel)
+    {
+        lock (_channelsGate)
+            return _channels.Contains(channel) || _channels.Count < App.MaxChannelsPerConnection;
+    }
+
+    /// <summary>True when the channel was new for this connection.</summary>
+    public bool AddChannel(string channel)
+    {
+        lock (_channelsGate)
+            return _channels.Add(channel);
+    }
+
+    public bool RemoveChannel(string channel)
+    {
+        lock (_channelsGate)
+            return _channels.Remove(channel);
+    }
+
+    public string[] ChannelsSnapshot()
+    {
+        lock (_channelsGate)
+            return [.. _channels];
+    }
+
+    // ---- sending
+
+    /// <summary>Queues a text message.</summary>
+    public bool Send(string json) => Send(WebSocketProtocol.TextFrame(json));
+
+    /// <summary>
+    /// Queues a complete frame (shared, never modified). Over the queue's bounds, the connection is closed as over
+    /// capacity and false is returned.
+    /// </summary>
+    public bool Send(byte[] frame)
+    {
+        if (Volatile.Read(ref _state) != StateOpen)
+            return false;
+        var bytes = Interlocked.Add(ref _queuedBytes, frame.Length);
+        var count = Interlocked.Increment(ref _queuedCount);
+        if (bytes > App.MaxSendQueueBytes || count > App.MaxSendQueueMessages)
+        {
+            Interlocked.Add(ref _queuedBytes, -frame.Length);
+            Interlocked.Decrement(ref _queuedCount);
+            _server.Diagnostics.OverCapacity();
+            Close(4100, BroadcastServer.ErrorMessage(4100, "Over capacity"), dropQueue: true, abortAfter: OverCapacityGrace);
+            return false;
+        }
+        if (!_queue.Writer.TryWrite(frame))
+        {
+            Interlocked.Add(ref _queuedBytes, -frame.Length);
+            Interlocked.Decrement(ref _queuedCount);
+            return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Starts the close handshake: optionally an error message, then a close frame with <paramref name="code"/>. The
+    /// transport is aborted if the client has not closed after the handshake timeout (or <paramref name="abortAfter"/>).
+    /// </summary>
+    public void Close(int code, string? errorJson = null, bool dropQueue = false, TimeSpan? abortAfter = null)
+    {
+        if (Interlocked.CompareExchange(ref _state, StateClosing, StateOpen) != StateOpen)
+            return;
+        if (dropQueue)
+        {
+            while (_queue.Reader.TryRead(out var dropped))
+            {
+                Interlocked.Add(ref _queuedBytes, -dropped.Length);
+                Interlocked.Decrement(ref _queuedCount);
+            }
+        }
+        if (errorJson is not null)
+            Enqueue(WebSocketProtocol.TextFrame(errorJson));
+        Enqueue(WebSocketProtocol.CloseFrame(code));
+        _queue.Writer.TryComplete();
+        try
+        {
+            _abort.CancelAfter(abortAfter ?? CloseHandshakeTimeout + App.SendTimeout);
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
+
+    // Frames of the close handshake go past the bounds, so the client can still be told why.
+    private void Enqueue(byte[] frame)
+    {
+        Interlocked.Add(ref _queuedBytes, frame.Length);
+        Interlocked.Increment(ref _queuedCount);
+        if (!_queue.Writer.TryWrite(frame))
+        {
+            Interlocked.Add(ref _queuedBytes, -frame.Length);
+            Interlocked.Decrement(ref _queuedCount);
+        }
+    }
+
+    /// <summary>Drops the transport now, without a close handshake.</summary>
+    public void Abort()
+    {
+        Interlocked.Exchange(ref _state, StateClosing);
+        _queue.Writer.TryComplete();
+        try
+        {
+            _abort.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+        try
+        {
+            _abortTransport();
+        }
+        catch
+        {
+            // The transport may already be gone.
+        }
+    }
+
+    // ---- the connection's lifetime
+
+    /// <summary>Runs the connection until it closes: the writer loop and the reader loop.</summary>
+    public async Task RunAsync()
+    {
+        var writer = Task.Run(WriteLoopAsync);
+        try
+        {
+            await ReadLoopAsync().ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception error) when (error is IOException or ObjectDisposedException or InvalidOperationException)
+        {
+            // The client went away.
+        }
+        catch (Exception error)
+        {
+            // Anything else ends this connection only; CloseAsync below still cleans it up.
+            _server.LogError($"Connection [{Id}] failed", error);
+        }
+        finally
+        {
+            _queue.Writer.TryComplete();
+            try
+            {
+                await _server.CloseAsync(this).ConfigureAwait(false);
+            }
+            catch (Exception error)
+            {
+                _server.LogError("Closing a connection failed", error);
+            }
+            // Give the writer a moment to send what is queued (the close frame), then drop the transport.
+            var finished = await Task.WhenAny(writer, Task.Delay(CloseHandshakeTimeout)).ConfigureAwait(false);
+            if (finished != writer)
+                Abort();
+            try
+            {
+                await writer.ConfigureAwait(false);
+            }
+            catch
+            {
+            }
+            _abort.Dispose();
+        }
+    }
+
+    private async Task WriteLoopAsync()
+    {
+        var reader = _queue.Reader;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_abort.Token);
+        try
+        {
+            while (await reader.WaitToReadAsync(_abort.Token).ConfigureAwait(false))
+            {
+                while (reader.TryRead(out var frame))
+                {
+                    timeout.CancelAfter(App.SendTimeout);
+                    await _stream.WriteAsync(frame, timeout.Token).ConfigureAwait(false);
+                    if (!timeout.TryReset())
+                        throw new OperationCanceledException();
+                    Interlocked.Add(ref _queuedBytes, -frame.Length);
+                    Interlocked.Decrement(ref _queuedCount);
+                }
+            }
+            await _stream.FlushAsync(_abort.Token).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is OperationCanceledException or IOException or ObjectDisposedException or InvalidOperationException)
+        {
+            // A write that took longer than the send timeout, or a dropped socket.
+            if (!_abort.IsCancellationRequested && error is OperationCanceledException)
+                _server.Diagnostics.SendTimeout();
+            Abort();
+        }
+    }
+
+    private async Task ReadLoopAsync()
+    {
+        var reader = PipeReader.Create(_stream, new StreamPipeReaderOptions(bufferSize: 4096, minimumReadSize: 1024, leaveOpen: true));
+        byte[]? message = null;
+        var messageLength = 0;
+        var messageOpcode = WebSocketOpcode.Text;
+        var control = new byte[125];
+        try
+        {
+            while (true)
+            {
+                var result = await reader.ReadAsync(_abort.Token).ConfigureAwait(false);
+                var buffer = result.Buffer;
+                var stop = false;
+                while (WebSocketProtocol.TryReadHeader(buffer, out var header))
+                {
+                    if (!header.Masked || header.Rsv)
+                    {
+                        Close(WebSocketProtocol.CloseProtocolError);
+                        stop = true;
+                        break;
+                    }
+                    var isControl = (byte)header.Opcode >= 0x8;
+                    if (isControl)
+                    {
+                        if (!header.Fin || header.PayloadLength > 125 || header.Opcode is not (WebSocketOpcode.Close or WebSocketOpcode.Ping or WebSocketOpcode.Pong))
+                        {
+                            Close(WebSocketProtocol.CloseProtocolError);
+                            stop = true;
+                            break;
+                        }
+                    }
+                    else
+                    {
+                        var continuation = header.Opcode == WebSocketOpcode.Continuation;
+                        if (header.Opcode is not (WebSocketOpcode.Continuation or WebSocketOpcode.Text or WebSocketOpcode.Binary)
+                            || continuation != (message is not null))
+                        {
+                            Close(WebSocketProtocol.CloseProtocolError);
+                            stop = true;
+                            break;
+                        }
+                        if (messageLength + header.PayloadLength > App.MaxMessageSize)
+                        {
+                            Close(WebSocketProtocol.CloseMessageTooBig);
+                            stop = true;
+                            break;
+                        }
+                    }
+                    var frameLength = header.HeaderLength + header.PayloadLength;
+                    if (buffer.Length < frameLength)
+                        break;
+                    var payload = buffer.Slice(header.HeaderLength, header.PayloadLength);
+                    var length = (int)header.PayloadLength;
+
+                    if (isControl)
+                    {
+                        var controlPayload = control.AsSpan(0, length);
+                        payload.CopyTo(controlPayload);
+                        WebSocketProtocol.Unmask(controlPayload, header.Mask, 0);
+                        buffer = buffer.Slice(frameLength);
+                        if (!HandleControl(header.Opcode, controlPayload))
+                        {
+                            stop = true;
+                            break;
+                        }
+                        continue;
+                    }
+
+                    if (message is null)
+                    {
+                        message = ArrayPool<byte>.Shared.Rent(Math.Max(256, Math.Min(App.MaxMessageSize, length)));
+                        messageLength = 0;
+                        messageOpcode = header.Opcode;
+                    }
+                    if (message.Length < messageLength + length)
+                    {
+                        var larger = ArrayPool<byte>.Shared.Rent(Math.Min(App.MaxMessageSize, Math.Max(message.Length * 2, messageLength + length)));
+                        message.AsSpan(0, messageLength).CopyTo(larger);
+                        ArrayPool<byte>.Shared.Return(message);
+                        message = larger;
+                    }
+                    var target = message.AsSpan(messageLength, length);
+                    payload.CopyTo(target);
+                    WebSocketProtocol.Unmask(target, header.Mask, 0);
+                    messageLength += length;
+                    buffer = buffer.Slice(frameLength);
+
+                    if (header.Fin)
+                    {
+                        var complete = message.AsSpan(0, messageLength);
+                        if (messageOpcode == WebSocketOpcode.Text && !Utf8.IsValid(complete))
+                        {
+                            Close(WebSocketProtocol.CloseInvalidPayload);
+                            stop = true;
+                            break;
+                        }
+                        Touch();
+                        await _server.HandleMessageAsync(this, message.AsMemory(0, messageLength)).ConfigureAwait(false);
+                        ArrayPool<byte>.Shared.Return(message);
+                        message = null;
+                        messageLength = 0;
+                    }
+                }
+                reader.AdvanceTo(buffer.Start, buffer.End);
+                if (stop || result.IsCompleted)
+                    break;
+            }
+        }
+        finally
+        {
+            if (message is not null)
+                ArrayPool<byte>.Shared.Return(message);
+            await reader.CompleteAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Handles a control frame. False when the connection should stop reading.</summary>
+    private bool HandleControl(WebSocketOpcode opcode, ReadOnlySpan<byte> payload)
+    {
+        UsesControlFrames = true;
+        switch (opcode)
+        {
+            case WebSocketOpcode.Ping:
+                Touch();
+                Send(WebSocketProtocol.BuildFrame(WebSocketOpcode.Pong, payload));
+                return true;
+            case WebSocketOpcode.Pong:
+                Touch();
+                return true;
+            default:
+            {
+                // Close: answer with the client's code (unless we started the close), then stop reading.
+                var code = WebSocketProtocol.ReadCloseCode(payload);
+                if (payload.Length == 1 || (payload.Length >= 2 && !WebSocketProtocol.IsValidCloseCode(code)) || (payload.Length > 2 && !Utf8.IsValid(payload[2..])))
+                    Close(WebSocketProtocol.CloseProtocolError);
+                else
+                    Close(payload.Length >= 2 ? code : WebSocketProtocol.CloseNormal);
+                return false;
+            }
+        }
+    }
+
+    /// <summary>Sends a websocket ping frame (Reverb's <c>control()</c>).</summary>
+    public void SendPingFrame() => Send(WebSocketProtocol.BuildFrame(WebSocketOpcode.Ping, []));
+}

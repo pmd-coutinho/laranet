@@ -1,0 +1,24 @@
+# Verification 1 findings: each fix reverted on its own (scratch edit, restored afterwards); its test must fail.
+== MIN9 without its fix:
+Failed LaraNet.Tests.Broadcasting.ReviewFixesV1M12Tests.V1_MIN9_a_retried_leave_spares_the_socket_that_subscribed_again_while_it_ran(kind: "postgres") [1 s]
+  Failed LaraNet.Tests.Broadcasting.ReviewFixesV1M12Tests.V1_MIN9_a_retried_leave_spares_the_socket_that_subscribed_again_while_it_ran(kind: "redis") [468 ms]
+  Failed LaraNet.Tests.Broadcasting.ReviewFixesV1M12Tests.V1_MIN9_a_retried_leave_spares_the_socket_that_subscribed_again_while_it_ran(kind: "local") [353 ms]
+Failed!  - Failed:     3, Passed:     0, Skipped:     0, Total:     3, Duration: 2 s - LaraNet.Tests.dll (net10.0)
+== MIN10 without its fix:
+Failed LaraNet.Tests.Broadcasting.ReviewFixesV1M12Tests.V1_MIN10_a_retried_member_removed_is_dropped_once_the_user_has_joined_again [122 ms]
+Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 144 ms - LaraNet.Tests.dll (net10.0)
+== NIT3 without its fix:
+Failed LaraNet.Tests.Broadcasting.ReviewFixesV1M12Tests.V1_NIT3_the_postgres_reaper_of_two_nodes_and_a_restore_do_not_deadlock [1 s]
+Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 1 s - LaraNet.Tests.dll (net10.0)
+== NIT4 without its fix:
+Failed LaraNet.Tests.Broadcasting.ReviewFixesV1M12Tests.V1_NIT4_a_socket_that_leaves_during_a_restore_is_not_announced_twice(kind: "redis") [556 ms]
+  Failed LaraNet.Tests.Broadcasting.ReviewFixesV1M12Tests.V1_NIT4_a_socket_that_leaves_during_a_restore_is_not_announced_twice(kind: "postgres") [1 s]
+Failed!  - Failed:     2, Passed:     0, Skipped:     0, Total:     2, Duration: 1 s - LaraNet.Tests.dll (net10.0)
+== NIT5 without its fix:
+Failed LaraNet.Tests.Broadcasting.ReviewFixesV1M12Tests.V1_NIT5_the_public_AuthorizeAsync_denies_an_empty_record_as_the_endpoint_does [12 ms]
+Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 20 ms - LaraNet.Tests.dll (net10.0)
+== NIT3, the failure message: Npgsql.PostgresException : 40P01: deadlock detected
+
+# V1-MIN-11 negative control: the live node's TTL always expired (what a lapse past 15 s did once):
+  Failed LaraNet.Tests.Broadcasting.ReviewFixesM12Tests.MIN4_the_reaper_and_a_concurrent_leave_or_join_announce_a_change_exactly_once(kind: "postgres") [15 s]
+Failed!  - Failed:     1, Passed:     1, Skipped:     0, Total:     2, Duration: 15 s - LaraNet.Tests.dll (net10.0)

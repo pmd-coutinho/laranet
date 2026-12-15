@@ -108,6 +108,10 @@ npm run typecheck    # vue-tsc against the generated resources/js/types/inertia.
 
 For server-side rendering, run `node bootstrap/ssr/app.js` (port 13714) and start the app with `LARANET_INERTIA_SSR=1`. A .NET build regenerates `resources/js/types/inertia.generated.d.ts` from the page models. `scripts/run-m11-browser.sh` runs the Playwright suite in `tests/browser-m11` with and without SSR. The Laravel differential test is in [`conformance/`](conformance) (see the [M11 decision](docs/decisions/2026-12-15-m11-inertia.md)).
 
+### Broadcasting and live props (M12)
+
+The app runs a Reverb-compatible websocket server in its own process, on its own port. Echo in the Vue pages connects to it with the key `laranet-key` (`REVERB_APP_ID`, `REVERB_APP_KEY` and `REVERB_APP_SECRET` override the app; without a secret each process makes its own). `/inertia/live` lists the newest posts as an Inertia live prop: publishing a post sends the new list in the `PostPublished` event, so open pages change without a request. A signed-in author also sees their drafts there; saving a draft makes those pages reload them. The page shows who else is reading through the `posts.live` presence channel. The draft editor's `post` prop is live too: a save in another tab offers to load the saved version. The channel rules are in [`App/Broadcasting`](src/PoC.App/App/Broadcasting/LiveBroadcasting.cs). Only the Inertia publish and save actions broadcast; the JSON API does not. `scripts/run-m12-browser.sh` runs the two-browser Playwright suite in `tests/browser-m12`, and [`conformance/broadcast`](conformance/broadcast/README.md) holds the Reverb differential (see the [M12 decision](docs/decisions/2026-12-15-m12-broadcasting.md)).
+
 ## Validating draft requests
 
 A typed `[FromBody]` parameter can implement `IFormRequest`. Its `Validate()` method returns field names and message arrays, or `null` on success. In the [draft endpoint](src/PoC.App/App/Http/Controllers/PostController.cs), the body comes first so the generated dispatcher validates it before resolving the controller and post store. Both hosts use the [same rules](src/PoC.Data/Contracts.cs).

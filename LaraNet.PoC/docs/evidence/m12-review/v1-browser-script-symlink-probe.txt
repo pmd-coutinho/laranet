@@ -1,0 +1,4 @@
+# B: scripts/run-m12-browser.sh in a throwaway tree whose src/PoC.App/node_modules links to a folder with a marker file
+guarded: marker in the linked folder after the run: kept
+   <scratch>/nmprobe/tree/src/PoC.App/node_modules is a symlink: not running npm ci (it would empty the linked folder); using it as it is
+unguarded: marker in the linked folder after the run: DELETED

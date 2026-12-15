@@ -104,7 +104,7 @@ internal sealed class PropsResolver
                 }
             }
 
-            CollectMetadata(prop, path, value);
+            CollectMetadata(prop, path, value, parentWasResolved);
 
             if (value is InertiaProps nested)
             {
@@ -143,6 +143,10 @@ internal sealed class PropsResolver
     {
         if (value is not InertiaProp prop)
             return false;
+
+        // Excluding a prop from the initial response never removes its live listeners.
+        if (prop.IsLive)
+            CollectLiveMetadata(path, prop, parentWasResolved: false);
 
         if (prop.IgnoresFirstLoad)
             return ExcludeIgnoredProp(prop, path);
@@ -232,10 +236,12 @@ internal sealed class PropsResolver
         return props;
     }
 
-    private void CollectMetadata(object? value, string path, object? resolved)
+    private void CollectMetadata(object? value, string path, object? resolved, bool parentWasResolved)
     {
         if (value is not InertiaProp prop)
             return;
+        if (prop.IsLive)
+            CollectLiveMetadata(path, prop, parentWasResolved);
         if (prop.IsMergeable && prop.MergeEnabled)
             CollectMergeableMetadata(path, prop);
         if (prop.Kind == InertiaPropKind.Scroll)
@@ -292,6 +298,41 @@ internal sealed class PropsResolver
         if (_isPartial && !IsIncludedInPartialMetadata(path))
             return;
         Metadata.SetOnce(prop.OnceKey ?? path, path, prop.ExpiresAt(_options.Time));
+    }
+
+    /// <summary>
+    /// <c>collectLiveMetadata</c>: on every response, so a partial reload refreshes the listeners of the props it
+    /// reloads; props that bypass the partial filter (always props, children of resolved values) always do.
+    /// </summary>
+    private void CollectLiveMetadata(string path, InertiaProp prop, bool parentWasResolved)
+    {
+        if (_isPartial && !BypassesPartialFiltering(prop, parentWasResolved) && !IsIncludedInPartialMetadata(path))
+            return;
+        Metadata.SetLive(path, InertiaLive.Listeners(prop), prop.LiveThrottle);
+    }
+
+    /// <summary>
+    /// <c>resolveBroadcastProps</c>: every prop resolves regardless of its kind; nested sets are walked; a rescued
+    /// prop is left out rather than broadcasting null over what the client has. Dot keys stay flat.
+    /// </summary>
+    public async ValueTask<ResolvedProps> ResolveBroadcastPropsAsync(InertiaProps props, CancellationToken cancellationToken, string prefix = "")
+    {
+        var result = new ResolvedProps();
+        foreach (var (key, original) in props.Items.ToArray())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var path = prefix.Length == 0 ? key : prefix + "." + key;
+            var (value, rescued) = await ResolveValueAsync(original, path).ConfigureAwait(false);
+            if (!rescued && !ReferenceEquals(value, original) && value is InertiaProp { IsPropType: true } returned)
+                (value, rescued) = await ResolveValueAsync(returned, path).ConfigureAwait(false);
+            if (rescued)
+                continue;
+            if (value is InertiaProps nested)
+                result.Set(key, await ResolveBroadcastPropsAsync(nested, cancellationToken, path).ConfigureAwait(false));
+            else
+                result.Set(key, value as ResolvedLeaf ?? new ResolvedLeaf(value, typeof(object)));
+        }
+        return result;
     }
 
     private bool IsIncludedInPartialMetadata(string path)

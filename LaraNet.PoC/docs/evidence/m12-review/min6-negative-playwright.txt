@@ -1,0 +1,17 @@
+# MIN-6 negative control: line 233 of InertiaControllers.cs without .ToOthers(request), MODES=csr scripts/run-m12-browser.sh -g "editor of a draft"
+> build
+> vite build && vite build --ssr
+public/build/assets/Error-KXPBCafZ.js        0.52 kB │ gzip:   0.34 kB
+bootstrap/ssr/assets/Error--Gy9FbjL.js       1.79 kB │ gzip: 0.79 kB │ map:  1.28 kB
+    0 Error(s)
+npm notice New major version of npm available! 10.9.3 -> 12.2.3
+  ✘  1 [chromium] › specs/live.spec.ts:125:1 › the editor of a draft sees a save made in another tab and can load it (1.8s)
+    Error: the saving tab must not reload the post it just saved
+    expect(received).not.toContain(expected) // indexOf
+      150 |   expect((await put).headers()['x-socket-id']).toMatch(/^\d+\.\d+$/);
+    > 152 |   expect(secondReloads, 'the saving tab must not reload the post it just saved').not.toContain('post');
+      153 |   await expect(second.locator('.changed')).toHaveCount(0);
+      154 |   await expect(first.getByLabel('Body')).toHaveValue('Typed in the first tab, not saved.');
+    Error Context: test-results/csr/live-the-editor-of-a-draft-e2c58-another-tab-and-can-load-it-chromium/error-context.md
+  1 failed
+npm notice New major version of npm available! 10.9.3 -> 12.2.3

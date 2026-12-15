@@ -1,3 +1,5 @@
+using LaraNet.Core.Broadcasting;
+using LaraNet.Core.Broadcasting.Server;
 using LaraNet.Core.Localization;
 using LaraNet.Core.Http;
 using LaraNet.Core.Routing;
@@ -64,6 +66,13 @@ public sealed class WebRoutes : IRouteDefinition
             inertia.Get("/inertia/posts/{post}/edit", GeneratedDispatchers.InertiaPostController_Edit).Name("inertia.posts.edit");
             inertia.Put("/inertia/posts/{post}", GeneratedDispatchers.InertiaPostController_Update).Name("inertia.posts.update");
             inertia.Post("/inertia/posts/{post}/publish", GeneratedDispatchers.InertiaPostController_Publish).Name("inertia.posts.publish");
+            // M12: the live page (Inertia live props over the websocket server).
+            inertia.Get("/inertia/live", GeneratedDispatchers.InertiaLiveController_Index).Name("inertia.live");
         });
+
+        // M12: the websocket server (/app/{key} and Reverb's /apps HTTP API) outside the web group, and
+        // /broadcasting/auth inside it (session user and CSRF), as Laravel's Broadcast::routes().
+        router.MapBroadcastServer();
+        router.MapBroadcastingAuth();
     }
 }

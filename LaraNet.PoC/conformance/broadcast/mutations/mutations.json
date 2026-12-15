@@ -1,0 +1,72 @@
+[
+  {
+    "id": "M1",
+    "what": "the 4009 \"not a member\" client-event error becomes 4008",
+    "file": "src/LaraNet.Core/Broadcasting/Server/BroadcastServer.cs",
+    "from": "ErrorMessage(4009, \"The client is not a member of the specified channel.\")",
+    "to": "ErrorMessage(4008, \"The client is not a member of the specified channel.\")",
+    "scenarios": [
+      "clientEvents"
+    ]
+  },
+  {
+    "id": "M2",
+    "what": "POST /events answers 202 instead of 200",
+    "file": "src/LaraNet.Core/Broadcasting/Server/BroadcastServer.Http.cs",
+    "from": "        await WriteJsonAsync(context, 200, new PhpArray { ForceObject = true }).ConfigureAwait(false);\n    }\n\n    private async Task BatchEventsAsync",
+    "to": "        await WriteJsonAsync(context, 202, new PhpArray { ForceObject = true }).ConfigureAwait(false);\n    }\n\n    private async Task BatchEventsAsync",
+    "scenarios": [
+      "publicChannel"
+    ]
+  },
+  {
+    "id": "M3",
+    "what": "private and presence channel signatures are never checked",
+    "file": "src/LaraNet.Core/Broadcasting/Server/BroadcastServer.cs",
+    "from": "if (!CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(expected), Encoding.UTF8.GetBytes(given)))\n            throw new PusherErrorException(4009, \"Connection is unauthorized\");",
+    "to": "if (connection is null && !CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(expected), Encoding.UTF8.GetBytes(given)))\n            throw new PusherErrorException(4009, \"Connection is unauthorized\");",
+    "scenarios": [
+      "privateChannel"
+    ]
+  },
+  {
+    "id": "M4",
+    "what": "POST /events ignores socket_id (toOthers)",
+    "file": "src/LaraNet.Core/Broadcasting/Server/BroadcastServer.Http.cs",
+    "from": "var socketId = payload[\"socket_id\"] as string;",
+    "to": "string? socketId = null;",
+    "scenarios": [
+      "publicChannel"
+    ]
+  },
+  {
+    "id": "M5",
+    "what": "the HTTP API signs with the client's body_md5 instead of hashing the body it received",
+    "file": "src/LaraNet.Core/Broadcasting/Server/BroadcastServer.Http.cs",
+    "from": "parameters.Add(new(\"body_md5\", BroadcastSignatures.Md5Hex(body)));",
+    "to": "parameters.Add(new(\"body_md5\", query.GetValueOrDefault(\"body_md5\") ?? string.Empty));",
+    "scenarios": [
+      "httpApi"
+    ]
+  },
+  {
+    "id": "M6",
+    "what": "member_removed is never broadcast",
+    "file": "src/LaraNet.Core/Broadcasting/Server/BroadcastServer.Resilience.cs",
+    "from": "        if (!announce || userKey.Length == 0 || !gone)\n            return;",
+    "to": "        if (!announce || userKey.Length >= 0 || !gone)\n            return;",
+    "scenarios": [
+      "presence"
+    ]
+  },
+  {
+    "id": "M7",
+    "what": "the HTTP API has no timestamp window",
+    "file": "src/LaraNet.Core/Broadcasting/Server/BroadcastServer.Http.cs",
+    "from": "|| Math.Abs(NowSeconds - timestamp) > SignatureTolerance)",
+    "to": "|| timestamp < 0)",
+    "scenarios": [
+      "httpApi"
+    ]
+  }
+]

@@ -85,12 +85,24 @@ public sealed partial class PostsCreatePage
 [InertiaPage("Posts/Edit")]
 public sealed partial class PostsEditPage
 {
-    public required EditableDraft Post { get; init; }
+    /// <summary>M12: a live prop, reloaded when the author saves the draft elsewhere (<c>DraftSaved</c>).</summary>
+    public required InertiaProp<EditableDraft> Post { get; init; }
 
     public required bool CanPublish { get; init; }
 }
 
 public sealed record EditableDraft(string Slug, string Title, string Body);
+
+/// <summary>M12: the live page (see <c>InertiaLiveController</c>).</summary>
+[InertiaPage("Posts/Live")]
+public sealed partial class PostsLivePage
+{
+    /// <summary>The five newest published posts; replaced when a <c>PostPublished</c> broadcast arrives.</summary>
+    public required InertiaProp<IReadOnlyList<PublishedPostRow>> Latest { get; init; }
+
+    /// <summary>The signed-in author's drafts (null for a guest); reloaded on <c>DraftSaved</c>.</summary>
+    public required DeferProp<IReadOnlyList<DraftRow>?> Drafts { get; init; }
+}
 
 [InertiaPage("Uploads/Create")]
 public sealed partial class UploadsCreatePage
@@ -120,6 +132,7 @@ public sealed partial class ErrorPageProps
 [JsonSerializable(typeof(ScrollPage<PublishedPostRow>))]
 [JsonSerializable(typeof(IReadOnlyList<DraftRow>))]
 [JsonSerializable(typeof(IReadOnlyList<AuthorRow>))]
+[JsonSerializable(typeof(IReadOnlyList<PublishedPostRow>))]
 [JsonSerializable(typeof(PostStats))]
 [JsonSerializable(typeof(EditableDraft))]
 [JsonSerializable(typeof(UploadedFilePage))]

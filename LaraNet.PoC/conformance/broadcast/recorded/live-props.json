@@ -1,0 +1,366 @@
+{
+    "full": {
+        "component": "Live",
+        "props": {
+            "posts": [
+                1,
+                2
+            ],
+            "post": {
+                "id": 1
+            },
+            "once": 5,
+            "multi": 6,
+            "evented": 7,
+            "plain": 8
+        },
+        "deferredProps": {
+            "default": [
+                "stats"
+            ]
+        },
+        "onceProps": {
+            "once": {
+                "prop": "once",
+                "expiresAt": null
+            }
+        },
+        "liveProps": {
+            "posts": {
+                "listeners": [
+                    {
+                        "channel": {
+                            "name": "posts",
+                            "type": "public"
+                        },
+                        "events": [
+                            "PostPublished"
+                        ]
+                    }
+                ]
+            },
+            "post": {
+                "listeners": [
+                    {
+                        "channel": {
+                            "name": "posts.1",
+                            "type": "private"
+                        },
+                        "events": [
+                            "PostUpdated",
+                            "PostDeleted"
+                        ]
+                    }
+                ],
+                "throttle": 500
+            },
+            "stats": {
+                "listeners": [
+                    {
+                        "channel": {
+                            "name": "room",
+                            "type": "presence"
+                        },
+                        "events": [
+                            "StatsChanged"
+                        ]
+                    }
+                ]
+            },
+            "opt": {
+                "listeners": [
+                    {
+                        "channel": {
+                            "name": "vault",
+                            "type": "encrypted-private"
+                        },
+                        "events": [
+                            "OptChanged"
+                        ]
+                    },
+                    {
+                        "channel": {
+                            "name": "public-x",
+                            "type": "public"
+                        },
+                        "events": [
+                            "OptChanged"
+                        ]
+                    }
+                ]
+            },
+            "once": {
+                "listeners": [
+                    {
+                        "channel": {
+                            "name": "private-raw",
+                            "type": "public"
+                        },
+                        "events": [
+                            "OnceChanged"
+                        ]
+                    }
+                ]
+            },
+            "multi": {
+                "listeners": [
+                    {
+                        "channel": {
+                            "name": "c1",
+                            "type": "public"
+                        },
+                        "events": [
+                            "A",
+                            "B"
+                        ]
+                    },
+                    {
+                        "channel": {
+                            "name": "c2",
+                            "type": "public"
+                        },
+                        "events": [
+                            "A",
+                            "C"
+                        ]
+                    },
+                    {
+                        "channel": {
+                            "name": "c1",
+                            "type": "private"
+                        },
+                        "events": [
+                            "C"
+                        ]
+                    }
+                ]
+            },
+            "evented": {
+                "listeners": [
+                    {
+                        "channel": {
+                            "name": "orders.1",
+                            "type": "private"
+                        },
+                        "events": [
+                            "order.shipped"
+                        ]
+                    },
+                    {
+                        "channel": {
+                            "name": "orders",
+                            "type": "public"
+                        },
+                        "events": [
+                            "order.shipped"
+                        ]
+                    }
+                ]
+            }
+        }
+    },
+    "partialPosts": {
+        "component": "Live",
+        "props": {
+            "posts": [
+                1,
+                2
+            ],
+            "post": {
+                "id": 1
+            }
+        },
+        "liveProps": {
+            "posts": {
+                "listeners": [
+                    {
+                        "channel": {
+                            "name": "posts",
+                            "type": "public"
+                        },
+                        "events": [
+                            "PostPublished"
+                        ]
+                    }
+                ]
+            },
+            "post": {
+                "listeners": [
+                    {
+                        "channel": {
+                            "name": "posts.1",
+                            "type": "private"
+                        },
+                        "events": [
+                            "PostUpdated",
+                            "PostDeleted"
+                        ]
+                    }
+                ],
+                "throttle": 500
+            }
+        }
+    },
+    "partialExceptPosts": {
+        "component": "Live",
+        "props": {
+            "post": {
+                "id": 1
+            },
+            "stats": 3,
+            "opt": 4,
+            "once": 5,
+            "multi": 6,
+            "evented": 7,
+            "plain": 8
+        },
+        "onceProps": {
+            "once": {
+                "prop": "once",
+                "expiresAt": null
+            }
+        },
+        "liveProps": {
+            "post": {
+                "listeners": [
+                    {
+                        "channel": {
+                            "name": "posts.1",
+                            "type": "private"
+                        },
+                        "events": [
+                            "PostUpdated",
+                            "PostDeleted"
+                        ]
+                    }
+                ],
+                "throttle": 500
+            },
+            "stats": {
+                "listeners": [
+                    {
+                        "channel": {
+                            "name": "room",
+                            "type": "presence"
+                        },
+                        "events": [
+                            "StatsChanged"
+                        ]
+                    }
+                ]
+            },
+            "opt": {
+                "listeners": [
+                    {
+                        "channel": {
+                            "name": "vault",
+                            "type": "encrypted-private"
+                        },
+                        "events": [
+                            "OptChanged"
+                        ]
+                    },
+                    {
+                        "channel": {
+                            "name": "public-x",
+                            "type": "public"
+                        },
+                        "events": [
+                            "OptChanged"
+                        ]
+                    }
+                ]
+            },
+            "once": {
+                "listeners": [
+                    {
+                        "channel": {
+                            "name": "private-raw",
+                            "type": "public"
+                        },
+                        "events": [
+                            "OnceChanged"
+                        ]
+                    }
+                ]
+            },
+            "multi": {
+                "listeners": [
+                    {
+                        "channel": {
+                            "name": "c1",
+                            "type": "public"
+                        },
+                        "events": [
+                            "A",
+                            "B"
+                        ]
+                    },
+                    {
+                        "channel": {
+                            "name": "c2",
+                            "type": "public"
+                        },
+                        "events": [
+                            "A",
+                            "C"
+                        ]
+                    },
+                    {
+                        "channel": {
+                            "name": "c1",
+                            "type": "private"
+                        },
+                        "events": [
+                            "C"
+                        ]
+                    }
+                ]
+            },
+            "evented": {
+                "listeners": [
+                    {
+                        "channel": {
+                            "name": "orders.1",
+                            "type": "private"
+                        },
+                        "events": [
+                            "order.shipped"
+                        ]
+                    },
+                    {
+                        "channel": {
+                            "name": "orders",
+                            "type": "public"
+                        },
+                        "events": [
+                            "order.shipped"
+                        ]
+                    }
+                ]
+            }
+        }
+    },
+    "broadcastProps": {
+        "__inertia": {
+            "props": {
+                "posts": [
+                    1,
+                    2
+                ],
+                "a.b": 2,
+                "nested": {
+                    "x": "y"
+                },
+                "deferred": 9,
+                "live": 10
+            }
+        }
+    },
+    "errors": {
+        "merge then live": "Call to undefined method Inertia\\MergeProp::live()",
+        "live then merge": "Live updates are not supported on merge properties.",
+        "no event": "A live property must listen for at least one event. Pass the event to the [on] argument.",
+        "string event without channel": "Unable to resolve the channels for the [X] event because it was given as a string. Pass the [channel] argument, or pass an event instance to the [on] argument."
+    }
+}

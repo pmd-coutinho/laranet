@@ -16,7 +16,7 @@ namespace LaraNet.Core.Inertia;
 /// [Get("/posts")]
 /// public ValueTask&lt;Response&gt; Index(Request request) => Inertia.Render(request, new PostsIndexPage { ... });
 /// </code></example>
-public static class Inertia
+public static partial class Inertia
 {
     // ---------------------------------------------------------------- rendering
 
