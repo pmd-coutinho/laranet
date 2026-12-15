@@ -47,6 +47,8 @@ public sealed class WebRoutes : IRouteDefinition
         router.Web().Middleware<SetLocale>().Middleware<AppInertiaMiddleware>().Group(inertia =>
         {
             inertia.Get("/inertia", GeneratedDispatchers.InertiaHomeController_Index).Name("inertia.home");
+            inertia.Post("/inertia/locale", GeneratedDispatchers.InertiaLocaleController_Update).Name("inertia.locale.update");
+            inertia.Get("/inertia/translations/{locale}", GeneratedDispatchers.InertiaLocaleController_Lines).Name("inertia.translations");
             inertia.Get("/inertia/login", GeneratedDispatchers.InertiaSessionController_Create).Name("inertia.login");
             inertia.Post("/inertia/login", GeneratedDispatchers.InertiaSessionController_Store).Name("inertia.login.store");
             inertia.Post("/inertia/logout", GeneratedDispatchers.InertiaSessionController_Destroy).Name("inertia.logout");

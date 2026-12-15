@@ -955,3 +955,22 @@ public sealed record LoginRequest(string Email, string Password) : ILocalizedFor
 ```
 
 The locale lives on the request, never in static state, so concurrent requests in different locales do not affect each other. The [parity table](../../docs/localization/parity.md) lists every difference from Laravel; the publishing app (`src/PoC.App/lang/`) is translated into Portuguese.
+
+**Inertia pages** read the lines with [`laravel-vue-i18n`](https://github.com/xiCO2k/laravel-vue-i18n). Share the request's locale and a group of lines; the prop is sent once per locale and version of the lines (a hash, so a deploy that changes a line sends it again), and the client keeps it across visits:
+
+```csharp
+[InertiaSharedProps]
+public sealed partial class AppSharedProps
+{
+    public required string Locale { get; init; }
+
+    [ShareTranslations("messages")]                     // also generates TranslationGroups and a TypeScript TranslationKey union
+    public required InertiaProp<InertiaTranslations> Translations { get; init; }
+}
+
+// HandleInertiaRequests.Share
+Locale = request.CurrentLocale(),
+Translations = InertiaTranslations.Share(request, AppSharedProps.TranslationGroups),
+```
+
+On the client, install the package with the page's lines in `createInertiaApp({ withApp })`, and call `trans('messages.posts.title')` or `transChoice('messages.posts.count', n)`. The publishing app's `resources/js/i18n/` shows the setup: it types the keys, so a key with no line fails `vue-tsc`, and it installs the server's plural and placeholder rules in the package (`laravel.ts`), so the client writes what `request.Trans` and `request.TransChoice` write. `GET /inertia/translations/{locale}` (`InertiaTranslations.Respond`) serves the lines of a supported locale for `loadLanguageAsync`.

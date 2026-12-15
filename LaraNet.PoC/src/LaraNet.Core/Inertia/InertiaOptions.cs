@@ -126,4 +126,5 @@ public sealed class InertiaSsrOptions
 [JsonSerializable(typeof(System.Text.Json.Nodes.JsonNode))]
 [JsonSerializable(typeof(System.Text.Json.Nodes.JsonObject))]
 [JsonSerializable(typeof(JsonElement))]
+[JsonSerializable(typeof(InertiaTranslations))]
 internal sealed partial class InertiaJsonContext : JsonSerializerContext;

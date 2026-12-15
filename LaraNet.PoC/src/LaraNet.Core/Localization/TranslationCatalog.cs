@@ -51,6 +51,21 @@ public sealed class TranslationCatalog
         return false;
     }
 
+    /// <summary>
+    /// The lines (not groups) of one locale whose key starts with <paramref name="prefix"/> (<c>messages.</c>), as
+    /// <see cref="TryGetGroupValue"/> finds them: the lines an Inertia page can look up (M14).
+    /// </summary>
+    public IEnumerable<KeyValuePair<string, string>> GroupLines(string locale, string prefix)
+    {
+        if (!_locales.TryGetValue(locale, out var lines))
+            yield break;
+        foreach (var (key, value) in lines.Flat)
+        {
+            if (value is string line && key.StartsWith(prefix, StringComparison.Ordinal))
+                yield return new KeyValuePair<string, string>(key, line);
+        }
+    }
+
     /// <summary>The JSON keys of a locale, for reports and tests.</summary>
     public IEnumerable<string> JsonKeys(string locale)
         => _locales.TryGetValue(locale, out var lines) ? lines.Json.Keys : [];

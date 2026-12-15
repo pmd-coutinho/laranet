@@ -74,5 +74,16 @@
   },
   "errors": {
     "home": "Início"
+  },
+  "inertia": {
+    "intro": "Uma pequena aplicação de publicação em :framework, com páginas Vue através do Inertia. Entre como qualquer autor de exemplo (por exemplo :email) com a palavra-passe de exemplo.",
+    "browse": "Ver as publicações",
+    "password_hint": "A palavra-passe de exemplo é :password.",
+    "stats": ":published publicadas, :drafts rascunhos, de :authors autores",
+    "checked": "verificado",
+    "loading_posts": "A carregar mais publicações…",
+    "loading_drafts": "A carregar os seus rascunhos…",
+    "checking": "A verificar…",
+    "max_upload": "Ficheiros até :size MB."
   }
 }

@@ -60,7 +60,8 @@ public sealed class FakeSsrServer : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        _listener.Stop();
+        // Close alone: Stop then Close makes the managed HttpListener look the endpoint up again while it removes
+        // the prefixes, which binds the port anew and can fail with "address already in use" under a full-suite run.
         _listener.Close();
         try { await _loop; } catch (Exception) { }
     }
@@ -97,7 +98,7 @@ public sealed class InertiaSsrM11Tests
     [Fact]
     public async Task FirstVisit_UsesTheRenderedHeadAndBody()
     {
-        await using var ssr = new FakeSsrServer(19131);
+        await using var ssr = new FakeSsrServer(19133);
         var html = await WithHostAsync(19120, o => o.Ssr.Url = ssr.Url, async browser =>
         {
             using var response = await browser.GetAsync("/m11/basic");
@@ -117,7 +118,7 @@ public sealed class InertiaSsrM11Tests
     [Fact]
     public async Task InertiaVisits_DoNotCallTheServer()
     {
-        await using var ssr = new FakeSsrServer(19132);
+        await using var ssr = new FakeSsrServer(19135);
         await WithHostAsync(19121, o => o.Ssr.Url = ssr.Url, async browser =>
         {
             using var response = await browser.GetAsync("/m11/basic", m =>

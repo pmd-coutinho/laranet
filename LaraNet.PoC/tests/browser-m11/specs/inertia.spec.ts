@@ -178,8 +178,10 @@ test('polling reloads only the stats; a revisit skips once props; prefetch on ho
   const revisit = page.waitForResponse((r) => isPostsVisit(r.request()));
   await page.locator('nav').getByRole('link', { name: 'Posts', exact: true }).click();
   const response = await revisit;
-  expect(response.request().headers()['x-inertia-except-once-props']).toBe('authors');
+  // M14: the shared lines are a once prop too (one key per locale and version of the lines), so the client lists both.
+  expect(response.request().headers()['x-inertia-except-once-props']).toMatch(/^laranet\.translations\.en\.[0-9a-f]{16},authors$/);
   const json = await response.json() as { props: Record<string, unknown>; onceProps?: Record<string, unknown> };
+  expect(json.props).not.toHaveProperty('translations');
   expect(json.props).not.toHaveProperty('authors');
   expect(json.onceProps).toHaveProperty('authors');
   await expect(page.locator('.stats')).toContainText('by 5 authors');

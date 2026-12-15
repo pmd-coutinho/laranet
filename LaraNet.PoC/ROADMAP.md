@@ -56,7 +56,7 @@ The [M7 pilot decision](docs/decisions/2026-12-14-m7-pilot.md) compared raw Kest
 | M11 · Inertia v3 | Can LaraNet pass the full Inertia v3 protocol with Vue? | Implemented, benchmarks pending ([decision](docs/decisions/2026-12-15-m11-inertia.md)) |
 | M12 · Broadcasting and live props | Can LaraNet broadcast like Laravel (Reverb protocol, Echo clients) and push Inertia live props? | Planned, starts when M11 lands ([plan](#m12--broadcasting-and-inertia-live-props)) |
 | M13 · Caching | Can LaraNet match Laravel's cache API, stores, locks and rate limiting? | Implemented, benchmarks pending ([decision](docs/decisions/2026-12-15-m13-cache.md), [parity table](docs/cache/parity.md)) |
-| M14 · Localization | Can LaraNet match Laravel's translations, pluralization and locale formatting? | Implemented except Inertia sharing (waits for M11), benchmarks pending ([decision](docs/decisions/2026-12-15-m14-localization.md), [parity table](docs/localization/parity.md)) |
+| M14 · Localization | Can LaraNet match Laravel's translations, pluralization and locale formatting? | Implemented, benchmarks pending ([decision](docs/decisions/2026-12-15-m14-localization.md), [parity table](docs/localization/parity.md)) |
 
 Update each status with a link to a [decision record](#decision-record) when the evidence is in. M3 is optional. M4 onward can use plain EF Core even if the data API experiment stops.
 
@@ -406,7 +406,7 @@ Translate apps the way [Laravel](https://laravel.com/docs/12.x/localization) doe
 - [x] **Formatting.**
   - Laravel's `Number` helpers (`format`, `currency`, `percentage`, `fileSize`, `forHumans`, `spell` where .NET allows) use the current locale.
   - Dates get a `translatedFormat` and `diffForHumans` equivalent.
-- [ ] **Inertia.** Share the current locale and its translations with Vue pages, in the style of `laravel-vue-i18n`. This item waits for M11.
+- [x] **Inertia.** Share the current locale and its translations with Vue pages, in the style of `laravel-vue-i18n`. This item waits for M11.
 - [x] **Publishing app.** Translate every page and validation message into a second locale. A browser contract test switches locale and checks the pages, errors and formatted numbers and dates.
 - [ ] **Benchmarks.** Compare a translated page with the same page untranslated, and LaraNet's lookup with ASP.NET Core `IStringLocalizer` over `.resx`.
 

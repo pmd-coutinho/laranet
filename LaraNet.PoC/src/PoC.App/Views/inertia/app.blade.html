@@ -1,12 +1,13 @@
 {{-- M11: the Inertia root view of the Vue pages under /inertia. A first visit renders the page here (@inertia writes
-     the page JSON and the mount <div>, or the SSR body); later visits are JSON. --}}
+     the page JSON and the mount <div>, or the SSR body); later visits are JSON. M14: the
+     document's language and default title are the request's. --}}
 @model(LaraNet.Core.Inertia.InertiaRootModel)
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ lang.HtmlLang }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title inertia>LaraNet Publishing</title>
+<title inertia>@lang('messages.app.name')</title>
 <link rel="stylesheet" href="/css/app.css">
 @vite('resources/js/app.ts')
 @inertiaHead

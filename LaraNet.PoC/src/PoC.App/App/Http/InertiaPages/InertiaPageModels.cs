@@ -10,11 +10,20 @@ namespace PoC.App.App.Http.InertiaPages;
 // writes their TypeScript types to resources/js/types/inertia.generated.d.ts, which the Vue pages import; renaming a
 // property here makes `vue-tsc` fail on every page that still reads the old name.
 
-/// <summary>The props every page gets: the signed-in author (null for a guest).</summary>
+/// <summary>
+/// The props every page gets: the signed-in author (null for a guest), the request's locale, and (M14) the lines of
+/// the <c>messages</c> group in that locale for <c>laravel-vue-i18n</c>, sent once per locale.
+/// </summary>
 [InertiaSharedProps]
 public sealed partial class AppSharedProps
 {
     public required SharedAuth Auth { get; init; }
+
+    /// <summary>The request's locale (<c>en</c>, <c>pt</c>), as <c>SetLocale</c> chose it.</summary>
+    public required string Locale { get; init; }
+
+    [ShareTranslations("messages")]
+    public required InertiaProp<InertiaTranslations> Translations { get; init; }
 }
 
 public sealed record SharedAuth(SharedUser? User);

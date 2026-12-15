@@ -6,19 +6,27 @@ using System.Text.Json.Serialization;
 using LaraNet.Core.Hosting;
 using LaraNet.Core.Http;
 using LaraNet.Core.Inertia;
+using LaraNet.Core.Localization;
 using LaraNet.Core.Web;
 using LaraNet.Inertia.AotProof;
 using Microsoft.Extensions.DependencyInjection;
 
 // M11: an Inertia app under Native AOT. A typed page with a deferred, a merge and a once prop is served through
 // LaraNet's kernel and Kestrel: the first visit (the Blade root view with the page JSON in its script element), an
-// X-Inertia visit (JSON), a partial reload of the deferred prop, and a revisit that skips the once prop. Exits 0 only
-// when every answer has the expected status, headers and page fields.
+// X-Inertia visit (JSON), a partial reload of the deferred prop, and a revisit that skips the once prop. M14: the
+// shared [ShareTranslations] prop (InertiaTranslations, a once prop keyed by locale and version) in en and pt, and the
+// translations endpoint's JSON. Exits 0 only when every answer has the expected status, headers and page fields.
 var port = FreePort();
 var app = Application.Configure()
     .WithServices(services =>
     {
         services.AddWeb();
+        services.AddTranslator(options =>
+        {
+            options.IncludeFrameworkLines = false;
+            options.AddLines(new Dictionary<string, string> { ["messages.hello"] = "Hello, :name!", ["messages.apples"] = "one apple|:count apples", ["messages.only_en"] = "English only" }, "en");
+            options.AddLines(new Dictionary<string, string> { ["messages.hello"] = "Olá, :name!", ["messages.apples"] = "uma maçã|:count maçãs" }, "pt");
+        });
         services.AddInertia(o =>
         {
             o.JsonTypeInfoResolver = ProofJsonContext.Default;
@@ -26,14 +34,18 @@ var app = Application.Configure()
         });
         services.AddInertiaMiddleware<ProofInertia>();
     })
-    .WithRoutes(routes => routes.Map(router => router.Web().Middleware<ProofInertia>().Group(web =>
+    .WithRoutes(routes => routes.Map(router => router.Web().Middleware<SetLocale>().Middleware<ProofInertia>().Group(web =>
+    {
         web.Get("/dashboard", static (_, request) => Inertia.Render(request, new DashboardPage
         {
             Title = "Tom & <Jerry>",
             Activity = Inertia.Defer<IReadOnlyList<string>>(static () => ["signed in", "published"]),
             Feed = Inertia.Merge(new List<int> { 1, 2, 3 }),
             Plans = Inertia.Once(static () => new[] { "free", "pro" }),
-        })))))
+        }));
+        web.Get("/translations/{locale}", static (_, request) => ValueTask.FromResult(
+            InertiaTranslations.Respond(request, request.RouteValues.GetString("locale") ?? "", ProofSharedProps.TranslationGroups)));
+    })))
     .Build();
 
 using var stop = new CancellationTokenSource();
@@ -76,14 +88,36 @@ Require(Keys(partial["props"]) == "errors,activity", "partial reload: props " + 
 Require(partial["props"]!["activity"]!.ToJsonString() == """["signed in","published"]""", "partial reload: activity");
 
 // 4. A revisit from a client that holds the once prop: the server leaves it out of props, still lists it.
-var revisit = await InertiaGetAsync(("X-Inertia-Except-Once-Props", "plans"));
+var enKey = TranslationsKey(page);
+var revisit = await InertiaGetAsync(("X-Inertia-Except-Once-Props", "plans," + enKey));
 Require(revisit["props"]!["plans"] is null && !revisit["props"]!.AsObject().ContainsKey("plans"), "revisit: plans skipped");
 Require(revisit["onceProps"]!["plans"]!["prop"]!.GetValue<string>() == "plans", "revisit: onceProps.plans");
+Require(!revisit["props"]!.AsObject().ContainsKey("translations") && revisit["onceProps"]![enKey] is not null, "revisit: translations skipped");
+
+// 5. M14: the same page in Portuguese (Accept-Language, through SetLocale): the Portuguese lines under their own key,
+// with the English line for the key pt lacks; the client's English key does not skip them.
+var pt = await InertiaGetAsync(("X-Inertia-Except-Once-Props", "plans," + enKey), ("Accept-Language", "pt"));
+var ptKey = TranslationsKey(pt);
+Require(ptKey != enKey && ptKey.StartsWith("laranet.translations.pt.", StringComparison.Ordinal), "pt: once key " + ptKey);
+var ptLines = pt["props"]!["translations"]!;
+Require(ptLines["locale"]!.GetValue<string>() == "pt" && ptLines["fallbackLocale"]!.GetValue<string>() == "en", "pt: locales " + ptLines.ToJsonString());
+Require(ptLines["lines"]!["messages.hello"]!.GetValue<string>() == "Olá, :name!" && ptLines["fallback"]!["messages.only_en"]!.GetValue<string>() == "English only", "pt: lines " + ptLines.ToJsonString());
+Require(ptKey == "laranet.translations.pt." + ptLines["version"]!.GetValue<string>(), "pt: the key names the version");
+
+// 6. The translations endpoint (loadLanguageAsync): the same JSON through the props' options; 404 for a locale without lines.
+using (var lines = await client.GetAsync("/translations/pt"))
+{
+    Require((int)lines.StatusCode == 200 && lines.Content.Headers.ContentType?.MediaType == "application/json", $"translations endpoint: HTTP {(int)lines.StatusCode}");
+    var json = JsonNode.Parse(await lines.Content.ReadAsStringAsync())!;
+    Require(json.ToJsonString() == ptLines.ToJsonString(), "translations endpoint: the shared prop's JSON\n" + json.ToJsonString());
+}
+using (var missing = await client.GetAsync("/translations/xx"))
+    Require((int)missing.StatusCode == 404, $"translations endpoint: xx gives HTTP {(int)missing.StatusCode}");
 
 stop.Cancel();
 await server;
 Console.WriteLine("OK: Inertia first visit (root view), X-Inertia JSON visit, deferred partial reload and once-prop skip, " +
-    "with a typed page's deferred, merge and once props, under " +
+    "with a typed page's deferred, merge and once props, and the shared InertiaTranslations prop in en and pt with the translations endpoint, under " +
     (File.Exists(Path.Combine(AppContext.BaseDirectory, "LaraNet.Core.dll")) ? "JIT (managed assemblies)" : "Native AOT (single native binary)"));
 return 0;
 
@@ -107,14 +141,22 @@ static void CheckPage(JsonNode page, string what)
     Require(page["component"]!.GetValue<string>() == "Dashboard", what + ": component");
     Require(page["url"]!.GetValue<string>() == "/dashboard" && page["version"]!.GetValue<string>() == "aot-proof", what + ": url and version");
     // The deferred prop is not sent on a full visit; the merge and once props are.
-    Require(Keys(page["props"]) == "errors,title,feed,plans", what + ": props " + Keys(page["props"]));
+    Require(Keys(page["props"]) == "errors,translations,title,feed,plans", what + ": props " + Keys(page["props"]));
+    var translations = page["props"]!["translations"]!;
+    Require(translations["locale"]!.GetValue<string>() == "en" && translations["lines"]!["messages.apples"]!.GetValue<string>() == "one apple|:count apples"
+        && translations["fallback"]!.AsObject().Count == 0 && translations["version"]!.GetValue<string>().Length == 16, what + ": translations " + translations.ToJsonString());
+    Require(TranslationsKey(page) == "laranet.translations.en." + translations["version"]!.GetValue<string>(), what + ": translations once key");
     Require(page["props"]!["title"]!.GetValue<string>() == "Tom & <Jerry>", what + ": title");
     Require(page["props"]!["feed"]!.ToJsonString() == "[1,2,3]" && page["props"]!["plans"]!.ToJsonString() == """["free","pro"]""", what + ": feed and plans");
     Require(page["deferredProps"]!.ToJsonString() == """{"default":["activity"]}""", what + ": deferredProps " + page["deferredProps"]?.ToJsonString());
     Require(page["mergeProps"]!.ToJsonString() == """["feed"]""", what + ": mergeProps " + page["mergeProps"]?.ToJsonString());
     var once = page["onceProps"]!["plans"]!.AsObject();
+    Require(page["onceProps"]!.AsObject().Count == 2, what + ": onceProps " + page["onceProps"]?.ToJsonString());
     Require(once["prop"]!.GetValue<string>() == "plans" && once.ContainsKey("expiresAt") && once["expiresAt"] is null, what + ": onceProps " + page["onceProps"]?.ToJsonString());
 }
+
+static string TranslationsKey(JsonNode page)
+    => page["onceProps"]!.AsObject().Single(static p => p.Value!["prop"]!.GetValue<string>() == "translations").Key;
 
 static string Keys(JsonNode? node) => string.Join(",", node!.AsObject().Select(static p => p.Key));
 
@@ -144,8 +186,18 @@ namespace LaraNet.Inertia.AotProof
         public required InertiaProp<string[]> Plans { get; init; }
     }
 
+    [InertiaSharedProps]
+    public sealed partial class ProofSharedProps
+    {
+        [ShareTranslations("messages")]
+        public required InertiaProp<InertiaTranslations> Translations { get; init; }
+    }
+
     public sealed class ProofInertia : HandleInertiaRequests
     {
+        public override InertiaProps Share(Request request)
+            => base.Share(request).Merge(new ProofSharedProps { Translations = InertiaTranslations.Share(request, ProofSharedProps.TranslationGroups) });
+
         public override string? Version(Request request) => "aot-proof";
 
         public override Func<Request, InertiaRootModel, Response>? RootView(Request request)

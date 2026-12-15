@@ -104,7 +104,7 @@ public sealed class InertiaPagesM11Tests : IAsyncLifetime
         Assert.Equal("LaraNet", (string?)home["props"]!["framework"]);
         Assert.False((bool)home["props"]!["hasPosts"]!);
         Assert.Null((JsonNode?)home["props"]!["auth"]!["user"]);
-        Assert.Equal(["errors", "auth"], home["sharedProps"]!.AsArray().Select(static n => (string)n!));
+        Assert.Equal(["errors", "auth", "locale", "translations"], home["sharedProps"]!.AsArray().Select(static n => (string)n!));
 
         Assert.Equal("Auth/Login", (string?)(await inertia.VisitAsync("/inertia/login"))["component"]);
 
@@ -205,7 +205,7 @@ public sealed class InertiaPagesM11Tests : IAsyncLifetime
         // The index: a scroll page, a deferred group, a once prop and the polled stats.
         var index = await inertia.VisitAsync("/inertia/posts");
         Assert.Equal("Posts/Index", (string?)index["component"]);
-        Assert.Equal(["errors", "auth", "published", "authors", "stats"], index["props"]!.AsObject().Select(static p => p.Key));
+        Assert.Equal(["errors", "auth", "locale", "translations", "published", "authors", "stats"], index["props"]!.AsObject().Select(static p => p.Key));
         Assert.Equal(["drafts"], index["deferredProps"]!["default"]!.AsArray().Select(static n => (string)n!));
         Assert.Equal(["published.data"], index["mergeProps"]!.AsArray().Select(static n => (string)n!));
         var scroll = index["scrollProps"]!["published"]!;

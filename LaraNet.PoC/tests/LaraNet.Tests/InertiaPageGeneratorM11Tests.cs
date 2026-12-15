@@ -36,9 +36,9 @@ public sealed class InertiaPageGeneratorM11Tests(ITestOutputHelper output)
 
     private static Result Run(string source) => Run(Compilation(source));
 
-    private static Result Run(CSharpCompilation compilation)
+    private static Result Run(CSharpCompilation compilation, IEnumerable<AdditionalText>? additionalTexts = null)
     {
-        CSharpGeneratorDriver.Create([new InertiaPageGenerator().AsSourceGenerator()], parseOptions: Parse)
+        CSharpGeneratorDriver.Create([new InertiaPageGenerator().AsSourceGenerator()], additionalTexts, parseOptions: Parse)
             .RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
         var errors = output.GetDiagnostics().Where(static d => d.Severity == DiagnosticSeverity.Error).ToImmutableArray();
         return new Result(diagnostics, errors, output, TypeScriptOf(output));
@@ -272,7 +272,11 @@ public sealed class InertiaPageGeneratorM11Tests(ITestOutputHelper output)
                 .Where(static a => !a.IsDynamic && !string.IsNullOrEmpty(a.Location) && a != typeof(AppInertiaMiddleware).Assembly)
                 .Select(static a => MetadataReference.CreateFromFile(a.Location)),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
-        var result = Run(compilation);
+        // M14: the app's line files, for the TranslationKey union of its [ShareTranslations] prop.
+        var lang = Directory.GetFiles(Path.Combine(AppDirectory, "lang"), "*.json", SearchOption.AllDirectories)
+            .Order(StringComparer.Ordinal)
+            .Select(static f => (AdditionalText)new BladeGeneratorHarness.InMemoryText(f, File.ReadAllText(f)));
+        var result = Run(compilation, lang);
         Assert.Empty(result.Diagnostics);
         return result.TypeScript!;
     }
@@ -317,7 +321,9 @@ public sealed class InertiaPageGeneratorM11Tests(ITestOutputHelper output)
         // A changed prop type: Posts/Index reads stats.published as a number.
         var retyped = AppTypeScript(static s => ReplaceOnce(s, "public sealed record PostStats(int Published,", "public sealed record PostStats(string[] Published,"));
         var (retypedPassed, retypedOutput) = VueTsc(nodeModules, retyped);
-        Assert.True(retypedPassed, "a changed type that the pages only print still type-checks:\n" + retypedOutput);
+        // M14: the page passes stats.published to transChoice, which takes a number, so the new type fails there.
+        Assert.False(retypedPassed, "vue-tsc accepted a string[] count:\n" + retypedOutput);
+        Assert.Contains("Index.vue", retypedOutput);
         var removed = AppTypeScript(static s => ReplaceOnce(s, "    public required bool CanPublish { get; init; }\n", ""));
         var (removedPassed, removedOutput) = VueTsc(nodeModules, removed);
         Assert.False(removedPassed);

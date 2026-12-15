@@ -74,5 +74,16 @@
   },
   "errors": {
     "home": "Home"
+  },
+  "inertia": {
+    "intro": "A small publishing app on :framework, as Vue pages through Inertia. Sign in as any seeded author (for example :email) with the sample password.",
+    "browse": "Browse the posts",
+    "password_hint": "The sample password is :password.",
+    "stats": ":published published, :drafts drafts, by :authors authors",
+    "checked": "checked",
+    "loading_posts": "Loading more posts…",
+    "loading_drafts": "Loading your drafts…",
+    "checking": "Checking…",
+    "max_upload": "Files up to :size MB."
   }
 }

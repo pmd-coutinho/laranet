@@ -458,3 +458,88 @@ The scope note is acceptable as written, because it says exactly what the proof 
   Both headers are invalid under RFC 9110, so this is harmless.
 - **v4. A small negative that rounds to zero loses its sign.** `percentage(-0.001)` and `percentage(-0.5)` give `0%` where ICU gives `-0%`, and `currency(-0.004)` gives `$0.00` where ICU gives `-$0.00`, in all 8 locales. Dropping the sign is arguably better, but it is not in `documented-differences.json` or the parity table: document it there, or match ICU.
 - **v5. A `TranslatedHtml` passed as a replacement to `__html` is double-encoded,** so the nested markup shows as text. This is safe. Document it, or write an `HtmlContent` value without encoding it.
+
+## Inertia sharing review
+
+This review covers the uncommitted diff on top of `cdeac1f`: `InertiaTranslations`, `[ShareTranslations]` and the `TranslationKey` union, `POST /inertia/locale` and `GET /inertia/translations/{locale}`, `resources/js/i18n/` (laravel-vue-i18n 2.9.0 with `laravel.ts`), the translated Vue pages, the moved test ports and the `FakeSsrServer` change.
+
+**Verdict: PASS.** 0 critical, 0 major, 2 minor, 4 nits.
+
+### Runs
+
+| Run | Result |
+|---|---|
+| Full suite (`taskset -c 0-7,10-31 dotnet test LaraNet.PoC.sln -c Release`) | 2509/2509 passed, 0 skipped, 0 failed, no "aborted". This includes the M11 differential (`InertiaDifferentialM11Tests`) and the Node tests (`vue-tsc`, client conformance). |
+| `InertiaTranslationsM14Tests`, detailed log | 6/6 passed. Prints "303 cases, 2 listed JavaScript number differences". |
+| `scripts/run-m11-browser.sh` (CSR, then SSR) | 11 passed in CSR and 11 passed in SSR, exit 0. |
+| `tests/LaraNet.Views.AotProof`, Native AOT publish and run | 0 warnings, exit 0, prints the OK line (which includes `__html()` in pt and en). |
+| `tests/LaraNet.Inertia.AotProof`, Native AOT publish and run | 0 warnings, exit 0, prints the OK line. |
+| Throwaway Playwright probes (P1 to P4, outside the repo, run through a copy of the browser script in CSR and SSR) | See the findings below. |
+
+### Minor
+
+- **i1. A link prefetched before a language switch shows the page in the old language after it.**
+  - *Repro (P1, CSR and SSR):*
+    1. On `/inertia` in English, hover Posts (`<Link prefetch>`); the prefetch is made.
+    2. Switch to Português.
+    3. Click Publicações.
+  - *Actual:* the Posts page renders in English (`h1="Posts"`, `lang=en`, English nav). It is still English 4 seconds later, while the session locale is pt. The next visit is Portuguese again.
+  - *Cause:* @inertiajs/core flushes only the current URL's prefetch after a visit (`router.flush(page.get().url)`). So the cached `/inertia/posts` response, with `locale: "en"` and the English once key, is used. `installI18n`'s watcher then calls `loadLanguage('en')`.
+  - *Fix:* flush the prefetch cache in `switchLocale`, for example `router.post('/inertia/locale', { locale }, { preserveScroll: true, onSuccess: () => router.flushAll() })`. Add the probe as a browser test.
+- **i2. The shared lines have no content version, so an open tab and the SSR server keep stale lines after a change to the line files.**
+  - *How:*
+    - The once key is `laranet.translations.{locale}` and has no expiry.
+    - The asset version is the Vite manifest hash, which a change that only touches `lang/` does not alter.
+    - An open tab therefore keeps sending `X-Inertia-Except-Once-Props: laranet.translations.en`, and the server keeps skipping the prop.
+    - The SSR process keeps its own copy. In `index.ts`, `remember()` ignores a locale it has seen, and laravel-vue-i18n's `I18n.loaded` is static. So the Node SSR server renders the first lines it saw for each locale until it restarts.
+  - *Effect:* after a lang-only deploy, SSR HTML has the old text and the browser hydrates with the new text. That gives a hydration mismatch, and pages keep the old wording.
+  - *Fix:* put a hash of the lines in the once key (`laranet.translations.{locale}.{hash}`), and key `remember()` by it.
+  - *Evidence:* code reading of `InertiaTranslations.Share`, `index.ts` `remember`, and `I18n.loaded` in `laravel-vue-i18n/dist/index.mjs`. I did not run a deploy.
+
+### Nits
+
+- **i3. Browser Back after a switch shows the earlier page in its earlier language.**
+  - P3: Home in English, then Sign in, then switch to pt, then Back. Home shows English and `<html lang>` returns to `en`. Forward shows Portuguese, and the next visit follows the session.
+  - This is how Inertia restores history snapshots, so it is defensible. Document it, or have the watcher ignore `locale` on `navigate` events of type `history`.
+- **i4. The Inertia AOT proof does not exercise `InertiaTranslations`.** Neither the once prop nor `Respond`'s `GetTypeInfo` cast runs under Native AOT. The type is in `InertiaJsonContext`, so it should work, but that is analysis, not a run. Add a shared `[ShareTranslations]` prop to `LaraNet.Inertia.AotProof`.
+- **i5. `$t` and `$tChoice` are not typed.**
+  - The header comment of `resources/js/i18n/index.ts` says pages may use "$t / $tChoice in templates", with keys typed as `TranslationKey`.
+  - The package declares no `ComponentCustomProperties`, and the app adds none. So `$t` is not declared for `vue-tsc`, and a page using it would not get the key check.
+  - No page uses `$t` today. Fix the comment, or add the augmentation with `TranslationKey`.
+- **i6. `GET /inertia/translations/{locale}` checks the wrong list.** It accepts a locale from `translator.Locales` (every locale with lines), not `SetLocale.SupportedLocales`. With a restricted `TranslatorOptions.SupportedLocales`, the endpoint still serves the lines of a locale the app does not offer. Those lines are public application text, so nothing leaks.
+
+### Checked and found sound
+
+- **Translations endpoint.**
+  - Exact ordinal match against the catalog's locales. `PT`, `pt_BR`, `..%2Fen`, `en%2F..` and `php_en` give 404; `%00en` gives 400.
+  - Only the fixed `messages` group is served: 57 keys for pt, all `messages.*`. `validation`, `auth`, JSON sentence lines and the framework groups are not shared.
+  - The per-catalog cache is bounded, because the locales are validated: `LocaleRequest` checks the posted value and `SetLocale` checks session, user and header values.
+- **Locale switch.**
+  - Without a token it gives 419.
+  - An invalid locale (`xx`, `../en`) fails `LocaleRequest` validation and redirects back.
+  - `Redirect.Back` only follows a local Referer or the session's previous URL, so a cross-origin Referer cannot cause an open redirect.
+  - No privilege changes, so not regenerating the session is correct.
+- **XSS.**
+  - No `v-html` anywhere in `resources/js`. All translated text goes through `{{ }}`, Vue's SSR escaping, `@lang` in the root view's `<title>`, or `Head :title`.
+  - Replacements that carry user data (a post title, an author name) only reach escaped interpolation or flash text.
+- **Once-prop semantics.**
+  - Each full response lists only the current locale's key. The history state after a switch holds only `laranet.translations.pt`. So a switch back to `en` is not listed in `X-Inertia-Except-Once-Props`, and the server sends the English lines again (P2: `except=laranet.translations.pt`, response `translations=en`).
+  - A history restore from another document followed by a switch renders correctly (P2).
+  - SSR first visits in pt show no English from the first byte through hydration (the new browser test, both modes).
+  - Partial reloads and the 419 error page carry or keep the prop.
+- **Fallback filling.**
+  - Keys missing in the locale come from the fallback locale. A key that is a group in the locale is not taken from the fallback, as on the server.
+  - The client uses the fallback locale's plural rule for those keys. The `fallback#ru#*` cases cover this.
+- **Parity.**
+  - 303 client/server cases agree, and the 2 listed 1e15 gaps are real, because JavaScript has one number type. The test asserts that they still differ.
+  - The patch is robust against a silent undo:
+    - `laravel-vue-i18n` is pinned exactly (`2.9.0`) in `package.json` and the lockfile.
+    - The conformance test runs the real package with the patch.
+    - Unpatched, the package gives a different result on a `$&` value (`Hi :name!` instead of `Hi $&!`) and throws on a null value, so an update that bypassed `makeReplacements` or `wTransChoice` would fail the suite.
+  - `vue-tsc` fails on a misspelled key (`AKeyWithNoLine_FailsVueTsc`). No page builds a key dynamically.
+- **Regressions.**
+  - The port moves remove real collisions that exist on `main`:
+    - M14 runtime tests on 19140–19147 against M11 pages (19140–19142) and the differential (19143).
+    - `FakeSsrServer` 19131/19132 against M13 `BrowserContractM13Tests` (19131/19132).
+  - After the change, no port number in 18900–19999 appears in more than one test file. 19127 is used twice, but within `InertiaSsrM11Tests`, which xUnit runs sequentially; 19139 is the deliberately unbound "down" URL.
+  - `FakeSsrServer.DisposeAsync` calling `Close()` alone is correct: `Close` aborts the listener, and the pending `GetContextAsync` faults into the caught exception.

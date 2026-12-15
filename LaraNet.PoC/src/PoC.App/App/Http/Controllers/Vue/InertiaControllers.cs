@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using LaraNet.Core.Auth;
 using LaraNet.Core.Http;
 using LaraNet.Core.Inertia;
+using LaraNet.Core.Localization;
 using LaraNet.Core.Routing;
 using LaraNet.Core.Web;
 using Microsoft.EntityFrameworkCore;
@@ -18,6 +19,26 @@ namespace PoC.App.App.Http.Controllers.Vue;
 // M11: the Inertia (Vue 3) version of the publishing app's browser UI, under /inertia. The same forms, request
 // types, policy, session user and database as the Blade pages; the pages are Vue components that get their props
 // from these actions. Redirects go to the /inertia routes; flash messages are Inertia flash data.
+
+/// <summary>
+/// M14: the language switch of the Vue pages, and the lines of a locale for <c>loadLanguageAsync</c>. The switch
+/// stores the locale in the session, where <see cref="SetLocale"/> reads it, and goes back: that visit brings the new
+/// locale's lines with the page's props.
+/// </summary>
+public sealed class InertiaLocaleController
+{
+    [Post("/inertia/locale")]
+    public Response Update([FromBody] LocaleRequest form, Request request)
+    {
+        request.Session().Put("locale", form.Locale);
+        request.SetLocale(form.Locale);
+        return Redirect.Back(request, "/inertia").InertiaFlash(request, "status", request.Trans("messages.status.locale_changed"));
+    }
+
+    [Get("/inertia/translations/{locale}")]
+    public Response Lines(string locale, Request request)
+        => InertiaTranslations.Respond(request, locale, AppSharedProps.TranslationGroups);
+}
 
 /// <summary>The home page and the streamed upload.</summary>
 public sealed class InertiaHomeController
@@ -41,7 +62,7 @@ public sealed class InertiaHomeController
         if (read.Form!.Files.GetFile("attachment") is not { Length: > 0 } file)
         {
             return await Redirect.Back(request)
-                .WithErrors(request, new() { ["attachment"] = ["Choose a file to upload."] })
+                .WithErrors(request, new() { ["attachment"] = [request.Trans("validation.custom.attachment.required")] })
                 .WithInputAsync(request).ConfigureAwait(false);
         }
 
@@ -59,11 +80,6 @@ public sealed class InertiaHomeController
 /// <summary>Cookie sign-in and sign-out for the Vue pages.</summary>
 public sealed class InertiaSessionController
 {
-    private static readonly Dictionary<string, string[]> BadCredentials = new()
-    {
-        ["email"] = ["These credentials do not match our records."]
-    };
-
     [Get("/inertia/login")]
     public ValueTask<Response> Create(Request request)
         => Inertia.Render(request, new LoginPage { DemoPassword = SessionAuthors.DemoPassword });
@@ -73,11 +89,11 @@ public sealed class InertiaSessionController
     public async Task<Response> Store([FromBody] LoginRequest form, Request request, UrlGenerator urls)
     {
         if (SessionAuthors.Attempt(form.Email, form.Password) is not { } author)
-            return await Redirect.Back(request).WithErrors(request, BadCredentials).WithInputAsync(request).ConfigureAwait(false);
+            return await Redirect.Back(request).WithErrors(request, new() { ["email"] = [request.Trans("auth.failed")] }).WithInputAsync(request).ConfigureAwait(false);
 
         request.Login(author, author.IdText);
         var home = urls.Has("inertia.posts.index") ? urls.Route("inertia.posts.index") : urls.Route("inertia.home");
-        return Redirect.Intended(request, home).InertiaFlash(request, "status", $"Welcome back, {author.Name}.");
+        return Redirect.Intended(request, home).InertiaFlash(request, "status", request.Trans("messages.status.welcome_back", ("name", author.Name)));
     }
 
     /// <summary>
@@ -90,7 +106,7 @@ public sealed class InertiaSessionController
     {
         request.Logout();
         Inertia.ClearHistory(request);
-        return Redirect.To("/inertia").InertiaFlash(request, "status", "You have been signed out.");
+        return Redirect.To("/inertia").InertiaFlash(request, "status", request.Trans("messages.status.signed_out"));
     }
 }
 
@@ -175,7 +191,7 @@ public sealed class InertiaPostController
                 .WithInputAsync(request).ConfigureAwait(false);
         }
 
-        return Response.Redirect(urls.Route("inertia.posts.edit", ("post", entity.Slug))).InertiaFlash(request, "status", "Draft created.");
+        return Response.Redirect(urls.Route("inertia.posts.edit", ("post", entity.Slug))).InertiaFlash(request, "status", request.Trans("messages.status.draft_created"));
     }
 
     /// <summary>The editor. Its browser history entries are encrypted; sign-out clears the history key (see Destroy), so Back cannot show the draft afterwards.</summary>
@@ -208,7 +224,7 @@ public sealed class InertiaPostController
         if (updated == 0)
             return Response.Error(Policies.DraftEditPolicy.AlreadyPublishedReason, 409);
 
-        return Redirect.Route(request, "inertia.posts.edit", ("post", post.Slug)).InertiaFlash(request, "status", "Draft saved.");
+        return Redirect.Route(request, "inertia.posts.edit", ("post", post.Slug)).InertiaFlash(request, "status", request.Trans("messages.status.draft_saved"));
     }
 
     /// <summary>Publishes the draft.</summary>
@@ -228,7 +244,7 @@ public sealed class InertiaPostController
             return Response.Error(Policies.DraftEditPolicy.AlreadyPublishedReason, 409);
 
         workerSignal.Notify();
-        return Redirect.Route(request, "inertia.posts.index").InertiaFlash(request, "status", $"Published \"{post.Title}\".");
+        return Redirect.Route(request, "inertia.posts.index").InertiaFlash(request, "status", request.Trans("messages.status.published", ("title", post.Title)));
     }
 }
 
@@ -237,9 +253,14 @@ public static class InertiaErrors
 {
     public static InertiaErrorPage? Render(int statusCode, Request request, string? message)
     {
+        // M14: as the Blade error pages, negotiate the locale when the error came before SetLocale ran (a 419 from
+        // the CSRF check), so the page, its shared lines and its title are in the visitor's language.
+        if (!request.HasLocale() && request.Services?.GetService(typeof(SetLocale)) is SetLocale locale)
+            request.SetLocale(locale.Resolve(request));
         var page = ErrorPage.For(statusCode, message);
         var props = new InertiaProps();
-        props.Merge(new ErrorPageProps { Status = statusCode, Title = page.Title, Message = page.Message });
+        // M14: the titles and messages are JSON keys (lang/pt.json), as in the Blade error view's __(...).
+        props.Merge(new ErrorPageProps { Status = statusCode, Title = request.Trans(page.Title), Message = request.Trans(page.Message) });
         return new InertiaErrorPage("Error", props);
     }
 }

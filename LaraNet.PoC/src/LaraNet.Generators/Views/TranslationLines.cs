@@ -181,6 +181,29 @@ internal sealed class TranslationSet : IEquatable<TranslationSet>
         return Index.TryGetValue(locale, out var lines) && lines.TryGetValue(key, out line);
     }
 
+    /// <summary>
+    /// The keys of the lines (not groups) in <paramref name="groups"/> of <paramref name="locale"/>'s group files, in
+    /// ordinal order: the keys an Inertia page can look up in the lines the server shares (M14).
+    /// </summary>
+    public IEnumerable<string> LineKeys(string locale, IEnumerable<string> groups)
+    {
+        var prefixes = groups.Select(static g => g + ".").ToArray();
+        var lines = new Dictionary<string, string?>(StringComparer.Ordinal);
+        if (locale == "en")
+        {
+            foreach (var entry in FrameworkLines.Entries)
+                lines[entry.Key] = entry.Line;
+        }
+        foreach (var file in Files.Where(f => !f.Sentences && f.Locale == locale))
+        {
+            foreach (var entry in file.Entries)
+                lines[entry.Key] = entry.Line;
+        }
+        return lines.Where(pair => pair.Value is not null && prefixes.Any(p => pair.Key.StartsWith(p, StringComparison.Ordinal)))
+            .Select(static pair => pair.Key)
+            .OrderBy(static k => k, StringComparer.Ordinal);
+    }
+
     private Dictionary<string, Dictionary<string, string?>> Index => _index ??= BuildIndex();
 
     private Dictionary<string, Dictionary<string, string?>> BuildIndex()

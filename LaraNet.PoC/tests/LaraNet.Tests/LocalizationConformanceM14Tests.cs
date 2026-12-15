@@ -17,7 +17,7 @@ namespace LaraNet.Tests;
 /// </summary>
 public sealed class LocalizationConformanceM14Tests
 {
-    private static readonly string Root = ConformanceRoot();
+    internal static readonly string Root = ConformanceRoot();
 
     [Fact]
     public void LaraNetMatchesLaravelOnEveryCaseExceptTheDocumentedDifferences()
@@ -188,10 +188,10 @@ public sealed class LocalizationConformanceM14Tests
         return answers;
     }
 
-    private static Translator Translator(JsonElement groups, bool includeFrameworkLines)
+    internal static Translator Translator(JsonElement groups, bool includeFrameworkLines)
         => Translator(JsonNode.Parse(groups.GetRawText())!.AsObject(), includeFrameworkLines);
 
-    private static Translator Translator(JsonObject groups, bool includeFrameworkLines)
+    internal static Translator Translator(JsonObject groups, bool includeFrameworkLines)
     {
         var directory = Path.Combine(Path.GetTempPath(), "laranet-m14-conformance-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(directory, "en"));
@@ -209,7 +209,7 @@ public sealed class LocalizationConformanceM14Tests
         }
     }
 
-    private static (string Name, object? Value)[] Pairs(JsonElement pairs)
+    internal static (string Name, object? Value)[] Pairs(JsonElement pairs)
         => [.. pairs.EnumerateArray().Select(static p => (p[0].GetString()!, Value(p[1])))];
 
     private static object? Value(JsonElement value) => value.ValueKind switch

@@ -9,6 +9,8 @@ export interface AppFlashData {
 
 export interface AppSharedProps {
   auth: SharedAuth
+  locale: string
+  translations: InertiaTranslations
 }
 
 export interface AuthorRow {
@@ -38,6 +40,14 @@ export interface ErrorPageProps {
 export interface HomePage {
   framework: string
   hasPosts: boolean
+}
+
+export interface InertiaTranslations {
+  locale: string
+  fallbackLocale: string
+  lines: Record<string, string>
+  fallback: Record<string, string>
+  version: string
 }
 
 /** The props of the 'Auth/Login' page. */
@@ -119,6 +129,66 @@ export interface InertiaPages {
   'Uploads/Create': UploadsCreatePage
   'Uploads/Show': UploadsShowPage
 }
+
+/** The keys of the lines shared with the pages ([ShareTranslations]: messages), from the fallback locale 'en'. */
+export type TranslationKey =
+  | 'messages.app.name'
+  | 'messages.auth.submit'
+  | 'messages.auth.title'
+  | 'messages.errors.home'
+  | 'messages.fields.body'
+  | 'messages.fields.email'
+  | 'messages.fields.file'
+  | 'messages.fields.note'
+  | 'messages.fields.password'
+  | 'messages.fields.slug'
+  | 'messages.fields.title'
+  | 'messages.home.intro'
+  | 'messages.home.upload'
+  | 'messages.inertia.browse'
+  | 'messages.inertia.checked'
+  | 'messages.inertia.checking'
+  | 'messages.inertia.intro'
+  | 'messages.inertia.loading_drafts'
+  | 'messages.inertia.loading_posts'
+  | 'messages.inertia.max_upload'
+  | 'messages.inertia.password_hint'
+  | 'messages.inertia.stats'
+  | 'messages.locales.en'
+  | 'messages.locales.pt'
+  | 'messages.nav.home'
+  | 'messages.nav.language'
+  | 'messages.nav.new_draft'
+  | 'messages.nav.posts'
+  | 'messages.nav.sign_in'
+  | 'messages.nav.sign_out'
+  | 'messages.nav.switch'
+  | 'messages.posts.by'
+  | 'messages.posts.count'
+  | 'messages.posts.create.submit'
+  | 'messages.posts.create.title'
+  | 'messages.posts.edit.publish'
+  | 'messages.posts.edit.submit'
+  | 'messages.posts.edit.title'
+  | 'messages.posts.no_drafts'
+  | 'messages.posts.published'
+  | 'messages.posts.title'
+  | 'messages.posts.your_drafts'
+  | 'messages.status.draft_created'
+  | 'messages.status.draft_saved'
+  | 'messages.status.locale_changed'
+  | 'messages.status.published'
+  | 'messages.status.signed_out'
+  | 'messages.status.welcome_back'
+  | 'messages.uploads.create.submit'
+  | 'messages.uploads.create.title'
+  | 'messages.uploads.show.name'
+  | 'messages.uploads.show.note'
+  | 'messages.uploads.show.received'
+  | 'messages.uploads.show.sha256'
+  | 'messages.uploads.show.size'
+  | 'messages.uploads.show.size_human'
+  | 'messages.uploads.show.title'
 
 declare module '@inertiajs/core' {
   export interface InertiaConfig {
