@@ -244,9 +244,25 @@ public sealed class ValidationM15Tests
     [InlineData("/^\\Qa.b\\E$/", "axb", false)]
     public void RegexRule_ConvertsPatternsAsPhpMatchesThem(string pattern, string input, bool matches)
     {
-        var data = new ValidationArray();
-        data.Set("a", input);
-        Assert.Equal(matches, Validator.Make(data, new RuleSet { ["a"] = new RuleItem[] { "regex:" + pattern } }).Passes());
+        // A pattern the linear engine cannot run (here the backreference) runs on the backtracking engine with a
+        // 25 ms wall-clock limit, which a loaded machine can hit on any input. That answer (null, PHP's false) says
+        // nothing about the conversion, so only it is retried; a wrong conversion answers 0 or 1 every time.
+        const int Attempts = 5;
+        var compiled = LaraNet.Core.Validation.Internal.PcreRegex.Get(pattern);
+        int? result = null;
+        for (var attempt = 0; attempt < Attempts && result is null; attempt++)
+            result = compiled.Match(input, new LaraNet.Core.Validation.Internal.RegexBudget());
+        Assert.Equal(matches ? 1 : 0, result);
+
+        // Through the rule: a timeout makes it fail, so a run that fails where a match is expected is tried again.
+        var passes = !matches;
+        for (var attempt = 0; attempt < Attempts && passes != matches; attempt++)
+        {
+            var data = new ValidationArray();
+            data.Set("a", input);
+            passes = Validator.Make(data, new RuleSet { ["a"] = new RuleItem[] { "regex:" + pattern } }).Passes();
+        }
+        Assert.Equal(matches, passes);
     }
 
     [Theory]
