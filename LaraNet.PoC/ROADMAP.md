@@ -1,6 +1,6 @@
 # LaraNet feasibility roadmap
 
-**Next — finish the Laravel gaps in flight ([M15–M19](#m15--validation-rules-with-laravel-parity)): M18 mail and notifications, then M17 phase 2 and M19's mail fakes. Then run the benchmark backlog (M11–M18), one at a time on a quiet machine, before starting new features. After that: [file storage](#m20--file-storage-with-laravel-parity) (M20), [routing and API resources](#m21--routing-controllers-and-api-resources) (M21), [Artisan, configuration and scheduling](#m22--artisan-configuration-and-task-scheduling) (M22), [database developer experience](#m23--database-developer-experience-on-ef-core) (M23), [HTTP client, gates, encryption and error handling](#m24--http-client-gates-encryption-and-error-handling) (M24), [the request layer](#m25--finish-the-request-layer) (M25), [helpers](#m26--helpers-str-arr-collections-and-friends) (M26), and [a starter kit with a usability test](#m27--starter-kit-and-the-feels-at-home-test) (M27).** The [M8 pilot](#m8--run-the-pilot-and-measure-the-cost-of-owning-hosting) waits until after M27, so it runs on the full stack. Horizon and Passport are candidates after that, once the foundation holds. Browser support is in [M9–M12](#m9--browser-foundations): M9 and M10 are kept, full Inertia v3 with Vue (M11) is implemented, and broadcasting with Inertia live props (M12) is implemented, with benchmarks pending. [Caching](#m13--caching-with-laravel-parity) (M13) and [localization](#m14--localization-with-laravel-parity) (M14) are implemented with Laravel parity. Benchmarks for M11–M14 run at the end. The [parity report](docs/parity/overview.md) rates every Laravel area against LaraNet and ranks the biggest gaps. It can proceed alongside the pilot, which covers only the JSON API. M7 chose raw Kestrel, with the ASP.NET Core hosting adapter kept as an opt-in alternative ([decision](docs/decisions/2026-12-14-m7-pilot.md)). Build one small publishing API and evolve it through the milestones. A developer creates a draft, edits it, publishes it and sends one notification. Each step should leave a working application and enough evidence to decide what to keep.
+**Next — finish the Laravel gaps in flight ([M15–M19](#m15--validation-rules-with-laravel-parity)): M18 mail and notifications, then M17 phase 2 and M19's mail fakes. Then run the benchmark backlog (M11–M18), one at a time on a quiet machine, before starting new features. After that: [file storage](#m20--file-storage-with-laravel-parity) (M20), [routing and API resources](#m21--routing-controllers-and-api-resources) (M21), [Artisan, configuration and scheduling](#m22--artisan-configuration-and-task-scheduling) (M22), [database developer experience](#m23--database-developer-experience-on-ef-core) (M23), [HTTP client, gates, encryption and error handling](#m24--http-client-gates-encryption-and-error-handling) (M24), [the request layer](#m25--finish-the-request-layer) (M25), [helpers](#m26--helpers-str-arr-collections-and-friends) (M26), and [a starter kit with a usability test](#m27--starter-kit-and-the-feels-at-home-test) (M27).** The [M8 pilot](#m8--run-the-pilot-and-measure-the-cost-of-owning-hosting) waits until after M27, so it runs on the full stack. After M8 come Laravel's [first-party packages](#m28m33--first-party-packages), in the owner's order: Telescope and Pulse, Pennant, Scout, Passport, Horizon, Socialite. Browser support is in [M9–M12](#m9--browser-foundations): M9 and M10 are kept, full Inertia v3 with Vue (M11) is implemented, and broadcasting with Inertia live props (M12) is implemented, with benchmarks pending. [Caching](#m13--caching-with-laravel-parity) (M13) and [localization](#m14--localization-with-laravel-parity) (M14) are implemented with Laravel parity. Benchmarks for M11–M14 run at the end. The [parity report](docs/parity/overview.md) rates every Laravel area against LaraNet and ranks the biggest gaps. It can proceed alongside the pilot, which covers only the JSON API. M7 chose raw Kestrel, with the ASP.NET Core hosting adapter kept as an opt-in alternative ([decision](docs/decisions/2026-12-14-m7-pilot.md)). Build one small publishing API and evolve it through the milestones. A developer creates a draft, edits it, publishes it and sends one notification. Each step should leave a working application and enough evidence to decide what to keep.
 
 ## Where we are
 
@@ -70,6 +70,7 @@ The [M7 pilot decision](docs/decisions/2026-12-14-m7-pilot.md) compared raw Kest
 | M25 · Request layer | Do middleware, sessions, CORS, Vite HMR and logging context behave like Laravel's? | Planned, after M24 ([plan](#m25--finish-the-request-layer)) |
 | M26 · Helpers | Can Laravel code that leans on `Str`, `Arr`, `Collection`, `Pipeline` and `Process` port naturally? | Planned, after M25 ([plan](#m26--helpers-str-arr-collections-and-friends)) |
 | M27 · Starter kit and usability test | Can a Laravel developer start a LaraNet app and build a feature without getting stuck? | Planned, after M26 ([plan](#m27--starter-kit-and-the-feels-at-home-test)) |
+| M28–M33 · First-party packages | Can LaraNet offer Telescope, Pulse, Pennant, Scout, Passport, Horizon and Socialite? | Sketched, after M8 ([plan](#m28m33--first-party-packages)) |
 
 Update each status with a link to a [decision record](#decision-record) when the evidence is in. M3 is optional. M4 onward can use plain EF Core even if the data API experiment stops.
 
@@ -804,6 +805,29 @@ The roadmap's real question is whether a Laravel developer can be productive in 
 - the participants finish the brief without help on framework internals;
 - their time is within a margin of Laravel's, agreed before the test;
 - the friction list has an owner for every item.
+
+## M28–M33 · First-party packages
+
+Once the foundation (M15–M27) holds and the M8 pilot has run, add Laravel's first-party packages in this order (owner decision, 15 December 2026). Each gets a full plan, with its own parity table, review and benchmarks, when its turn comes. These are sketches.
+
+1. **M28 · Telescope and Pulse.**
+   - **Telescope** is a debugging dashboard. It records requests, exceptions, queries (EF Core interceptors), jobs (M16), mail (M18), notifications, cache (M13), events, logs, the scheduler (M22) and HTTP client calls (M24), with tags, filtering and pruning.
+   - **Pulse** is a production monitoring dashboard: slow requests, queries and jobs, exceptions, queue throughput, cache hit rates, the busiest users and server load. It samples, and aggregates in Redis or the database.
+   - Both are Inertia (M11) dashboards, behind a gate (M24), off by default in production.
+   - The benchmark is the recording overhead on the request path.
+2. **M29 · Pennant.** Feature flags: `Feature.Define`, `Active`, `Value`, rich values, scopes (user, team or any type), the database and array drivers, `@feature` in Blade, middleware, eager loading, purging, and `Feature.Fake` in M19's testing helpers.
+3. **M30 · Scout.** Full-text search over EF models:
+   - `Searchable` models, synced through EF model events (M16), queued indexing, and `Search(...)` with `Where`, `WhereIn` and pagination (M23).
+   - The database (PostgreSQL full-text), collection, Meilisearch and Typesense drivers. Algolia only if it is cheap.
+4. **M31 · Passport.** A full OAuth2 server on M17's guards:
+   - the authorization code flow with PKCE, client credentials, the device code flow, refresh tokens, scopes, token revocation and pruning;
+   - personal access clients, the consent screen, and `Passport.ActingAs` in M19;
+   - an evaluation of OpenIddict as the engine against a port of `league/oauth2-server`, recorded in the decision record.
+5. **M32 · Horizon.** A dashboard and supervisor for M16's Redis queues:
+   - supervisors with `balance` (`simple`, `auto`) and min/max processes from config;
+   - metrics: throughput, runtime and wait time; tags; failed-job views with retry; silenced jobs; notifications when wait time runs long;
+   - `horizon`, `horizon:pause`, `horizon:continue` and `horizon:terminate` commands (M22).
+6. **M33 · Socialite.** OAuth login with external providers: Google, GitHub, Microsoft, Apple, GitLab, Facebook, X and LinkedIn. It includes `Redirect`/`User`, scopes, stateless mode, refreshing tokens and a provider extension point. Built on M24's HTTP client, signing in through M17.
 
 ## Comparison rules
 
