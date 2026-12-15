@@ -4,6 +4,7 @@ using LaraNet.Data;
 using Microsoft.EntityFrameworkCore;
 using PoC.App.App.Data;
 using PoC.App.App.Models;
+using PoC.App.App.Services;
 using PoC.Data;
 
 namespace PoC.App.App.Http.Controllers;
@@ -48,6 +49,7 @@ public sealed class HelperPublishingController
         IPublishFailureInjector faults,
         NotificationWorkerSignal workerSignal,
         TimeProvider timeProvider,
+        PublishedPostsCache postsCache,
         CancellationToken ct)
     {
         var result = await transactions.ExecuteAsync<PublicationResult>(async (ctx, token) =>
@@ -59,6 +61,7 @@ public sealed class HelperPublishingController
         if (result.Payload is null)
             return result.Found ? ConflictResponse : NotFoundResponse;
 
+        await postsCache.InvalidateAsync(CancellationToken.None).ConfigureAwait(false);
         workerSignal.Notify();
         return Response.Json(result.Payload, AppJsonContext.Default.PublishPostResponse);
     }

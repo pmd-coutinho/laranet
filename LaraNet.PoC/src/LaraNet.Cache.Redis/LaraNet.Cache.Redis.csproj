@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <!-- M13: the Redis cache store, kept out of LaraNet.Core so the core takes no Redis client dependency.
+       See docs/decisions/2026-12-15-m13-cache.md for the client choice and its AOT status. -->
+  <PropertyGroup>
+    <LaraNetPackageVersion Condition="'$(LaraNetPackageVersion)' == ''">0.4.0-local</LaraNetPackageVersion>
+    <IsPackable>true</IsPackable>
+    <PackageId>LaraNet.Cache.Redis</PackageId>
+    <Version>$(LaraNetPackageVersion)</Version>
+    <Authors>LaraNet contributors</Authors>
+    <Description>The Redis store for LaraNet's cache (StackExchange.Redis): values, tags, locks and FLUSHDB as in Laravel's redis driver.</Description>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\LaraNet.Core\LaraNet.Core.csproj" PrivateAssets="none" />
+    <PackageReference Include="StackExchange.Redis" Version="2.10.1" />
+  </ItemGroup>
+</Project>

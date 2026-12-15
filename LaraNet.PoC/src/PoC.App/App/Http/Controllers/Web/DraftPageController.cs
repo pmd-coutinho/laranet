@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using PoC.App.App.Http.Requests;
 using PoC.App.App.Http.Views;
+using PoC.App.App.Services;
 using PoC.Data;
 
 namespace PoC.App.App.Http.Controllers.Web;
@@ -20,15 +21,11 @@ public sealed class DraftPageController
 {
     /// <summary>The newest published posts (<c>?size=</c> from 1 to 100, 20 by default) and the author's drafts.</summary>
     [Get("/posts")]
-    public async Task<Response> Index(Request request, PublishingDbContext db, CancellationToken ct)
+    public async Task<Response> Index(Request request, PublishingDbContext db, PublishedPostsCache postsCache, CancellationToken ct)
     {
         var size = int.TryParse(request.Query("size"), NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n is >= 1 and <= 100 ? n : 20;
-        var published = await db.Posts.AsNoTracking()
-            .Where(p => p.Status == PostStatus.Published)
-            .OrderByDescending(p => p.CreatedAtUtc).ThenByDescending(p => p.Id)
-            .Take(size)
-            .Select(p => new PublishedPostRow(p.Slug, p.Title, p.Author.Name))
-            .ToListAsync(ct).ConfigureAwait(false);
+        // M13: the published list comes from the cache; publish and edit forget it.
+        var published = await postsCache.GetAsync(db, size, ct).ConfigureAwait(false);
 
         List<DraftRow>? drafts = null;
         if (request.GetUser<AuthenticatedAuthor>() is { } author)
@@ -91,6 +88,7 @@ public sealed class DraftPageController
         EditablePost post,
         Request request,
         PublishingDbContext db,
+        PublishedPostsCache postsCache,
         CancellationToken ct)
     {
         var updated = await db.Posts
@@ -100,6 +98,7 @@ public sealed class DraftPageController
         if (updated == 0)
             return Response.Error(Policies.DraftEditPolicy.AlreadyPublishedReason, 409);
 
+        await postsCache.InvalidateAsync(CancellationToken.None).ConfigureAwait(false);
         return Redirect.Route(request, "posts.edit", ("post", post.Slug)).With(request, "status", "Draft saved.");
     }
 
@@ -112,12 +111,14 @@ public sealed class DraftPageController
         IPublishFailureInjector faults,
         NotificationWorkerSignal workerSignal,
         TimeProvider time,
+        PublishedPostsCache postsCache,
         CancellationToken ct)
     {
         var result = await PostPublication.PublishAsync(db, post.Slug, faults, time, ct).ConfigureAwait(false);
         if (result.Payload is null)
             return Response.Error(Policies.DraftEditPolicy.AlreadyPublishedReason, 409);
 
+        await postsCache.InvalidateAsync(CancellationToken.None).ConfigureAwait(false);
         workerSignal.Notify();
         return Redirect.Route(request, "posts.index").With(request, "status", $"Published \"{post.Title}\".");
     }

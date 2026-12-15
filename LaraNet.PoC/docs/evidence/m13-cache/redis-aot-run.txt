@@ -1,0 +1,2 @@
+OK: redis store with source-generated JSON, increment, lock, tags, flexible and the rate limiter
+exit code 0

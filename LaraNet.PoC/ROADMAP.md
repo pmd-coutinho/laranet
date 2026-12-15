@@ -55,7 +55,7 @@ The [M7 pilot decision](docs/decisions/2026-12-14-m7-pilot.md) compared raw Kest
 | M10 · Blade-style views | Is a source-generated Blade dialect worth it compared with Razor? | Kept: the same pages meet the comparison rules against Razor Pages, build errors point at the template, and the dev loop matches Razor's ([decision](docs/decisions/2026-12-14-m10-blade-views.md#2026-12-15--benchmark-against-razor-pages)) |
 | M11 · Inertia v3 | Can LaraNet pass the full Inertia v3 protocol with Vue? | Planned, after M9 and M10 ([plan](#m11--full-inertia-v3-support)) |
 | M12 · Broadcasting and live props | Can LaraNet broadcast like Laravel (Reverb protocol, Echo clients) and push Inertia live props? | Planned, starts when M11 lands ([plan](#m12--broadcasting-and-inertia-live-props)) |
-| M13 · Caching | Can LaraNet match Laravel's cache API, stores, locks and rate limiting? | Planned ([plan](#m13--caching-with-laravel-parity)) |
+| M13 · Caching | Can LaraNet match Laravel's cache API, stores, locks and rate limiting? | Implemented, benchmarks pending ([decision](docs/decisions/2026-12-15-m13-cache.md), [parity table](docs/cache/parity.md)) |
 | M14 · Localization | Can LaraNet match Laravel's translations, pluralization and locale formatting? | Planned ([plan](#m14--localization-with-laravel-parity)) |
 
 Update each status with a link to a [decision record](#decision-record) when the evidence is in. M3 is optional. M4 onward can use plain EF Core even if the data API experiment stops.
@@ -356,23 +356,24 @@ Add Laravel-style [broadcasting](https://laravel.com/docs/12.x/broadcasting) and
 
 Build a cache that behaves like [Laravel's](https://laravel.com/docs/12.x/cache): the same operations, stores, expiry rules, locks and events, with C# names. Where Laravel's PHP semantics cannot carry over, record the difference. Values are typed and serialized with source-generated `System.Text.Json`, so the cache stays reflection-free and AOT-clean. Time comes from `TimeProvider`, so tests can control expiry.
 
-- [ ] **API.** Write a parity table first: every public method of Laravel's `Cache` facade and `Repository`, with its LaraNet equivalent or the reason it is left out. Cover:
+- [x] **API.** Write a parity table first: every public method of Laravel's `Cache` facade and `Repository`, with its LaraNet equivalent or the reason it is left out. Cover:
   - `get` with a default or factory, `has`, `missing`, `put` with a TTL or an absolute time, `add`, `forever`, `forget`, `pull`, `flush`;
   - `increment` and `decrement`, `many` and `putMany`, `remember`, `rememberForever`, `flexible` (stale-while-revalidate), and `Cache::memo()`;
   - `Cache::store(name)`, a configurable key prefix, and the `cache()` helper.
-- [ ] **Stores.**
+- [x] **Stores.**
   - `array`, `file`, `database` (PostgreSQL `cache` and `cache_locks` tables, with a migration), `redis`, `null` and `failover`, configured as in `config/cache.php`.
   - Run Redis in a separate Docker container. Never touch `laranet-pg`.
   - One contract test suite runs unchanged against every store.
-- [ ] **Tags.** Support tags on the stores where Laravel 12 still does, and reject them clearly elsewhere.
-- [ ] **Atomic locks.**
+- [x] **Tags.** Support tags on the stores where Laravel 12 still does, and reject them clearly elsewhere.
+- [x] **Atomic locks.**
   - `lock(name, seconds)` with `get`, `get(callback)`, `block`, `release`, `forceRelease`, owner tokens and `restoreLock`.
   - Test contention, expiry and release by a non-owner.
-- [ ] **Events.** Emit `CacheHit`, `CacheMissed`, `KeyWritten`, `KeyWriteFailed`, `KeyForgotten` and `KeyForgetFailed` through the M5 event system.
-- [ ] **Built on the cache.**
+- [x] **Events.** Emit `CacheHit`, `CacheMissed`, `KeyWritten`, `KeyWriteFailed`, `KeyForgotten` and `KeyForgetFailed` through the M5 event system.
+  - Done through a new synchronous, in-process dispatcher (`LaraNet.Core.Events`): M5 is a durable outbox, and a row per cache hit would defeat the cache ([decision](docs/decisions/2026-12-15-m13-cache.md#key-decisions)).
+- [x] **Built on the cache.**
   - A `RateLimiter` with named limiters and a `throttle` middleware that returns 429 with `Retry-After` and `X-RateLimit-*` headers.
   - A cache-backed session store for M9.
-- [ ] **Publishing app.** Cache the post list and invalidate it on publish and edit. Show the invalidation in a browser contract test.
+- [x] **Publishing app.** Cache the post list and invalidate it on publish and edit. Show the invalidation in a browser contract test.
 - [ ] **Benchmarks.** Compare `get`, `put` and `remember` per store against .NET's `HybridCache` and `IDistributedCache` with the same store. Compare the cached post list with the uncached one. Check that a stampede on one missing key runs the factory once per node.
 
 **Keep** when:

@@ -29,6 +29,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LaraNet.LoadRunner", "bench
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RazorPages.Baseline", "benchmarks\RazorPages.Baseline\RazorPages.Baseline.csproj", "{25FD29AE-F66F-48ED-9FA4-6B596857A327}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LaraNet.Cache.Redis", "src\LaraNet.Cache.Redis\LaraNet.Cache.Redis.csproj", "{83F77E1F-F99E-423C-B541-D76B41A62155}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -159,6 +161,18 @@ Global
 		{25FD29AE-F66F-48ED-9FA4-6B596857A327}.Release|x64.Build.0 = Release|Any CPU
 		{25FD29AE-F66F-48ED-9FA4-6B596857A327}.Release|x86.ActiveCfg = Release|Any CPU
 		{25FD29AE-F66F-48ED-9FA4-6B596857A327}.Release|x86.Build.0 = Release|Any CPU
+		{83F77E1F-F99E-423C-B541-D76B41A62155}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{83F77E1F-F99E-423C-B541-D76B41A62155}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{83F77E1F-F99E-423C-B541-D76B41A62155}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{83F77E1F-F99E-423C-B541-D76B41A62155}.Debug|x64.Build.0 = Debug|Any CPU
+		{83F77E1F-F99E-423C-B541-D76B41A62155}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{83F77E1F-F99E-423C-B541-D76B41A62155}.Debug|x86.Build.0 = Debug|Any CPU
+		{83F77E1F-F99E-423C-B541-D76B41A62155}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{83F77E1F-F99E-423C-B541-D76B41A62155}.Release|Any CPU.Build.0 = Release|Any CPU
+		{83F77E1F-F99E-423C-B541-D76B41A62155}.Release|x64.ActiveCfg = Release|Any CPU
+		{83F77E1F-F99E-423C-B541-D76B41A62155}.Release|x64.Build.0 = Release|Any CPU
+		{83F77E1F-F99E-423C-B541-D76B41A62155}.Release|x86.ActiveCfg = Release|Any CPU
+		{83F77E1F-F99E-423C-B541-D76B41A62155}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -171,5 +185,6 @@ Global
 		{3B75B310-A8C9-46C9-9F0A-DA8B04EB96DC} = {66320409-64EC-F7C5-3DEF-65E7510DAAD1}
 		{A38F2DF8-AF3C-44F8-A073-858F6895AE68} = {66320409-64EC-F7C5-3DEF-65E7510DAAD1}
 		{25FD29AE-F66F-48ED-9FA4-6B596857A327} = {66320409-64EC-F7C5-3DEF-65E7510DAAD1}
+		{83F77E1F-F99E-423C-B541-D76B41A62155} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 	EndGlobalSection
 EndGlobal

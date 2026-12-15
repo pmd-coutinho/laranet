@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using PoC.App.App.Http.Requests;
 using PoC.App.App.Models;
 using PoC.App.App.Policies;
+using PoC.App.App.Services;
 using PoC.Data;
 
 namespace PoC.App.App.Http.Controllers;
@@ -139,12 +140,14 @@ public sealed class DirectPublishingController
         IPublishFailureInjector faults,
         NotificationWorkerSignal workerSignal,
         TimeProvider timeProvider,
+        PublishedPostsCache postsCache,
         CancellationToken ct)
     {
         var result = await PostPublication.PublishAsync(db, slug, faults, timeProvider, ct).ConfigureAwait(false);
         if (result.Payload is null)
             return result.Found ? ConflictResponse : NotFoundResponse;
 
+        await postsCache.InvalidateAsync(CancellationToken.None).ConfigureAwait(false);
         workerSignal.Notify();
         return Response.Json(result.Payload, AppJsonContext.Default.PublishPostResponse);
     }
@@ -202,6 +205,7 @@ public sealed class DirectPublishingController
         [FromBody] UpdateDraftRequest payload,
         EditablePost post,
         PublishingDbContext db,
+        PublishedPostsCache postsCache,
         CancellationToken ct)
     {
         var updated = await db.Posts
@@ -213,6 +217,8 @@ public sealed class DirectPublishingController
 
         if (updated == 0)
             return CannotEditPublishedResponse;
+
+        await postsCache.InvalidateAsync(CancellationToken.None).ConfigureAwait(false);
 
         var result = new Post(post.Id, post.Slug, payload.Title, payload.Body, PostStatus.Draft);
         return Response.Json(result, AppJsonContext.Default.Post);

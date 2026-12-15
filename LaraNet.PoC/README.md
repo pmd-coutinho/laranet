@@ -29,6 +29,14 @@ The [M1 database retest](docs/decisions/2026-12-13-m1-persistent-posts.md#retest
 
 The PostgreSQL tests use `LARANET_TEST_CONNECTION_STRING` or the local `laranet_test` database on port 5432. The database must exist and the role needs permission to create schemas. Each persistence test and each benchmark host uses a new `laranet_test_<id>` schema for migrations, resets and lock checks. The harness drops its schema on disposal. An interrupted process can leave its schema behind.
 
+The cache tests (M13) also need Redis: `LARANET_TEST_REDIS`, or Redis 7 on `127.0.0.1:6379`. Start it once as the `laranet-redis` container:
+
+```bash
+docker run -d --name laranet-redis -p 127.0.0.1:6379:6379 redis:7
+```
+
+The tests use Redis databases 1 to 4 and flush them; keep application data out of those. When Redis is not reachable, every Redis test fails at once with a message that names this command.
+
 ```bash
 dotnet build LaraNet.PoC.sln -c Release -m:1
 dotnet test LaraNet.PoC.sln -c Release -m:1
@@ -79,6 +87,8 @@ curl -i -X POST http://localhost:8080/api/v1/posts \
 ## Web routes
 
 The sample app also serves browser pages ([WebRoutes.cs](src/PoC.App/Routes/WebRoutes.cs)): sign in at `/login`, an upload form at `/uploads`, and with PostgreSQL the draft pages at `/posts` (create, edit, publish). Sign in as any seeded author, for example `ada@laranet.dev`, with the demo password `password`. Only the web routes use sessions, cookies and CSRF; the JSON API under `/api/v1` and `/health` behave as before. See [Browser routes](src/LaraNet.Core/README.md#browser-routes) and the [M9 decision](docs/decisions/2026-12-14-m9-browser-foundations.md).
+
+The posts page caches its list of published posts (M13) under a versioned key; publishing a post or editing a draft, on the pages or through the API, bumps the version after the commit, so no later page view serves the old list. `LARANET_CACHE_STORE` picks the store: `array` (default, per process), `file` (under `LARANET_CACHE_PATH`), `database` or `null`; `LARANET_SESSION_STORE=cache` keeps sessions in it. See [Cache](src/LaraNet.Core/README.md#cache) and the [M13 decision](docs/decisions/2026-12-15-m13-cache.md).
 
 - Sessions live in PostgreSQL when a connection string is given (run `--migrate` once for the `laranet_sessions` table) and in the encrypted cookie otherwise. Choose with `--session-store cookie|database` or `LARANET_SESSION_STORE`.
 - Cookie keys are in memory unless `LARANET_KEYS_DIRECTORY` names a directory, so sessions end when the process restarts.

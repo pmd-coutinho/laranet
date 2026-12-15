@@ -1,4 +1,5 @@
 using LaraNet.Core.Auth;
+using LaraNet.Core.Cache;
 using LaraNet.Core.Web;
 using LaraNet.Data;
 using LaraNet.Generated;
@@ -18,6 +19,7 @@ public sealed class AppServiceProvider : LaraNet.Core.DependencyInjection.Servic
     private readonly int _maxPoolSize;
     private readonly Action<DbContextOptionsBuilder>? _configureDbContext;
     private readonly string _sessionStore;
+    private readonly string _cacheStore;
 
     public AppServiceProvider()
         : this(
@@ -32,17 +34,29 @@ public sealed class AppServiceProvider : LaraNet.Core.DependencyInjection.Servic
         string? connectionString,
         int maxPoolSize = PublishingDataServiceCollectionExtensions.DefaultMaxPoolSize,
         Action<DbContextOptionsBuilder>? configureDbContext = null,
-        string? sessionStore = null)
+        string? sessionStore = null,
+        string? cacheStore = null)
     {
         _connectionString = string.IsNullOrWhiteSpace(connectionString) ? null : connectionString;
         // M9: sessions live in PostgreSQL when there is a database, otherwise in the encrypted cookie.
         _sessionStore = (sessionStore ?? Environment.GetEnvironmentVariable("LARANET_SESSION_STORE"))?.ToLowerInvariant() switch
         {
             "cookie" => "cookie",
+            "cache" => "cache",
             "database" when _connectionString is not null => "database",
             "database" => throw new ArgumentException("The database session store needs a connection string."),
             null or "" => _connectionString is null ? "cookie" : "database",
-            var other => throw new ArgumentException($"Unsupported session store '{other}'. Use: cookie, database.")
+            var other => throw new ArgumentException($"Unsupported session store '{other}'. Use: cookie, database, cache.")
+        };
+        // M13: the default cache store. The array store keeps the cached post list in process.
+        _cacheStore = (cacheStore ?? Environment.GetEnvironmentVariable("LARANET_CACHE_STORE"))?.ToLowerInvariant() switch
+        {
+            null or "" or "array" => "array",
+            "file" => "file",
+            "null" => "null",
+            "database" when _connectionString is not null => "database",
+            "database" => throw new ArgumentException("The database cache store needs a connection string."),
+            var other => throw new ArgumentException($"Unsupported cache store '{other}'. Use: array, file, database, null.")
         };
         _maxPoolSize = maxPoolSize > 0 ? maxPoolSize : PublishingDataServiceCollectionExtensions.DefaultMaxPoolSize;
         _configureDbContext = configureDbContext;
@@ -94,13 +108,32 @@ public sealed class AppServiceProvider : LaraNet.Core.DependencyInjection.Servic
         services.Replace(ServiceDescriptor.Singleton<IHtmlErrorPages, PoC.App.App.Http.Views.ViewErrorPages>());
         if (_sessionStore == "database")
             services.AddPostgresSessions(static sp => sp.GetRequiredService<Npgsql.NpgsqlDataSource>());
+
+        // M13: the cache (config/cache.php), the cached post list, and optionally cache-backed sessions.
+        services.AddCache(options =>
+        {
+            options.Default = _cacheStore;
+            options.AddArray();
+            options.AddNull();
+            options.AddFile("file", Environment.GetEnvironmentVariable("LARANET_CACHE_PATH")
+                ?? Path.Combine(Path.GetTempPath(), "laranet-cache"));
+            if (_connectionString is not null)
+                options.AddDatabase(dataSource: static sp => sp.GetRequiredService<Npgsql.NpgsqlDataSource>());
+            options.AddJsonContext(PublishedPostsCacheJsonContext.Default);
+        });
+        services.AddSingleton<PublishedPostsCache>();
+        if (_sessionStore == "cache")
+            services.AddCacheSessions();
         var publicDirectory = Path.Combine(AppContext.BaseDirectory, "public");
         if (Directory.Exists(publicDirectory))
             services.AddStaticFiles(publicDirectory);
     }
 
-    /// <summary>"cookie" or "database".</summary>
+    /// <summary>"cookie", "database" or "cache".</summary>
     public string SessionStore => _sessionStore;
+
+    /// <summary>The default cache store: "array", "file", "database" or "null".</summary>
+    public string CacheStore => _cacheStore;
 
     public override void Boot(IServiceProvider app)
     {

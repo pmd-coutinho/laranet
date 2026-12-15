@@ -1,0 +1,2 @@
+OK: array, file and database stores with source-generated JSON, locks, tags, flexible, rate limiter and events
+exit code 0

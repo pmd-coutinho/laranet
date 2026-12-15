@@ -49,7 +49,7 @@ public sealed class RenderWebErrors(IHtmlErrorPages pages, ILogger<RenderWebErro
         return page;
     }
 
-    private static readonly string[] PreservedHeaders = ["WWW-Authenticate", "Retry-After", "X-Correlation-Id", "Allow"];
+    private static readonly string[] PreservedHeaders = ["WWW-Authenticate", "Retry-After", "X-Correlation-Id", "Allow", "X-RateLimit-Limit", "X-RateLimit-Remaining", "X-RateLimit-Reset"];
 }
 
 /// <summary>

@@ -113,6 +113,17 @@ public sealed class RouteGroupBuilder
         return new RouteGroupBuilder(_root, _prefix, next);
     }
 
+    /// <summary>
+    /// Adds a middleware built by a factory, for middleware that takes arguments, such as
+    /// <c>Throttle.Using("api")</c>. Whatever the factory resolves must be registered.
+    /// </summary>
+    public RouteGroupBuilder Middleware(Func<IServiceProvider, IMiddleware> factory)
+    {
+        ArgumentNullException.ThrowIfNull(factory);
+        var next = new List<Func<IServiceProvider, IMiddleware>>(_middlewares) { factory };
+        return new RouteGroupBuilder(_root, _prefix, next);
+    }
+
     public void Group(Action<ScopedRouter> configure)
     {
         var scoped = new ScopedRouter(_root, _prefix, _middlewares);
