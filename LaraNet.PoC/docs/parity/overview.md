@@ -440,6 +440,8 @@ source-generator approach well, and could give build-time checking that Laravel 
 - The `Storage` disks (local, public, S3), `put`/`get`/`url`/`temporaryUrl`, `storage:link`, `UploadedFile::store` and `Storage::fake`.
 - `IFormFile` cannot be a member of an `IFormRequest` (M9 known gap).
 
+**Plan:** [M20 · File storage](../../ROADMAP.md#m20--file-storage-with-laravel-parity).
+
 ### 24. Logging — Partial (S)
 **Exists:** `ILogger<T>` (Microsoft.Extensions.Logging), correlation IDs on 500s, and the broadcast log driver.
 

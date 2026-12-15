@@ -62,6 +62,7 @@ The [M7 pilot decision](docs/decisions/2026-12-14-m7-pilot.md) compared raw Kest
 | M17 · Authentication | Can LaraNet match Laravel's guards, hashing, remember-me and API tokens? | Phase 1 implemented; phase 2 on hold (owner decision); benchmarks pending ([decision](docs/decisions/2026-12-15-m17-auth.md), [parity table](docs/auth/parity.md)) |
 | M18 · Mail and notifications | Can LaraNet send Laravel-style mail and notifications? | Planned, after M16 ([plan](#m18--mail-and-notifications)) |
 | M19 · Testing helpers and factories | Can app tests read like Laravel feature tests? | Phase 1 and phase 2a (Event/Queue/Bus fakes) implemented; Mail/Notification fakes after M18; benchmarks pending ([decision](docs/decisions/2026-12-15-m19-testing.md), [plan](#m19--testing-helpers-and-factories)) |
+| M20 · File storage | Can LaraNet match Laravel's `Storage` disks (local, public, S3), uploads, URLs and fakes? | Planned, after M18 ([plan](#m20--file-storage-with-laravel-parity)) |
 
 Update each status with a link to a [decision record](#decision-record) when the evidence is in. M3 is optional. M4 onward can use plain EF Core even if the data API experiment stops.
 
@@ -573,6 +574,45 @@ Add Laravel's [testing](https://laravel.com/docs/12.x/testing) helpers, so that 
 - the helpers cover the Laravel feature-test API that the PoC needs;
 - the rewritten tests are clearly shorter;
 - the fakes assert what Laravel's fakes assert.
+
+## M20 · File storage with Laravel parity
+
+Add Laravel's [file storage](https://laravel.com/docs/12.x/filesystem): the `Storage` facade over named disks. The [parity report](docs/parity/overview.md) rates file storage as None, and M18 had to leave out mail attachments from storage for that reason.
+
+- [ ] **Disks and configuration.**
+  - Named disks configured as in Laravel's `config/filesystems.php`, with the `local`, `public` and `s3` drivers.
+  - `Storage.Disk(name)` and `Storage.Build(config)` for disks made at runtime, and scoped and read-only disks.
+  - The S3 driver works with any S3-compatible service. Tests run against a MinIO container.
+  - Use the AWS SDK only if it is AOT-clean; otherwise write a small signature V4 client. Record the choice.
+- [ ] **The file API.**
+  - `Put`, `Get`, `Json`, `Exists`, `Missing`, `Delete`, `Copy`, `Move`, `Prepend` and `Append`.
+  - `Size`, `LastModified`, `MimeType`, `Checksum`, `Files`, `AllFiles`, `Directories`, `AllDirectories`, `MakeDirectory` and `DeleteDirectory`.
+  - `PutFile` and `PutFileAs`, with generated unique names as Laravel makes them.
+  - `ReadStream` and `WriteStream`, which stream without buffering the whole file.
+  - `GetVisibility` and `SetVisibility`: public and private, mapped to file permissions on local disks and ACLs on S3.
+- [ ] **URLs and responses.**
+  - `Url` for the `public` disk and S3.
+  - `TemporaryUrl`: on local disks, a signed URL using M17's signed routes, served by a route as Laravel's `serve` option does; on S3, a presigned URL. Also `TemporaryUploadUrl`.
+  - `Download` and `Response`, with range requests, `ETag`/`Last-Modified` and the `Content-Disposition` encoding Laravel uses.
+  - The `storage:link` command.
+- [ ] **Uploads.**
+  - `Store`, `StoreAs`, `StorePublicly` and `StorePubliclyAs` on uploaded files, matching Laravel's `UploadedFile` methods. They plug into M15's file validation (`ValidationFile`).
+  - Streamed uploads to S3 without a temporary copy where possible.
+  - An uploaded file can be a member of a form request, closing M9's known gap.
+- [ ] **Security.**
+  - Every path stays inside its disk's root. Test traversal, absolute paths, symlinks, NUL bytes and Unicode normalization.
+  - Visibility defaults match Laravel's.
+- [ ] **Integration with earlier milestones.**
+  - `attachFromStorage`, `attachFromStorageDisk` and `Attachment.FromStorage*` in M18's mail.
+  - `Storage.Fake` and `Storage.PersistentFake` in M19, with `AssertExists`, `AssertMissing`, `AssertCount` and `AssertDirectoryEmpty`.
+  - The PoC app: store a post's cover image on the `public` disk, served with `Url`, and on S3 in a test.
+- [ ] **AOT.** The generator and runtime stay reflection-free. Add an AOT proof that writes, reads and serves a file on the `local` and `s3` drivers.
+- [ ] **Benchmarks.** Compare streaming a large download and storing an upload against plain ASP.NET Core (`Results.File` and `IFormFile.CopyToAsync`), plus S3 against the AWS SDK directly.
+
+**Keep** when:
+- every public method in the parity table behaves like Laravel's on the local and S3 drivers, backed by tests;
+- no path escapes its disk root;
+- downloads and uploads stream without buffering whole files, within the [comparison rules](#comparison-rules) against plain ASP.NET Core.
 
 ## Comparison rules
 
