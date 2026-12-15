@@ -1146,3 +1146,78 @@ router.Prefix("api").Middleware(sp => sp.GetRequiredService<EnsureFrontendReques
 API tokens are shown once and stored as SHA-256: `var token = await tokens.CreateTokenAsync("users", user.Id.ToString(CultureInfo.InvariantCulture), "cli", ["posts:read"]);` (`PersonalAccessTokens` from DI) then send `token.PlainTextToken` as a Bearer token. Signed URLs: `signer.SignedRoute(request, "unsubscribe", ("user", "1"))` and `signer.TemporarySignedRoute(request, "unsubscribe", TimeSpan.FromMinutes(30), ("user", "1"))` produce the same URLs as Laravel for the same `APP_KEY`.
 
 Set `APP_KEY` (`AppKey.Generate()` makes one): without it, `Build` fails outside a `local`, `development` or `testing` environment (`APP_ENV`, else `DOTNET_ENVIRONMENT`), as Laravel's `MissingAppKeyException`, and warns inside one. Behind a load balancer, list it in `WebOptions.TrustedProxies`: login throttling and `throttle` key guests by `request.ClientIp()`, which reads `X-Forwarded-For` only from a trusted peer. Put `Requires.Auth(...)` before `Throttle.With(...)` so a token user is throttled per user. `Check` refuses a stored hash above `HashingOptions.Limits` (bcrypt cost 16, Argon2 256 MiB, 16 passes, 16 lanes) without hashing it.
+
+## Queues, jobs and events
+
+`LaraNet.Core.Queue` is Laravel's queue with C# names: jobs, the `sync`, `database` (PostgreSQL) and `null`
+connections (`redis` is in the `LaraNet.Queue.Redis` package), a worker with `queue:work`'s options, `failed_jobs`,
+unique jobs, job middleware, chains and batches. `LaraNet.Core.Events` is the event dispatcher, with class listeners,
+subscribers, wildcards and queued listeners. The [parity table](../../docs/queue/parity.md) maps each Laravel method to
+its LaraNet equivalent; the [M16 decision](../../docs/decisions/2026-12-15-m16-queues.md) explains the differences.
+
+```csharp
+// config/queue.php
+services.AddQueue(queue =>
+{
+    queue.Default = "database";
+    queue.AddDatabase("database", sp => sp.GetRequiredService<NpgsqlDataSource>(), o => o.RetryAfter = 90); // table: jobs
+    queue.AddRedis("redis", sp => redis);                         // LaraNet.Queue.Redis package
+    queue.AddSync();
+    queue.UseDatabaseFailedJobs(sp => sp.GetRequiredService<NpgsqlDataSource>()); // failed_jobs
+    queue.UseDatabaseBatches(sp => sp.GetRequiredService<NpgsqlDataSource>());    // job_batches
+});
+services.AddCache(...);   // unique jobs, WithoutOverlapping, RateLimited, maxExceptions and queue:restart use it
+```
+
+A job is a class deriving from `Job`; `IShouldQueue` queues it. The generator writes its payload and its `Handle` call,
+whose parameters come from DI. Constructor parameters need a property of the same name (LN226):
+
+```csharp
+public sealed class SendInvoice(int orderId) : Job, IShouldQueue
+{
+    public int OrderId { get; } = orderId;
+
+    public override int? Tries => 5;
+    public override int[]? Backoff => [10, 60, 300];
+    public override IEnumerable<IJobMiddleware> Middleware() => [new WithoutOverlapping(OrderId.ToString())];
+
+    public async Task Handle(IMailer mailer, CancellationToken ct) => await mailer.SendInvoiceAsync(OrderId, ct);
+
+    public void Failed(Exception error, ILogger<SendInvoice> log) => log.LogError(error, "Invoice {Id} failed", OrderId);
+}
+
+await request.Dispatch(new SendInvoice(order.Id)).OnQueue("mail").Delay(30);   // SendInvoice::dispatch(...)
+await bus.DispatchSyncAsync(new SendInvoice(order.Id));                        // dispatchSync
+await bus.Chain([new Charge(id), new SendInvoice(id)]).Catch(new NotifyFailure(id));
+var batch = await bus.Batch([new Import(1), new Import(2)]).Then(new ImportDone()).AllowFailures().DispatchAsync();
+```
+
+A property whose type implements `IQueueableEntity<TKey>` is stored by key and fetched again before `Handle` runs,
+as `SerializesModels` does (`services.AddQueueData<TDbContext>()` from `LaraNet.Data` fetches it with EF Core).
+
+Run a worker as a separate process, as Laravel does: route the command line to `QueueCommands.RunAsync` (the
+`Application` host does it for arguments starting with `queue:`), then `app queue:work database --queue=high,default
+--tries=3 --timeout=60`. `queue:restart`, `queue:failed`, `queue:retry all`, `queue:forget`, `queue:flush`,
+`queue:prune-failed`, `queue:prune-batches`, `queue:clear`, `queue:pause` and `queue:resume` work as in Laravel. Or run
+workers inside the app with `services.AddQueueWorker(w => w.Queue = "default")`, for development and small apps
+(`queue:work` is the production default). There, a timed-out job is abandoned instead of ending the process: its
+token is cancelled, it keeps its reservation and DI scope until it returns, and the worker takes no new job while
+`MaxAbandonedJobs` (default 1) such jobs are still running.
+
+Events:
+
+```csharp
+services.AddEvents(events =>
+{
+    events.AddDiscoveredListeners();                       // every IListener class the generator found
+    events.Listen<OrderShipped>(e => log.LogInformation("shipped {Id}", e.OrderId));
+    events.Listen("eloquent.*", (name, payload) => { });   // wildcard
+});
+
+public sealed class EmailCustomer : IListener, IShouldQueue   // a queued listener
+{
+    public Task Handle(OrderShipped e, IMailer mailer) => mailer.SendShippedAsync(e.OrderId);
+}
+
+await request.Events().DispatchAsync(new OrderShipped(order.Id));
+```

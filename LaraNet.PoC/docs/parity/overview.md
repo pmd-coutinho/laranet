@@ -38,9 +38,9 @@ benchmarks were run. Paths are relative to `LaraNet.PoC/`. Test counts come from
 | 13 | Cache | **High→Full** | S | Parity table, Laravel tests ported. Missing: memcached/dynamodb/apc drivers and Artisan commands |
 | 14 | Rate limiting | High | S | `RateLimiter`, `Limit`, `throttle` with headers |
 | 15 | Localization | High | S | 649 cases conformance-checked against Laravel. Missing: non-English `spell`, locales beyond en/pt |
-| 16 | Broadcasting (M12) | High | S–M | Reverb protocol (differential: 0 undocumented differences); official clients work. Notifications and model events are manual calls; the queue is in memory, not durable |
-| 17 | Events & listeners | Minimal | M | Synchronous in-process dispatcher only |
-| 18 | Queues & jobs | **None** (framework) | L | The durable outbox is app code in `PoC.Data` |
+| 16 | Broadcasting (M12) | High | S–M | Reverb protocol (differential: 0 undocumented differences); official clients work. Notifications are manual calls. Since M16, queued broadcasts are durable on the job queue and model broadcasting is automatic |
+| 17 | Events & listeners (M16) | High | S | Class listeners with DI discovered by the generator, subscribers, wildcards, string events, halting, queued listeners, after-commit dispatch, EF model events and observers. No `Event::fake` (M19) |
+| 18 | Queues & jobs (M16) | High | S–M | `sync`, `database` (PostgreSQL `SKIP LOCKED`), `redis`, `null`; Laravel's payload, worker, retries, `failed_jobs`, unique jobs, middleware, chains, batches and `queue:*` commands; real-process crash tests. No SQS/Beanstalkd, `queue:listen`, Horizon or `Queue::fake`; benchmarks pending |
 | 19 | Task scheduling | None | S–M | Cache locks needed for `withoutOverlapping` already exist |
 | 20 | Mail | None | M | Views render to string; there is no mailer |
 | 21 | Notifications | None | M | Only the broadcast notification event (M12) exists |
@@ -367,41 +367,34 @@ source-generator approach well, and could give build-time checking that Laravel 
 - Conformance: a differential run against Reverb 1.15.0 (`conformance/broadcast`) gives 8 documented differences and 0 undocumented, and a mutation self-test catches 7 planted bugs. The Playwright suite (`tests/browser-m12`) passes with and without SSR.
 
 **Gaps:**
-- Queued broadcasts use an **in-memory** queue that is **not durable**. A crash loses what is queued, and on several nodes nothing recovers it. The worker logs a warning at startup. A durable `IBroadcastQueue` would need M17's queue.
-- Notifications and model events are **manual calls**: `BroadcastNotificationCreated` and `ModelBroadcast.Created(model)` send the payloads Echo expects, but there is no notification system and EF has no model events to hook.
+- ~~In-memory queued broadcasts~~: since M16, `services.AddQueue(...)` sends queued broadcasts through the job queue (`BroadcastEventJob`), durable on `database` and `redis`. Without a queue the in-memory fallback, and its startup warning, stay.
+- Notifications are **manual calls** (`BroadcastNotificationCreated`): there is no notification system yet. Model broadcasting is automatic since M16 for `created`, `updated` and `deleted` (EF interceptors); `trashed` and `restored` stay manual.
 - No `pusher:signin`, and no `guards` channel option.
 - In the publishing app, the new `/inertia/live` page and the draft editor are live; the existing post list and the public post page are not. The AOT proof does not cover `/broadcasting/auth`, the channel rules or live props.
 - Soak tests and benchmarks are pending.
 
 **Stronger:** bounded memory per slow client, correct presence when a node dies or pauses, close codes pusher-js acts on, and a PostgreSQL scaling option.
 
-### 17. Events & listeners — Minimal (M)
-**Exists:** `Core/Events/EventDispatcher.cs`: a synchronous `Listen<T>(Action<T>)`, wildcard listeners and `Forget`. It was built for cache events.
+### 17. Events & listeners — High (S), M16 implemented, benchmarks pending
+**Exists** (`Core/Events/*`, `Generators/Queue/QueueGenerator.cs`, `Data/Events/ModelEvents.cs`):
+- One `EventDispatcher` (M13's, extended): typed and string events, closures and class listeners resolved from DI with `Handle`/`HandleAsync`, `Listen<TEvent, TListener>`, subscribers, wildcard listeners after exact ones, halting (`Until`), `Push`/`Flush`, `Forget`, `HasListeners`.
+- Listener discovery: the generator finds `IListener` classes and their `Handle` event type; `AddDiscoveredListeners()` registers them with no reflection.
+- Queued listeners (`IShouldQueue` listener → `CallQueuedListener` job) with Laravel's options (`IQueuedListenerOptions`: connection, queue, delay, tries, backoff, `shouldQueue`, middleware, after commit), `IShouldDispatchAfterCommit` and `IShouldHandleEventsAfterCommit`.
+- EF Core model events through a `SaveChangesInterceptor`: `saving`, `creating`, `updating`, `deleting` (return `false` to cancel) and `created`, `updated`, `saved`, `deleted`, as class events, observers (`ModelObserver<T>`) and `eloquent.{event}: {Model}` string events.
+- Tests: `EventsM16Tests`, `ModelEventsM16Tests`, generator diagnostics in `QueueGeneratorM16Tests`.
 
-**Gaps:**
-- No class-based listeners with DI, no **queued listeners** (`ShouldQueue`), no subscribers and no event discovery.
-- No `ShouldDispatchAfterCommit` and no `Event::fake`.
-- No async listeners: listeners are `Action<T>`, not `Func<T, ValueTask>`.
+**Gaps:** no `retrieved`, `trashed`, `restored`, `replicating` events (EF has no load hook we use, and no soft deletes); no `Event::fake` (M19); model events fire per `SaveChanges`, not per `save()` call, and not for `ExecuteUpdate`/`ExecuteDelete` (Laravel's mass updates skip them too). See [docs/queue/parity.md](../queue/parity.md).
 
-**.NET:** listener discovery can be done by the generator, which keeps it AOT-clean.
+### 18. Queues & jobs — High (S–M), M16 implemented, benchmarks pending
+**Exists** (`Core/Queue/*`, `LaraNet.Queue.Redis`, `Data/Queue/*`):
+- `Job` classes with source-generated payloads (Laravel's payload JSON, command as a JSON object), models stored by key and fetched again, `Dispatch`, `DispatchSync`, `DispatchAfterResponse`, delay, connection and queue, `afterCommit` (also enlisting in the caller's transaction on the same database).
+- `tries`, `backoff`, `maxExceptions`, `timeout`, `retryUntil`, `failOnTimeout`; unique jobs on M13 locks; `WithoutOverlapping`, `RateLimited`, `ThrottlesExceptions`, `Skip`, `SkipIfBatchCancelled`, `FailOnException`.
+- Connections `sync`, `database` (PostgreSQL `FOR UPDATE SKIP LOCKED`), `redis` (Laravel's Lua scripts) and `null`; `failed_jobs` with `queue:failed`, `queue:retry`, `queue:forget`, `queue:flush`, `queue:prune-failed`.
+- A worker matching Laravel's `Worker` (priorities, limits, signals, `queue:restart`, pause/resume) as `queue:work` or an in-process hosted service; chains and batches (`job_batches`).
+- M5's notification outbox is now a queued job; its durability tests pass on it.
+- Tests: about 120 in `tests/LaraNet.Tests/Queue/`, including real worker processes killed with SIGKILL, contention, stuck-job timeouts, poison jobs and at-least-once delivery; a Native AOT proof.
 
-### 18. Queues & jobs — None at framework level (L)
-**Exists:**
-- `WithWorker<T>()` registers an `IHostedService`.
-- The **M5 outbox is application code**: `PoC.Data/PublicationNotificationWorker.cs` has hand-written SQL with `FOR UPDATE SKIP LOCKED`, leases, retries, a `failed` status and dedup by event ID (`PublishNotifyM5Tests`, 22 test methods; the M5 review run reports 95 Release tests passing). It is a good, proven pattern, but it is not reusable.
-- M12 adds an in-memory `IBroadcastQueue` worker.
-
-**Gaps:**
-- No `dispatch()`, `ShouldQueue` jobs, drivers (database, redis, sync), delays, `tries`/`backoff`/`timeout` or `failed()`.
-- No `failed_jobs` table or `queue:retry`, no unique jobs and no job middleware.
-- No **batches**, **chains** or `Bus::fake`.
-- No `queue:work` or `queue:listen`.
-- No Horizon-style dashboard and metrics.
-
-**.NET:**
-- Hangfire, Quartz and Wolverine exist, but they lean on reflection or expression serialization, which is a problem for AOT.
-- A LaraNet queue should generalize the M5 outbox (PostgreSQL `SKIP LOCKED`, plus Redis later) with generated job serializers.
-- Effort L, but the hard part (leases and recovery) is already proven.
+**Gaps:** no SQS, Beanstalkd or `queue:listen`; no Horizon or `queue:monitor`; no `Queue::fake`/`Bus::fake` (M19); closures are not queueable (use a `QueueCallback` class); benchmarks pending. See [docs/queue/parity.md](../queue/parity.md).
 
 ### 19. Task scheduling — None (S–M)
 **Gaps:**
@@ -433,7 +426,7 @@ source-generator approach well, and could give build-time checking that Laravel 
 **Gaps against Laravel:**
 - No active-record Eloquent API. That is deliberate: EF covers relations, eager loading, casts and global filters for soft deletes.
 - No **factories** with states or relationships, and no **seeders** with `db:seed`.
-- No model events or observers. EF interceptors are an alternative.
+- ~~No model events or observers~~: M16 adds them through EF interceptors (§17).
 - No `paginate()` with links rendered in Blade, no `simplePaginate` and no `cursorPaginate`.
 - No query builder separate from LINQ (EF, or Dapper, fills this).
 - No `migrate:fresh` or `migrate:rollback` workflow: `dotnet ef` is the CLI.

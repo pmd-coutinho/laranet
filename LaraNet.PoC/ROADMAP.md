@@ -58,7 +58,7 @@ The [M7 pilot decision](docs/decisions/2026-12-14-m7-pilot.md) compared raw Kest
 | M13 · Caching | Can LaraNet match Laravel's cache API, stores, locks and rate limiting? | Implemented, benchmarks pending ([decision](docs/decisions/2026-12-15-m13-cache.md), [parity table](docs/cache/parity.md)) |
 | M14 · Localization | Can LaraNet match Laravel's translations, pluralization and locale formatting? | Implemented, benchmarks pending ([decision](docs/decisions/2026-12-15-m14-localization.md), [parity table](docs/localization/parity.md)) |
 | M15 · Validation rules | Can LaraNet run Laravel's validation rules, checked at build time? | Implemented, benchmarks pending ([decision](docs/decisions/2026-12-15-m15-validation.md), [parity table](docs/validation/parity.md)) |
-| M16 · Queues, jobs and events | Can LaraNet offer Laravel's durable queues, jobs, batches and events? | Planned ([plan](#m16--queues-jobs-and-events)) |
+| M16 · Queues, jobs and events | Can LaraNet offer Laravel's durable queues, jobs, batches and events? | Implemented, benchmarks pending ([decision](docs/decisions/2026-12-15-m16-queues.md), [parity table](docs/queue/parity.md)) |
 | M17 · Authentication | Can LaraNet match Laravel's guards, hashing, remember-me and API tokens? | Phase 1 implemented; phase 2 on hold (owner decision); benchmarks pending ([decision](docs/decisions/2026-12-15-m17-auth.md), [parity table](docs/auth/parity.md)) |
 | M18 · Mail and notifications | Can LaraNet send Laravel-style mail and notifications? | Planned, after M16 ([plan](#m18--mail-and-notifications)) |
 | M19 · Testing helpers and factories | Can app tests read like Laravel feature tests? | Planned; fakes follow M16 and M18 ([plan](#m19--testing-helpers-and-factories)) |
@@ -457,29 +457,29 @@ Add Laravel's [validation](https://laravel.com/docs/12.x/validation) rule engine
 
 Add Laravel's [queues](https://laravel.com/docs/12.x/queues) and [events](https://laravel.com/docs/12.x/events) as framework features. Today the M5 outbox is app code, M13 has a small synchronous event dispatcher, and M12 queues broadcasts in memory.
 
-- [ ] **Events.**
+- [x] **Events.**
   - Events and listeners, discovered by the source generator, with subscribers and wildcard listeners.
   - Queued listeners (`ShouldQueue`), and dispatching after commit (`ShouldDispatchAfterCommit`).
   - M13's dispatcher becomes this one.
   - Model events (`creating`, `created`, `updating`, `updated`, `deleting`, `deleted`) through EF Core interceptors, with observers. M12's model broadcasting then becomes automatic.
-- [ ] **Jobs.**
+- [x] **Jobs.**
   - `ShouldQueue` jobs with `Dispatch`, `DispatchSync`, `DispatchAfterResponse`, delay, connection and queue selection.
   - `tries`, `backoff`, `maxExceptions`, `timeout`, `retryUntil`, `failOnTimeout`.
   - Unique jobs (`ShouldBeUnique`, on M13 locks).
   - Job middleware (`WithoutOverlapping`, `RateLimited`, `ThrottlesExceptions`).
   - Payloads are typed, source-generated JSON. Models are serialized by key and re-fetched, as with `SerializesModels`.
-- [ ] **Connections.**
+- [x] **Connections.**
   - `sync`, `database` (PostgreSQL, `FOR UPDATE SKIP LOCKED`), `redis` and `null`.
   - A `failed_jobs` table, with retry, forget, flush and prune.
   - `afterCommit` dispatch, so a job never runs for a rolled-back transaction, as M5 proved for its outbox.
-- [ ] **Workers.**
+- [x] **Workers.**
   - A `queue:work` equivalent with `--queue` priorities, `--tries`, `--timeout`, `--sleep`, `--max-jobs`, `--max-time` and `--stop-when-empty`.
   - Graceful shutdown and restart signals, and several worker processes at once.
-- [ ] **Batches and chains.** `Bus.Batch` with `then`, `catch`, `finally`, cancellation and progress, a `job_batches` table, and `Bus.Chain`.
-- [ ] **Move existing work onto it.**
+- [x] **Batches and chains.** `Bus.Batch` with `then`, `catch`, `finally`, cancellation and progress, a `job_batches` table, and `Bus.Chain`.
+- [x] **Move existing work onto it.**
   - M5's notification outbox becomes a queued job; its durability tests stay.
   - M12's queued broadcasts become durable, and the startup warning goes.
-- [ ] **Robustness.** Test:
+- [x] **Robustness.** Test:
   - crash and restart mid-job;
   - several workers contending for jobs;
   - timeouts that kill a stuck job;

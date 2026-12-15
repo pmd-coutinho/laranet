@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- M16 proof: a Native AOT publish of an app that dispatches jobs to the database queue (PostgreSQL) and runs them
+       with the worker: generated payloads (typed JSON context, enums, a unique job), a chain, a batch with callbacks,
+       a queued listener and a failed job. Not part of the solution, so the normal build and test need no native
+       toolchain. See docs/decisions/2026-12-15-m16-queues.md for the command. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\LaraNet.Core\LaraNet.Core.csproj" />
+    <ProjectReference Include="..\..\src\LaraNet.Generators\LaraNet.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <!-- The same Npgsql as PoC.Data; the slim builder keeps it AOT-clean. -->
+    <PackageReference Include="Npgsql" Version="10.0.4" />
+  </ItemGroup>
+</Project>

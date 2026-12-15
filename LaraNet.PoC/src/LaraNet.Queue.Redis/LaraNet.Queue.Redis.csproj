@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <!-- M16: the Redis queue driver, next to M13's Redis cache store (same client, StackExchange.Redis), so the core
+       takes no Redis dependency. See docs/decisions/2026-12-15-m16-queues.md. -->
+  <PropertyGroup>
+    <LaraNetPackageVersion Condition="'$(LaraNetPackageVersion)' == ''">0.4.0-local</LaraNetPackageVersion>
+    <IsPackable>true</IsPackable>
+    <PackageId>LaraNet.Queue.Redis</PackageId>
+    <Version>$(LaraNetPackageVersion)</Version>
+    <Authors>LaraNet contributors</Authors>
+    <Description>The Redis queue driver for LaraNet (StackExchange.Redis): Laravel's lists, delayed and reserved sorted sets and Lua scripts.</Description>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\LaraNet.Cache.Redis\LaraNet.Cache.Redis.csproj" PrivateAssets="none" />
+  </ItemGroup>
+</Project>

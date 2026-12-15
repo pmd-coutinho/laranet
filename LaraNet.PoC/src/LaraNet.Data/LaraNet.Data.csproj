@@ -20,7 +20,8 @@
     <!-- Flow the bundled generator and build props to consumers of LaraNet.Data. -->
     <ProjectReference Include="..\LaraNet.Core\LaraNet.Core.csproj" PrivateAssets="none" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.15" />
-    <!-- M15: the presence verifier reads table and column names from the relational model. -->
+    <!-- M15: the presence verifier reads table and column names from the relational model. M16: the open
+         DbTransaction, for enlisted and after-commit queue dispatches. -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.15" />
   </ItemGroup>
   <ItemGroup>

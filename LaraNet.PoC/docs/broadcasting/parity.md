@@ -21,10 +21,10 @@ the design.
 | `PendingBroadcast` dispatches in `__destruct` | `PendingBroadcast` is awaitable: `await broadcasts.Event(e).ToOthers(request);` | No destructors that run at a known time in .NET. Forgetting the `await` is a compiler warning (CS4014) |
 | Payload: the event's public properties (reflection), or `broadcastWith()` | The event serialized with source-generated `System.Text.Json` metadata (its public properties), or `BroadcastWith()` | AOT-clean, no reflection. Register the event type in your `JsonSerializerContext` and pass it to `AddBroadcasting(o => o.JsonTypeInfoResolver = ...)`. Property names follow the context's naming policy (camelCase by default) |
 | Event name: the class name (`App\Events\OrderShipped`) | The type's full name with `.` replaced by `\` (`PoC\App\Events\PostPublished`) | Echo's namespace rule then works as in Laravel: `new Echo({namespace: 'PoC.App.Events'})` and `.listen('PostPublished')` |
-| Queued broadcasts go to the queue (`BroadcastEvent` job) | `IBroadcastQueue`: the default is a bounded in-process queue (`BroadcastingOptions.QueueCapacity`) drained by `BroadcastQueueWorker`, a hosted worker like the M5 worker; it drains on shutdown | LaraNet has no general job queue. The default queue is in memory and **not durable**: a crash loses queued broadcasts, nothing recovers them on other nodes, and a queue full for `QueueFullWait` (1 s) drops and logs. The worker warns at startup. Replace `IBroadcastQueue` for durability (see differences.md) |
+| Queued broadcasts go to the queue (`BroadcastEvent` job) | With the M16 queue (`services.AddQueue(...)`): `QueueBroadcastQueue` pushes a `BroadcastEventJob` to the default connection, durable on `database` and `redis`. Without it: a bounded in-process queue (`BroadcastingOptions.QueueCapacity`) drained by `BroadcastQueueWorker` | The job carries the computed channels, name and payload rather than the event. The in-memory fallback is **not durable**, drops when full for `QueueFullWait` (1 s), and warns at startup (see differences.md) |
 | `ShouldRescue` swallows broadcast exceptions | `IShouldRescue` marker: the exception is logged and not thrown | Same |
-| `ShouldBeUnique` broadcasts | Left out | Needs the job queue's unique locks; LaraNet has no job queue |
-| `afterCommit` / `ShouldDispatchAfterCommit` | Left out | LaraNet does not track EF Core transactions; send the broadcast after `SaveChangesAsync` / the commit |
+| `ShouldBeUnique` broadcasts | Left out | M16 has unique jobs, but `BroadcastEventJob` does not use them yet |
+| `afterCommit` / `ShouldDispatchAfterCommit` | Left out for broadcast events | The broadcast job is queued from its own scope and does not see the caller's transaction. Model broadcasts are sent after the commit by M16's model events |
 
 ## Events
 
@@ -110,7 +110,7 @@ the design.
 | `broadcast` notification channel, `toBroadcast()`, `BroadcastMessage`, `BroadcastNotificationCreated` | `await broadcasts.Event(new BroadcastNotificationCreated(notifiable, notification))` sends `Illuminate\Notifications\Events\BroadcastNotificationCreated` on `private-{Type}.{id}` with `id`, `type` and the data | Same event name and channel, so Echo's `.notification()` works. LaraNet has no notifications system; this is the broadcast channel only |
 | `receivesBroadcastNotificationsOn()` | `IBroadcastNotifiable.ReceivesBroadcastNotificationsOn` | |
 | `broadcastType()` | `IBroadcastNotification.BroadcastType` | |
-| Model broadcasting (`BroadcastsEvents` trait, `broadcastOn($event)`, `{Model}Created` etc.) | `ModelBroadcast.Created/Updated/Deleted/Trashed/Restored(model)` sends `{Model}{Event}` on the model's `IHasBroadcastChannel` channel with `{"model": ...}` | No Eloquent model events in LaraNet (EF Core); the app calls it after saving. Echo's `.listenToAll` / model listeners work by name |
+| Model broadcasting (`BroadcastsEvents` trait, `broadcastOn($event)`, `{Model}Created` etc.) | `ModelBroadcast.Created/Updated/Deleted/Trashed/Restored(model)` sends `{Model}{Event}` on the model's `IHasBroadcastChannel` channel with `{"model": ...}` | Automatic since M16 when the `DbContext` has `AddLaraNetInterceptors(sp)`: `created`, `updated`, `deleted` after the commit. `Trashed`/`Restored` stay manual (no soft deletes). Echo's `.listenToAll` / model listeners work by name |
 
 ## Inertia live props
 

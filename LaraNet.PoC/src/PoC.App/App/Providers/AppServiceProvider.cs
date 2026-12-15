@@ -4,7 +4,10 @@ using LaraNet.Core.Cache;
 using LaraNet.Core.Inertia;
 using LaraNet.Core.Localization;
 using LaraNet.Core.Web;
+using LaraNet.Core.Queue;
 using LaraNet.Data;
+using LaraNet.Data.Events;
+using LaraNet.Data.Queue;
 using LaraNet.Generated;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -77,8 +80,24 @@ public sealed class AppServiceProvider : LaraNet.Core.DependencyInjection.Servic
 
         if (_connectionString is not null)
         {
-            services.AddPublishingData(_connectionString, _maxPoolSize, configureDbContext: _configureDbContext);
+            services.AddPublishingData(_connectionString, _maxPoolSize, configureDbContext: _configureDbContext,
+                configureDbContextWithServices: static (sp, options) => options.AddLaraNetInterceptors(sp));
             services.AddLaraNetData<PublishingDbContext>();
+            // M16: the queue (config/queue.php) on PostgreSQL. Queued broadcasts go to the "default" queue, worked by
+            // a worker in this process; publication notifications go to "notifications", worked when the app runs
+            // with --enable-worker (or by a separate `queue:work database --queue=notifications` process).
+            services.AddQueue(static queue =>
+            {
+                queue.AddDatabase("database", static sp => sp.GetRequiredService<Npgsql.NpgsqlDataSource>());
+                queue.AddSync();
+            });
+            services.AddQueueData<PublishingDbContext>();
+            services.AddModelObserver<PostNotificationEntity, PoC.App.App.Jobs.PublicationNotificationObserver>();
+            services.AddQueueWorker(static worker =>
+            {
+                worker.Queue = "default";
+                worker.Options.Sleep = 1;
+            });
         }
         else
         {

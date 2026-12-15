@@ -8,10 +8,10 @@ protocol the way Laravel Reverb 1.15.0 does. The official clients (`pusher-js` 8
 - **Several nodes.** Redis pub/sub or PostgreSQL `LISTEN/NOTIFY` fans events out across processes. Presence stays
   correct when a node dies, and a node that was only paused restores its members when it comes back.
 - **API.** `/broadcasting/auth`, source-generated channel rules and the broadcasting API follow Laravel.
-  Notifications and model events are not wired in: the app calls `BroadcastNotificationCreated` or `ModelBroadcast`
-  itself, and only their wire format matches Laravel's.
-- **Queue.** Queued broadcasts go through an in-memory queue, which is **not durable**. A crash loses what is still
-  queued, and on several nodes nothing recovers it. The worker logs this at startup.
+  Notifications are not wired in: the app sends `BroadcastNotificationCreated` itself, and only its wire format
+  matches Laravel's. Model events are automatic since M16 ([update](#2026-12-15--m16-durable-queue-and-model-events)).
+- **Queue.** Queued broadcasts go through the M16 job queue when one is registered, durable on the database and redis
+  connections. Without one they fall back to an in-memory queue, which is **not durable** and warns at startup.
 - **Live props.** Inertia live props match `inertia-laravel` 3.8.0. In the publishing app, a publish in one browser
   shows up in another without a request.
 - **Conformance.** A differential run against a real Reverb shows 8 differences, each documented, and none
@@ -20,8 +20,8 @@ protocol the way Laravel Reverb 1.15.0 does. The official clients (`pusher-js` 8
 - **Review.** The adversarial review found 3 major, 8 minor and 2 nit issues. Its verification pass confirmed every
   fix and found 3 more minor and 3 more nit issues. All are fixed or documented, each with a test that fails without
   the fix ([table](#review-findings)).
-- **Limits.** Notifications and model events are broadcast only when the app calls them, and queued broadcasts are
-  in memory, not durable (below).
+- **Limits.** Notifications are broadcast only when the app sends them. Since M16, queued broadcasts are durable and
+  model broadcasting is automatic when the queue and the EF Core interceptors are registered (below).
 
 The [benchmarks and the 30-minute soak](../../ROADMAP.md#m12--broadcasting-and-inertia-live-props) the keep rule
 needs have not been run. They will run with the other benchmarks on a quiet machine.
@@ -133,7 +133,7 @@ All are in [differences.md](../broadcasting/differences.md). In short:
 - **Laravel features left out:** `guards`, `pusher:signin` and user authentication, `ShouldBeUnique` and
   `afterCommit` broadcasts.
 - **Live props:** an event given as a `Type` needs an explicit channel.
-- **Queue:** in memory and not durable (above).
+- **Queue:** durable on the M16 queue; the in-memory fallback without one is not (above).
 - **`/broadcasting/auth`:** falsy presence member info (`false`, `0`, `""`, `[]`, `null`) denies, as in Laravel. A
   `[Can]` rule whose model has no policy denies with 403.
 
@@ -276,9 +276,27 @@ All commands run from `LaraNet.PoC/`.
   None were run: the owner runs benchmarks at the end, one at a time.
 - **Review:** done; the [table](#review-findings) lists each finding with its fix and test.
 - **Possible follow-ups:**
-  - a durable `IBroadcastQueue`, on the database or Redis;
+  - ~~a durable `IBroadcastQueue`, on the database or Redis~~: done in M16 (`QueueBroadcastQueue`);
   - live updates on the existing `/inertia/posts` list and the public post page (NIT-2);
   - a hosted AOT proof of `/broadcasting/auth`, the generated rules and live props (NIT-2);
   - `pusher:signin`, if Echo ever needs it;
   - an AOT proof of the Redis and PostgreSQL scaling packages (both build with the trim and AOT analyzers on, with
     no warnings).
+
+## 2026-12-15 · M16: durable queue and model events
+
+M16 ([decision](2026-12-15-m16-queues.md)) removes two of the limits above:
+
+- **Queued broadcasts are durable.** `services.AddQueue(...)` replaces the in-memory `IBroadcastQueue` with
+  `QueueBroadcastQueue`, which pushes a `BroadcastEventJob` (channels, name, payload, socket, connections, tries and
+  backoff) to the default connection or the event's `BroadcastQueue` queue. On `database` and `redis` it survives a
+  crash; a broadcast that keeps failing lands in `failed_jobs`. The startup warning is only logged when no queue is
+  registered. The publishing app registers the database queue when it has a database, with an in-process worker on
+  `default`. [ModelEventsM16Tests](../../tests/LaraNet.Tests/Queue/ModelEventsM16Tests.cs) shows a broadcast going
+  through the queue.
+- **Model broadcasting is automatic.** With `options.AddLaraNetInterceptors(sp)` on the `DbContext`, an entity that
+  implements `IBroadcastsEvents` broadcasts `ModelBroadcast.Created/Updated/Deleted` after the transaction commits, and
+  not at all if it rolls back. `Trashed` and `Restored` stay manual: there are no soft deletes.
+
+Still left out: `ShouldBeUnique` and `afterCommit` broadcast events, and a broadcast's `failed()` callback (the job
+carries the computed payload, not the event).

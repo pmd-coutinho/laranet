@@ -32,7 +32,8 @@ public static class PublishingDataServiceCollectionExtensions
         string connectionString,
         int maxPoolSize = DefaultMaxPoolSize,
         int timeoutSeconds = DefaultTimeoutSeconds,
-        Action<DbContextOptionsBuilder>? configureDbContext = null)
+        Action<DbContextOptionsBuilder>? configureDbContext = null,
+        Action<IServiceProvider, DbContextOptionsBuilder>? configureDbContextWithServices = null)
     {
         var normalized = NormalizeConnectionString(connectionString, maxPoolSize, timeoutSeconds);
 
@@ -47,6 +48,8 @@ public static class PublishingDataServiceCollectionExtensions
         {
             options.UseNpgsql(sp.GetRequiredService<NpgsqlDataSource>());
             configureDbContext?.Invoke(options);
+            // M16: e.g. LaraNet.Data's interceptors (model events, after-commit callbacks).
+            configureDbContextWithServices?.Invoke(sp, options);
         }, poolSize: Math.Max(128, maxPoolSize * 4));
 
         services.AddScoped<IPostStore, EfPostStore>();

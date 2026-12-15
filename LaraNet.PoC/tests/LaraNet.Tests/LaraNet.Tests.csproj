@@ -37,10 +37,13 @@
     <ProjectReference Include="..\..\src\PoC.Data\PoC.Data.csproj" />
     <!-- M13: the Redis cache store, a separate package (StackExchange.Redis). -->
     <ProjectReference Include="..\..\src\LaraNet.Cache.Redis\LaraNet.Cache.Redis.csproj" />
+    <ProjectReference Include="..\..\src\LaraNet.Queue.Redis\LaraNet.Queue.Redis.csproj" />
     <!-- M12: the Redis and PostgreSQL scaling of the websocket server, and the node the multi-process tests start. -->
     <ProjectReference Include="..\..\src\LaraNet.Broadcasting.Redis\LaraNet.Broadcasting.Redis.csproj" />
     <ProjectReference Include="..\..\src\LaraNet.Broadcasting.PostgreSql\LaraNet.Broadcasting.PostgreSql.csproj" />
     <ProjectReference Include="..\LaraNet.Broadcasting.NodeHost\LaraNet.Broadcasting.NodeHost.csproj" ReferenceOutputAssembly="false" />
+    <!-- M16: the queue worker process of the robustness tests. -->
+    <ProjectReference Include="..\LaraNet.Queue.WorkerHost\LaraNet.Queue.WorkerHost.csproj" ReferenceOutputAssembly="false" />
     <!-- The second strict [FromQuery] consumer: the issue tracker's search query type, compiled here by the
          in-repo generator instead of the packaged one. -->
     <ProjectReference Include="..\..\samples\IssueTracker.Domain\IssueTracker.Domain.csproj" />

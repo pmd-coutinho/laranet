@@ -1,4 +1,5 @@
 using LaraNet.Core.Hosting;
+using LaraNet.Core.Queue;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using PoC.App.App.Providers;
@@ -106,8 +107,15 @@ if (enableWorker && !string.IsNullOrWhiteSpace(connectionString))
             {
                 PollInterval = TimeSpan.FromMilliseconds(workerPollMs)
             }));
-        })
-        .WithWorker<PublicationNotificationWorker>();
+            // M16: M5's notifications are queued jobs; this worker runs them (M5's PublicationNotificationWorker
+            // remains for the Minimal API and Razor Pages baselines).
+            services.AddQueueWorker(worker =>
+            {
+                worker.Queue = PoC.App.App.Jobs.DeliverPublicationNotification.Queue;
+                worker.Options.Sleep = Math.Max(0.01, workerPollMs / 1000.0);
+                worker.Options.MaxTries = NotificationDefaults.MaxAttempts;
+            });
+        });
 }
 
 await using var app = builder.Build(args);

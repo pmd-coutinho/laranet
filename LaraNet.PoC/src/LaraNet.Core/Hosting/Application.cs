@@ -92,8 +92,14 @@ public sealed class Application : IAsyncDisposable, IDisposable
             Environment.ExitCode = 1;
             return Task.CompletedTask;
         }
+        // M16: queue:work, queue:retry, ... run the command instead of the server.
+        if (Queue.QueueCommands.IsQueueCommand(args))
+            return RunQueueCommandAsync(args, ct);
         return RunAsync(ParsePort(args, defaultPort), ct);
     }
+
+    private async Task RunQueueCommandAsync(string[] args, CancellationToken ct)
+        => Environment.ExitCode = await Queue.QueueCommands.RunAsync(Services, args, ct: ct).ConfigureAwait(false);
 
     /// <summary>
     /// Writes <see cref="ValidationErrors"/>, each message as <c>Build()</c> would have thrown it, without a stack trace.

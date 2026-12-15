@@ -42,12 +42,16 @@ public enum SignupPlan { Free, Pro }
 
 public sealed class SignupController
 {
-    public static int Calls;
+    // Per instance (each app registers its own singleton): a static counter raced with BrowserM9UnitTests, which
+    // calls the same action in parallel.
+    private int _calls;
+
+    public int Calls => Volatile.Read(ref _calls);
 
     [Post("/m9/signup")]
     public Response Store([FromBody] SignupForm form)
     {
-        Interlocked.Increment(ref Calls);
+        Interlocked.Increment(ref _calls);
         return Response.Text($"{form.Name}|{form.Age}|{form.Subscribe}|{form.Plan}");
     }
 }
@@ -177,7 +181,8 @@ public sealed class BrowserM9Tests
         await attacker.GetAsync("/login");
         var protector = app.Services.GetRequiredService<CookieProtector>();
         var fields = new KeyValuePair<string, string>[] { new("name", "Mallory"), new("age", "30") };
-        var calls = SignupController.Calls;
+        var controller = app.Services.GetRequiredService<SignupController>();
+        var calls = controller.Calls;
 
         async Task Expect419(Browser browser, IEnumerable<KeyValuePair<string, string>> form, Action<HttpRequestMessage>? configure = null, bool json = false)
         {
@@ -213,7 +218,7 @@ public sealed class BrowserM9Tests
                    Content = new StringContent($$"""{"name":"Json","age":40,"_token":"{{victim.Token}}"}""", Encoding.UTF8, "application/json")
                }))
             Assert.Equal((HttpStatusCode)419, tokenInJson.StatusCode);
-        Assert.Equal(calls, SignupController.Calls);
+        Assert.Equal(calls, controller.Calls);
 
         // Each accepted form of the token.
         using (var field = await victim.PostFormAsync("/m9/signup", fields))
@@ -227,7 +232,7 @@ public sealed class BrowserM9Tests
                    Content = new StringContent("""{"name":"Json","age":40}""", Encoding.UTF8, "application/json")
                }, m => m.Headers.Add("X-XSRF-TOKEN", victim.Cookie("XSRF-TOKEN")!)))
             Assert.Equal("Json|40|False|Free", await jsonBody.Content.ReadAsStringAsync());
-        Assert.Equal(calls + 4, SignupController.Calls);
+        Assert.Equal(calls + 4, controller.Calls);
 
         // GET is never checked.
         using (var get = await new Browser(client).GetAsync("/login"))

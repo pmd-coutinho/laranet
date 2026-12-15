@@ -43,7 +43,8 @@ public sealed class ApiRoutes : IRouteDefinition
         router.Get("/_diagnostics/notifications", (services, _) =>
         {
             var receiver = services.GetRequiredService<DeduplicatingNotificationReceiver>();
-            var workerEnabled = services.GetServices<IHostedService>().Any(static s => s is PublicationNotificationWorker);
+            var workerEnabled = services.GetServices<IHostedService>().Any(static s => s is PublicationNotificationWorker
+                || s is LaraNet.Core.Queue.QueueWorkerService { Options.Queue: PoC.App.App.Jobs.DeliverPublicationNotification.Queue });
             return ValueTask.FromResult(Response.Json(
                 receiver.Snapshot(workerEnabled),
                 AppJsonContext.Default.NotificationDiagnosticsSnapshot));

@@ -113,6 +113,31 @@ public sealed class RateLimiter
         return this;
     }
 
+    private readonly ConcurrentDictionary<string, Func<object, IReadOnlyList<RateLimit>>> _jobLimiters = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// M16: registers a named limiter for queued jobs (Laravel's <c>RateLimiter::for</c> with a closure that takes the
+    /// job), used by the <c>RateLimited</c> job middleware. Separate from <see cref="For(string, Func{Request, RateLimit})"/>
+    /// because a C# lambda cannot take either a request or a job.
+    /// </summary>
+    public RateLimiter ForJobs(string name, Func<object, RateLimit> callback)
+    {
+        ArgumentNullException.ThrowIfNull(callback);
+        _jobLimiters[name] = job => [callback(job)];
+        return this;
+    }
+
+    /// <summary>M16: a named job limiter returning several limits.</summary>
+    public RateLimiter ForJobs(string name, Func<object, IReadOnlyList<RateLimit>> callback)
+    {
+        ArgumentNullException.ThrowIfNull(callback);
+        _jobLimiters[name] = callback;
+        return this;
+    }
+
+    /// <summary>M16: the named job limiter, or null.</summary>
+    public Func<object, IReadOnlyList<RateLimit>>? JobLimiter(string name) => _jobLimiters.TryGetValue(name, out var limiter) ? limiter : null;
+
     /// <summary>
     /// The named limiter, or null. As in Laravel, limits of one result that share a key get their
     /// <see cref="RateLimit.FallbackKey"/> so they count separately.

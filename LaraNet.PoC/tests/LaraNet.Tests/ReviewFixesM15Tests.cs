@@ -85,6 +85,7 @@ public sealed record M15CodeForm(string? Code) : IFormRequest
 /// M15 review fixes: each test is a reviewer probe (docs/evidence/m15-review/findings.md) and fails without its fix.
 /// Timing bounds are generous regression guards, not benchmarks.
 /// </summary>
+[Collection("HeapMeasurement")]
 public sealed class ReviewFixesM15Tests
 {
     private const int Port = 19310;

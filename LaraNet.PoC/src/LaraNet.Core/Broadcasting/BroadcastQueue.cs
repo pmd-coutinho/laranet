@@ -22,10 +22,9 @@ public interface IBroadcastQueue
 
 /// <summary>
 /// The in-process broadcast queue: a bounded channel in memory, drained by <see cref="BroadcastQueueWorker"/>.
-/// It is not durable: jobs still queued are lost when the process stops or crashes. LaraNet has no framework-level
-/// durable queue yet (the PoC's queued broadcasts, such as <c>PostPublished</c>, go through this queue too), so the
-/// worker logs a warning at startup. An app that cannot lose a broadcast registers its own durable
-/// <see cref="IBroadcastQueue"/>, or broadcasts with <c>BroadcastNowAsync</c> from its own durable job. Broadcasts
+/// It is not durable: jobs still queued are lost when the process stops or crashes, so the worker logs a warning at
+/// startup. It is used only when the app registers no queue: <c>services.AddQueue(...)</c> (M16) replaces it with
+/// <see cref="QueueBroadcastQueue"/>, which pushes a <see cref="BroadcastEventJob"/> to the queue. Broadcasts
 /// are best effort: when the queue stays full for <see cref="BroadcastingOptions.QueueFullWait"/>, the job is
 /// dropped and logged rather than blocking the request that sent it.
 /// </summary>
@@ -87,7 +86,7 @@ public sealed class BroadcastQueueWorker(BackgroundBroadcastQueue queue, IBroadc
     /// <summary>The startup warning, when queued broadcasts go to the in-memory queue.</summary>
     internal const string InMemoryWarning =
         "Queued broadcasts use the in-memory queue: jobs not yet run are lost if the process stops or crashes. "
-        + "LaraNet has no durable queue yet; register a durable IBroadcastQueue, or broadcast events that must not be lost with BroadcastNowAsync from a durable job.";
+        + "Register the queue (services.AddQueue(...)) to send them through a durable queue connection.";
 
     public override Task StartAsync(CancellationToken cancellationToken)
     {
