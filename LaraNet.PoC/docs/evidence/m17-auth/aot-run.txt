@@ -1,0 +1,5 @@
+$ $OUT/LaraNet.Auth.AotProof
+LaraNet listening on all interfaces, port 19357: http://localhost:19357 (Press Ctrl+C to stop)
+Shutting down Kestrel...
+OK
+exit code 0

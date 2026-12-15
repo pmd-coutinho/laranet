@@ -90,10 +90,12 @@ public sealed class InertiaSessionController
     [Post("/inertia/login")]
     public async Task<Response> Store([FromBody] LoginRequest form, Request request, UrlGenerator urls)
     {
-        if (SessionAuthors.Attempt(form.Email, form.Password) is not { } author)
+        // M17: Auth::attempt on the session guard (Hash::check, session regenerated, password hash stored).
+        var auth = request.Auth();
+        if (!await auth.AttemptAsync(Credentials.Of(("email", form.Email), ("password", form.Password))).ConfigureAwait(false)
+            || await auth.UserAsync<AuthenticatedAuthor>().ConfigureAwait(false) is not { } author)
             return await Redirect.Back(request).WithErrors(request, new() { ["email"] = [request.Trans("auth.failed")] }).WithInputAsync(request).ConfigureAwait(false);
 
-        request.Login(author, author.IdText);
         var home = urls.Has("inertia.posts.index") ? urls.Route("inertia.posts.index") : urls.Route("inertia.home");
         return Redirect.Intended(request, home).InertiaFlash(request, "status", request.Trans("messages.status.welcome_back", ("name", author.Name)));
     }
@@ -104,9 +106,11 @@ public sealed class InertiaSessionController
     /// <c>Inertia::clearHistory()</c> on logout.
     /// </summary>
     [Post("/inertia/logout")]
-    public Response Destroy(Request request)
+    public async Task<Response> Destroy(Request request)
     {
-        request.Logout();
+        // Laravel's logout: Auth::logout(), then invalidate the session (new ID and CSRF token).
+        await request.Auth().LogoutAsync().ConfigureAwait(false);
+        request.Session().Invalidate();
         Inertia.ClearHistory(request);
         return Redirect.To("/inertia").InertiaFlash(request, "status", request.Trans("messages.status.signed_out"));
     }

@@ -62,6 +62,11 @@ public sealed class UrlGenerator
         return path.ToString();
     }
 
+    /// <summary>The template of the named route (M17: signed URLs build Laravel's exact URL from it).</summary>
+    internal string Template(string name)
+        => Names.TryGetValue(name, out var endpoint) ? endpoint.Template
+            : throw new InvalidOperationException($"No route is named '{name}'. Name it with .Name(\"{name}\") where it is mapped.");
+
     private Dictionary<string, RouteEndpoint> Names => _byName ??= Build(_router.Endpoints);
 
     /// <summary>The named routes. Throws when two routes share a name.</summary>

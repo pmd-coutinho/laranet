@@ -1,0 +1,113 @@
+{
+  "hashes": [
+    {
+      "driver": "bcrypt",
+      "password": "password",
+      "hash": "$2y$12$AxipyNdig1zN3HK/ECO8FOQOJVC8Xe8qb7Qrv5JTo6dRpVRZWI5pa"
+    },
+    {
+      "driver": "argon2id",
+      "password": "password",
+      "hash": "$argon2id$v=19$m=65536,t=4,p=1$pOBQynFV1iqavQJF4MzGbQ$y+DyfVu9RbaqqoH5z35OuztOpA6qr8mlqSE6JaO0PUM"
+    },
+    {
+      "driver": "bcrypt",
+      "password": "",
+      "hash": "$2y$12$7lTInrYN0xyTYaSF9N/0TujkaFYWuE..A6c.1N.eFS6nBmDrcEmwy"
+    },
+    {
+      "driver": "argon2id",
+      "password": "",
+      "hash": "$argon2id$v=19$m=65536,t=4,p=1$cdMV4ZKZC1Pm26wblJxb2g$w7ZWBgQSZrCXjgppi5F6cqcC0Xof7lfWJRsV0R9oT8A"
+    },
+    {
+      "driver": "bcrypt",
+      "password": "correct horse battery staple",
+      "hash": "$2y$12$SmotD5ok98/xdLmWJlNmO.PJQMtTjeWKN7SQiRekKYOYy3CzkWkZ6"
+    },
+    {
+      "driver": "argon2id",
+      "password": "correct horse battery staple",
+      "hash": "$argon2id$v=19$m=65536,t=4,p=1$DFp3LdvbOjwujTnYhp9l/g$yWPDLAl4w+dvaj3PjlxusGxMpvIH2f3IAn+1eEOKqBs"
+    },
+    {
+      "driver": "bcrypt",
+      "password": "pässwörd ✓ \uD83D\uDD11",
+      "hash": "$2y$12$ySUJ5aa6kyFWHF2qz.9TE.WkEqGwPwZmeS4AXLXXzkhzMKSvggiSG"
+    },
+    {
+      "driver": "argon2id",
+      "password": "pässwörd ✓ \uD83D\uDD11",
+      "hash": "$argon2id$v=19$m=65536,t=4,p=1$VZtrC3Gdf2b5OlJE68q0aw$LiiCvcCHYQb/w+EdA5YcE0/IEfI2diuRGjINJ5EIaY4"
+    },
+    {
+      "driver": "bcrypt",
+      "password": "pa ss",
+      "hash": "$2y$12$gJdlvUf0KHE7QLjFXvun5urn/P4dDQnkvi5lRaMWsl/fh9RaGiXSy"
+    },
+    {
+      "driver": "argon2id",
+      "password": "pa ss",
+      "hash": "$argon2id$v=19$m=65536,t=4,p=1$QRPof6/DOD4of17bRobWFg$30qpA4FeFoE/Jw1rzsNDv2VDjps4/iFc5eltH1WQNJE"
+    },
+    {
+      "driver": "bcrypt",
+      "password": "password",
+      "hash": "$2y$04$Yjgauu1N4t/ttaOyuzWVouZ.tGH8cG4c2GbVZ32hXPuej0GdKiQY2"
+    },
+    {
+      "driver": "argon2id",
+      "password": "password",
+      "hash": "$argon2id$v=19$m=1024,t=2,p=2$EFfswt6BlRw6Vn2XtEIlYg$64BeuezCmn8A+zWUMXR9wBR3K6H5o48kYv/3ip9ht1U"
+    },
+    {
+      "driver": "argon",
+      "password": "password",
+      "hash": "$argon2i$v=19$m=1024,t=2,p=2$oiZvJaMUcsFTF0i7Np1vIQ$PpzoWUecE1jv19MFuarxM6vpchNu355LcwntGw+NoGU"
+    }
+  ],
+  "signed": [
+    {
+      "url": "http://localhost:8000/unsubscribe/3?signature=1bc81dbba3c1fa5089ebe15cde21092dc16e4d2ed4c82a19dca2efcdc36ed692",
+      "absolute": true
+    },
+    {
+      "url": "http://localhost:8000/unsubscribe/4?expires=4102444800&signature=a3c900acbaf18509dbc17818d549bb5cf2118efbdfbbeff5321d46fc80474bde",
+      "absolute": true
+    },
+    {
+      "url": "http://localhost:8000/download?a=%C3%A9&file=a%20b%26c%3Dd.pdf&z=last&signature=8bcd9c70aef6c08f7e32e30e1536909fe7613a7dc1b12f8b1822428a01d576f0",
+      "absolute": true
+    },
+    {
+      "url": "/download?expires=4102444800&file=y&signature=e2b2cdc32b94a445cb55cd81dd83b9865df096daa4da6320afd023e13e93e6cf",
+      "absolute": false
+    },
+    {
+      "url": "http://localhost:8000/posts/%C3%BCn%C3%AF/comments/9?page=3&signature=39827ddaf3fee27b3932ec8ddd1846d2ac8a690b86423c11fc76421beeced573",
+      "absolute": true
+    },
+    {
+      "url": "http://localhost:8000/unsubscribe/a/b@c:d?signature=ee933129535fadb5238c07ce8c561908f3613d54f9629546123aa989c1d9d7f6",
+      "absolute": true
+    },
+    {
+      "url": "/download?expires=4102444800&file=f%2Fg&signature=c2b60aa849f687c2b48c8f55cc91f64c43c2b522b4adbb887d3077e6bc69861b&zero&five",
+      "absolute": false
+    }
+  ],
+  "passwordHashForCookie": [
+    {
+      "passwordHash": "$2y$12$AxipyNdig1zN3HK/ECO8FOQOJVC8Xe8qb7Qrv5JTo6dRpVRZWI5pa",
+      "mac": "c79df2498bd13bb886b847407213853292ce0fc5bbd7884869a6ebb2c1daac7f"
+    },
+    {
+      "passwordHash": "$argon2id$v=19$m=65536,t=4,p=1$pOBQynFV1iqavQJF4MzGbQ$y+DyfVu9RbaqqoH5z35OuztOpA6qr8mlqSE6JaO0PUM",
+      "mac": "9ee0949e711706e0dd89d42cae386c8904c2c2be2948688358fbab89b6699f39"
+    },
+    {
+      "passwordHash": "$2y$12$7lTInrYN0xyTYaSF9N/0TujkaFYWuE..A6c.1N.eFS6nBmDrcEmwy",
+      "mac": "84d1747533e6f1d9a6814d24fb7235e138ac347d50ddab2cd864709f4f5ba580"
+    }
+  ]
+}

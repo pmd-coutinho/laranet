@@ -701,7 +701,7 @@ Chain `.With(request, "status", "Saved.")` to flash a message, `.WithErrors(requ
 
 ### Cookie login
 
-`request.Login(user, userId)` regenerates the session ID (preventing session fixation), regenerates the CSRF token and stores the user ID. `request.Logout()` invalidates the session. On each web request `AuthenticateSession` asks your `ISessionUserProvider` for the user and calls `request.SetUser`, so `[CurrentUser]` and `[Can<TUser>]` work unchanged. A 401 on a web route redirects to the route named `login` (option `LoginRouteName`) and remembers the page for `Redirect.Intended`; a JSON request keeps its 401.
+`request.Login(user, userId)` regenerates the session ID (preventing session fixation), regenerates the CSRF token and stores the user ID. `request.Logout()` invalidates the session. On each web request `AuthenticateSession` asks your `ISessionUserProvider` for the user and calls `request.SetUser`, so `[CurrentUser]` and `[Can<TUser>]` work unchanged. With [M17's guards](#authentication-m17) (`services.AddAuth`), the session guard does this instead. A 401 on a web route redirects to the route named `login` (option `LoginRouteName`) and remembers the page for `Redirect.Intended`; a JSON request keeps its 401.
 
 ### Static files and Vite
 
@@ -1017,3 +1017,74 @@ Translations = InertiaTranslations.Share(request, AppSharedProps.TranslationGrou
 ```
 
 On the client, install the package with the page's lines in `createInertiaApp({ withApp })`, and call `trans('messages.posts.title')` or `transChoice('messages.posts.count', n)`. The publishing app's `resources/js/i18n/` shows the setup: it types the keys, so a key with no line fails `vue-tsc`, and it installs the server's plural and placeholder rules in the package (`laravel.ts`), so the client writes what `request.Trans` and `request.TransChoice` write. `GET /inertia/translations/{locale}` (`InertiaTranslations.Respond`) serves the lines of a supported locale for `loadLanguageAsync`.
+
+## Authentication (M17)
+
+Laravel's guards, providers, hashing, remember-me, Sanctum-style API tokens and signed URLs. The [parity table](../../docs/auth/parity.md) lists every difference from Laravel 12; the [decision record](../../docs/decisions/2026-12-15-m17-auth.md) explains the design. Password reset and email verification come after mail (M18).
+
+Mark the user model `[Authenticatable]` (a partial class). The generator implements Laravel's `Authenticatable` contract and the queries the EF Core provider runs: the identifier is `Id` (int, long, short, Guid or string), the password hash `Password`, the optional remember token `RememberToken`, and every other string property is a credential key, by column name (`email`) or property name (`Email`). `[HasApiTokens]` adds `TokenCan` and `TokenCant`. Mistakes are build errors, LN240 to LN246.
+
+```csharp
+[Authenticatable, HasApiTokens]
+public sealed partial class User
+{
+    public int Id { get; set; }
+    public string Email { get; set; } = "";
+    public string Password { get; set; } = "";
+    public string? RememberToken { get; set; }
+}
+
+// config/auth.php
+services.AddAuth(auth => auth
+    .EloquentProvider<AppDbContext, User>()          // LaraNet.Data: provider "users"
+    .SessionGuard("web")                              // the default guard
+    .TokenGuard("api", hash: true)                    // api_token, stored as SHA-256
+    .SanctumGuard());                                 // auth:sanctum
+services.AddSanctum(s => s.Stateful.Add("app.example.com"));
+services.AddPostgresPersonalAccessTokens();           // LaraNet.Data, or the in-memory store
+services.AddSignedUrls();                             // APP_KEY and APP_PREVIOUS_KEYS
+```
+
+`AddAuth` registers `Hash` (`IHasher`, bcrypt cost 12 by default, as `config/hashing.php`) and checks the configuration when the application starts. Signing in is `Auth::attempt`:
+
+```csharp
+[Post("/login")]
+public async Task<Response> Store([FromBody] LoginRequest form, Request request, LoginRateLimiter throttle)
+{
+    if (await throttle.EnsureIsNotRateLimitedAsync(request, form.Email) is { } locked)
+        return await Redirect.Back(request).WithErrors(request, locked).WithInputAsync(request);   // auth.throttle
+    if (!await request.Auth().AttemptAsync(Credentials.Of(("email", form.Email), ("password", form.Password)), remember: form.Remember))
+    {
+        await throttle.HitAsync(request, form.Email);
+        return await Redirect.Back(request).WithErrors(request, new() { ["email"] = [request.Trans("auth.failed")] }).WithInputAsync(request);
+    }
+    await throttle.ClearAsync(request, form.Email);
+    return Redirect.Intended(request, "/dashboard");
+}
+
+[Post("/logout")]
+public async Task<Response> Destroy(Request request)
+{
+    await request.Auth().LogoutAsync();               // rotates the remember token
+    request.Session().Invalidate();
+    return Redirect.To("/");
+}
+```
+
+`request.Auth()` has the rest of the facade: `UserAsync`, `CheckAsync`, `IdAsync`, `LoginAsync`, `LoginUsingIdAsync`, `OnceAsync`, `ValidateAsync`, `Guard("api")`, `ViaRemember` and `LogoutOtherDevicesAsync`. On web routes the web group restores the default session guard's user (from the session, then the remember cookie), so `[CurrentUser]`, `[Can]` and `@auth` see it. The events (`Attempting`, `Login`, `Failed`, `Logout`, `Lockout`, ...) go through `IEventDispatcher` when one is registered.
+
+Route middleware, as Laravel's aliases:
+
+```csharp
+web.Get("/dashboard", handler, Requires.Auth());                     // auth
+web.Get("/login", handler, Requires.Guest());                        // guest
+web.Get("/settings", handler, Requires.Auth(), Requires.PasswordConfirm());  // password.confirm
+web.Get("/account", handler, Requires.Auth(), Requires.Session());   // auth.session
+web.Get("/unsubscribe/{user}", handler, Requires.Signed()).Name("unsubscribe");   // signed
+router.Prefix("api").Middleware(sp => sp.GetRequiredService<EnsureFrontendRequestsAreStateful>()).Group(api =>
+    api.Get("/posts", handler, Requires.Auth("sanctum"), Requires.Abilities("posts:read")));
+```
+
+API tokens are shown once and stored as SHA-256: `var token = await tokens.CreateTokenAsync("users", user.Id.ToString(CultureInfo.InvariantCulture), "cli", ["posts:read"]);` (`PersonalAccessTokens` from DI) then send `token.PlainTextToken` as a Bearer token. Signed URLs: `signer.SignedRoute(request, "unsubscribe", ("user", "1"))` and `signer.TemporarySignedRoute(request, "unsubscribe", TimeSpan.FromMinutes(30), ("user", "1"))` produce the same URLs as Laravel for the same `APP_KEY`.
+
+Set `APP_KEY` (`AppKey.Generate()` makes one): without it, `Build` fails outside a `local`, `development` or `testing` environment (`APP_ENV`, else `DOTNET_ENVIRONMENT`), as Laravel's `MissingAppKeyException`, and warns inside one. Behind a load balancer, list it in `WebOptions.TrustedProxies`: login throttling and `throttle` key guests by `request.ClientIp()`, which reads `X-Forwarded-For` only from a trusted peer. Put `Requires.Auth(...)` before `Throttle.With(...)` so a token user is throttled per user. `Check` refuses a stored hash above `HashingOptions.Limits` (bcrypt cost 16, Argon2 256 MiB, 16 passes, 16 lanes) without hashing it.

@@ -35,7 +35,7 @@ public static class WebServiceCollectionExtensions
         services.TryAddSingleton<RenderWebErrors>();
         services.TryAddSingleton<StartSession>();
         services.TryAddSingleton<VerifyCsrfToken>();
-        services.TryAddSingleton(static sp => new AuthenticateSession(sp.GetService<ISessionUserProvider>()));
+        services.TryAddSingleton(static sp => new AuthenticateSession(sp.GetService<LaraNet.Core.Auth.AuthOptions>(), sp.GetService<ISessionUserProvider>()));
         return services;
     }
 

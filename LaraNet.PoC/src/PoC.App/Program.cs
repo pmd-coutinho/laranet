@@ -5,6 +5,12 @@ using PoC.App.App.Providers;
 using PoC.App.Routes;
 using PoC.Data;
 
+// M17: the PoC is a demo its scripts start without an .env, so it runs as APP_ENV=local unless an environment is set:
+// a missing APP_KEY then logs a warning instead of stopping it. A deployment sets APP_ENV (or DOTNET_ENVIRONMENT) and APP_KEY.
+if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("APP_ENV")) && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT"))
+    && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT")))
+    Environment.SetEnvironmentVariable("APP_ENV", "local");
+
 var port = 8080;
 var connectionString = Environment.GetEnvironmentVariable("LARANET_CONNECTION_STRING");
 var maxPoolSize = int.TryParse(Environment.GetEnvironmentVariable("LARANET_DB_MAX_POOL_SIZE"), out var envPool)

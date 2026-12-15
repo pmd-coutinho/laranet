@@ -105,7 +105,10 @@ public sealed class AppServiceProvider : LaraNet.Core.DependencyInjection.Servic
 
         // M9: the web group. API routes never resolve any of it.
         services.AddWeb(options => options.KeysDirectory = Environment.GetEnvironmentVariable("LARANET_KEYS_DIRECTORY"));
-        services.AddSessionUsers<SessionAuthors>();
+        // M17: the session guard over the seeded authors (config/auth.php); the web group restores its user.
+        services.AddAuth(static auth => auth
+            .Provider("users", static sp => new SessionAuthors(sp.GetRequiredService<LaraNet.Core.Hashing.IHasher>()))
+            .SessionGuard("web"));
         // M10: the pages and error pages are Blade-style views; @can runs the policies for the session author.
         services.AddViewUser<AuthenticatedAuthor>();
         services.Replace(ServiceDescriptor.Singleton<IHtmlErrorPages, PoC.App.App.Http.Views.ViewErrorPages>());

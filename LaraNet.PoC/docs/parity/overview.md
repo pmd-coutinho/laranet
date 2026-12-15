@@ -1,7 +1,7 @@
 # LaraNet ↔ Laravel parity report
 
 **Date:** 2026-12-15. **Code read:** `main` at `328c147` (M0–M11, M13, M14) and the uncommitted M12 diff on branch
-`pmd-coutinho/m12-broadcast`, which was then under review. M12 has since been committed with its review fixes; the M12 row (16) and section 16 were updated to describe the committed state. **Reference:** Laravel 12 docs, with Laravel 13 where it differs, and the
+`pmd-coutinho/m12-broadcast`, which was then under review. M12 has since been committed with its review fixes; the M12 row (16) and section 16 were updated to describe the committed state. M17 phase 1 (authentication) was then implemented; rows 1, 6 and 8b and sections 1, 6 and 8b describe it, from its tests ([decision](../decisions/2026-12-15-m17-auth.md)). **Reference:** Laravel 12 docs, with Laravel 13 where it differs, and the
 `laravel/framework` source where the docs were not enough. **Method:** the code and tests were the evidence, with the docs read against them. No builds, tests or
 benchmarks were run. Paths are relative to `LaraNet.PoC/`. Test counts come from counting `[Fact]`/`[Theory]` attributes in the source, not from running the tests.
 
@@ -22,15 +22,15 @@ benchmarks were run. Paths are relative to `LaraNet.PoC/`. Test counts come from
 
 | # | Area | Level | Effort for the rest | Note |
 |---|---|---|---|---|
-| 1 | Routing | Partial | M | Has groups, named routes, model binding and build checks. Missing: resource routes, fallback, signed URLs, optional parameters, 405 |
+| 1 | Routing | Partial | M | Has groups, named routes, model binding and build checks. Missing: resource routes, fallback, optional parameters, 405 (signed URLs came with M17) |
 | 2 | Middleware | High | S | Mechanism is complete. Missing: aliases and string parameters, most built-in middleware |
 | 3 | Controllers | Partial | S–M | Has attribute routes and DI into actions. Missing: resource and single-action controllers |
 | 4 | Form requests & validation | **Minimal** | L | **0 of Laravel's 109 rules (110 in 13.x).** Validation is a hand-written `Validate()` |
 | 5 | Responses | Partial | S–M | Missing: download/stream/SSE responses and API Resources |
-| 6 | Authentication | **Minimal** | L | Has session login/logout and `[CurrentUser]`. Missing: guards, hashing, reset, verification, remember-me, Sanctum, Passport |
+| 6 | Authentication | High (phase 1) | M | M17: guards, providers over EF Core, remember-me, throttling, `password.confirm`, Sanctum-style tokens and SPA auth, signed URLs. Missing: password reset and email verification (after M18), Passport |
 | 7 | Authorization | Partial | S–M | Has resource policies with `[Can]` and `@can`. Missing: Gates, `before`, non-resource abilities |
 | 8a | Sessions, CSRF, cookies | High | S | Missing: Redis/file session stores (cache store covers part), non-string session values |
-| 8b | Encryption & hashing | Minimal | S | Cookie encryption uses Data Protection. Missing: `Crypt` API and `Hash` entirely |
+| 8b | Encryption & hashing | Partial | S | `Hash` (bcrypt, Argon2) in PHP's formats, verified both ways (M17); `APP_KEY` for signed URLs. Missing: the `Crypt` API |
 | 9 | Blade | High | S–M | Build-checked dialect; left-out list is documented and honest |
 | 10 | Vite | High | S | Has manifest, `@vite` and dev proxy. HMR socket is not proxied |
 | 11 | Inertia (v3) | **Full** | S | Differential test against Laravel passes; browser suite runs on Vue only |
@@ -120,7 +120,7 @@ source-generator approach well, and could give build-time checking that Laravel 
 
 **Gaps:**
 - No `Route::resource`/`apiResource`, `fallback`, `redirect`/`view` routes, `match`/`any`, optional parameters `{id?}`, regex `where`, domain routing, or group `name()`/`as` prefixes.
-- No signed or temporary signed URLs, and no `signed` middleware.
+- Signed and temporary signed URLs and the `signed` middleware exist since M17 (`Web/SignedUrls.cs`), with Laravel's exact URLs.
 - Route model binding needs one binder class per model. There is no implicit Eloquent-style binding by key or column (`{post:slug}`), no scoped bindings and no enum binding.
 - A wrong HTTP method returns 404, not 405 with `Allow`.
 
@@ -131,7 +131,7 @@ source-generator approach well, and could give build-time checking that Laravel 
 
 **Effort:**
 - Resource routes, fallback, 405 and optional parameters are S each.
-- Signed URLs are S, using the Data Protection or HMAC already in M9/M12.
+- Signed URLs: done in M17.
 - Column binding (`{post:slug}`) without reflection needs the generator plus EF metadata: M.
 
 ### 2. Middleware — High (S)
@@ -203,28 +203,23 @@ source-generator approach well, and could give build-time checking that Laravel 
 
 **Different:** JSON goes through source-generated `JsonTypeInfo` (AOT). Reflection is a fallback only.
 
-### 6. Authentication — Minimal (L)
-**Exists:**
-- `[CurrentUser]` injection, which fails closed with 401 (`Auth/RouteAuthorization.cs`).
-- `request.SetUser/GetUser`, and a replaceable 401 (`IAuthorizationResponses`).
-- Session login and logout that regenerate the session and CSRF token, and `AuthenticateSession` with `ISessionUserProvider` (`Web/WebMiddleware.cs`).
-- The intended-URL redirect.
-- Tests: `BrowserM9Tests.LoginLogout_RegeneratesTheSessionAndToken…`, `SessionFixation_APlantedCookieIsWorthless…`, `DeveloperExperienceM61Tests.RouteThatNeedsAUserButRunsNoMiddlewareFailsAtStartup`.
-- Bearer authentication exists only as sample app middleware (`PoC.Data/AuthorAuth.cs`).
-- The sample's password check compares a shared demo password (`PoC.App/App/Services/SessionAuthors.cs`).
+### 6. Authentication — High for phase 1 (M for phase 2)
+**Exists (M17 phase 1, [parity table](../auth/parity.md)):**
+- `request.Auth()` with Laravel's guard API (`AttemptAsync`, `LoginAsync`, `LoginUsingIdAsync`, `LogoutAsync`, `OnceAsync`, `UserAsync`, `Guard(name)`, `LogoutOtherDevicesAsync`), configured by `services.AddAuth` (`Auth/AuthManager.cs`, `Auth/AuthOptions.cs`).
+- The session guard with Laravel's session keys, timebox and rehash on login, a token guard, `Auth::viaRequest` and custom drivers (`Auth/SessionGuard.cs`, `Auth/TokenGuard.cs`).
+- User providers: in memory, any `UserProvider<TUser>`, and EF Core (`LaraNet.Data/Auth`), with `[Authenticatable]` generating the contract and queries (LN240–LN246).
+- Remember-me with Laravel's cookie format and password MAC, rotated on logout; `auth`, `guest`, `password.confirm`, `auth.session`, `auth.basic` and `signed` middleware (`Auth/AuthMiddleware.cs`); login throttling over M13's `RateLimiter`; the authentication events.
+- Sanctum-style personal access tokens (abilities, expiry, `last_used_at`, a PostgreSQL table), `auth:sanctum`, and SPA cookie authentication for stateful domains (`Auth/Sanctum.cs`).
+- The publishing app signs in through the session guard.
+- Tests: 101 in `tests/LaraNet.Tests/Auth/`, including live-HTTP security tests (fixation, stolen remember cookie, token-ability bypass, signed-URL tampering, throttling) and two-way conformance with Laravel 12.77 (`conformance/m17-laravel`).
 
 **Gaps:**
-- No guards or providers, no `Auth::attempt`, no hashing, and no remember-me.
-- No password reset (broker, tokens, `passwords.php` lines are shipped but unused), no email verification, and no password confirmation.
-- No login throttling. It is easy now with M13's `RateLimiter`.
-- No `logoutOtherDevices`.
-- No **Sanctum** (SPA cookie mode, personal access tokens with abilities).
-- No **Passport** (OAuth2 server), no Socialite, and no starter kits (Breeze, Fortify).
+- Password reset and email verification (`MustVerifyEmail`, `verified`), and starter pages: phase 2, after M18 (mail).
+- No **Passport** (OAuth2 server), no Socialite, no two-factor authentication (Fortify).
+- The token guard does not read the form body; credentials are strings only (no `whereIn` or closures); no `DatabaseUserProvider`.
+- Benchmarks are pending.
 
-**.NET note:**
-- Reuse ASP.NET Core Identity's `PasswordHasher` (PBKDF2) or Argon2/bcrypt libraries rather than writing crypto.
-- A Passport clone is unwise: adopt OpenIddict or an external IdP.
-- Sanctum-style tokens are S–M and fit well.
+**.NET note:** a Passport clone is unwise: adopt OpenIddict or an external IdP.
 
 ### 7. Authorization — Partial (S–M)
 **Exists:**
@@ -257,16 +252,17 @@ source-generator approach well, and could give build-time checking that Laravel 
 
 **Stronger:** absolute timeout, a revocable server store, and adversarial tests.
 
-### 8b. Encryption & hashing — Minimal (S)
+### 8b. Encryption & hashing — Partial (S)
 **Exists:**
 - `CookieProtector.Encrypt/TryDecrypt/Sign/TryUnsign` over ASP.NET Core Data Protection.
 - M12's `SecretBox` for encrypted channels.
+- M17's `Hash` (`Hashing/`): bcrypt, Argon2i and Argon2id in PHP's formats, `needsRehash`, `info`, Laravel's defaults. Hashes verify in both directions against PHP 8.4 (`HashingM17Tests`, `LaravelConformanceM17Tests`), and 3,403 differential vectors from libargon2, PHP's `crypt()` and OpenBSD bcrypt pass (`CryptoCorpusM17Tests`).
+- `AppKey` (`APP_KEY`, `APP_PREVIOUS_KEYS`), used by signed URLs and the remember-cookie MAC.
 
 **Gaps:**
-- No general `Crypt::encryptString`/`decrypt`, no `APP_KEY` concept and no key rotation (`APP_PREVIOUS_KEYS`).
-- **No `Hash` at all** (bcrypt or argon, `needsRehash`).
+- No general `Crypt::encryptString`/`decrypt`. Cookies are encrypted with Data Protection keys, not `APP_KEY`, so they do not interoperate with a Laravel app's.
 
-**.NET:** Data Protection is the right base, and it already rotates keys. Wrap it and add a hasher: S.
+**.NET:** Data Protection is the right base for `Crypt`, and it already rotates keys: S.
 
 ### 9. Blade — High (S–M)
 **Exists:**
@@ -564,6 +560,7 @@ Ship a `LaraNet.Testing` package.
 2. **Authentication kit.**
    - **M16 · Authentication:** add guards, password hashing (reuse Identity's hasher), `Attempt` with login throttling, remember-me, password reset, email verification and password confirmation, and Sanctum-style API tokens and SPA auth.
    - Diff the flows against a Breeze app.
+   - Phase 1 landed as M17 (section 6); password reset and email verification wait for mail (M18).
 3. **Queues and jobs.**
    - **M17 · Queues:** generalize the M5 outbox into `dispatch()` jobs on PostgreSQL (`SKIP LOCKED`) and Redis, with `tries`/`backoff`, `failed_jobs` with retry, chains, batches, unique jobs, queued listeners and broadcasts, and a `queue:work` host.
    - **Keep** when M5's crash, duplicate and restart tests pass on the generic queue.

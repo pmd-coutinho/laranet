@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using LaraNet.Core.Http;
+using LaraNet.Core.Web;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LaraNet.Core.Cache;
@@ -11,7 +12,10 @@ public sealed class ThrottleOptions
 {
     /// <summary>
     /// The signed-in user's identifier for the request signature, or null for a guest (then the client IP is used).
-    /// Defaults to the session user ID on web routes. Laravel uses <c>$request->user()->getAuthIdentifier()</c>.
+    /// Defaults to the identifier of the user the default guard resolved for this request (any guard: session, token,
+    /// Sanctum, once <c>Requires.Auth(...)</c> has run), then to the session user ID on web routes. Laravel uses
+    /// <c>$request->user()->getAuthIdentifier()</c>, and its middleware priority runs <c>auth</c> before
+    /// <c>throttle</c>; LaraNet runs route middleware in the order given, so declare <c>Requires.Auth</c> first.
     /// </summary>
     public Func<Request, string?> UserIdentifier { get; set; } = DefaultUserIdentifier;
 
@@ -19,7 +23,8 @@ public sealed class ThrottleOptions
     public bool HashKeys { get; set; } = true;
 
     private static string? DefaultUserIdentifier(Request request)
-        => Web.SessionRequestExtensions.IsWeb(request) ? Web.SessionAuth.UserId(request) : null;
+        => request.GetItem<string>(Auth.AuthManager.UserIdItemKey)
+            ?? (Web.SessionRequestExtensions.IsWeb(request) ? Web.SessionAuth.UserId(request) : null);
 }
 
 /// <summary>Thrown when <c>Throttle.Using(name)</c> names a limiter that was never registered (Laravel's <c>MissingRateLimiterException</c>).</summary>
@@ -179,7 +184,7 @@ public sealed class ThrottleRequests : IMiddleware
     /// <summary>Laravel's request signature: <c>sha1(user id)</c>, or <c>sha1(domain|ip)</c> for a guest (LaraNet routes have no domain).</summary>
     private string Signature(Request request, string? user)
     {
-        var value = user ?? "|" + (request.Raw?.HttpContext.Connection.RemoteIpAddress?.ToString() ?? string.Empty);
+        var value = user ?? "|" + (request.ClientIp() ?? string.Empty);
         return _options.HashKeys ? Convert.ToHexStringLower(SHA1.HashData(Encoding.UTF8.GetBytes(value))) : value;
     }
 

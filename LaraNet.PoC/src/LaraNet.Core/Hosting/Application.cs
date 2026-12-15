@@ -310,6 +310,8 @@ public sealed class ApplicationBuilder
         Validate(() => RouteBindingValidator.ValidateMiddleware(router.Endpoints, globalMiddlewares, serviceProvider));
         Validate(() => RouteBindingValidator.ValidateAuthentication(router.Endpoints, hasGlobalMiddleware: globalMiddlewares.Length > 0));
         Validate(() => Web.UrlGenerator.Build(router.Endpoints));
+        // M17: no APP_KEY outside local/development/testing fails here, as Laravel's MissingAppKeyException.
+        Validate(() => Configuration.AppKeyStartup.Validate(serviceProvider, Configuration.AppKeyStartup.EnvironmentName(config)));
 
         var kernel = new HttpKernel(serviceProvider, router, globalMiddlewares);
         return new Application(serviceProvider, router, kernel, config, services.ToArray(), globalMiddlewares, validationErrors);

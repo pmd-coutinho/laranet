@@ -59,7 +59,7 @@ The [M7 pilot decision](docs/decisions/2026-12-14-m7-pilot.md) compared raw Kest
 | M14 · Localization | Can LaraNet match Laravel's translations, pluralization and locale formatting? | Implemented, benchmarks pending ([decision](docs/decisions/2026-12-15-m14-localization.md), [parity table](docs/localization/parity.md)) |
 | M15 · Validation rules | Can LaraNet run Laravel's validation rules, checked at build time? | Planned ([plan](#m15--validation-rules-with-laravel-parity)) |
 | M16 · Queues, jobs and events | Can LaraNet offer Laravel's durable queues, jobs, batches and events? | Planned ([plan](#m16--queues-jobs-and-events)) |
-| M17 · Authentication | Can LaraNet match Laravel's guards, hashing, remember-me and API tokens? | Planned; reset and verification after M18 ([plan](#m17--authentication-with-laravel-parity)) |
+| M17 · Authentication | Can LaraNet match Laravel's guards, hashing, remember-me and API tokens? | Phase 1 implemented; phase 2 on hold (owner decision); benchmarks pending ([decision](docs/decisions/2026-12-15-m17-auth.md), [parity table](docs/auth/parity.md)) |
 | M18 · Mail and notifications | Can LaraNet send Laravel-style mail and notifications? | Planned, after M16 ([plan](#m18--mail-and-notifications)) |
 | M19 · Testing helpers and factories | Can app tests read like Laravel feature tests? | Planned; fakes follow M16 and M18 ([plan](#m19--testing-helpers-and-factories)) |
 
@@ -497,25 +497,25 @@ Add Laravel's [queues](https://laravel.com/docs/12.x/queues) and [events](https:
 
 Add Laravel's [authentication](https://laravel.com/docs/12.x/authentication): guards, providers, hashing, remember-me and API tokens. Today the publishing app has its own session login and `[CurrentUser]`.
 
-- [ ] **Hashing.**
+- [x] **Hashing.**
   - `Hash.Make`, `Check` and `NeedsRehash`, with bcrypt and argon2id, in PHP's hash formats. A password hashed by a Laravel app verifies in LaraNet, and the reverse.
   - Test both directions against PHP.
-- [ ] **Guards and providers.**
+- [x] **Guards and providers.**
   - `Auth.Attempt`, `Login`, `LoginUsingId`, `Logout`, `User`, `Check`, `Id` and `Guard(name)`.
   - The session guard, a token guard, and user providers over EF Core.
   - The `auth` and `guest` middleware with guard parameters, redirecting to the named `login` route.
   - The `Login`, `Logout`, `Failed`, `Attempting` and `Lockout` events (M16).
   - `[CurrentUser]` and M4 policies read the guard's user.
-- [ ] **Remember-me.** Recaller cookies and remember tokens, with rotation on logout.
-- [ ] **Throttling and confirmation.**
+- [x] **Remember-me.** Recaller cookies and remember tokens, with rotation on logout.
+- [x] **Throttling and confirmation.**
   - Login throttling with M13's `RateLimiter`.
   - Password confirmation (`password.confirm`).
   - Logging out other devices.
-- [ ] **API tokens, in the style of Sanctum.**
+- [x] **API tokens, in the style of Sanctum.**
   - A personal access tokens table, abilities and `tokenCan`, and expiry.
   - SPA cookie authentication for stateful domains.
   - `auth:sanctum`-style middleware.
-- [ ] **Signed URLs.** `URL.SignedRoute` and `TemporarySignedRoute`, and the `signed` middleware. Email verification needs these.
+- [x] **Signed URLs.** `URL.SignedRoute` and `TemporarySignedRoute`, and the `signed` middleware. Email verification needs these.
 - [ ] **Phase 2, after M18 (mail).**
   - Password reset: a token table, the broker and throttling.
   - Email verification (`MustVerifyEmail` and the `verified` middleware).

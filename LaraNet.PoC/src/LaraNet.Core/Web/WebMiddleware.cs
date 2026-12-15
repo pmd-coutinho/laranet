@@ -253,8 +253,19 @@ public interface ISessionUserProvider
 /// </summary>
 public sealed class AuthenticateSession(ISessionUserProvider? users = null) : IMiddleware
 {
+    // M17: with AddAuth and a default session guard, the guard restores the user (session, then remember cookie).
+    private readonly bool _guard;
+
+    internal AuthenticateSession(LaraNet.Core.Auth.AuthOptions? auth, ISessionUserProvider? users) : this(users)
+        => _guard = auth is not null && auth.Guards.TryGetValue(auth.DefaultGuard, out var guard) && guard.Driver == LaraNet.Core.Auth.GuardDrivers.Session;
+
     public async ValueTask<Response> HandleAsync(Request request, NextMiddleware next)
     {
+        if (_guard)
+        {
+            await LaraNet.Core.Auth.AuthManagerRequestExtensions.Auth(request).UserAsync().ConfigureAwait(false);
+            return await next(request).ConfigureAwait(false);
+        }
         var session = request.Session();
         if (users is not null && session.Get(SessionAuth.UserIdKey) is { } id)
         {
@@ -282,6 +293,8 @@ public static class SessionAuth
     {
         ArgumentNullException.ThrowIfNull(user);
         ArgumentException.ThrowIfNullOrEmpty(userId);
+        if (LaraNet.Core.Auth.SessionGuard.IsDefaultSessionGuard(request))
+            throw new InvalidOperationException("With AddAuth and a session guard, sign in with request.Auth().LoginAsync(user) (Auth::login): request.Login writes M9's key, which the guard does not read."); // M17 review n6
         var session = request.Session();
         session.Regenerate();
         session.Put(UserIdKey, userId);
@@ -295,6 +308,7 @@ public static class SessionAuth
         request.SetItem(AuthRequestExtensions.UserItemKey, null);
     }
 
-    /// <summary>The signed-in user's ID from the session, or null.</summary>
-    public static string? UserId(this Request request) => request.Session().Get(UserIdKey);
+    /// <summary>The signed-in user's ID from the session (<c>Login</c>'s, or the default session guard's), or null.</summary>
+    public static string? UserId(this Request request)
+        => LaraNet.Core.Auth.SessionGuard.SessionUserId(request) ?? request.Session().Get(UserIdKey); // M17: the session guard's key first
 }

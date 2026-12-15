@@ -1,0 +1,1664 @@
+{
+    "php": "8.4.28",
+    "laravel": "12.77.0",
+    "hashes": [
+        {
+            "config": "bcrypt default (12)",
+            "driver": "bcrypt",
+            "password": "password",
+            "hash": "$2y$12$Bbhh3N.vaQQf9iOGGclFRO1ctsd5C8fCxNkOr7Q7wTtR74CFT4iRS",
+            "info": {
+                "algo": "2y",
+                "algoName": "bcrypt",
+                "options": {
+                    "cost": 12
+                }
+            }
+        },
+        {
+            "config": "bcrypt default (12)",
+            "driver": "bcrypt",
+            "password": "correct horse battery staple",
+            "hash": "$2y$12$5FlyIZupTmvCcdk1WqTpquk20GULlyTOd0x0eOM9foWjmS5xX1LUG",
+            "info": {
+                "algo": "2y",
+                "algoName": "bcrypt",
+                "options": {
+                    "cost": 12
+                }
+            }
+        },
+        {
+            "config": "bcrypt default (12)",
+            "driver": "bcrypt",
+            "password": "pässwörd ✓ 🔑",
+            "hash": "$2y$12$ZLXBUw1qb.naYHzSCeVX2OGKqxYCcljetdEZESnLYyh7nGWX7Z5Ri",
+            "info": {
+                "algo": "2y",
+                "algoName": "bcrypt",
+                "options": {
+                    "cost": 12
+                }
+            }
+        },
+        {
+            "config": "bcrypt rounds 4",
+            "driver": "bcrypt",
+            "password": "password",
+            "hash": "$2y$04$BE39cwnAWzAN9NObnFDtMO8df8ythubu6AEo1UsKSAh6Ow.e9CcTy",
+            "info": {
+                "algo": "2y",
+                "algoName": "bcrypt",
+                "options": {
+                    "cost": 4
+                }
+            }
+        },
+        {
+            "config": "bcrypt rounds 4",
+            "driver": "bcrypt",
+            "password": "",
+            "hash": "$2y$04$niCiIx8PeuomVC7yr2pGIeqBSl38UnUl/LE6fFAiQhoPE7AcXkY5u",
+            "info": {
+                "algo": "2y",
+                "algoName": "bcrypt",
+                "options": {
+                    "cost": 4
+                }
+            }
+        },
+        {
+            "config": "bcrypt rounds 4",
+            "driver": "bcrypt",
+            "password": "correct horse battery staple",
+            "hash": "$2y$04$v7q0Ys9prrQVeKE2cXIN/OoMNrNblHZ9q6exIHxfL7Bc.0ixIGrRC",
+            "info": {
+                "algo": "2y",
+                "algoName": "bcrypt",
+                "options": {
+                    "cost": 4
+                }
+            }
+        },
+        {
+            "config": "bcrypt rounds 4",
+            "driver": "bcrypt",
+            "password": "pässwörd ✓ 🔑",
+            "hash": "$2y$04$Q4N6Ax1LSov384UDLdMfDOrCGx/27gXuMn96n/dtEfXlrFwmXHQle",
+            "info": {
+                "algo": "2y",
+                "algoName": "bcrypt",
+                "options": {
+                    "cost": 4
+                }
+            }
+        },
+        {
+            "config": "bcrypt rounds 4",
+            "driver": "bcrypt",
+            "password": "0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789",
+            "hash": "$2y$04$cFNwMnFb0XvUNJZ5Pkui5eRciGxU3EYRh/IOec1Rt8PX9ZFnQOyAO",
+            "info": {
+                "algo": "2y",
+                "algoName": "bcrypt",
+                "options": {
+                    "cost": 4
+                }
+            }
+        },
+        {
+            "config": "bcrypt rounds 4",
+            "driver": "bcrypt",
+            "password": "~!@#$%^&*()_+`-={}|[]\\:\";'<>?,./",
+            "hash": "$2y$04$Q1NKqQLWPYQEnGrzPOsgM.oVxH06kh.2.mUq8jriq2sjGfYKRnR7.",
+            "info": {
+                "algo": "2y",
+                "algoName": "bcrypt",
+                "options": {
+                    "cost": 4
+                }
+            }
+        },
+        {
+            "config": "bcrypt rounds 4",
+            "driver": "bcrypt",
+            "password": "pa ss",
+            "hash": "$2y$04$VH1djYnxB4kQLjQxrmYSM.TrdjsYvKJ.L2d1iRrCk7A0S/.maWjzu",
+            "info": {
+                "algo": "2y",
+                "algoName": "bcrypt",
+                "options": {
+                    "cost": 4
+                }
+            }
+        },
+        {
+            "config": "bcrypt rounds 10",
+            "driver": "bcrypt",
+            "password": "password",
+            "hash": "$2y$10$l.PXzEELKsVEJvpMQCg2GOLBTOlfFqyW0c3T2DmTV6aNChs/dn1lW",
+            "info": {
+                "algo": "2y",
+                "algoName": "bcrypt",
+                "options": {
+                    "cost": 10
+                }
+            }
+        },
+        {
+            "config": "bcrypt rounds 10",
+            "driver": "bcrypt",
+            "password": "pässwörd ✓ 🔑",
+            "hash": "$2y$10$rYEos6lQaPE0HqmASqgi6.QDJ/4nSuoK2EDgzVcTULbnJ0XGM4/sy",
+            "info": {
+                "algo": "2y",
+                "algoName": "bcrypt",
+                "options": {
+                    "cost": 10
+                }
+            }
+        },
+        {
+            "config": "argon2id default",
+            "driver": "argon2id",
+            "password": "password",
+            "hash": "$argon2id$v=19$m=65536,t=4,p=1$bHlvSmZLeHZ1aXlHR0cwSg$3lOh+59oGlgzn4mqnJi9zsqY2q6ecDueOXv09gz7jM4",
+            "info": {
+                "algo": "argon2id",
+                "algoName": "argon2id",
+                "options": {
+                    "memory_cost": 65536,
+                    "time_cost": 4,
+                    "threads": 1
+                }
+            }
+        },
+        {
+            "config": "argon2id default",
+            "driver": "argon2id",
+            "password": "pässwörd ✓ 🔑",
+            "hash": "$argon2id$v=19$m=65536,t=4,p=1$REVTV2I1QzhkVE5wLlhvVQ$+4HO8zCaqHKlN48TqDRJtaLbrZh7+rjaxUYA/Au/H1Q",
+            "info": {
+                "algo": "argon2id",
+                "algoName": "argon2id",
+                "options": {
+                    "memory_cost": 65536,
+                    "time_cost": 4,
+                    "threads": 1
+                }
+            }
+        },
+        {
+            "config": "argon2id m=1024 t=2 p=2",
+            "driver": "argon2id",
+            "password": "password",
+            "hash": "$argon2id$v=19$m=1024,t=2,p=2$UDF0WlNVb0hscldQaVJSMw$XRYzInpEON5Nf5+TVeUs6KRyIOZU7jlWtM3eCtIAO1s",
+            "info": {
+                "algo": "argon2id",
+                "algoName": "argon2id",
+                "options": {
+                    "memory_cost": 1024,
+                    "time_cost": 2,
+                    "threads": 2
+                }
+            }
+        },
+        {
+            "config": "argon2id m=1024 t=2 p=2",
+            "driver": "argon2id",
+            "password": "",
+            "hash": "$argon2id$v=19$m=1024,t=2,p=2$SzFRRzhSU2pZZ2EzMFAxRw$QJll7D+RJY8f6NJyhB2X6y5OtZIVGtIbv5onQIBEaAU",
+            "info": {
+                "algo": "argon2id",
+                "algoName": "argon2id",
+                "options": {
+                    "memory_cost": 1024,
+                    "time_cost": 2,
+                    "threads": 2
+                }
+            }
+        },
+        {
+            "config": "argon2id m=1024 t=2 p=2",
+            "driver": "argon2id",
+            "password": "correct horse battery staple",
+            "hash": "$argon2id$v=19$m=1024,t=2,p=2$bFZzSlVGb2g4LzcwWmJkYQ$4OeHXOCyXkH7LnbIKuzl8Julrx56xNwyoETgJjDI2ss",
+            "info": {
+                "algo": "argon2id",
+                "algoName": "argon2id",
+                "options": {
+                    "memory_cost": 1024,
+                    "time_cost": 2,
+                    "threads": 2
+                }
+            }
+        },
+        {
+            "config": "argon2id m=1024 t=2 p=2",
+            "driver": "argon2id",
+            "password": "pässwörd ✓ 🔑",
+            "hash": "$argon2id$v=19$m=1024,t=2,p=2$RVdCcmkzdTNDbXRaeGUvNQ$7jurMPWo/+0bi00JqnrBjYImUNbWaqZ88/7WLnj9n+8",
+            "info": {
+                "algo": "argon2id",
+                "algoName": "argon2id",
+                "options": {
+                    "memory_cost": 1024,
+                    "time_cost": 2,
+                    "threads": 2
+                }
+            }
+        },
+        {
+            "config": "argon2id m=1024 t=2 p=2",
+            "driver": "argon2id",
+            "password": "0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789",
+            "hash": "$argon2id$v=19$m=1024,t=2,p=2$TTBjMGpmTjNpZDJJY0ZjdA$dgj9iA7S86jNX54c+7UrZJwHvA3B0ZS6YNO0G7uokFc",
+            "info": {
+                "algo": "argon2id",
+                "algoName": "argon2id",
+                "options": {
+                    "memory_cost": 1024,
+                    "time_cost": 2,
+                    "threads": 2
+                }
+            }
+        },
+        {
+            "config": "argon2id m=1024 t=2 p=2",
+            "driver": "argon2id",
+            "password": "~!@#$%^&*()_+`-={}|[]\\:\";'<>?,./",
+            "hash": "$argon2id$v=19$m=1024,t=2,p=2$NE5kODRBeGxCSk4xR3dBZw$WkppC/Zl/hLopoTnmHh6HZOjzGtrTKpuwhH6+hRjbi8",
+            "info": {
+                "algo": "argon2id",
+                "algoName": "argon2id",
+                "options": {
+                    "memory_cost": 1024,
+                    "time_cost": 2,
+                    "threads": 2
+                }
+            }
+        },
+        {
+            "config": "argon2id m=1024 t=2 p=2",
+            "driver": "argon2id",
+            "password": "pa ss",
+            "hash": "$argon2id$v=19$m=1024,t=2,p=2$L0RxOVZtMEdCWmliSDNqMQ$fbsjVn1UH5R1YLrKvf+0K6kzhHNJTM/CNI+HKWHQ2zQ",
+            "info": {
+                "algo": "argon2id",
+                "algoName": "argon2id",
+                "options": {
+                    "memory_cost": 1024,
+                    "time_cost": 2,
+                    "threads": 2
+                }
+            }
+        },
+        {
+            "config": "argon (argon2i) default",
+            "driver": "argon",
+            "password": "password",
+            "hash": "$argon2i$v=19$m=65536,t=4,p=1$bEl0cDhPTnN3M3lSdDBOVA$McC7NE405Ref4YxDZeTMVP74usAp6vPt2nCApVyY1eg",
+            "info": {
+                "algo": "argon2i",
+                "algoName": "argon2i",
+                "options": {
+                    "memory_cost": 65536,
+                    "time_cost": 4,
+                    "threads": 1
+                }
+            }
+        },
+        {
+            "config": "argon (argon2i) m=1024 t=2 p=2",
+            "driver": "argon",
+            "password": "password",
+            "hash": "$argon2i$v=19$m=1024,t=2,p=2$bzkuMnM0ZDBCYUoyNVA1Ug$Dgln8K9oTTf8GF41VoAiJu9VGlADJcKBrOiXQHg2mWI",
+            "info": {
+                "algo": "argon2i",
+                "algoName": "argon2i",
+                "options": {
+                    "memory_cost": 1024,
+                    "time_cost": 2,
+                    "threads": 2
+                }
+            }
+        },
+        {
+            "config": "argon (argon2i) m=1024 t=2 p=2",
+            "driver": "argon",
+            "password": "pässwörd ✓ 🔑",
+            "hash": "$argon2i$v=19$m=1024,t=2,p=2$WnRGUVl6OTdINDBSQW1PVQ$R8Pune4mQG0S/E9OZvdPDV2j51NsGgaHb7GAwNALYdI",
+            "info": {
+                "algo": "argon2i",
+                "algoName": "argon2i",
+                "options": {
+                    "memory_cost": 1024,
+                    "time_cost": 2,
+                    "threads": 2
+                }
+            }
+        },
+        {
+            "config": "argon (argon2i) m=1024 t=2 p=2",
+            "driver": "argon",
+            "password": "~!@#$%^&*()_+`-={}|[]\\:\";'<>?,./",
+            "hash": "$argon2i$v=19$m=1024,t=2,p=2$RGpmYlhFUFVBTWU5MTFqMA$LWtlCy9k2uytz2L64KzXoKiqyuJl0x3mhCLoVG2O/Gs",
+            "info": {
+                "algo": "argon2i",
+                "algoName": "argon2i",
+                "options": {
+                    "memory_cost": 1024,
+                    "time_cost": 2,
+                    "threads": 2
+                }
+            }
+        }
+    ],
+    "probes": [
+        {
+            "value": "$2y$12$Bbhh3N.vaQQf9iOGGclFRO1ctsd5C8fCxNkOr7Q7wTtR74CFT4iRS",
+            "info": {
+                "algo": "2y",
+                "algoName": "bcrypt",
+                "options": {
+                    "cost": 12
+                }
+            },
+            "isHashed": true,
+            "bcryptNeedsRehash": false,
+            "bcryptNeedsRehashRounds4": true,
+            "argon2idNeedsRehash": true,
+            "argon2idNeedsRehashSmall": true,
+            "bcryptVerifyConfiguration": true
+        },
+        {
+            "value": "$2y$12$5FlyIZupTmvCcdk1WqTpquk20GULlyTOd0x0eOM9foWjmS5xX1LUG",
+            "info": {
+                "algo": "2y",
+                "algoName": "bcrypt",
+                "options": {
+                    "cost": 12
+                }
+            },
+            "isHashed": true,
+            "bcryptNeedsRehash": false,
+            "bcryptNeedsRehashRounds4": true,
+            "argon2idNeedsRehash": true,
+            "argon2idNeedsRehashSmall": true,
+            "bcryptVerifyConfiguration": true
+        },
+        {
+            "value": "$2y$12$ZLXBUw1qb.naYHzSCeVX2OGKqxYCcljetdEZESnLYyh7nGWX7Z5Ri",
+            "info": {
+                "algo": "2y",
+                "algoName": "bcrypt",
+                "options": {
+                    "cost": 12
+                }
+            },
+            "isHashed": true,
+            "bcryptNeedsRehash": false,
+            "bcryptNeedsRehashRounds4": true,
+            "argon2idNeedsRehash": true,
+            "argon2idNeedsRehashSmall": true,
+            "bcryptVerifyConfiguration": true
+        },
+        {
+            "value": "$2y$04$BE39cwnAWzAN9NObnFDtMO8df8ythubu6AEo1UsKSAh6Ow.e9CcTy",
+            "info": {
+                "algo": "2y",
+                "algoName": "bcrypt",
+                "options": {
+                    "cost": 4
+                }
+            },
+            "isHashed": true,
+            "bcryptNeedsRehash": true,
+            "bcryptNeedsRehashRounds4": false,
+            "argon2idNeedsRehash": true,
+            "argon2idNeedsRehashSmall": true,
+            "bcryptVerifyConfiguration": true
+        },
+        {
+            "value": "$2y$04$niCiIx8PeuomVC7yr2pGIeqBSl38UnUl/LE6fFAiQhoPE7AcXkY5u",
+            "info": {
+                "algo": "2y",
+                "algoName": "bcrypt",
+                "options": {
+                    "cost": 4
+                }
+            },
+            "isHashed": true,
+            "bcryptNeedsRehash": true,
+            "bcryptNeedsRehashRounds4": false,
+            "argon2idNeedsRehash": true,
+            "argon2idNeedsRehashSmall": true,
+            "bcryptVerifyConfiguration": true
+        },
+        {
+            "value": "$2y$04$v7q0Ys9prrQVeKE2cXIN/OoMNrNblHZ9q6exIHxfL7Bc.0ixIGrRC",
+            "info": {
+                "algo": "2y",
+                "algoName": "bcrypt",
+                "options": {
+                    "cost": 4
+                }
+            },
+            "isHashed": true,
+            "bcryptNeedsRehash": true,
+            "bcryptNeedsRehashRounds4": false,
+            "argon2idNeedsRehash": true,
+            "argon2idNeedsRehashSmall": true,
+            "bcryptVerifyConfiguration": true
+        },
+        {
+            "value": "$2y$04$Q4N6Ax1LSov384UDLdMfDOrCGx/27gXuMn96n/dtEfXlrFwmXHQle",
+            "info": {
+                "algo": "2y",
+                "algoName": "bcrypt",
+                "options": {
+                    "cost": 4
+                }
+            },
+            "isHashed": true,
+            "bcryptNeedsRehash": true,
+            "bcryptNeedsRehashRounds4": false,
+            "argon2idNeedsRehash": true,
+            "argon2idNeedsRehashSmall": true,
+            "bcryptVerifyConfiguration": true
+        },
+        {
+            "value": "$2y$04$cFNwMnFb0XvUNJZ5Pkui5eRciGxU3EYRh/IOec1Rt8PX9ZFnQOyAO",
+            "info": {
+                "algo": "2y",
+                "algoName": "bcrypt",
+                "options": {
+                    "cost": 4
+                }
+            },
+            "isHashed": true,
+            "bcryptNeedsRehash": true,
+            "bcryptNeedsRehashRounds4": false,
+            "argon2idNeedsRehash": true,
+            "argon2idNeedsRehashSmall": true,
+            "bcryptVerifyConfiguration": true
+        },
+        {
+            "value": "$2y$04$Q1NKqQLWPYQEnGrzPOsgM.oVxH06kh.2.mUq8jriq2sjGfYKRnR7.",
+            "info": {
+                "algo": "2y",
+                "algoName": "bcrypt",
+                "options": {
+                    "cost": 4
+                }
+            },
+            "isHashed": true,
+            "bcryptNeedsRehash": true,
+            "bcryptNeedsRehashRounds4": false,
+            "argon2idNeedsRehash": true,
+            "argon2idNeedsRehashSmall": true,
+            "bcryptVerifyConfiguration": true
+        },
+        {
+            "value": "$2y$04$VH1djYnxB4kQLjQxrmYSM.TrdjsYvKJ.L2d1iRrCk7A0S/.maWjzu",
+            "info": {
+                "algo": "2y",
+                "algoName": "bcrypt",
+                "options": {
+                    "cost": 4
+                }
+            },
+            "isHashed": true,
+            "bcryptNeedsRehash": true,
+            "bcryptNeedsRehashRounds4": false,
+            "argon2idNeedsRehash": true,
+            "argon2idNeedsRehashSmall": true,
+            "bcryptVerifyConfiguration": true
+        },
+        {
+            "value": "$2y$10$l.PXzEELKsVEJvpMQCg2GOLBTOlfFqyW0c3T2DmTV6aNChs/dn1lW",
+            "info": {
+                "algo": "2y",
+                "algoName": "bcrypt",
+                "options": {
+                    "cost": 10
+                }
+            },
+            "isHashed": true,
+            "bcryptNeedsRehash": true,
+            "bcryptNeedsRehashRounds4": true,
+            "argon2idNeedsRehash": true,
+            "argon2idNeedsRehashSmall": true,
+            "bcryptVerifyConfiguration": true
+        },
+        {
+            "value": "$2y$10$rYEos6lQaPE0HqmASqgi6.QDJ/4nSuoK2EDgzVcTULbnJ0XGM4/sy",
+            "info": {
+                "algo": "2y",
+                "algoName": "bcrypt",
+                "options": {
+                    "cost": 10
+                }
+            },
+            "isHashed": true,
+            "bcryptNeedsRehash": true,
+            "bcryptNeedsRehashRounds4": true,
+            "argon2idNeedsRehash": true,
+            "argon2idNeedsRehashSmall": true,
+            "bcryptVerifyConfiguration": true
+        },
+        {
+            "value": "$argon2id$v=19$m=65536,t=4,p=1$bHlvSmZLeHZ1aXlHR0cwSg$3lOh+59oGlgzn4mqnJi9zsqY2q6ecDueOXv09gz7jM4",
+            "info": {
+                "algo": "argon2id",
+                "algoName": "argon2id",
+                "options": {
+                    "memory_cost": 65536,
+                    "time_cost": 4,
+                    "threads": 1
+                }
+            },
+            "isHashed": true,
+            "bcryptNeedsRehash": true,
+            "bcryptNeedsRehashRounds4": true,
+            "argon2idNeedsRehash": false,
+            "argon2idNeedsRehashSmall": true,
+            "bcryptVerifyConfiguration": false
+        },
+        {
+            "value": "$argon2id$v=19$m=65536,t=4,p=1$REVTV2I1QzhkVE5wLlhvVQ$+4HO8zCaqHKlN48TqDRJtaLbrZh7+rjaxUYA/Au/H1Q",
+            "info": {
+                "algo": "argon2id",
+                "algoName": "argon2id",
+                "options": {
+                    "memory_cost": 65536,
+                    "time_cost": 4,
+                    "threads": 1
+                }
+            },
+            "isHashed": true,
+            "bcryptNeedsRehash": true,
+            "bcryptNeedsRehashRounds4": true,
+            "argon2idNeedsRehash": false,
+            "argon2idNeedsRehashSmall": true,
+            "bcryptVerifyConfiguration": false
+        },
+        {
+            "value": "$argon2id$v=19$m=1024,t=2,p=2$UDF0WlNVb0hscldQaVJSMw$XRYzInpEON5Nf5+TVeUs6KRyIOZU7jlWtM3eCtIAO1s",
+            "info": {
+                "algo": "argon2id",
+                "algoName": "argon2id",
+                "options": {
+                    "memory_cost": 1024,
+                    "time_cost": 2,
+                    "threads": 2
+                }
+            },
+            "isHashed": true,
+            "bcryptNeedsRehash": true,
+            "bcryptNeedsRehashRounds4": true,
+            "argon2idNeedsRehash": true,
+            "argon2idNeedsRehashSmall": false,
+            "bcryptVerifyConfiguration": false
+        },
+        {
+            "value": "$argon2id$v=19$m=1024,t=2,p=2$SzFRRzhSU2pZZ2EzMFAxRw$QJll7D+RJY8f6NJyhB2X6y5OtZIVGtIbv5onQIBEaAU",
+            "info": {
+                "algo": "argon2id",
+                "algoName": "argon2id",
+                "options": {
+                    "memory_cost": 1024,
+                    "time_cost": 2,
+                    "threads": 2
+                }
+            },
+            "isHashed": true,
+            "bcryptNeedsRehash": true,
+            "bcryptNeedsRehashRounds4": true,
+            "argon2idNeedsRehash": true,
+            "argon2idNeedsRehashSmall": false,
+            "bcryptVerifyConfiguration": false
+        },
+        {
+            "value": "$argon2id$v=19$m=1024,t=2,p=2$bFZzSlVGb2g4LzcwWmJkYQ$4OeHXOCyXkH7LnbIKuzl8Julrx56xNwyoETgJjDI2ss",
+            "info": {
+                "algo": "argon2id",
+                "algoName": "argon2id",
+                "options": {
+                    "memory_cost": 1024,
+                    "time_cost": 2,
+                    "threads": 2
+                }
+            },
+            "isHashed": true,
+            "bcryptNeedsRehash": true,
+            "bcryptNeedsRehashRounds4": true,
+            "argon2idNeedsRehash": true,
+            "argon2idNeedsRehashSmall": false,
+            "bcryptVerifyConfiguration": false
+        },
+        {
+            "value": "$argon2id$v=19$m=1024,t=2,p=2$RVdCcmkzdTNDbXRaeGUvNQ$7jurMPWo/+0bi00JqnrBjYImUNbWaqZ88/7WLnj9n+8",
+            "info": {
+                "algo": "argon2id",
+                "algoName": "argon2id",
+                "options": {
+                    "memory_cost": 1024,
+                    "time_cost": 2,
+                    "threads": 2
+                }
+            },
+            "isHashed": true,
+            "bcryptNeedsRehash": true,
+            "bcryptNeedsRehashRounds4": true,
+            "argon2idNeedsRehash": true,
+            "argon2idNeedsRehashSmall": false,
+            "bcryptVerifyConfiguration": false
+        },
+        {
+            "value": "$argon2id$v=19$m=1024,t=2,p=2$TTBjMGpmTjNpZDJJY0ZjdA$dgj9iA7S86jNX54c+7UrZJwHvA3B0ZS6YNO0G7uokFc",
+            "info": {
+                "algo": "argon2id",
+                "algoName": "argon2id",
+                "options": {
+                    "memory_cost": 1024,
+                    "time_cost": 2,
+                    "threads": 2
+                }
+            },
+            "isHashed": true,
+            "bcryptNeedsRehash": true,
+            "bcryptNeedsRehashRounds4": true,
+            "argon2idNeedsRehash": true,
+            "argon2idNeedsRehashSmall": false,
+            "bcryptVerifyConfiguration": false
+        },
+        {
+            "value": "$argon2id$v=19$m=1024,t=2,p=2$NE5kODRBeGxCSk4xR3dBZw$WkppC/Zl/hLopoTnmHh6HZOjzGtrTKpuwhH6+hRjbi8",
+            "info": {
+                "algo": "argon2id",
+                "algoName": "argon2id",
+                "options": {
+                    "memory_cost": 1024,
+                    "time_cost": 2,
+                    "threads": 2
+                }
+            },
+            "isHashed": true,
+            "bcryptNeedsRehash": true,
+            "bcryptNeedsRehashRounds4": true,
+            "argon2idNeedsRehash": true,
+            "argon2idNeedsRehashSmall": false,
+            "bcryptVerifyConfiguration": false
+        },
+        {
+            "value": "$argon2id$v=19$m=1024,t=2,p=2$L0RxOVZtMEdCWmliSDNqMQ$fbsjVn1UH5R1YLrKvf+0K6kzhHNJTM/CNI+HKWHQ2zQ",
+            "info": {
+                "algo": "argon2id",
+                "algoName": "argon2id",
+                "options": {
+                    "memory_cost": 1024,
+                    "time_cost": 2,
+                    "threads": 2
+                }
+            },
+            "isHashed": true,
+            "bcryptNeedsRehash": true,
+            "bcryptNeedsRehashRounds4": true,
+            "argon2idNeedsRehash": true,
+            "argon2idNeedsRehashSmall": false,
+            "bcryptVerifyConfiguration": false
+        },
+        {
+            "value": "$argon2i$v=19$m=65536,t=4,p=1$bEl0cDhPTnN3M3lSdDBOVA$McC7NE405Ref4YxDZeTMVP74usAp6vPt2nCApVyY1eg",
+            "info": {
+                "algo": "argon2i",
+                "algoName": "argon2i",
+                "options": {
+                    "memory_cost": 65536,
+                    "time_cost": 4,
+                    "threads": 1
+                }
+            },
+            "isHashed": true,
+            "bcryptNeedsRehash": true,
+            "bcryptNeedsRehashRounds4": true,
+            "argon2idNeedsRehash": true,
+            "argon2idNeedsRehashSmall": true,
+            "bcryptVerifyConfiguration": false
+        },
+        {
+            "value": "$argon2i$v=19$m=1024,t=2,p=2$bzkuMnM0ZDBCYUoyNVA1Ug$Dgln8K9oTTf8GF41VoAiJu9VGlADJcKBrOiXQHg2mWI",
+            "info": {
+                "algo": "argon2i",
+                "algoName": "argon2i",
+                "options": {
+                    "memory_cost": 1024,
+                    "time_cost": 2,
+                    "threads": 2
+                }
+            },
+            "isHashed": true,
+            "bcryptNeedsRehash": true,
+            "bcryptNeedsRehashRounds4": true,
+            "argon2idNeedsRehash": true,
+            "argon2idNeedsRehashSmall": true,
+            "bcryptVerifyConfiguration": false
+        },
+        {
+            "value": "$argon2i$v=19$m=1024,t=2,p=2$WnRGUVl6OTdINDBSQW1PVQ$R8Pune4mQG0S/E9OZvdPDV2j51NsGgaHb7GAwNALYdI",
+            "info": {
+                "algo": "argon2i",
+                "algoName": "argon2i",
+                "options": {
+                    "memory_cost": 1024,
+                    "time_cost": 2,
+                    "threads": 2
+                }
+            },
+            "isHashed": true,
+            "bcryptNeedsRehash": true,
+            "bcryptNeedsRehashRounds4": true,
+            "argon2idNeedsRehash": true,
+            "argon2idNeedsRehashSmall": true,
+            "bcryptVerifyConfiguration": false
+        },
+        {
+            "value": "$argon2i$v=19$m=1024,t=2,p=2$RGpmYlhFUFVBTWU5MTFqMA$LWtlCy9k2uytz2L64KzXoKiqyuJl0x3mhCLoVG2O/Gs",
+            "info": {
+                "algo": "argon2i",
+                "algoName": "argon2i",
+                "options": {
+                    "memory_cost": 1024,
+                    "time_cost": 2,
+                    "threads": 2
+                }
+            },
+            "isHashed": true,
+            "bcryptNeedsRehash": true,
+            "bcryptNeedsRehashRounds4": true,
+            "argon2idNeedsRehash": true,
+            "argon2idNeedsRehashSmall": true,
+            "bcryptVerifyConfiguration": false
+        },
+        {
+            "value": "plain text",
+            "info": {
+                "algo": null,
+                "algoName": "unknown",
+                "options": []
+            },
+            "isHashed": false,
+            "bcryptNeedsRehash": true,
+            "bcryptNeedsRehashRounds4": true,
+            "argon2idNeedsRehash": true,
+            "argon2idNeedsRehashSmall": true,
+            "bcryptVerifyConfiguration": false
+        },
+        {
+            "value": "",
+            "info": {
+                "algo": null,
+                "algoName": "unknown",
+                "options": []
+            },
+            "isHashed": false,
+            "bcryptNeedsRehash": true,
+            "bcryptNeedsRehashRounds4": true,
+            "argon2idNeedsRehash": true,
+            "argon2idNeedsRehashSmall": true,
+            "bcryptVerifyConfiguration": false
+        },
+        {
+            "value": "$2a$04$Z8Gxo/KsxMRISDRYw/eks.ltS1.gNwG3UwtDkO1saHE5RfvdyXNse",
+            "info": {
+                "algo": null,
+                "algoName": "unknown",
+                "options": []
+            },
+            "isHashed": false,
+            "bcryptNeedsRehash": true,
+            "bcryptNeedsRehashRounds4": true,
+            "argon2idNeedsRehash": true,
+            "argon2idNeedsRehashSmall": true,
+            "bcryptVerifyConfiguration": false
+        },
+        {
+            "value": "$2b$04$Z8Gxo/KsxMRISDRYw/eks.ltS1.gNwG3UwtDkO1saHE5RfvdyXNse",
+            "info": {
+                "algo": null,
+                "algoName": "unknown",
+                "options": []
+            },
+            "isHashed": false,
+            "bcryptNeedsRehash": true,
+            "bcryptNeedsRehashRounds4": true,
+            "argon2idNeedsRehash": true,
+            "argon2idNeedsRehashSmall": true,
+            "bcryptVerifyConfiguration": false
+        },
+        {
+            "value": "$argon2id$m=65536,t=4,p=1$c29tZXNhbHRzb21lc2FsdA$5ZYxGUkTOdm9Ki4hNHv0mjhnnsyUUj7Ys6qyQsODy10",
+            "info": {
+                "algo": "argon2id",
+                "algoName": "argon2id",
+                "options": {
+                    "memory_cost": 65536,
+                    "time_cost": 4,
+                    "threads": 1
+                }
+            },
+            "isHashed": true,
+            "bcryptNeedsRehash": true,
+            "bcryptNeedsRehashRounds4": true,
+            "argon2idNeedsRehash": true,
+            "argon2idNeedsRehashSmall": true,
+            "bcryptVerifyConfiguration": false
+        },
+        {
+            "value": "$argon2id$v=16$m=65536,t=4,p=1$c29tZXNhbHRzb21lc2FsdA$5ZYxGUkTOdm9Ki4hNHv0mjhnnsyUUj7Ys6qyQsODy10",
+            "info": {
+                "algo": "argon2id",
+                "algoName": "argon2id",
+                "options": {
+                    "memory_cost": 65536,
+                    "time_cost": 4,
+                    "threads": 1
+                }
+            },
+            "isHashed": true,
+            "bcryptNeedsRehash": true,
+            "bcryptNeedsRehashRounds4": true,
+            "argon2idNeedsRehash": false,
+            "argon2idNeedsRehashSmall": true,
+            "bcryptVerifyConfiguration": false
+        }
+    ],
+    "edges": [
+        {
+            "case": "NUL ends the bcrypt key",
+            "value": "abc\u0000zzz",
+            "hash": "$2y$04$4tADgDmUHPUdvcRVZTV4f.wxfG5mlSoz9LZn8cpalRkXhEOsTvOUi",
+            "password_verify": true,
+            "check": "true"
+        },
+        {
+            "case": "bytes after 72 are ignored",
+            "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxy",
+            "hash": "$2y$04$9IUrzcvbCixzTTVWOIFrzuRVDoIZ82qkR9KTN0M2lQjMxNVkR.I/i",
+            "password_verify": true,
+            "check": "true"
+        },
+        {
+            "case": "$2a$ verifies but is not bcrypt to password_get_info",
+            "value": "abc",
+            "hash": "$2a$04$4tADgDmUHPUdvcRVZTV4f.wxfG5mlSoz9LZn8cpalRkXhEOsTvOUi",
+            "password_verify": true,
+            "check": "RuntimeException: This password does not use the Bcrypt algorithm."
+        },
+        {
+            "case": "non-canonical last salt character",
+            "value": "abc",
+            "hash": "$2y$04$4tADgDmUHPUdvcRVZTV4f/wxfG5mlSoz9LZn8cpalRkXhEOsTvOUi",
+            "password_verify": false,
+            "check": "false"
+        },
+        {
+            "case": "argon2id hash under the bcrypt hasher",
+            "value": "password",
+            "hash": "$argon2id$v=19$m=65536,t=4,p=1$bHlvSmZLeHZ1aXlHR0cwSg$3lOh+59oGlgzn4mqnJi9zsqY2q6ecDueOXv09gz7jM4",
+            "password_verify": true,
+            "check": "RuntimeException: This password does not use the Bcrypt algorithm."
+        },
+        {
+            "case": "plain text under the bcrypt hasher",
+            "value": "abc",
+            "hash": "abc",
+            "password_verify": false,
+            "check": "RuntimeException: This password does not use the Bcrypt algorithm."
+        },
+        {
+            "case": "empty hash",
+            "value": "abc",
+            "hash": "",
+            "password_verify": false,
+            "check": "false"
+        }
+    ],
+    "makeErrors": {
+        "nul": "RuntimeException: Bcrypt hashing not supported."
+    },
+    "crypt": [
+        {
+            "passwordBase64": "ow==",
+            "setting": "$2a$05$/OK.fbVrR/bpIqNJ5ianF.",
+            "hash": "$2a$05$/OK.fbVrR/bpIqNJ5ianF.Sa7shbm4.OzKpvFnX1pQLmQW96oUlCq"
+        },
+        {
+            "passwordBase64": "ow==",
+            "setting": "$2b$05$/OK.fbVrR/bpIqNJ5ianF.",
+            "hash": "$2b$05$/OK.fbVrR/bpIqNJ5ianF.Sa7shbm4.OzKpvFnX1pQLmQW96oUlCq"
+        },
+        {
+            "passwordBase64": "ow==",
+            "setting": "$2y$05$/OK.fbVrR/bpIqNJ5ianF.",
+            "hash": "$2y$05$/OK.fbVrR/bpIqNJ5ianF.Sa7shbm4.OzKpvFnX1pQLmQW96oUlCq"
+        },
+        {
+            "passwordBase64": "/6MzNDU=",
+            "setting": "$2a$05$/OK.fbVrR/bpIqNJ5ianF.",
+            "hash": "$2a$05$/OK.fbVrR/bpIqNJ5ianF.nRht2l/HRhr6zmCp9vYUvvsqynflf9e"
+        },
+        {
+            "passwordBase64": "/6MzNDU=",
+            "setting": "$2b$05$/OK.fbVrR/bpIqNJ5ianF.",
+            "hash": "$2b$05$/OK.fbVrR/bpIqNJ5ianF.nRht2l/HRhr6zmCp9vYUvvsqynflf9e"
+        },
+        {
+            "passwordBase64": "/6MzNDU=",
+            "setting": "$2y$05$/OK.fbVrR/bpIqNJ5ianF.",
+            "hash": "$2y$05$/OK.fbVrR/bpIqNJ5ianF.nRht2l/HRhr6zmCp9vYUvvsqynflf9e"
+        },
+        {
+            "passwordBase64": "MaMzNDU=",
+            "setting": "$2a$05$/OK.fbVrR/bpIqNJ5ianF.",
+            "hash": "$2a$05$/OK.fbVrR/bpIqNJ5ianF.ykhStlibHmUn6GomsWXnJvyvZx4vmvy"
+        },
+        {
+            "passwordBase64": "MaMzNDU=",
+            "setting": "$2b$05$/OK.fbVrR/bpIqNJ5ianF.",
+            "hash": "$2b$05$/OK.fbVrR/bpIqNJ5ianF.ykhStlibHmUn6GomsWXnJvyvZx4vmvy"
+        },
+        {
+            "passwordBase64": "MaMzNDU=",
+            "setting": "$2y$05$/OK.fbVrR/bpIqNJ5ianF.",
+            "hash": "$2y$05$/OK.fbVrR/bpIqNJ5ianF.ykhStlibHmUn6GomsWXnJvyvZx4vmvy"
+        },
+        {
+            "passwordBase64": "o2Fi",
+            "setting": "$2a$05$/OK.fbVrR/bpIqNJ5ianF.",
+            "hash": "$2a$05$/OK.fbVrR/bpIqNJ5ianF.6IflQkJytoRVc1yuaNtHfiuq.FRlSIS"
+        },
+        {
+            "passwordBase64": "o2Fi",
+            "setting": "$2b$05$/OK.fbVrR/bpIqNJ5ianF.",
+            "hash": "$2b$05$/OK.fbVrR/bpIqNJ5ianF.6IflQkJytoRVc1yuaNtHfiuq.FRlSIS"
+        },
+        {
+            "passwordBase64": "o2Fi",
+            "setting": "$2y$05$/OK.fbVrR/bpIqNJ5ianF.",
+            "hash": "$2y$05$/OK.fbVrR/bpIqNJ5ianF.6IflQkJytoRVc1yuaNtHfiuq.FRlSIS"
+        },
+        {
+            "passwordBase64": "0ZE=",
+            "setting": "$2a$05$/OK.fbVrR/bpIqNJ5ianF.",
+            "hash": "$2a$05$/OK.fbVrR/bpIqNJ5ianF.E737eUK7jOqGXQUPcu5iAm8pR815Cru"
+        },
+        {
+            "passwordBase64": "0ZE=",
+            "setting": "$2b$05$/OK.fbVrR/bpIqNJ5ianF.",
+            "hash": "$2b$05$/OK.fbVrR/bpIqNJ5ianF.E737eUK7jOqGXQUPcu5iAm8pR815Cru"
+        },
+        {
+            "passwordBase64": "0ZE=",
+            "setting": "$2y$05$/OK.fbVrR/bpIqNJ5ianF.",
+            "hash": "$2y$05$/OK.fbVrR/bpIqNJ5ianF.E737eUK7jOqGXQUPcu5iAm8pR815Cru"
+        },
+        {
+            "passwordBase64": "0MHSz8zY",
+            "setting": "$2a$05$/OK.fbVrR/bpIqNJ5ianF.",
+            "hash": "$2a$05$/OK.fbVrR/bpIqNJ5ianF.Lh0U/qux0I/yrW/PoM/0eF6QZkE7aJ2"
+        },
+        {
+            "passwordBase64": "0MHSz8zY",
+            "setting": "$2b$05$/OK.fbVrR/bpIqNJ5ianF.",
+            "hash": "$2b$05$/OK.fbVrR/bpIqNJ5ianF.Lh0U/qux0I/yrW/PoM/0eF6QZkE7aJ2"
+        },
+        {
+            "passwordBase64": "0MHSz8zY",
+            "setting": "$2y$05$/OK.fbVrR/bpIqNJ5ianF.",
+            "hash": "$2y$05$/OK.fbVrR/bpIqNJ5ianF.Lh0U/qux0I/yrW/PoM/0eF6QZkE7aJ2"
+        },
+        {
+            "passwordBase64": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq",
+            "setting": "$2a$05$/OK.fbVrR/bpIqNJ5ianF.",
+            "hash": "$2a$05$/OK.fbVrR/bpIqNJ5ianF.swQOIzjOiJ9GHEPuhEkvqrUyvWhEMx6"
+        },
+        {
+            "passwordBase64": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq",
+            "setting": "$2b$05$/OK.fbVrR/bpIqNJ5ianF.",
+            "hash": "$2b$05$/OK.fbVrR/bpIqNJ5ianF.swQOIzjOiJ9GHEPuhEkvqrUyvWhEMx6"
+        },
+        {
+            "passwordBase64": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq",
+            "setting": "$2y$05$/OK.fbVrR/bpIqNJ5ianF.",
+            "hash": "$2y$05$/OK.fbVrR/bpIqNJ5ianF.swQOIzjOiJ9GHEPuhEkvqrUyvWhEMx6"
+        },
+        {
+            "passwordBase64": "Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/",
+            "setting": "$2a$05$/OK.fbVrR/bpIqNJ5ianF.",
+            "hash": "$2a$05$/OK.fbVrR/bpIqNJ5ianF.9tQZzcJfm3uj2NvJ/n5xkhpqLrMpWCe"
+        },
+        {
+            "passwordBase64": "Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/",
+            "setting": "$2b$05$/OK.fbVrR/bpIqNJ5ianF.",
+            "hash": "$2b$05$/OK.fbVrR/bpIqNJ5ianF.9tQZzcJfm3uj2NvJ/n5xkhpqLrMpWCe"
+        },
+        {
+            "passwordBase64": "Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/Var/",
+            "setting": "$2y$05$/OK.fbVrR/bpIqNJ5ianF.",
+            "hash": "$2y$05$/OK.fbVrR/bpIqNJ5ianF.9tQZzcJfm3uj2NvJ/n5xkhpqLrMpWCe"
+        }
+    ],
+    "signed": [
+        {
+            "route": "unsubscribe",
+            "parameters": {
+                "user": 1
+            },
+            "expires": null,
+            "absolute": true,
+            "url": "http://localhost:8000/unsubscribe/1?signature=9f7d9c6677578d752a383af41f4327c5869416f287acc92f1574a2eae94cdbc6",
+            "valid": true
+        },
+        {
+            "route": "unsubscribe",
+            "parameters": {
+                "user": 42
+            },
+            "expires": 4102444800,
+            "absolute": true,
+            "url": "http://localhost:8000/unsubscribe/42?expires=4102444800&signature=27dde0ad9f8776540b1bed0228a9170b84ed10c56726ea003688d869d029e6e5",
+            "valid": true
+        },
+        {
+            "route": "download",
+            "parameters": {
+                "file": "report final.pdf",
+                "b": "two",
+                "a": "one"
+            },
+            "expires": null,
+            "absolute": true,
+            "url": "http://localhost:8000/download?a=one&b=two&file=report%20final.pdf&signature=fce70b9ad7f34d79bd4df11f5d81faf91c17f7ac088667ad56c81c3645c69cfc",
+            "valid": true
+        },
+        {
+            "route": "download",
+            "parameters": {
+                "file": "x"
+            },
+            "expires": 4102444800,
+            "absolute": false,
+            "url": "/download?expires=4102444800&file=x&signature=9efc3fe2be78603ba7bb5128bce24535ceacb202e167620e317e2949f1309f3b",
+            "valid": true
+        },
+        {
+            "route": "comments.show",
+            "parameters": {
+                "post": "hello-world",
+                "comment": 7,
+                "page": 2
+            },
+            "expires": null,
+            "absolute": true,
+            "url": "http://localhost:8000/posts/hello-world/comments/7?page=2&signature=df84f4d5016f432227a6cb6c2920a20bffeb78e534828d0e2427e980862d30cf",
+            "valid": true
+        },
+        {
+            "route": "unsubscribe",
+            "parameters": {
+                "user": 5
+            },
+            "expires": 1000000000,
+            "absolute": true,
+            "url": "http://localhost:8000/unsubscribe/5?expires=1000000000&signature=26ea62cbd83479c2a505e1563b1583105e00c1800bd59a5813c63a0b94260fbc",
+            "valid": false
+        }
+    ],
+    "signedEdge": [
+        {
+            "route": "unsubscribe",
+            "pairs": [
+                [
+                    "user",
+                    "a/b"
+                ]
+            ],
+            "expires": null,
+            "absolute": true,
+            "url": "http://localhost:8000/unsubscribe/a/b?signature=0334cdffce6f2f57c994b2ba8bba20048e4308604bfa07848eb3c3ac17e8f024",
+            "valid": true
+        },
+        {
+            "route": "unsubscribe",
+            "pairs": [
+                [
+                    "user",
+                    "x@y.z:1;2,3=4+5!6*7|8&9~(a)[b]$'c' é"
+                ]
+            ],
+            "expires": null,
+            "absolute": true,
+            "url": "http://localhost:8000/unsubscribe/x@y.z:1;2,3=4+5!6*7|8&9~%28a%29%5Bb%5D%24%27c%27%20%C3%A9?signature=ebad4d191766bb7d9bd9a345c4d10e604b11cd77a1ca58ae6f99fd1b1ed9d0a9",
+            "valid": true
+        },
+        {
+            "route": "unsubscribe",
+            "pairs": [
+                [
+                    "user",
+                    "trail/"
+                ]
+            ],
+            "expires": null,
+            "absolute": true,
+            "url": "http://localhost:8000/unsubscribe/trail?signature=1cf846e3524a5c9f95f61af3cc9fc8d2ae73ac5a748de319c35c20e07b95f46c",
+            "valid": true
+        },
+        {
+            "route": "unsubscribe",
+            "pairs": [
+                [
+                    "user",
+                    "a/b"
+                ]
+            ],
+            "expires": 4102444800,
+            "absolute": false,
+            "url": "/unsubscribe/a/b?expires=4102444800&signature=5e8ca888872925556cdb26a054f467c4745723895b0e53dbf54124290127f1cf",
+            "valid": true
+        },
+        {
+            "route": "comments.show",
+            "pairs": [
+                [
+                    "post",
+                    "50%?#x"
+                ],
+                [
+                    "comment",
+                    "a b/c"
+                ],
+                [
+                    "q",
+                    "a/b?c#d%e"
+                ]
+            ],
+            "expires": null,
+            "absolute": true,
+            "url": "http://localhost:8000/posts/50%25%3F%23x/comments/a%20b/c?q=a%2Fb%3Fc%23d%25e&signature=6e2712c8deb5d2cff2f7ab7ef4690121739a6ddbc2e2f5c62b0f4e238d54f667",
+            "valid": true
+        },
+        {
+            "route": "download",
+            "pairs": [
+                [
+                    "0",
+                    "zero"
+                ],
+                [
+                    "file",
+                    "f"
+                ],
+                [
+                    "5",
+                    "five"
+                ],
+                [
+                    "10",
+                    "ten"
+                ],
+                [
+                    "a",
+                    "1"
+                ]
+            ],
+            "expires": null,
+            "absolute": true,
+            "url": "http://localhost:8000/download?a=1&file=f&signature=56402d4f3b1cfcfc6625a51ff165f1c92100afbf15b17018fe3df36cd11f0920&zero&five&ten",
+            "valid": true
+        },
+        {
+            "route": "download",
+            "pairs": [
+                [
+                    "1.5",
+                    "a"
+                ],
+                [
+                    "2",
+                    "b"
+                ],
+                [
+                    "x",
+                    "c"
+                ],
+                [
+                    "01",
+                    "d"
+                ],
+                [
+                    "10",
+                    "t"
+                ],
+                [
+                    "1e1",
+                    "f"
+                ],
+                [
+                    " 7",
+                    "g"
+                ],
+                [
+                    "B",
+                    "h"
+                ],
+                [
+                    "b",
+                    "i"
+                ]
+            ],
+            "expires": 4102444800,
+            "absolute": true,
+            "url": "http://localhost:8000/download?01=d&1.5=a&%207=g&1e1=f&B=h&b=i&expires=4102444800&x=c&signature=039e4b6dd5bda9527848c8b87e2c72d7f334aabec6d64b883bb30b74a2465647&d&a&g&f&b&t",
+            "valid": true
+        },
+        {
+            "route": "download",
+            "pairs": [
+                [
+                    "q",
+                    ""
+                ],
+                [
+                    "n",
+                    null
+                ],
+                [
+                    "3",
+                    null
+                ],
+                [
+                    "4",
+                    "a b/c"
+                ],
+                [
+                    "k",
+                    "v"
+                ]
+            ],
+            "expires": null,
+            "absolute": true,
+            "url": "http://localhost:8000/download?k=v&q=&signature=165abb39591a78829531f74c0ede7300fbdec54a874d8b2c3ca2f670c0a6723d&&a%20b%2Fc",
+            "valid": true
+        },
+        {
+            "route": "download",
+            "pairs": [
+                [
+                    "7",
+                    "only"
+                ]
+            ],
+            "expires": null,
+            "absolute": false,
+            "url": "/download?signature=fb707ca3172c0ec3e28323da35e22a7fd2a5e44afc86191fb3663eb367cf107d&only",
+            "valid": true
+        },
+        {
+            "route": "download",
+            "pairs": [
+                [
+                    "01",
+                    "v"
+                ]
+            ],
+            "expires": null,
+            "absolute": true,
+            "url": "http://localhost:8000/download?01=v&signature=ad89d3464078ba971e3b4f1341c5fc053f4b3951a11fb1377b4794b78c6df5f9",
+            "valid": true
+        },
+        {
+            "route": "download",
+            "pairs": [
+                [
+                    "1.5",
+                    "v"
+                ],
+                [
+                    "a",
+                    "b"
+                ]
+            ],
+            "expires": null,
+            "absolute": true,
+            "url": "http://localhost:8000/download?1.5=v&a=b&signature=66add9232e3808a0cc17963809c7948f1d8cff89307853cda58315ed2fb0e8bb",
+            "valid": true
+        },
+        {
+            "route": "download",
+            "pairs": [
+                [
+                    " 1",
+                    "v"
+                ]
+            ],
+            "expires": 4102444800,
+            "absolute": false,
+            "url": "/download?%201=v&expires=4102444800&signature=769d53c13fa0f75a59de4f38a8cadcf4bb5ebecb7235caa0ef1f30322e0336d7",
+            "valid": true
+        }
+    ],
+    "signedAmbiguousOrder": [
+        {
+            "route": "download",
+            "pairs": [
+                [
+                    "9",
+                    "a"
+                ],
+                [
+                    "10",
+                    "b"
+                ],
+                [
+                    "5x",
+                    "c"
+                ]
+            ],
+            "url": "http://localhost:8000/download?5x=c&signature=c640cc41474ac700ccb48e41ac9a9881624fb0074dcc7dce8bd6b7f864ca16c6&a&b"
+        },
+        {
+            "route": "download",
+            "pairs": [
+                [
+                    "5x",
+                    "c"
+                ],
+                [
+                    "10",
+                    "b"
+                ],
+                [
+                    "9",
+                    "a"
+                ]
+            ],
+            "url": "http://localhost:8000/download?5x=c&signature=c640cc41474ac700ccb48e41ac9a9881624fb0074dcc7dce8bd6b7f864ca16c6&a&b"
+        }
+    ],
+    "emptySegment": {
+        "url": "http://localhost:8000/download?a=1&&b=2&signature=f65114b3bcca2bc6e0f9da9d70477ab11ed00a99f9e8e4ee7d003c602d1781ee",
+        "valid": false,
+        "signedOverEmpty": "http://localhost:8000/download?a=1&&b=2&signature=2d22637583a2a9c1300e89e05cc63ebdb93dbd52596455fddb2e7840b59622ce",
+        "signedOverEmptyValid": true
+    },
+    "signedWithPreviousKey": {
+        "url": "http://localhost:8000/unsubscribe/9?signature=8a541e9312a42ac2f6167d33c09aeb04eeb5c46bd9b35bf233020febaeff2c72",
+        "valid": true
+    },
+    "passwordHashForCookie": [
+        {
+            "passwordHash": "$2y$12$Bbhh3N.vaQQf9iOGGclFRO1ctsd5C8fCxNkOr7Q7wTtR74CFT4iRS",
+            "mac": "a201038181797c4122118c2cd1523ecafe0bda027b9dce7e0456fc86a9c0ada7"
+        },
+        {
+            "passwordHash": "$2y$12$5FlyIZupTmvCcdk1WqTpquk20GULlyTOd0x0eOM9foWjmS5xX1LUG",
+            "mac": "1b88f753487b337ddb5cd816c14724bd6fc8d47eeeddbdfd43dfa3c7670dbbae"
+        },
+        {
+            "passwordHash": "$2y$12$ZLXBUw1qb.naYHzSCeVX2OGKqxYCcljetdEZESnLYyh7nGWX7Z5Ri",
+            "mac": "9862657957f5a10a949bda4c194b45b25eaa43679bf699e4baa6be483aa94760"
+        }
+    ],
+    "passwordHashForCookieWithoutKey": "94976b08102af777c553423f5d0bfc8fb20bf61ab50da1d02dd024466135b3e0",
+    "sanctum": [
+        {
+            "entropy": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMN",
+            "crc32b": "8d0bba66",
+            "sha256": "bb745b5454a4550147866ee6829a7cb2ff4a982cf06993a5efa33dd57d030a5a"
+        },
+        {
+            "entropy": "0000000000000000000000000000000000000000",
+            "crc32b": "963fbb8e",
+            "sha256": "1fef2c4fca28401f0945355f8e4468ab9fd311885e884f5ac5ef2d7a544d5d06"
+        },
+        {
+            "entropy": "Zz9Yy8Xx7Ww6Vv5Uu4Tt3Ss2Rr1Qq0PpOoNnMmL",
+            "crc32b": "ed291ec7",
+            "sha256": "35894375a7fda66d420a96f81c79acc079a84334c195990a7513d32213c43ff3"
+        }
+    ],
+    "laranet": {
+        "hashes": [
+            {
+                "hash": "$2y$12$AxipyNdig1zN3HK/ECO8FOQOJVC8Xe8qb7Qrv5JTo6dRpVRZWI5pa",
+                "password_verify": true,
+                "check": true,
+                "wrongPasswordRejected": true,
+                "info": {
+                    "algo": "2y",
+                    "algoName": "bcrypt",
+                    "options": {
+                        "cost": 12
+                    }
+                }
+            },
+            {
+                "hash": "$argon2id$v=19$m=65536,t=4,p=1$pOBQynFV1iqavQJF4MzGbQ$y+DyfVu9RbaqqoH5z35OuztOpA6qr8mlqSE6JaO0PUM",
+                "password_verify": true,
+                "check": true,
+                "wrongPasswordRejected": true,
+                "info": {
+                    "algo": "argon2id",
+                    "algoName": "argon2id",
+                    "options": {
+                        "memory_cost": 65536,
+                        "time_cost": 4,
+                        "threads": 1
+                    }
+                }
+            },
+            {
+                "hash": "$2y$12$7lTInrYN0xyTYaSF9N/0TujkaFYWuE..A6c.1N.eFS6nBmDrcEmwy",
+                "password_verify": true,
+                "check": true,
+                "wrongPasswordRejected": true,
+                "info": {
+                    "algo": "2y",
+                    "algoName": "bcrypt",
+                    "options": {
+                        "cost": 12
+                    }
+                }
+            },
+            {
+                "hash": "$argon2id$v=19$m=65536,t=4,p=1$cdMV4ZKZC1Pm26wblJxb2g$w7ZWBgQSZrCXjgppi5F6cqcC0Xof7lfWJRsV0R9oT8A",
+                "password_verify": true,
+                "check": true,
+                "wrongPasswordRejected": true,
+                "info": {
+                    "algo": "argon2id",
+                    "algoName": "argon2id",
+                    "options": {
+                        "memory_cost": 65536,
+                        "time_cost": 4,
+                        "threads": 1
+                    }
+                }
+            },
+            {
+                "hash": "$2y$12$SmotD5ok98/xdLmWJlNmO.PJQMtTjeWKN7SQiRekKYOYy3CzkWkZ6",
+                "password_verify": true,
+                "check": true,
+                "wrongPasswordRejected": true,
+                "info": {
+                    "algo": "2y",
+                    "algoName": "bcrypt",
+                    "options": {
+                        "cost": 12
+                    }
+                }
+            },
+            {
+                "hash": "$argon2id$v=19$m=65536,t=4,p=1$DFp3LdvbOjwujTnYhp9l/g$yWPDLAl4w+dvaj3PjlxusGxMpvIH2f3IAn+1eEOKqBs",
+                "password_verify": true,
+                "check": true,
+                "wrongPasswordRejected": true,
+                "info": {
+                    "algo": "argon2id",
+                    "algoName": "argon2id",
+                    "options": {
+                        "memory_cost": 65536,
+                        "time_cost": 4,
+                        "threads": 1
+                    }
+                }
+            },
+            {
+                "hash": "$2y$12$ySUJ5aa6kyFWHF2qz.9TE.WkEqGwPwZmeS4AXLXXzkhzMKSvggiSG",
+                "password_verify": true,
+                "check": true,
+                "wrongPasswordRejected": true,
+                "info": {
+                    "algo": "2y",
+                    "algoName": "bcrypt",
+                    "options": {
+                        "cost": 12
+                    }
+                }
+            },
+            {
+                "hash": "$argon2id$v=19$m=65536,t=4,p=1$VZtrC3Gdf2b5OlJE68q0aw$LiiCvcCHYQb/w+EdA5YcE0/IEfI2diuRGjINJ5EIaY4",
+                "password_verify": true,
+                "check": true,
+                "wrongPasswordRejected": true,
+                "info": {
+                    "algo": "argon2id",
+                    "algoName": "argon2id",
+                    "options": {
+                        "memory_cost": 65536,
+                        "time_cost": 4,
+                        "threads": 1
+                    }
+                }
+            },
+            {
+                "hash": "$2y$12$gJdlvUf0KHE7QLjFXvun5urn/P4dDQnkvi5lRaMWsl/fh9RaGiXSy",
+                "password_verify": true,
+                "check": true,
+                "wrongPasswordRejected": true,
+                "info": {
+                    "algo": "2y",
+                    "algoName": "bcrypt",
+                    "options": {
+                        "cost": 12
+                    }
+                }
+            },
+            {
+                "hash": "$argon2id$v=19$m=65536,t=4,p=1$QRPof6/DOD4of17bRobWFg$30qpA4FeFoE/Jw1rzsNDv2VDjps4/iFc5eltH1WQNJE",
+                "password_verify": true,
+                "check": true,
+                "wrongPasswordRejected": true,
+                "info": {
+                    "algo": "argon2id",
+                    "algoName": "argon2id",
+                    "options": {
+                        "memory_cost": 65536,
+                        "time_cost": 4,
+                        "threads": 1
+                    }
+                }
+            },
+            {
+                "hash": "$2y$04$Yjgauu1N4t/ttaOyuzWVouZ.tGH8cG4c2GbVZ32hXPuej0GdKiQY2",
+                "password_verify": true,
+                "check": true,
+                "wrongPasswordRejected": true,
+                "info": {
+                    "algo": "2y",
+                    "algoName": "bcrypt",
+                    "options": {
+                        "cost": 4
+                    }
+                }
+            },
+            {
+                "hash": "$argon2id$v=19$m=1024,t=2,p=2$EFfswt6BlRw6Vn2XtEIlYg$64BeuezCmn8A+zWUMXR9wBR3K6H5o48kYv/3ip9ht1U",
+                "password_verify": true,
+                "check": true,
+                "wrongPasswordRejected": true,
+                "info": {
+                    "algo": "argon2id",
+                    "algoName": "argon2id",
+                    "options": {
+                        "memory_cost": 1024,
+                        "time_cost": 2,
+                        "threads": 2
+                    }
+                }
+            },
+            {
+                "hash": "$argon2i$v=19$m=1024,t=2,p=2$oiZvJaMUcsFTF0i7Np1vIQ$PpzoWUecE1jv19MFuarxM6vpchNu355LcwntGw+NoGU",
+                "password_verify": true,
+                "check": true,
+                "wrongPasswordRejected": true,
+                "info": {
+                    "algo": "argon2i",
+                    "algoName": "argon2i",
+                    "options": {
+                        "memory_cost": 1024,
+                        "time_cost": 2,
+                        "threads": 2
+                    }
+                }
+            }
+        ],
+        "signed": [
+            {
+                "url": "http://localhost:8000/unsubscribe/3?signature=1bc81dbba3c1fa5089ebe15cde21092dc16e4d2ed4c82a19dca2efcdc36ed692",
+                "valid": true
+            },
+            {
+                "url": "http://localhost:8000/unsubscribe/4?expires=4102444800&signature=a3c900acbaf18509dbc17818d549bb5cf2118efbdfbbeff5321d46fc80474bde",
+                "valid": true
+            },
+            {
+                "url": "http://localhost:8000/download?a=%C3%A9&file=a%20b%26c%3Dd.pdf&z=last&signature=8bcd9c70aef6c08f7e32e30e1536909fe7613a7dc1b12f8b1822428a01d576f0",
+                "valid": true
+            },
+            {
+                "url": "/download?expires=4102444800&file=y&signature=e2b2cdc32b94a445cb55cd81dd83b9865df096daa4da6320afd023e13e93e6cf",
+                "valid": true
+            },
+            {
+                "url": "http://localhost:8000/posts/%C3%BCn%C3%AF/comments/9?page=3&signature=39827ddaf3fee27b3932ec8ddd1846d2ac8a690b86423c11fc76421beeced573",
+                "valid": true
+            },
+            {
+                "url": "http://localhost:8000/unsubscribe/a/b@c:d?signature=ee933129535fadb5238c07ce8c561908f3613d54f9629546123aa989c1d9d7f6",
+                "valid": true
+            },
+            {
+                "url": "/download?expires=4102444800&file=f%2Fg&signature=c2b60aa849f687c2b48c8f55cc91f64c43c2b522b4adbb887d3077e6bc69861b&zero&five",
+                "valid": true
+            }
+        ],
+        "passwordHashForCookie": [
+            {
+                "passwordHash": "$2y$12$AxipyNdig1zN3HK/ECO8FOQOJVC8Xe8qb7Qrv5JTo6dRpVRZWI5pa",
+                "matches": true
+            },
+            {
+                "passwordHash": "$argon2id$v=19$m=65536,t=4,p=1$pOBQynFV1iqavQJF4MzGbQ$y+DyfVu9RbaqqoH5z35OuztOpA6qr8mlqSE6JaO0PUM",
+                "matches": true
+            },
+            {
+                "passwordHash": "$2y$12$7lTInrYN0xyTYaSF9N/0TujkaFYWuE..A6c.1N.eFS6nBmDrcEmwy",
+                "matches": true
+            }
+        ]
+    }
+}
