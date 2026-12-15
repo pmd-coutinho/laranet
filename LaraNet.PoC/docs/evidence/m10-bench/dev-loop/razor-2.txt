@@ -1,0 +1,9 @@
+razor startup: 5.42s
+razor template edit 1: 0.48s
+razor template edit 2: 0.13s
+razor template edit 3: 0.07s
+razor C# value edit 1: 0.17s
+razor C# value edit 2: 0.12s
+razor C# value edit 3: 0.14s
+razor model property + template edit 1: 7.35s
+razor model property + template edit 2: 7.04s

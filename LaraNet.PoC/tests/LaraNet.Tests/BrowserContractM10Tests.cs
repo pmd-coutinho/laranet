@@ -72,6 +72,12 @@ public sealed class BrowserContractM10Tests : IAsyncLifetime
         posts = await ada.OpenAsync("/posts");
         Assert.Null(Flash(posts));
 
+        // ?size= picks how many published posts the list shows: 1 to 100, else 20 (the M10 page benchmark uses 10 and 100).
+        Assert.Equal(10, (await ada.OpenAsync("/posts?size=10")).QuerySelectorAll("ul.published li").Length);
+        Assert.Equal(100, (await ada.OpenAsync("/posts?size=100")).QuerySelectorAll("ul.published li").Length);
+        Assert.Equal(20, (await ada.OpenAsync("/posts?size=101")).QuerySelectorAll("ul.published li").Length);
+        Assert.Equal(20, (await ada.OpenAsync("/posts?size=-1")).QuerySelectorAll("ul.published li").Length);
+
         // Create with invalid fields: redirected back to the form, one message per field, the old input in the fields.
         var create = await ada.ClickAsync("New draft");
         Assert.Equal("/posts/create", ada.Path);

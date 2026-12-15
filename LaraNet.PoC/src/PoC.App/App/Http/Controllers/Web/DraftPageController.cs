@@ -1,3 +1,4 @@
+using System.Globalization;
 using LaraNet.Core.Auth;
 using LaraNet.Core.Http;
 using LaraNet.Core.Routing;
@@ -17,13 +18,15 @@ namespace PoC.App.App.Http.Controllers.Web;
 /// </summary>
 public sealed class DraftPageController
 {
+    /// <summary>The newest published posts (<c>?size=</c> from 1 to 100, 20 by default) and the author's drafts.</summary>
     [Get("/posts")]
     public async Task<Response> Index(Request request, PublishingDbContext db, CancellationToken ct)
     {
+        var size = int.TryParse(request.Query("size"), NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n is >= 1 and <= 100 ? n : 20;
         var published = await db.Posts.AsNoTracking()
             .Where(p => p.Status == PostStatus.Published)
             .OrderByDescending(p => p.CreatedAtUtc).ThenByDescending(p => p.Id)
-            .Take(20)
+            .Take(size)
             .Select(p => new PublishedPostRow(p.Slug, p.Title, p.Author.Name))
             .ToListAsync(ct).ConfigureAwait(false);
 

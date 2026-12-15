@@ -1,8 +1,8 @@
 # M10 · Blade-style server-rendered views
 
-14 December 2026 · Phase 1 on `main` as `9b54743` (revised after an independent review: see [Review](#review)). Phase 2 is an uncommitted worktree on top of it, for review.
+14 December 2026 · Phase 1 on `main` as `9b54743` (revised after an independent review: see [Review](#review)). Phase 2 on `main` as `da5d68a`. Benchmarked against Razor Pages on 15 December 2026.
 
-**Status: implemented, benchmarks pending.** Phase 1 built the dialect, the generator and the renderer. [Phase 2](#phase-2-browser-directives-and-the-publishing-apps-pages) added the browser directives on M9, the publishing app's pages and error pages as views, a browser contract test, the developer-loop timings, editor checks and a fresh-developer run. The Razor Pages benchmark runs with the others at the end.
+**Status: Kept** ([benchmark against Razor Pages](#2026-12-15--benchmark-against-razor-pages)). Phase 1 built the dialect, the generator and the renderer. [Phase 2](#phase-2-browser-directives-and-the-publishing-apps-pages) added the browser directives on M9, the publishing app's pages and error pages as views, a browser contract test, the developer-loop timings, editor checks and a fresh-developer run. Against Razor Pages, the same pages meet the comparison rules on every workload, build errors point at the template, and the edit-to-refresh loop matches Razor's to within about 0.6 s.
 
 ## Question and scope
 
@@ -231,7 +231,7 @@ What it found unclear, with the change made after the run:
 
 ### Not done in phase 2
 
-- The Razor Pages benchmark (the owner runs it at the end).
+- The Razor Pages benchmark: done on 15 December 2026, [below](#2026-12-15--benchmark-against-razor-pages).
 - `@canany`, named error bags and guards ([left out](../views/blade-dialect.md#blade-features-left-out)).
 - Go-to-definition from templates.
 - Editors other than VS Code and Rider were not checked by hand.
@@ -456,3 +456,92 @@ An independent review of the phase 2 diff is in [`docs/evidence/m10-review/phase
 | Test suite | 1415 passed of 1415 |
 | Native AOT proof | published with 0 warnings ([log](../evidence/m10-blade/aot-publish.log)); 12,767,856 bytes; exit 0 ([output](../evidence/m10-blade/aot-run.txt)) |
 | `git diff --check` | clean |
+
+## 2026-12-15 · Benchmark against Razor Pages
+
+Evidence: [README](../evidence/m10-bench/README.md) (hosts, intentional differences, protocol, reproduction), [summary](../evidence/m10-bench/summary.md), the 12 run logs, the [build-error locations](../evidence/m10-bench/build-errors.md) and the [dev-loop timings](../evidence/m10-bench/dev-loop/).
+
+**Pass criteria, set before the run.** These come from the [M10 keep rule](../../ROADMAP.md#m10--blade-style-server-rendered-views) and the [comparison rules](../../ROADMAP.md#comparison-rules):
+
+- a median paired throughput of at least 90% of Razor Pages;
+- a median paired P99 of at most 1.10×;
+- the same SQL;
+- zero errors;
+- allocations within the rules.
+
+The rule's two Revise triggers are build-time errors that point at generated C# instead of the template, and an edit-to-refresh loop much slower than Razor's. The browser contract, escaping, CSRF and fresh-developer parts were met in phase 2.
+
+**Method.** [`benchmarks/RazorPages.Baseline`](../../benchmarks/RazorPages.Baseline/) renders the same pages from the same `PoC.Data` queries, using ASP.NET Core's own mechanisms:
+
+- precompiled Razor, with `_Layout` and partials for the components;
+- cookie authentication, antiforgery and cookie TempData;
+- `UseHttpMethodOverride` and status code pages;
+- `IAuthorizationService` for the draft policy.
+
+Before any load, every run compared each page on both hosts after normalizing CSRF tokens, whitespace and character references. They were identical in all 12 runs, and the byte-level differences are listed in the README. The load runner gained `--suite pages`: 8 workloads, 32 workers, pool 32, 5 s of warmup and 10 s of measurement. There were 12 interleaved runs, alternately starting with either host, each with a fresh schema and seed. Every run started at a 1-minute load of at most 2 (1.56–1.96). All 12 runs completed with zero errors and exact SQL counts.
+
+### Results: LaraNet Blade / Razor Pages
+
+Median over 12 paired runs, with the range in brackets. The forward runs start with LaraNet and the reversed runs with Razor.
+
+| Workload | Throughput | Forward / reversed | P99 ratio | Req/s Razor → Blade | B/request Razor → Blade | SQL |
+|---|---:|---:|---:|---:|---:|---:|
+| Post list, 10 posts | 116.8% (112.8–121.0%) | 117.2% / 116.6% | 0.839× (0.791–0.887×) | 20,590 → 24,075 | 68,297 → 53,648 | 2 |
+| Post list, 100 posts | 108.7% (98.1–109.9%) | 109.3% / 106.8% | 0.925× (0.884–1.086×) | 20,144 → 21,812 | 104,256 → 89,578 | 2 |
+| Encoding-heavy list, 100 posts | 107.6% (86.5–134.1%) | 122.2% / 90.0% | 0.909× (0.692–1.174×) | 16,515 → 17,682 | 149,794 → 102,458 | 2 |
+| Edit form | 129.6% (111.3–150.9%) | 147.9% / 112.6% | 0.762× (0.639–0.934×) | 36,761 → 47,434 | 55,432 → 30,507 | 1 |
+| Edit form, errors + old input | 133.4% (105.5–170.1%) | 155.9% / 120.2% | 0.742× (0.579–0.955×) | 35,101 → 46,711 | 59,298 → 34,535¹ | 1 |
+| Home page | 132.6% (127.7–141.5%) | 135.0% / 132.1% | 0.817× (0.771–0.852×) | 86,747 → 116,586 | 26,752 → 14,912 | 0 |
+| 404 error page (missing draft) | 115.8% (96.3–137.2%) | 130.0% / 102.2% | 0.826× (0.683–0.989×) | 43,354 → 49,806 | 40,101 → 27,081¹ | 1 |
+| Form cycle (GET + PUT + redirect GET), per cycle | 101.6% (92.3–105.8%) | 103.7% / 100.0% | 0.919× (0.806–1.111×) | 2,278 → 2,261 cycles/s | 175,984 → 112,896¹ | 4 |
+
+¹ Some pairs are left out of the B/request column only, where the GC snapshot went backwards during a Gen2 collection (the M9 artifact; the [summary](../evidence/m10-bench/summary.md) lists them). The cycle keeps 4 pairs, the 404 page 5 and the errors form 9. Within the kept pairs, allocation varies by under 1%.
+
+**Throughput and P99.** Every workload meets the thresholds, and LaraNet is ahead on all of them except the form cycle. The cycle is bound by the PostgreSQL commit of its UPDATE (about 11 ms of command time per cycle on both hosts), so it is a tie. The median P99 is lower than Razor's everywhere.
+
+**Order effect.** The first host in a run is 10–20% faster on workloads 3, 4, 5 and 7, whichever host it is, probably because the CPU heats up through the first host's two minutes. The *position-matched* ratios compare each host when first with the other when first, and the same for second. They give 104.8% for the encoding-heavy list (108.1% first, 101.7% second), 129.4% for the edit form and 115.4% for the 404 page, close to the paired medians.
+
+The encoding-heavy list is the one workload whose forward and reversed medians point in different directions (122.2% and 90.0%). Under the comparison rules it is reported as **parity**, not as a lead. Its position-matched lead is 2–8%. That is LaraNet's smallest lead: each of its 100 rows has 16 characters to escape, so the encoder dominates on both hosts.
+
+**Allocations.** LaraNet allocates less on every page: 12–47 KB less per page request (63 KB per form cycle), 14–45% less. It does so although it re-encrypts the session cookie and `XSRF-TOKEN` on every response, which Razor does not do on a page view. The largest saving is on the encoding-heavy page: 47 KB per request, because Blade encodes straight into the response buffer.
+
+**SQL** is identical on every workload: 2, 1, 0 or 4 commands, exact in every run.
+
+**Regressions.** None was found in LaraNet, so no fix commit was needed.
+
+### Build-error location
+
+[build-errors.md](../evidence/m10-bench/build-errors.md): the same three mistakes in each engine, built in Debug.
+
+| Mistake | Blade | Razor Pages |
+|---|---|---|
+| Misspelt model member (`post.Titel`) | Build error LN104 at `index.blade.html(9,13)` | Build error CS1061 at `Index.cshtml(10,11)` |
+| Misspelt component or partial (`<x-feild>`, `Html.PartialAsync("_Feild")`) | Build error LN103 at `home.blade.html(5,2)`: "Unknown component `<x-feild>`… would be components/feild.blade.html" | Builds. At run time the page is a 500: `InvalidOperationException: The partial view '_Feild' was not found` |
+| Misspelt route or page name (`route("uploads.creat")`, `Url.Page("/Upload")`) | Build error LN110 at `home.blade.html(5,22)`, listing the named routes | Builds. The page renders 200 with `<a>Upload a file</a>`: no `href`, and no error anywhere |
+
+Both engines report C# mistakes at the template's file and line. Blade also reports component and route names at build time, where Razor fails at run time or not at all.
+
+### Edit-to-refresh loop
+
+The [M10 protocol](../evidence/m10-blade/dev-loop.md) was applied to both engines with the same home page model and the same edits. The runs were under `dotnet watch`, in Debug, with no database, two runs each, alternating, after the load runs ([logs](../evidence/m10-bench/dev-loop/)). Times are from saving the file to the first response with the change.
+
+| Edit | Blade | Razor Pages | How (both) |
+|---|---|---|---|
+| Startup (build and run) | 6.15 s, 6.05 s | 5.48 s, 5.42 s | |
+| Template text (3 edits) | 0.52, 0.21, 0.11 s; 0.52, 0.16, 0.11 s | 0.49, 0.13, 0.13 s; 0.48, 0.13, 0.07 s | hot reload |
+| C# value in the controller or page model (3 edits) | 0.21, 0.11, 0.16 s; 0.21, 0.11, 0.11 s | 0.12, 0.14, 0.07 s; 0.17, 0.12, 0.14 s | hot reload |
+| New property on the view model, used in the template (2 edits) | 8.03, 7.51 s; 7.98, 7.56 s | 7.30, 7.04 s; 7.35, 7.04 s | rude edit, restart |
+
+Razor is slightly faster: startup by about 0.6 s, a hot-reloaded edit by 0–0.1 s, and a restart by about 0.5 s (7%). The difference is the larger PoC.App and its generators. The loop has the same shape and is not much slower.
+
+### Verdict: **Keep**
+
+The criteria were met:
+
+- The pages meet the comparison rules against Razor Pages: throughput 101.6–133.4% at the median, P99 0.74–0.93×, less allocation, the same SQL and zero errors. The encoding-heavy list is parity under the order rule, and the form cycle is a database-bound tie.
+- Build errors point at the template, and they catch two kinds of mistake that Razor does not catch at build time.
+- The edit-to-refresh loop matches Razor's to within about 0.6 s.
+
+The browser contract, escaping and CSRF tests and the fresh-developer run passed in phase 2.
+
+**Caveats.** There is one machine, and the runner shares its CPUs with the hosts; the order effect above comes from that. LaraNet's per-response cookie re-encryption is included in its numbers. The Razor baseline uses post/redirect/get with TempData for failed forms, to match LaraNet's contract; a Razor app that re-renders on POST would do different work.

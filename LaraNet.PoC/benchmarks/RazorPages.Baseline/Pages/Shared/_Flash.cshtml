@@ -1,0 +1,5 @@
+@* The one-request status message a redirect left in TempData (components/flash.blade.html). *@
+@if (TempData["status"] is string message)
+{
+<p class="flash" role="status">@message</p>
+}

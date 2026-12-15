@@ -1,0 +1,12 @@
+@page "/uploads"
+@* The upload form's page, for the home page's link. Uploads are not part of the page benchmark, so it does not post anywhere. *@
+@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
+@{
+    ViewData["Title"] = "Upload";
+}
+<form method="post" action="/uploads" enctype="multipart/form-data">
+<input type="hidden" name="_token" value="@Antiforgery.GetAndStoreTokens(HttpContext).RequestToken">
+<label>File <input type="file" name="attachment"></label>
+@await Html.PartialAsync("_Field", new FieldModel("note", "Note"))
+<button type="submit">Upload</button>
+</form>

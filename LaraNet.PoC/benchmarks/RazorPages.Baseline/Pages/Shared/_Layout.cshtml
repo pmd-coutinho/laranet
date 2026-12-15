@@ -1,0 +1,30 @@
+@* The publishing app's layout, as Views/layouts/app.blade.html: navigation, the signed-in author, the flash message and the page title. *@
+@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>@ViewData["Title"] · LaraNet Publishing</title>
+<link rel="stylesheet" href="/css/app.css">
+@await RenderSectionAsync("head", required: false)
+</head>
+<body>
+<nav>
+<a href="@Url.Page("/Index")">Home</a> <a href="/posts">Posts</a>
+@if (User.Identity?.IsAuthenticated == true)
+{
+@:<a href="/posts/create">New draft</a> <span class="user" data-user-id="@User.FindFirstValue(ClaimTypes.NameIdentifier)">@User.Identity.Name</span>
+@:<form method="post" action="@Url.Page("/Logout")" class="inline"><input type="hidden" name="_token" value="@Antiforgery.GetAndStoreTokens(Context).RequestToken"><button type="submit">Sign out</button></form>
+}
+else
+{
+@:<a href="@Url.Page("/Login")">Sign in</a>
+}
+</nav>
+<main>
+@await Html.PartialAsync("_Flash")
+<h1>@ViewData["Title"]</h1>
+@RenderBody()
+</main>
+</body>
+</html>

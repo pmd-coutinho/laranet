@@ -1,0 +1,12 @@
+@page "/login"
+@model LoginModel
+@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
+@{
+    ViewData["Title"] = "Sign in";
+}
+<form method="post" action="@Url.Page("/Login")">
+<input type="hidden" name="_token" value="@Antiforgery.GetAndStoreTokens(HttpContext).RequestToken">
+@await Html.PartialAsync("_Field", new FieldModel("email", "Email", Type: "email"))
+@await Html.PartialAsync("_Field", new FieldModel("password", "Password", Type: "password"))
+<button type="submit">Sign in</button>
+</form>

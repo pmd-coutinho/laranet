@@ -20,6 +20,7 @@ The [M1 database retest](docs/decisions/2026-12-13-m1-persistent-posts.md#retest
 - `src/PoC.App` — Sample Laravel-structured application implementing in-memory control scenarios, validated persistent posts, and side-by-side M3 endpoints (`--data-mode direct|helper`).
 - `tests/LaraNet.Tests` — xUnit unit & live Kestrel integration test suite.
 - `benchmarks/MinimalApi.Baseline` — Equivalent stock ASP.NET Core Minimal APIs baseline app.
+- `benchmarks/RazorPages.Baseline` — The publishing app's pages in ASP.NET Core Razor Pages, the M10 reference (`--suite pages`, see `scripts/run-m10-bench.sh`).
 - `benchmarks/LaraNet.Benchmarks` — BenchmarkDotNet microbenchmarks (`RadixRouter` & `HttpKernel`).
 - `benchmarks/LaraNet.LoadRunner` — Sustained multi-worker HTTP load tester + server-side GC/allocation profiler.
 - `BENCHMARK_REPORT.md` — Full benchmark measurements and Go/No-Go architectural review.

@@ -1,0 +1,10 @@
+@* A labelled textarea with old input and the field's first error (components/textarea.blade.html). *@
+@model FieldModel
+@{
+    var state = ViewData.ModelState[Model.Name];
+}
+<label>@Model.Label <textarea name="@Model.Name" >@(state?.AttemptedValue ?? Model.Value)</textarea></label>
+@if (state is { Errors.Count: > 0 })
+{
+<p class="error" data-field="@Model.Name">@state.Errors[0].ErrorMessage</p>
+}

@@ -1,0 +1,33 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Edit draft · LaraNet Publishing</title>
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+<nav>
+<a href="/">Home</a> <a href="/posts">Posts</a>
+<a href="/posts/create">New draft</a> <span class="user" data-user-id="1">Ada Lovelace</span>
+<form method="post" action="/logout" class="inline"><input type="hidden" name="_token" value="Jkr1bONnRE0z-8XcDbC4HGho2wNiZoHhXoRtO2DDS0s"><button type="submit">Sign out</button></form>
+</nav>
+<main>
+
+
+<h1>Edit draft</h1>
+<form method="post" action="/posts/draft-welcome">
+<input type="hidden" name="_token" value="Jkr1bONnRE0z-8XcDbC4HGho2wNiZoHhXoRtO2DDS0s"><input type="hidden" name="_method" value="PUT">
+<label>Title <input type="text" name="title" value="" ></label>
+<p class="error" data-field="title">A title is required.</p>
+
+<label>Body <textarea name="body" >Old &lt;body&gt; &amp; &quot;quotes&quot; &#39;kept&#39; as typed</textarea></label>
+
+<button type="submit">Save draft</button>
+</form>
+<form method="post" action="/posts/draft-welcome/publish">
+<input type="hidden" name="_token" value="Jkr1bONnRE0z-8XcDbC4HGho2wNiZoHhXoRtO2DDS0s"><button type="submit">Publish</button>
+</form>
+</main>
+</body>
+</html>

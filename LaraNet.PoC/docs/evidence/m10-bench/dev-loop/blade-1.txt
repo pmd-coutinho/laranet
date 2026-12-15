@@ -1,0 +1,9 @@
+blade startup: 6.15s
+blade template edit 1: 0.52s
+blade template edit 2: 0.21s
+blade template edit 3: 0.11s
+blade C# value edit 1: 0.21s
+blade C# value edit 2: 0.11s
+blade C# value edit 3: 0.16s
+blade model property + template edit 1: 8.03s
+blade model property + template edit 2: 7.51s

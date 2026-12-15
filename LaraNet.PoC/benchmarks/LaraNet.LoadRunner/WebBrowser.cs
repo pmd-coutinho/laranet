@@ -46,7 +46,7 @@ sealed class WebBrowser
     private static SeedAuthorDefinition AuthorOfSeededDraft(int index)
         => PostDatabaseInitializer.CanonicalSeedAuthors[index % PostDatabaseInitializer.CanonicalSeedAuthors.Count];
 
-    private static async Task<WebBrowser> SignInAsync(HttpClient client, string slug, string email)
+    internal static async Task<WebBrowser> SignInAsync(HttpClient client, string slug, string email)
     {
         var browser = new WebBrowser(slug, email);
         var (status, _, html) = await browser.SendAsync(client, HttpMethod.Get, "/login", null);
@@ -113,10 +113,15 @@ sealed class WebBrowser
         return result;
     }
 
-    private async Task<(HttpStatusCode Status, string? Location, string Body)> SendAsync(
-        HttpClient client, HttpMethod method, string path, HttpContent? content)
+    /// <summary>The Cookie header this browser sends.</summary>
+    public string CookieHeader => string.Join("; ", _cookies.Select(static c => $"{c.Key}={c.Value}"));
+
+    internal async Task<(HttpStatusCode Status, string? Location, string Body)> SendAsync(
+        HttpClient client, HttpMethod method, string path, HttpContent? content, string? referer = null)
     {
         using var request = new HttpRequestMessage(method, path) { Content = content };
+        if (referer is not null)
+            request.Headers.Referrer = new Uri(client.BaseAddress!, referer);
         if (_cookies.Count > 0)
             request.Headers.Add("Cookie", string.Join("; ", _cookies.Select(static c => $"{c.Key}={c.Value}")));
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseContentRead).ConfigureAwait(false);
@@ -148,7 +153,7 @@ sealed class WebBrowser
             _cookies[name] = value;
     }
 
-    private static string CsrfToken(string html)
+    internal static string CsrfToken(string html)
     {
         const string marker = "name=\"_token\" value=\"";
         var at = html.IndexOf(marker, StringComparison.Ordinal);
@@ -248,7 +253,10 @@ sealed class WebBrowser
 
         var anonymous = new WebBrowser("web-check-000001", "");
         var (redirected, location, _) = await anonymous.SendAsync(client, HttpMethod.Get, "/posts/web-check-000001/edit", null);
-        Expect(redirected == HttpStatusCode.Found && location?.EndsWith("/login", StringComparison.Ordinal) == true,
+        // LaraNet keeps the intended URL in the session; ASP.NET Core's cookie authentication puts it in ?ReturnUrl=.
+        var loginPath = location is null ? null
+            : Uri.TryCreate(location, UriKind.Absolute, out var absoluteLogin) ? absoluteLogin.AbsolutePath : location.Split('?')[0];
+        Expect(redirected == HttpStatusCode.Found && loginPath?.EndsWith("/login", StringComparison.Ordinal) == true,
             $"{label}: an anonymous edit returned {(int)redirected} {location}, not a redirect to /login.");
     }
 }

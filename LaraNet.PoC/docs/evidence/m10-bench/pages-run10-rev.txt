@@ -1,0 +1,84 @@
+# m10-bench pages | started 2026-12-15T06:19:17Z rev 4017e7a code 3cb99f69e768 load 1.88 13.02 16.36
+=== LaraNet PoC Sustained Load Benchmark ===
+Suite: pages | Order: Razor Pages Baseline -> LaraNet PoC (Blade views, cookie sessions) | DB Pool: 32
+Concurrency: 32 | Warmup: 5s | Duration: 10s per scenario
+
+--- Starting Razor Pages Baseline on port 18081 ---
+Razor Pages baseline running on http://localhost:18081
+  Razor Pages Baseline passed all response checks.
+  Running M10 1 (post list, 10 posts) (warmup 5s + load 10s)... 20,596 req/s | P99=2.78ms | 68,481 B/req | GC=376/0/0 | GC pause=316.45ms | err=0 | cmd=0.92ms (2.00 cmd/req) | wait=0.00ms
+  Running M10 2 (post list, 100 posts) (warmup 5s + load 10s)... 20,106 req/s | P99=2.77ms | 104,537 B/req | GC=347/101/0 | GC pause=288.56ms | err=0 | cmd=1.00ms (2.00 cmd/req) | wait=0.00ms
+  Running M10 3 (encoding-heavy list, 100 posts) (warmup 5s + load 10s)... 17,464 req/s | P99=3.27ms | 150,075 B/req | GC=433/137/0 | GC pause=426.16ms | err=0 | cmd=1.14ms (2.00 cmd/req) | wait=0.00ms
+  Running M10 4 (edit form) (warmup 5s + load 10s)... 37,774 req/s | P99=1.91ms | 55,532 B/req | GC=370/36/0 | GC pause=333.96ms | err=0 | cmd=0.36ms (1.00 cmd/req) | wait=0.00ms
+  Running M10 5 (edit form, errors + old input) (warmup 5s + load 10s)... 35,884 req/s | P99=1.97ms | 59,398 B/req | GC=374/39/0 | GC pause=340.28ms | err=0 | cmd=0.37ms (1.00 cmd/req) | wait=0.00ms
+  Running M10 6 (home page) (warmup 5s + load 10s)... 91,396 req/s | P99=1.31ms | 26,752 B/req | GC=439/20/0 | GC pause=356.25ms | err=0 | cmd=0.00ms (0.00 cmd/req) | wait=0.00ms
+  Running M10 7 (404 error page, missing draft) (warmup 5s + load 10s)... 45,784 req/s | P99=1.65ms | 11,374 B/req | GC=328/30/1 | GC pause=285.73ms | err=0 | cmd=0.32ms (1.00 cmd/req) | wait=0.00ms
+  Running M10 8 (form cycle: GET + PUT + redirect GET) (warmup 5s + load 10s)... 2,322 req/s | P99=25.17ms | 176,520 B/req | GC=80/0/0 | GC pause=190.89ms | err=0 | cmd=10.56ms (4.00 cmd/req) | wait=0.00ms
+  web: 69,729 HTTP requests (3 per cycle) | request P50=2.23ms P95=13.56ms P99=15.88ms
+--- Starting LaraNet PoC (Blade views, cookie sessions) on port 18080 ---
+LaraNet listening on all interfaces, port 18080: http://localhost:18080 (Press Ctrl+C to stop)
+  LaraNet PoC (Blade views, cookie sessions) passed all response checks.
+  Running M10 1 (post list, 10 posts) (warmup 5s + load 10s)... 24,183 req/s | P99=2.36ms | 53,370 B/req | GC=458/0/0 | GC pause=336.45ms | err=0 | cmd=0.86ms (2.00 cmd/req) | wait=0.00ms
+  Running M10 2 (post list, 100 posts) (warmup 5s + load 10s)... 20,137 req/s | P99=3.01ms | 89,354 B/req | GC=380/89/0 | GC pause=324.57ms | err=0 | cmd=1.06ms (2.00 cmd/req) | wait=0.00ms
+  Running M10 3 (encoding-heavy list, 100 posts) (warmup 5s + load 10s)... 15,579 req/s | P99=3.74ms | 102,230 B/req | GC=308/99/0 | GC pause=311.75ms | err=0 | cmd=1.34ms (2.00 cmd/req) | wait=0.00ms
+  Running M10 4 (edit form) (warmup 5s + load 10s)... 42,946 req/s | P99=1.66ms | 30,505 B/req | GC=356/26/0 | GC pause=262.47ms | err=0 | cmd=0.37ms (1.00 cmd/req) | wait=0.00ms
+  Running M10 5 (edit form, errors + old input) (warmup 5s + load 10s)... 42,971 req/s | P99=1.68ms | 34,534 B/req | GC=403/37/0 | GC pause=292.01ms | err=0 | cmd=0.36ms (1.00 cmd/req) | wait=0.00ms
+  Running M10 6 (home page) (warmup 5s + load 10s)... 118,617 req/s | P99=1.12ms | 14,912 B/req | GC=524/0/0 | GC pause=319.04ms | err=0 | cmd=0.00ms (0.00 cmd/req) | wait=0.00ms
+  Running M10 7 (404 error page, missing draft) (warmup 5s + load 10s)... 44,107 req/s | P99=1.63ms | 27,080 B/req | GC=347/0/0 | GC pause=256.39ms | err=0 | cmd=0.36ms (1.00 cmd/req) | wait=0.00ms
+  Running M10 8 (form cycle: GET + PUT + redirect GET) (warmup 5s + load 10s)... 2,247 req/s | P99=21.54ms | 112,777 B/req | GC=93/0/0 | GC pause=169.72ms | err=0 | cmd=11.46ms (4.00 cmd/req) | wait=0.00ms
+  web: 67,470 HTTP requests (3 per cycle) | request P50=2.11ms P95=14.15ms P99=15.83ms
+
+=== PAGE HTML (normalized comparison) ===
+
+| Page | Razor Pages Baseline (B) | LaraNet PoC (Blade views, cookie sessions) (B) | Normalized HTML |
+|---|---:|---:|---|
+| M10 1 (post list, 10 posts) | 1,288 | 1,133 | identical |
+| M10 2 (post list, 100 posts) | 5,068 | 4,913 | identical |
+| M10 3 (encoding-heavy list, 100 posts) | 18,560 | 18,205 | identical |
+| M10 4 (edit form) | 1,657 | 1,193 | identical |
+| M10 5 (edit form, errors + old input) | 1,709 | 1,242 | identical |
+| M10 6 (home page) | 920 | 765 | identical |
+| M10 7 (404 error page, missing draft) | 306 | 307 | identical |
+
+=== SIDE-BY-SIDE COMPARISON ===
+
+| Scenario | Engine | Req/sec | Blade/Razor | P50 (ms) | P95 (ms) | P99 (ms) | P99 Ratio | Alloc/Req (B) | Alloc Delta | GC (G0/G1/G2) | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|
+| M10 1 (post list, 10 posts) | Razor Pages | 20,596 | baseline | 1.49 | 2.27 | 2.78 | baseline | 68,481 | baseline | 376/0/0 | 0 |
+| M10 1 (post list, 10 posts) | **LaraNet Blade** | **24,183** | **117.4%** | 1.27 | 1.95 | 2.36 | 0.847x | 53,370 | -15111 B (-22.1%) | 458/0/0 | 0 |
+| M10 2 (post list, 100 posts) | Razor Pages | 20,106 | baseline | 1.53 | 2.27 | 2.77 | baseline | 104,537 | baseline | 347/101/0 | 0 |
+| M10 2 (post list, 100 posts) | **LaraNet Blade** | **20,137** | **100.2%** | 1.49 | 2.41 | 3.01 | 1.086x | 89,354 | -15183 B (-14.5%) | 380/89/0 | 0 |
+| M10 3 (encoding-heavy list, 100 posts) | Razor Pages | 17,464 | baseline | 1.75 | 2.73 | 3.27 | baseline | 150,075 | baseline | 433/137/0 | 0 |
+| M10 3 (encoding-heavy list, 100 posts) | **LaraNet Blade** | **15,579** | **89.2%** | 1.99 | 3.07 | 3.74 | 1.145x | 102,230 | -47844 B (-31.9%) | 308/99/0 | 0 |
+| M10 4 (edit form) | Razor Pages | 37,774 | baseline | 0.80 | 1.29 | 1.91 | baseline | 55,532 | baseline | 370/36/0 | 0 |
+| M10 4 (edit form) | **LaraNet Blade** | **42,946** | **113.7%** | 0.70 | 1.17 | 1.66 | 0.874x | 30,505 | -25027 B (-45.1%) | 356/26/0 | 0 |
+| M10 5 (edit form, errors + old input) | Razor Pages | 35,884 | baseline | 0.84 | 1.37 | 1.97 | baseline | 59,398 | baseline | 374/39/0 | 0 |
+| M10 5 (edit form, errors + old input) | **LaraNet Blade** | **42,971** | **119.7%** | 0.69 | 1.20 | 1.68 | 0.853x | 34,534 | -24865 B (-41.9%) | 403/37/0 | 0 |
+| M10 6 (home page) | Razor Pages | 91,396 | baseline | 0.28 | 0.86 | 1.31 | baseline | 26,752 | baseline | 439/20/0 | 0 |
+| M10 6 (home page) | **LaraNet Blade** | **118,617** | **129.8%** | 0.20 | 0.74 | 1.12 | 0.852x | 14,912 | -11840 B (-44.3%) | 524/0/0 | 0 |
+| M10 7 (404 error page, missing draft) | Razor Pages | 45,784 | baseline | 0.66 | 1.02 | 1.65 | baseline | 11,374 | baseline | 328/30/1 | 0 |
+| M10 7 (404 error page, missing draft) | **LaraNet Blade** | **44,107** | **96.3%** | 0.68 | 1.14 | 1.63 | 0.989x | 27,080 | +15706 B (+138.1%) | 347/0/0 | 0 |
+| M10 8 (form cycle: GET + PUT + redirect GET) | Razor Pages | 2,322 | baseline | 13.64 | 20.42 | 25.17 | baseline | 176,520 | baseline | 80/0/0 | 0 |
+| M10 8 (form cycle: GET + PUT + redirect GET) | **LaraNet Blade** | **2,247** | **96.8%** | 14.46 | 19.70 | 21.54 | 0.856x | 112,777 | -63744 B (-36.1%) | 93/0/0 | 0 |
+
+=== DATABASE TIMING & POOL BREAKDOWN ===
+
+| Scenario | Engine | Cmds/Req | Mean Req (ms) | Command/Req (ms) | Queue/Req (ms) | Other/Req (ms) | Pool Waits | Timeouts |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| M10 1 (post list, 10 posts) | Razor Pages | 2.00 | 1.553 | 0.916 | 0.000 | 0.637 | 0 | 0 |
+| M10 1 (post list, 10 posts) | **LaraNet Blade** | 2.00 | 1.323 | 0.858 | 0.000 | 0.465 | 0 | 0 |
+| M10 2 (post list, 100 posts) | Razor Pages | 2.00 | 1.591 | 1.002 | 0.000 | 0.589 | 0 | 0 |
+| M10 2 (post list, 100 posts) | **LaraNet Blade** | 2.00 | 1.589 | 1.062 | 0.000 | 0.526 | 0 | 0 |
+| M10 3 (encoding-heavy list, 100 posts) | Razor Pages | 2.00 | 1.832 | 1.139 | 0.000 | 0.692 | 0 | 0 |
+| M10 3 (encoding-heavy list, 100 posts) | **LaraNet Blade** | 2.00 | 2.053 | 1.345 | 0.000 | 0.709 | 0 | 0 |
+| M10 4 (edit form) | Razor Pages | 1.00 | 0.847 | 0.356 | 0.000 | 0.490 | 0 | 0 |
+| M10 4 (edit form) | **LaraNet Blade** | 1.00 | 0.745 | 0.366 | 0.000 | 0.379 | 0 | 0 |
+| M10 5 (edit form, errors + old input) | Razor Pages | 1.00 | 0.891 | 0.367 | 0.000 | 0.524 | 0 | 0 |
+| M10 5 (edit form, errors + old input) | **LaraNet Blade** | 1.00 | 0.744 | 0.361 | 0.000 | 0.383 | 0 | 0 |
+| M10 6 (home page) | Razor Pages | 0.00 | 0.350 | 0.000 | 0.000 | 0.350 | 0 | 0 |
+| M10 6 (home page) | **LaraNet Blade** | 0.00 | 0.269 | 0.000 | 0.000 | 0.269 | 0 | 0 |
+| M10 7 (404 error page, missing draft) | Razor Pages | 1.00 | 0.699 | 0.317 | 0.000 | 0.382 | 0 | 0 |
+| M10 7 (404 error page, missing draft) | **LaraNet Blade** | 1.00 | 0.725 | 0.357 | 0.000 | 0.368 | 0 | 0 |
+| M10 8 (form cycle: GET + PUT + redirect GET) | Razor Pages | 4.00 | 13.778 | 10.564 | 0.000 | 3.214 | 0 | 0 |
+| M10 8 (form cycle: GET + PUT + redirect GET) | **LaraNet Blade** | 4.00 | 14.239 | 11.458 | 0.000 | 2.781 | 0 | 0 |
+# exit 0 finished 2026-12-15T06:23:26Z

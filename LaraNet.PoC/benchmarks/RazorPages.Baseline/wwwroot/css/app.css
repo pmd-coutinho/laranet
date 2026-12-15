@@ -1,0 +1,6 @@
+body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 48rem; padding: 0 1rem; }
+nav { display: flex; gap: 1rem; align-items: center; }
+form.inline { display: inline; }
+label { display: block; margin: .75rem 0; }
+.flash { background: #e6f4ea; padding: .5rem 1rem; }
+.error { color: #b3261e; }

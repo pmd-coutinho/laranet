@@ -37,12 +37,16 @@ var baseBuild = new EngineSpec("LaraNet PoC (base build)", "Base build", options
 var currentBuild = new EngineSpec("LaraNet PoC (current build)", "**Current build**", options.LaraNetDll, 18080, abMode);
 var cookieStore = new EngineSpec("LaraNet PoC (cookie sessions)", "Cookie store", options.LaraNetDll, 18081, null, ["--session-store", "cookie"]);
 var databaseStore = new EngineSpec("LaraNet PoC (PostgreSQL sessions)", "**PostgreSQL store**", options.LaraNetDll, 18080, null, ["--session-store", "database"]);
+// M10: PoC.App's Blade views (cookie session store) against the Razor Pages baseline (--suite pages).
+var razorPages = new EngineSpec("Razor Pages Baseline", "Razor Pages", options.MinimalDll, 18081);
+var bladePages = new EngineSpec("LaraNet PoC (Blade views, cookie sessions)", "**LaraNet Blade**", options.LaraNetDll, 18080, null, ["--session-store", "cookie"]);
 
 // Reporting always puts the reference first. Host order must not affect the denominator.
 EngineSpec[] reportOrder = options.Suite switch
 {
     _ when options.BaselineBuild => [baseBuild, currentBuild],
     "web" => [cookieStore, databaseStore],
+    "pages" => [razorPages, bladePages],
     "comparison" => [minimal, direct, helper],
     "data" => [direct, helper],
     _ => [minimal, laraNet]
@@ -69,6 +73,9 @@ var results = new Dictionary<EngineSpec, List<RunResult>>();
 foreach (var engine in engines)
     results[engine] = await RunSuiteForServerAsync(engine, scenarios, options);
 
+if (options.Suite == "pages")
+    PageWorkloads.CompareHtml(razorPages.Label, bladePages.Label);
+
 if (options.ValidateOnly)
 {
     Console.WriteLine(engines.Length == 3
@@ -81,6 +88,7 @@ var ratioHeader = options.Suite switch
 {
     _ when options.BaselineBuild => "Current/Base",
     "web" => "Postgres/Cookie",
+    "pages" => "Blade/Razor",
     "comparison" => "Host/Minimal",
     "data" => "DataPkg/Direct",
     _ => "Lara/Ref"
@@ -353,20 +361,24 @@ static Scenario[] BuildScenarios(RunnerOptions options)
             EnforceExactCommandCount: false));
     }
 
-    if (options.Suite == "web")
+    if (options.Suite == "pages")
+        list.AddRange(PageWorkloads.Scenarios());
+
+    if (options.Suite is "web" or "pages")
     {
         // One browser cycle per "request": GET the edit form, PUT it through POST + _method with the session's CSRF
         // token and cookies, follow the 302 and render the flash. Three HTTP requests; at least four SQL commands
         // (edit binding, update binding + UPDATE, edit binding) plus whatever the session store issues.
+        // M10 (pages) runs it with cookie state on both hosts, so the four commands are exact.
         list.Add(new Scenario(
-            "M9 web edit cycle (GET form + PUT + redirect GET)",
+            options.Suite == "pages" ? "M10 8 (form cycle: GET + PUT + redirect GET)" : "M9 web edit cycle (GET form + PUT + redirect GET)",
             ScenarioKind.WebEditCycle,
             HttpMethod.Get,
             "/posts/web-draft-000001/edit",
             null,
             200,
             CommandsPerRequest: 4,
-            EnforceExactCommandCount: false));
+            EnforceExactCommandCount: options.Suite == "pages"));
     }
 
     if (options.OnlyPublish)
@@ -509,6 +521,11 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
             {
                 await WebBrowser.ValidateAsync(browser, engine.Label, options.ConnectionString!);
             }
+            else if (options.Suite == "pages")
+            {
+                await WebBrowser.ValidateAsync(browser, engine.Label, options.ConnectionString!);
+                await PageWorkloads.ValidateAsync(browser, engine.Label, options.ConnectionString!, options.HtmlDir);
+            }
             else if (options.Suite == "policy")
             {
                 await ValidatePolicyBehaviorAsync(client, baseUrl, engine.Label, options.ConnectionString!, PolicyTokens.ByAuthorId);
@@ -585,11 +602,18 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
                 browsers = await WebBrowser.SignInAllAsync(browser, options.Concurrency);
             }
 
+            // M10: one signed-in cookie set, replayed by every worker (reseeded first).
+            var page = PageWorkloads.IsPage(scenario.Kind)
+                ? await PageWorkloads.PrepareAsync(browser, scenario, options.ConnectionString!)
+                : null;
+
             Console.Write($"  Running {scenario.Name} (warmup {options.WarmupSeconds}s + load {options.DurationSeconds}s)...");
             // Warmup
             var warmupSeq = new SharedSequence();
             var (_, warmupErrors, _) = browsers is not null
                 ? await WebBrowser.ExecuteLoadAsync(browser, browsers, TimeSpan.FromSeconds(options.WarmupSeconds), recordLatencies: false)
+                : page is not null
+                ? await PageWorkloads.ExecuteLoadAsync(browser, page, options.Concurrency, TimeSpan.FromSeconds(options.WarmupSeconds), recordLatencies: false)
                 : await ExecuteLoadAsync(client, scenario, options.Concurrency, TimeSpan.FromSeconds(options.WarmupSeconds), recordLatencies: false, runTag: $"{runTag}w", sharedSeq: warmupSeq, authorTokens: PolicyTokens.ByAuthorId);
             if (scenario.Kind is ScenarioKind.DataPublishPost or ScenarioKind.NotifyPublishPost && warmupSeq.Current > publishDraftSeedCount)
                 throw new InvalidOperationException($"{engine.Label} {scenario.Name} warmup exhausted {publishDraftSeedCount:N0} seeded drafts ({warmupSeq.Current:N0} issued).");
@@ -645,6 +669,8 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
             var loadStart = Stopwatch.GetTimestamp();
             var (count, errors, latenciesUs) = browsers is not null
                 ? await WebBrowser.ExecuteLoadAsync(browser, browsers, TimeSpan.FromSeconds(options.DurationSeconds), recordLatencies: true)
+                : page is not null
+                ? await PageWorkloads.ExecuteLoadAsync(browser, page, options.Concurrency, TimeSpan.FromSeconds(options.DurationSeconds), recordLatencies: true)
                 : await ExecuteLoadAsync(client, scenario, options.Concurrency, TimeSpan.FromSeconds(options.DurationSeconds), recordLatencies: true, runTag: $"{runTag}m", sharedSeq: measureSeq, authorTokens: PolicyTokens.ByAuthorId, timeline: timeline);
             var loadTime = Stopwatch.GetElapsedTime(loadStart);
             var probeSamples = probe is null ? null : await probe.StopAsync();
@@ -1952,6 +1978,14 @@ enum ScenarioKind
     NotifyPublishPost,
     NotifyInspectDelivered,
     WebEditCycle,
+    // M10 page GETs (PageWorkloads.IsPage relies on this order).
+    PageList10,
+    PageList100,
+    PageEncoded,
+    PageEdit,
+    PageEditErrors,
+    PageHome,
+    PageError,
     // Keep the issue kinds last: ValidateInMemoryScenarioAsync skips kinds from IssueList on.
     IssueList,
     IssueShow,
@@ -2015,7 +2049,8 @@ sealed record RunnerOptions(
     int? MaxNotifyBacklog,
     bool OnlyPublish = false,
     string? TraceDir = null,
-    bool BaselineBuild = false)
+    bool BaselineBuild = false,
+    string? HtmlDir = null)
 {
     public static RunnerOptions Parse(string[] args)
     {
@@ -2030,6 +2065,7 @@ sealed record RunnerOptions(
         var onlyPublish = false;
         string? traceDir = null;
         string? baselineBuild = null;
+        string? htmlDir = null;
 
         for (var i = 0; i < args.Length; i++)
         {
@@ -2067,6 +2103,9 @@ sealed record RunnerOptions(
                 case "--baseline-build" when i + 1 < args.Length:
                     baselineBuild = args[++i];
                     break;
+                case "--html-dir" when i + 1 < args.Length:
+                    htmlDir = Path.GetFullPath(args[++i]);
+                    break;
                 case "--suite" when i + 1 < args.Length:
                     suite = args[++i].ToLowerInvariant();
                     break;
@@ -2077,12 +2116,16 @@ sealed record RunnerOptions(
         }
 
         suite ??= string.IsNullOrWhiteSpace(connectionString) ? "inmemory" : "db";
-        if (suite is not ("inmemory" or "db" or "validation" or "data" or "comparison" or "policy" or "notify" or "issues" or "web" or "all"))
-            throw new ArgumentException($"Unsupported --suite '{suite}'. Use: inmemory, db, validation, data, comparison, policy, notify, issues, web, all.");
+        if (suite is not ("inmemory" or "db" or "validation" or "data" or "comparison" or "policy" or "notify" or "issues" or "web" or "pages" or "all"))
+            throw new ArgumentException($"Unsupported --suite '{suite}'. Use: inmemory, db, validation, data, comparison, policy, notify, issues, web, pages, all.");
         if (baselineBuild is not null && suite is not ("inmemory" or "db" or "data" or "policy"))
             throw new ArgumentException("--baseline-build compares two PoC.App builds on --suite inmemory, db, data or policy.");
         if (suite == "web" && connectionString is null)
             throw new ArgumentException("--suite web needs a database: the draft pages and the PostgreSQL session store use it.");
+        if (suite == "pages" && connectionString is null)
+            throw new ArgumentException("--suite pages needs a database: the post list and draft pages use it.");
+        if (htmlDir is not null && suite != "pages")
+            throw new ArgumentException("--html-dir saves the pages of --suite pages.");
         if (suite == "issues" && connectionString is not null)
             throw new ArgumentException("--suite issues uses the in-memory issue store and takes no connection string.");
         if (maxNotifyBacklog.HasValue && (suite != "notify" || validateOnly))
@@ -2140,6 +2183,7 @@ sealed record RunnerOptions(
             maxNotifyBacklog,
             onlyPublish,
             traceDir,
-            baselineBuild is not null);
+            baselineBuild is not null,
+            htmlDir);
     }
 }

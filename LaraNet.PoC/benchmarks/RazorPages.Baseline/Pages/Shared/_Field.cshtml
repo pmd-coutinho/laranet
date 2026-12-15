@@ -1,0 +1,11 @@
+@* A labelled input with the old input after a failed submit and the field's first error (components/field.blade.html). *@
+@model FieldModel
+@{
+    var state = ViewData.ModelState[Model.Name];
+    var value = Model.Type == "password" ? null : state?.AttemptedValue ?? Model.Value;
+}
+<label>@Model.Label <input type="@Model.Type" name="@Model.Name" value="@(value ?? "")" ></label>
+@if (state is { Errors.Count: > 0 })
+{
+<p class="error" data-field="@Model.Name">@state.Errors[0].ErrorMessage</p>
+}

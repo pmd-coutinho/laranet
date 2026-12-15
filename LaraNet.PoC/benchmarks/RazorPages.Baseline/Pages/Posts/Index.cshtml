@@ -1,0 +1,26 @@
+@page "/posts"
+@model PostsIndexModel
+@{
+    ViewData["Title"] = "Posts";
+}
+<h2>Published</h2>
+<ul class="published">
+@foreach (var post in Model.Published)
+{
+<li>@post.Title by @post.Author</li>
+}
+</ul>
+@if (Model.Drafts is { } drafts)
+{
+<h2>Your drafts</h2>
+<ul class="drafts">
+@if (drafts.Count == 0)
+{
+<li class="none">No drafts yet.</li>
+}
+@foreach (var draft in drafts)
+{
+<li><a href="@Url.Page("/Posts/Edit", new { slug = draft.Slug })">@draft.Title</a></li>
+}
+</ul>
+}
