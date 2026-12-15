@@ -1,6 +1,6 @@
 # LaraNet.Core
 
-LaraNet is a Laravel-inspired HTTP framework for .NET 10. It runs directly on Kestrel and provides a radix-tree router, middleware, typed form requests, route model binding, resource policies and background workers. A source generator, bundled in this package, turns attribute-routed controller actions into reflection-free dispatchers at build time.
+LaraNet is a Laravel-inspired HTTP framework for .NET 10. It runs directly on Kestrel and provides a radix-tree router, middleware, typed form requests, route model binding, resource policies and hosted background services (`WithWorker<T>()`). It has no job queue yet: the reliable notification delivery in the sample app is app code ([parity report](../../docs/parity/overview.md)). A source generator, bundled in this package, turns attribute-routed controller actions into reflection-free dispatchers at build time.
 
 This package is a proof of concept. It is distributed as a local NuGet package, not from nuget.org.
 
@@ -720,7 +720,7 @@ Everything above runs on raw Kestrel and through `--aspnet-host`; the browser te
 
 ## Inertia
 
-M11 implements the server side of the [Inertia](https://inertiajs.com) v3 protocol, as `inertiajs/inertia-laravel` 3.x does, so a Vue, React or Svelte front end written for Laravel runs unchanged. The namespace is `LaraNet.Core.Inertia`; `src/PoC.App` has a working Vue 3 version of its publishing pages under `/inertia`.
+M11 implements the server side of the [Inertia](https://inertiajs.com) v3 protocol, as `inertiajs/inertia-laravel` 3.x does, so a front end written for Laravel's adapter should run unchanged. Only Vue 3 is tested; React and Svelte front ends are untested. The namespace is `LaraNet.Core.Inertia`; `src/PoC.App` has a working Vue 3 version of its publishing pages under `/inertia`.
 
 **Setup.** Register the services and the middleware, and put the routes in a web group behind it:
 
@@ -855,8 +855,9 @@ The [dialect specification](../../docs/views/blade-dialect.md) lists every direc
 
 ## Cache
 
-`LaraNet.Core.Cache` is Laravel's cache with C# names: the same operations, stores, expiry rules, locks, events and
-rate limiter. Every operation is asynchronous, and values are typed and stored as JSON from your source-generated
+`LaraNet.Core.Cache` is Laravel's cache with C# names: the same operations, expiry rules, locks, events and rate
+limiter, with the array, file, database, Redis, null and failover stores. The memcached, DynamoDB, APC, Octane
+and `session` stores are left out. Every operation is asynchronous, and values are typed and stored as JSON from your source-generated
 `JsonSerializerContext`, so the cache stays reflection-free and AOT-clean. The [parity table](../../docs/cache/parity.md)
 maps each Laravel method to its LaraNet equivalent; the [M13 decision](../../docs/decisions/2026-12-15-m13-cache.md)
 explains the differences.

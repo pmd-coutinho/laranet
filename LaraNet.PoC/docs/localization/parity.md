@@ -81,6 +81,8 @@ M14 compares LaraNet's localization with Laravel 12.x's `Illuminate\Translation`
 
 ## Validation messages
 
+This section covers the messages only. LaraNet has no validation rule engine yet: form requests check their rules by hand in `Validate()` and take the message for each rule from here. Of the 108 English lines that ship, the sample apps use about five.
+
 | Laravel | LaraNet | Status |
 |---|---|---|
 | Messages from `lang/{locale}/validation.php` | From `lang/{locale}/validation.json`, the framework's English lines underneath. An `ILocalizedFormRequest` gets the request's `ValidationMessages`; the dispatcher passes them. | Same (`ValidationMessagesUseLaravelsLines`, `PortugueseMessagesComeFromTheLocale`) |

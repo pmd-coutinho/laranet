@@ -599,6 +599,8 @@ Next tier:
 
 ## 5. Parity claims that turned out to be overstated
 
+**Update, 15 December 2026:** items 1 and 3–6 are corrected on `main` in the Core README, the root README, `ROADMAP.md`, the M14 decision record and `docs/localization/parity.md`. Item 2 is being fixed as part of M12's review fixes, before M12 is committed.
+
 1. **"A Vue, React or Svelte front end written for Laravel runs unchanged"** (`src/LaraNet.Core/README.md`, Inertia section, around line 723). Only Vue is exercised: the Playwright suites (`tests/browser-m11/specs`) and the generated TypeScript are Vue-only. No React or Svelte page is tested. The protocol is framework-neutral, so this is probably true, but it is unproven.
 2. **M12 decision record headline** (`docs/decisions/2026-12-15-m12-broadcasting.md`, in the worktree): *"`/broadcasting/auth`, source-generated channel rules, the broadcasting API, notifications and model events all follow Laravel."* The record's own `differences.md` says otherwise:
    - LaraNet has no notification system; the broadcast notification event is sent by hand;

@@ -1,6 +1,6 @@
 # LaraNet feasibility roadmap
 
-**Next — run the [M8 pilot](#m8--run-the-pilot-and-measure-the-cost-of-owning-hosting).** Browser support is in [M9–M12](#m9--browser-foundations): M9 and M10 are kept, and full Inertia v3 with Vue (M11) is in progress. [Caching](#m13--caching-with-laravel-parity) (M13) and [localization](#m14--localization-with-laravel-parity) (M14) aim for Laravel parity. The [parity report](docs/parity/overview.md) rates every Laravel area against LaraNet and ranks the biggest gaps. It can proceed alongside the pilot, which covers only the JSON API. M7 chose raw Kestrel, with the ASP.NET Core hosting adapter kept as an opt-in alternative ([decision](docs/decisions/2026-12-14-m7-pilot.md)). Build one small publishing API and evolve it through the milestones. A developer creates a draft, edits it, publishes it and sends one notification. Each step should leave a working application and enough evidence to decide what to keep.
+**Next — run the [M8 pilot](#m8--run-the-pilot-and-measure-the-cost-of-owning-hosting).** Browser support is in [M9–M12](#m9--browser-foundations): M9 and M10 are kept, full Inertia v3 with Vue (M11) is implemented, and broadcasting with Inertia live props (M12) is in review. [Caching](#m13--caching-with-laravel-parity) (M13) and [localization](#m14--localization-with-laravel-parity) (M14) are implemented with Laravel parity. Benchmarks for M11–M14 run at the end. The [parity report](docs/parity/overview.md) rates every Laravel area against LaraNet and ranks the biggest gaps. It can proceed alongside the pilot, which covers only the JSON API. M7 chose raw Kestrel, with the ASP.NET Core hosting adapter kept as an opt-in alternative ([decision](docs/decisions/2026-12-14-m7-pilot.md)). Build one small publishing API and evolve it through the milestones. A developer creates a draft, edits it, publishes it and sends one notification. Each step should leave a working application and enough evidence to decide what to keep.
 
 ## Where we are
 
@@ -45,7 +45,7 @@ The [M7 pilot decision](docs/decisions/2026-12-14-m7-pilot.md) compared raw Kest
 | M2 · Form requests | Can we make invalid requests predictable and easy to handle? | Passed ([decision](docs/decisions/2026-12-13-m2-form-requests.md)) |
 | M3 · Data access | Is an Eloquent-style API worth maintaining? | GO for direct EF and optional helpers, including publishing after the retest ([decision](docs/decisions/2026-12-13-m3-data-access.md#2026-12-15--retest-of-helper-publishing-at-32-workers)) |
 | M4 · Access policies | Can different users safely share a long-running process? | Passed ([decision](docs/decisions/2026-12-14-m4-access-policies.md)) |
-| M5 · Publishing | Can a background worker deliver an effect reliably? | Passed for M6. Track backlog and P99 ([retest](docs/evidence/m5-review/summary.md)) |
+| M5 · Publishing | Can a background worker deliver an effect reliably? | Passed for M6 (an app-level outbox, not a framework queue). Track backlog and P99 ([retest](docs/evidence/m5-review/summary.md)) |
 | M6 · Second application | Can someone use LaraNet outside this repository? | Passed ([decision](docs/decisions/2026-12-14-m6-second-application.md)) |
 | M6.1 · Developer experience | Which repeated steps can we remove from both applications? | Kept current user, declared policies and registration by convention ([decision](docs/decisions/2026-12-14-m6.1-developer-experience.md)) |
 | M6.2 · Query strings, form fields, route listing | Can we remove the last repeated step and make the generated wiring visible? | Kept `[FromQuery]`, guaranteed form fields and `--routes` ([decision](docs/decisions/2026-12-14-m6.2-developer-experience.md)) |
@@ -118,6 +118,8 @@ Start with typed query extensions and scoped dependencies. Leave SQL translation
 - [x] Simulate rollback, worker restart, duplicate delivery and failure after sending but before acknowledgement. Use a test receiver that records event IDs and deduplicates effects.
 
 **Pass** when rolled-back posts never notify, committed notifications survive restart, retries produce one visible effect per event and exhausted retries are inspectable. If existing worker tooling handles the job, keep LaraNet's contribution to conventions and integration.
+
+The reliable delivery M5 proved (leases, retries, failed status, deduplication) lives in the sample app, in `PoC.Data/PublicationNotificationWorker.cs`, as app-specific SQL. LaraNet itself only registers hosted services (`WithWorker<T>()`). It has no job queue or event system yet ([parity report](docs/parity/overview.md)).
 
 ## M6 · Build a second application from packages
 
@@ -370,7 +372,7 @@ Build a cache that behaves like [Laravel's](https://laravel.com/docs/12.x/cache)
 - [x] **Atomic locks.**
   - `lock(name, seconds)` with `get`, `get(callback)`, `block`, `release`, `forceRelease`, owner tokens and `restoreLock`.
   - Test contention, expiry and release by a non-owner.
-- [x] **Events.** Emit `CacheHit`, `CacheMissed`, `KeyWritten`, `KeyWriteFailed`, `KeyForgotten` and `KeyForgetFailed` through the M5 event system.
+- [x] **Events.** Emit `CacheHit`, `CacheMissed`, `KeyWritten`, `KeyWriteFailed`, `KeyForgotten` and `KeyForgetFailed`. They go through a new synchronous dispatcher, because M5 has no framework event system ([decision](docs/decisions/2026-12-15-m13-cache.md)).
   - Done through a new synchronous, in-process dispatcher (`LaraNet.Core.Events`): M5 is a durable outbox, and a row per cache hit would defeat the cache ([decision](docs/decisions/2026-12-15-m13-cache.md#key-decisions)).
 - [x] **Built on the cache.**
   - A `RateLimiter` with named limiters and a `throttle` middleware that returns 429 with `Retry-After` and `X-RateLimit-*` headers.
@@ -403,6 +405,7 @@ Translate apps the way [Laravel](https://laravel.com/docs/12.x/localization) doe
 - [x] **Validation.**
   - `IFormRequest` messages come from `lang/{locale}/validation.json`, with `attributes` and `custom` sections, as in Laravel.
   - Ship Laravel's English validation messages, the equivalent of `lang:publish`.
+  - These are the messages only. LaraNet has no validation rule engine yet: form requests check their rules by hand in `Validate()` ([parity report](docs/parity/overview.md)).
 - [x] **Formatting.**
   - Laravel's `Number` helpers (`format`, `currency`, `percentage`, `fileSize`, `forHumans`, `spell` where .NET allows) use the current locale.
   - Dates get a `translatedFormat` and `diffForHumans` equivalent.
