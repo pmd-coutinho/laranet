@@ -1,0 +1,14 @@
+{
+  "thousand": "mil",
+  "million": "milhão|milhões",
+  "billion": "bilhão|bilhões",
+  "trillion": "trilhão|trilhões",
+  "quadrillion": "quatrilhão|quatrilhões",
+  "short": {
+    "thousand": " mil",
+    "million": " mi",
+    "billion": " bi",
+    "trillion": " tri",
+    "quadrillion": " quatri"
+  }
+}

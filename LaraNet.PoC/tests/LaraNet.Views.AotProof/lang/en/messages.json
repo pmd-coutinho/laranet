@@ -1,0 +1,5 @@
+{
+  "hello": "Hello, :name!",
+  "items": "{0} No items|{1} One item|[2,*] :count items",
+  "intro": "Hi <b>:name</b>"
+}

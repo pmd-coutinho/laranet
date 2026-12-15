@@ -93,7 +93,7 @@ Go-to-definition from a template to C# does not exist in any editor. The `#line`
 `{{ }}`, `{!! !!}` and every directive argument hold **one C# expression** (or, for `@json`, `@class` and `@style`, a C# argument list; for `@foreach` and `@for`, a loop header). The generator parses each one and reports LN100 for anything else, so an expression cannot close the generated call and add statements. Two more rules keep template code inside its expression:
 
 - A `//` comment is LN100: it would comment out the generated code after it. `/* */` comments are allowed, and a `}}` or `)` inside one does not end the echo.
-- Names starting with `__` are reserved for the generated code (`__w`, `__ctx`), and using one is LN100. Template code therefore cannot reach the writer, so `{!! !!}` stays the only raw output.
+- Names starting with `__` are reserved for the generated code (`__w`, `__ctx`), and using one is LN100. Template code therefore cannot reach the writer, so `{!! !!}` stays the only raw output. The exceptions are calls of the translation helpers `__(...)` and `__html(...)` (see [Translations](#translations)).
 - A string takes double quotes, as in C#: Blade's `old('email')` is a character literal with too many characters, and `old('e')` is a character. Both are LN100 at the quote, with a message that says to write `old("email")`. Directive names such as `@error('email')`, `@section('title')` and `@vite('resources/js/app.js')` keep Blade's single quotes, because the generator reads them, not the C# compiler.
 
 ### Where output may go
@@ -162,7 +162,7 @@ HTML encoding keeps data from adding elements, attributes or comments. It does n
 | An attribute that a script parses as HTML (tooltips in HTML mode, `innerHTML`) | The browser decodes the attribute, and the script parses the decoded value as HTML. | Treat it as a second sink: pass text and use the library's text mode, or sanitize in the script. |
 
 
-Two engine types are written by `{{ }}` as HTML: a `Slot` (component content the engine rendered from template output) and an `AttributeBag`, which encodes each value and accepts only valid attribute names: building a bag with a name that is empty or contains whitespace, a control character or `" ' < > / =` throws `ArgumentException`, so a name from data cannot add attributes. Their base class, `HtmlContent`, has a `private protected` constructor, so application code cannot create other trusted HTML. There is no `Html.Raw` or `HtmlString`.
+Two engine types are written by `{{ }}` as HTML: a `Slot` (component content the engine rendered from template output) and an `AttributeBag`, which encodes each value and accepts only valid attribute names: building a bag with a name that is empty or contains whitespace, a control character or `" ' < > / =` throws `ArgumentException`, so a name from data cannot add attributes. Their base class, `HtmlContent`, has a `private protected` constructor, so application code cannot create other trusted HTML. There is no `Html.Raw` or `HtmlString`. M14 adds a third, `TranslatedHtml`, returned only by `__html(...)`: a translation line from the application's `lang/` files with each replacement encoded (see [Translations](#translations)).
 
 ### Text that looks like a directive
 
@@ -358,13 +358,50 @@ A form with old input and errors, as a component:
 
 The action that receives the form takes the form request as `[FromBody] UpdatePostRequest form` on a web route. When its `Validate()` returns errors, M9 redirects back to the form with the errors and the old input before the action runs, so the action handles only valid input. A checkbox keeps its old state the same way: `<input type="checkbox" name="notify" value="1" @checked(old("notify") == "1")>`.
 
+## Translations
+
+M14. The helpers read the translator (`services.AddTranslator(...)`) in the locale of the request the view renders for, which the `SetLocale` middleware chooses. Without a request or without a translator, they use the framework's English lines. See the [parity table](../localization/parity.md) for the lookup rules.
+
+| Syntax | Behavior |
+|---|---|
+| `__("messages.welcome")`, `__("messages.welcome", ("name", Model.Name))` | The line for the key, with `:name`, `:Name` and `:NAME` replaced. A key with no line gives the key back. `trans(...)` is the same. |
+| `trans_choice("messages.apples", count)`, `trans_choice("messages.apples", count, ("color", "red"))` | The pluralized line (`apple\|apples`, `{0} none\|[1,19] some\|[20,*] many`) by the locale's plural rule, with `:count` replaced. The count is a whole number, a fraction or a collection. |
+| `@lang('messages.welcome')`, `@lang('messages.welcome', ("name", Model.Name))` | `{{ __(...) }}`. Blade's single-quoted key is accepted and read as PHP reads it: `\'` is a quote, `\\` a backslash, and a `"` inside is allowed (each escape added for C# moves the columns after the key by one in a diagnostic). Replacements are C# `(name, value)` tuples. |
+| `@choice('messages.apples', count)` | `{{ trans_choice(...) }}`. |
+| `__html("messages.intro", ("name", Model.Name))` | A line with trusted markup (`"Hello <b>:name</b>"`), written as HTML with each replacement HTML-encoded: `{{ __html(...) }}`. A replacement that is itself an `__html(...)` result is written as its HTML, not encoded twice. A missing key calls the missing-key handler once and is written encoded. In a quoted attribute value the whole text is encoded, markup included. The key is checked at build time like `__`. |
+| `lang.Locale`, `lang.IsLocale("pt")`, `lang.HtmlLang` | The request's locale. `lang.HtmlLang` is its BCP 47 form (`pt_BR` is `pt-BR`), for `<html lang="{{ lang.HtmlLang }}">`. |
+| `lang.Number.Format(n)`, `.Currency(n)`, `.FileSize(n)`, `.ForHumans(n)`, `.Percentage(n)`, `.Ordinal(n)` | Laravel's `Number` helpers in the request's locale. |
+| `lang.Date(d).TranslatedFormat("l, j F Y")`, `lang.Date(d).DiffForHumans()` | Carbon's `translatedFormat` and `diffForHumans` in the request's locale. |
+
+Every helper's output is **HTML-encoded**, as `{{ }}` is. Laravel echoes `@lang` and `@choice` raw, which is an XSS hole as soon as a replacement holds input; here they are encoded. `@lang` and `@choice` go wherever `{{ }}` does: text, a quoted attribute value, a script, a comment; an unquoted value or between attributes is LN109.
+
+**A line with markup.** Which form to use:
+
+| The line | Use | Why |
+|---|---|---|
+| Plain text, with or without replacements | `@lang('key', ...)` or `{{ __("key", ...) }}` | Everything is encoded. |
+| Markup of its own (`"Read <a href='/guide'>the guide</a>, :name"`), replacements that can hold input | `{{ __html("key", ("name", Model.Name)) }}` | The line's markup is kept; each replacement is encoded after its `:Name`/`:NAME` form is made. |
+| Markup of its own, and replacements that are themselves trusted markup written in the template | `{!! __("key", ("email", "<code>a@b</code>")) !!}` | Laravel's form: the line and every replacement raw. Never pass a value that can hold input. |
+
+The publishing app's home page uses the third form, because its replacement is a `<code>` element written in the template.
+
+A view that uses a helper reads the request, so render it with `Render(request, ...)`, or render it in a chosen locale without a request with `LocalizedViews.RenderToString(view, translator, "pt")` (e-mails, tests). `trans`, `trans_choice` and `lang` are members of the generated class, so a prop with one of these names is LN100. A template local with the name `lang` (`@foreach (var lang in Model.Languages)`, a `@for` variable, a lambda or query parameter) shadows the helper, as a local named `old` or `route` does, and reading it does not make the view read the request.
+
+**Checked at build time.** The LaraNet targets pass `lang/**/*.json` to the generator, with `LaraNetFallbackLocale` (default `en`; `LaraNetLangRoot` moves the folder). For each call of `__`, `trans`, `trans_choice`, `@lang` or `@choice` whose key is a string literal:
+
+- the key must have a line in the fallback locale, in `lang/{fallback}/{group}.json`, `lang/{fallback}.json` or the framework's English lines (`validation.*`, `auth.*`, `pagination.*`, `passwords.*`): otherwise **LN111** at the key;
+- when every replacement is a tuple literal with a literal name, each must be one of the line's placeholders, and, once at least one replacement is given, every placeholder must be filled (`count` is supplied by `trans_choice`): a replacement the line does not use, or a placeholder no replacement fills, is **LN112**. With no replacement at all, a colon in the line (`Thanks :D`, `:hover`) is text, because Laravel replaces only the names it is given. A replacement whose value is a function (`("b", (Func<string, string>)(s => ...))`, a lambda or an anonymous method, through a cast or parentheses) is a tag replacement, as Laravel's closure value is: the line must contain `<b>` and `</b>`, and it is not counted as a placeholder;
+- every other locale with files must have a line too, with the same placeholders: otherwise **LN113**, a warning, because that locale shows the fallback's line.
+
+The key is the first argument or the one named `key:`. A dotted key below the top level of a group (`{"a": {"b.c": "x"}}`) cannot be reached at run time (as in Laravel), so `messages.a.b.c` is LN111, and so is a key whose value is an empty object. A key built at run time (`__(Model.Title)`), a key with a package namespace (`laranet::dates.ago`) and the files under `lang/vendor/` are not checked. A key that names a group of lines is not an error. A key used only in C# code is not checked. To turn a check off, set `dotnet_diagnostic.LN111.severity = none` (or LN112, LN113) in `.editorconfig`.
+
 ## Build errors
 
-Template errors stop the build with a diagnostic at the template's file, line and column. The template with the error is compiled as a stub with the same public shape (untyped when the `@model` itself is invalid), so the compiler does not add follow-on errors for it.
+Template errors stop the build with a diagnostic at the template's file, line and column. The template with the error is compiled as a stub with the same public shape (untyped when the `@model` itself is invalid), so the compiler does not add follow-on errors for it. LN113 is a warning: the template is compiled as usual.
 
 | Id | Cause |
 |---|---|
-| LN100 | Malformed syntax: an unclosed `{{`, `{!!`, `{{--`, parenthesis, block or component tag; a stray `@endif`; a `@foreach` or `@for` header that is not one; an echo or directive argument that is not one C# expression; a `//` comment or a `__` name in template code; a bad `@model`, `@use` or `@props`; an invalid component attribute name. |
+| LN100 | Malformed syntax: an unclosed `{{`, `{!!`, `{{--`, parenthesis, block or component tag; a stray `@endif`; a `@foreach` or `@for` header that is not one; an echo or directive argument that is not one C# expression; a `//` comment or a `__` name in template code (other than a call of `__(...)`); `@lang` or `@choice` without a key or count; a bad `@model`, `@use` or `@props`; an invalid component attribute name. |
 | LN101 | Unknown directive, or a Blade directive the dialect leaves out (the message gives the reason). |
 | LN102 | `@extends` or `@include` names a view that does not exist, or a component. |
 | LN103 | `<x-name>` with no template under `components/`. |
@@ -375,6 +412,10 @@ Template errors stop the build with a diagnostic at the template's file, line an
 | LN108 | The `@model` type was not found. |
 | LN109 | Output in a place where encoding cannot make it safe: `{{ }}` in an unquoted attribute value; `@json` in an unquoted value or between attributes; `@yield`, `@show`, `@parent`, `@include` or a slot between attributes or unquoted; `@stack` or a component tag anywhere inside a tag; `@class`, `@style`, `@checked`, `@selected`, `@disabled`, `@readonly` or `@required` anywhere except between a tag's attributes; `@csrf`, `@method` or `@vite` anywhere except in text; branches or a loop body that end in a different context; a section, push, component, slot body or template that ends inside a tag, attribute, comment or raw-text element. |
 | LN110 | `route("name")` with a literal name that no `.Name("name")` in the project gives a route. The message lists the named routes. LN110 is never reported for a name that exists, so it is checked only when the project's own code is known to give every name. A name counts from every call that binds to `RouteNaming.Name` or `ScopedRouter.Name`: `r.Get(...).Name("x")`, `RouteNaming.Name(r, "x")`, named arguments and `?.`, including routes mapped only under a condition. Nothing is checked, and a wrong name throws at render, when the project names no route; when a name is not a constant or `Name` is used as a method group; or when a referenced assembly other than LaraNet.Core and LaraNet.Data may map routes (its public API takes or returns a `LaraNet.Core.Routing` or `LaraNet.Core.Hosting` type, or implements a routing interface). Routes named through a helper method of your own, `void Named(IRouter r, string n) => r.Name(n)`, turn the check off too. To turn LN110 off, set `dotnet_diagnostic.LN110.severity = none` in `.editorconfig`. |
+| LN111 | `__`, `__html`, `trans`, `trans_choice`, `@lang` or `@choice` with a literal key that has no line in the fallback locale (`LaraNetFallbackLocale`, default `en`). The message names the file to add it to. See [Translations](#translations). |
+| LN112 | The replacements of a literal key do not match its fallback line: a replacement the line does not use, a tag replacement (a function value) whose `<tag>...</tag>` is not in the line, or, once a replacement is given, a `:placeholder` no replacement fills. Checked only when every replacement is a `("name", value)` tuple with a literal name. |
+| LN113 | Warning. Another locale has no line for a literal key, or its line has different placeholders. That locale shows the fallback's line. |
+| LN114 | A file under `lang/` is not valid JSON, or its top level is not an object. Reported at the file's line and column. |
 
 Every other C# error in a template expression (a type mismatch, a wrong argument) is reported by the compiler. The `#line` directives place it at the template's file, line and column. Runtime exceptions thrown from a template expression have a stack frame at the template's file and line, for example `at MyApp.Views_Posts_Show.ExecuteCore(ViewContext) in Views/posts/show.blade.html:line 12`.
 
@@ -399,7 +440,7 @@ Using one of these directives is LN101, with the reason in the message.
 | `@append`, `@overwrite` (old section endings) | Left out. Use `@endsection` and `@parent`. |
 | `@env`, `@production` | Left out. Pass environment-dependent values in the view model. |
 | `@session('key')` | Left out. Use `@if (session("key") is { } value)`. |
-| `@lang`, `@choice`, `__()` | Left out. LaraNet has no localization. |
+| `@lang` ... `@endlang` (the block form) | Left out. Use `@lang('key')`. `@lang('key')`, `@choice`, `__()` and `trans_choice()` are supported (M14): see [Translations](#translations). |
 | `@dd`, `@dump`, `@fragment`, `@aware`, `@livewire` | Left out. |
 | `@inertia`, `@inertiaHead` | M11. |
 | Variables shared from the parent in `@include` | Replaced: an included view receives a typed model, by default the parent's `Model`. |

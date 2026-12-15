@@ -13,7 +13,11 @@
     <IsPackable>false</IsPackable>
     <!-- Set here, not with -p:PublishAot=true, which would also reach the netstandard2.0 generator (NETSDK1207). -->
     <PublishAot>true</PublishAot>
-    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- M14: -p:LaraNetIcu=true publishes the ICU variant, which loads the host's libicu at run time and checks
+         the pt formatting of numbers, currency and dates (see docs/evidence/m14-lang/aot-icu-publish.log). -->
+    <InvariantGlobalization Condition="'$(LaraNetIcu)' != 'true'">true</InvariantGlobalization>
+    <InvariantGlobalization Condition="'$(LaraNetIcu)' == 'true'">false</InvariantGlobalization>
+    <DefineConstants Condition="'$(LaraNetIcu)' == 'true'">$(DefineConstants);LARANET_ICU</DefineConstants>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
 

@@ -46,6 +46,12 @@
     <None Include="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 
+  <!-- M14: the framework's translation lines (Laravel's English groups and the laranet namespace), embedded. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Localization\lang\**\*.json" LogicalName="laranet/framework/lang/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Localization\lang-laranet\**\*.json" LogicalName="laranet/framework/ns/laranet/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <ItemGroup>
     <None Include="buildTransitive\LaraNet.Core.props" Pack="true" PackagePath="buildTransitive/" />
     <None Include="buildTransitive\LaraNet.Core.props" Pack="true" PackagePath="build/" />

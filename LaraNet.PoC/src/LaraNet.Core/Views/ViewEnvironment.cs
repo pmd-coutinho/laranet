@@ -43,6 +43,12 @@ public abstract class ViewEnvironment
     /// <summary>The script and stylesheet tags for Vite entry points.</summary>
     public abstract string ViteTags(string[] entries);
 
+    /// <summary>
+    /// M14: the translator in the request's locale, for <c>__()</c>, <c>trans_choice()</c>, <c>@lang</c>, <c>@choice</c>
+    /// and <c>lang</c>. Without a request: the framework's English lines.
+    /// </summary>
+    public virtual Localization.Lang Lang => default;
+
     private sealed class NoRequestEnvironment : ViewEnvironment
     {
         private const string NeedsRequest = "needs the request: render the view with request.View(...) or the generated Render(request, ...).";

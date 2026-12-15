@@ -279,6 +279,25 @@ public sealed class BladeOutputContextMatrixM10Tests
             wrap => [("page", Page + wrap("{{ route(\"posts.show\", (\"post\", Model)) }}"))],
             Echo,
             (document, place, payload) => CheckEcho(document, place, "/posts/" + payload)),
+        // M14: translation helpers, with the payload as a replacement in a framework line.
+        new("@lang", ["lang"],
+            wrap => [("page", Page + wrap("@lang('validation.required', (\"attribute\", Model))"))],
+            Echo,
+            (document, place, payload) => CheckEcho(document, place, "The " + payload + " field is required.")),
+        new("@choice", ["choice"],
+            wrap => [("page", Page + wrap("@choice('validation.required', 2, (\"attribute\", Model))"))],
+            Echo,
+            (document, place, payload) => CheckEcho(document, place, "The " + payload + " field is required.")),
+        new("__()", [],
+            wrap => [("page", Page + wrap("{{ __(\"validation.accepted\", (\"attribute\", Model)) }}"))],
+            Echo,
+            (document, place, payload) => CheckEcho(document, place, "The " + payload + " field must be accepted.")),
+        // M14 review m7: __html keeps the line's own markup (a framework line has none) and encodes each replacement,
+        // so in every context it is as safe as {{ }}; in a quoted attribute the whole text is encoded.
+        new("__html()", [],
+            wrap => [("page", Page + wrap("{{ __html(\"validation.accepted\", (\"attribute\", Model)) }}"))],
+            Echo,
+            (document, place, payload) => CheckEcho(document, place, "The " + payload + " field must be accepted.")),
         new("@prepend at the hole", ["prepend", "endprepend"],
             wrap => [("page", Page + wrap("@prepend('st')" + Inner + "@endprepend") + "<section>@stack('st')</section>")],
             _ => Rule.Encoded),
@@ -348,7 +367,7 @@ public sealed class BladeOutputContextMatrixM10Tests
     /// </summary>
     private static string ExpectedError(Construct construct, Place place)
         => place == Place.BetweenAttributes && construct.Name is "{{ }}" or "{{ Slot }}" or "@error" or "@auth" or "@guest" or "@can"
-            or "@cannot" or "old()" or "session()" or "route()"
+            or "@cannot" or "old()" or "session()" or "route()" or "__()" or "__html()"
             ? "CS0619"
             : "LN109";
 

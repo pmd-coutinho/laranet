@@ -1207,7 +1207,7 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
                             if (p.RequiredMembers.Length > 0)
                                 EmitRequiredMemberCheck(bodyCode, requiredMemberFields, webForm ? requiredMemberFieldCount - 1 : requiredMemberFieldCount++, dispatcherName, localVar, p, jsonTypeInfoExpr);
                             else
-                                bodyCode.AppendLine($"        if (FormRequest.Validate({localVar}) is {{ }} {localVar}Error) return {localVar}Error;");
+                                bodyCode.AppendLine($"        if ({LocalizedValidationFqn}.Validate({localVar}, request) is {{ }} {localVar}Error) return {localVar}Error;");
                             foreach (var line in bodyCode.ToString().Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries))
                                 sb.AppendLine(indent + line);
                             if (formBound)
@@ -1547,13 +1547,13 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
             var target = m.DeclaringType is null ? localVar : $"(({m.DeclaringType}){localVar})";
             return $"{target}.{FormRequiredMembers.Identifier(m.ClrName)} is null";
         }).ToList();
-        sb.AppendLine($"        if (FormRequest.Validate({localVar}, out var {localVar}Errors) is {{ }} {localVar}Error) return {localVar}Error;");
+        sb.AppendLine($"        if ({LocalizedValidationFqn}.Validate({localVar}, request, out var {localVar}Errors) is {{ }} {localVar}Error) return {localVar}Error;");
         // Copy Validate()'s errors only when a required entry has to be added; otherwise send them as they are.
         sb.AppendLine($"        if ({string.Join(" || ", tests)})");
         sb.AppendLine("        {");
         sb.AppendLine($"            var {localVar}Missing = {field}.CreateErrors({localVar}Errors);");
         for (var i = 0; i < tests.Count; i++)
-            sb.AppendLine($"            if ({tests[i]}) {field}.Add({localVar}Missing, {i});");
+            sb.AppendLine($"            if ({tests[i]}) {LocalizedValidationFqn}.AddRequired({field}, {localVar}Missing, {i}, request);");
         sb.AppendLine($"            return global::LaraNet.Core.Http.Response.ValidationFailed({localVar}Missing);");
         sb.AppendLine("        }");
         sb.AppendLine($"        if ({localVar}Errors is not null) return global::LaraNet.Core.Http.Response.ValidationFailed({localVar}Errors);");

@@ -1,0 +1,14 @@
+{
+  "thousand": "thousand",
+  "million": "million",
+  "billion": "billion",
+  "trillion": "trillion",
+  "quadrillion": "quadrillion",
+  "short": {
+    "thousand": "K",
+    "million": "M",
+    "billion": "B",
+    "trillion": "T",
+    "quadrillion": "Q"
+  }
+}

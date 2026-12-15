@@ -1,0 +1,19 @@
+# M14 Native AOT proof with ICU (InvariantGlobalization=false), Verification 1 (15 December 2026).
+# Needs the host's libicu at run time: the binary dlopens it. Here it is ICU 78.3 from the NixOS host (nix-ld), /nix/store/g31rp8s4vw29dc1fcy7immbg6cz5h1i6-icu4c-78.3/lib (libicuuc.so.78, libicui18n.so.78, libicudata.so.78).
+# $ nix shell nixpkgs#clang nixpkgs#lld nixpkgs#zlib -c taskset -c 0-7,10-31 dotnet publish tests/LaraNet.Views.AotProof -c Release -r linux-x64 -p:LaraNetIcu=true -o <scratch>/aot-icu
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  LaraNet.Generators -> /home/pedrocoutinho/orca/workspaces/laranet/m14-lang/LaraNet.PoC/src/LaraNet.Generators/bin/Release/netstandard2.0/LaraNet.Generators.dll
+  LaraNet.Core -> /home/pedrocoutinho/orca/workspaces/laranet/m14-lang/LaraNet.PoC/src/LaraNet.Core/bin/Release/net10.0/LaraNet.Core.dll
+  LaraNet.Views.AotProof -> /home/pedrocoutinho/orca/workspaces/laranet/m14-lang/LaraNet.PoC/tests/LaraNet.Views.AotProof/bin/Release/net10.0/linux-x64/LaraNet.Views.AotProof.dll
+  Generating native code
+  LaraNet.Views.AotProof -> <scratch>/aot-icu/
+# publish exit code: 0
+# warnings: 0
+# binary: -rwxr-xr-x 1 pedrocoutinho users 13248592 dez 15 11:34 <scratch>/aot-icu/LaraNet.Views.AotProof
+# $ <scratch>/aot-icu/LaraNet.Views.AotProof
+LaraNet listening on all interfaces, port <port>: http://localhost:<port> (Press Ctrl+C to stop)
+HTTP 200 text/html; charset=utf-8
+Shutting down Kestrel...
+OK: layout, component, loop, stack and @json rendered, a web view with @csrf, @method, route(), old(), @error and @auth (419 without a token), and @lang/@choice/__()/__html() in pt and en from embedded JSON lines, with ICU pt formatting of numbers, currency and dates (host libicu), under Native AOT (single native binary)
+# run exit code: 0

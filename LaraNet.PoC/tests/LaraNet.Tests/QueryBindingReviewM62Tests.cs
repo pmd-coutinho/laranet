@@ -286,10 +286,10 @@ public sealed class QueryBindingReviewM62Tests(ITestOutputHelper output)
 
         Assert.Empty(diagnostics);
         Assert.Contains("if (p0.Term is null || p0.Sort is null)", source);
-        Assert.Contains("var p0Missing = global::LaraNet.Core.Http.QueryBinding.ValidateAndMerge(p0, p0Errors);", source);
+        Assert.Contains("var p0Missing = global::LaraNet.Core.Localization.LocalizedValidation.ValidateAndMerge(p0, request, p0Errors);", source);
 
-        Assert.Contains("""if (p0.Term is null) global::LaraNet.Core.Http.QueryBinding.AddError(ref p0Missing, "term", "The term field is required.");""", source);
-        Assert.Contains("""if (p0.Sort is null) global::LaraNet.Core.Http.QueryBinding.AddError(ref p0Missing, "sort", "The sort field is required.");""", source);
+        Assert.Contains("""if (p0.Term is null) global::LaraNet.Core.Http.QueryBinding.AddError(ref p0Missing, "term", global::LaraNet.Core.Localization.LocalizedValidation.Message(request, "The term field is required.", "required", null, "term"));""", source);
+        Assert.Contains("""if (p0.Sort is null) global::LaraNet.Core.Http.QueryBinding.AddError(ref p0Missing, "sort", global::LaraNet.Core.Localization.LocalizedValidation.Message(request, "The sort field is required.", "required", null, "sort"));""", source);
         Assert.Contains("return new ValueTask<Response>(global::LaraNet.Core.Http.QueryBinding.Failed(p0Missing));", source);
         // Without IFormRequest there is no check: only C_A's dispatcher has one.
         Assert.Single(source.Split("ValidateAndMerge(").Skip(1));

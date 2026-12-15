@@ -135,6 +135,11 @@ public sealed class WebViewEnvironment(Request request) : ViewEnvironment
         return vite.Tags(entries);
     }
 
+    private LaraNet.Core.Localization.Lang? _lang;
+
+    /// <summary>The request's locale and translator (M14), read once per render.</summary>
+    public override LaraNet.Core.Localization.Lang Lang => _lang ??= LaraNet.Core.Localization.RequestLocalization.Lang(request);
+
     private static string? Format(object? value) => value switch
     {
         null => null,

@@ -90,6 +90,33 @@ public abstract class Template
 
     /// <summary>Inside <c>@error('field') ... @enderror</c>: the field's first error. Empty elsewhere.</summary>
     protected static string message => t_current?.ErrorMessage ?? string.Empty;
+
+    // M14 · Localization: Laravel's translation helpers, in the locale of the request the view renders for.
+
+    /// <summary><c>__("messages.welcome", ("name", Model.Name))</c>: the line in the request's locale. A literal key is checked at build time.</summary>
+    protected static string __(string key, params ReadOnlySpan<(string Name, object? Value)> replace) => CurrentEnvironment.Lang.Get(key, replace);
+
+    /// <summary>
+    /// <c>{{ __html("messages.intro", ("name", Model.Name)) }}</c>: a line with trusted markup, written as HTML, with
+    /// each replacement value HTML-encoded. Use it instead of <c>{!! __(...) !!}</c> whenever a replacement can hold
+    /// input; <c>{!! !!}</c> writes the replacements raw, as Laravel does.
+    /// </summary>
+    protected static TranslatedHtml __html(string key, params ReadOnlySpan<(string Name, object? Value)> replace) => CurrentEnvironment.Lang.GetHtml(key, replace);
+
+    /// <summary><c>trans("messages.welcome")</c>: the same as <c>__()</c>.</summary>
+    protected static string trans(string key, params ReadOnlySpan<(string Name, object? Value)> replace) => CurrentEnvironment.Lang.Get(key, replace);
+
+    /// <summary><c>trans_choice("messages.apples", count)</c>: the pluralized line, with <c>:count</c> replaced.</summary>
+    protected static string trans_choice(string key, long number, params ReadOnlySpan<(string Name, object? Value)> replace) => CurrentEnvironment.Lang.Choice(key, number, replace);
+
+    /// <inheritdoc cref="trans_choice(string, long, ReadOnlySpan{ValueTuple{string, object}})"/>
+    protected static string trans_choice(string key, double number, params ReadOnlySpan<(string Name, object? Value)> replace) => CurrentEnvironment.Lang.Choice(key, number, replace);
+
+    /// <inheritdoc cref="trans_choice(string, long, ReadOnlySpan{ValueTuple{string, object}})"/>
+    protected static string trans_choice(string key, System.Collections.ICollection items, params ReadOnlySpan<(string Name, object? Value)> replace) => CurrentEnvironment.Lang.Choice(key, items, replace);
+
+    /// <summary><c>lang</c>: the request's locale with Laravel's <c>Number</c> helpers and Carbon-style dates (<c>lang.Number.FileSize(n)</c>, <c>lang.Date(d).DiffForHumans()</c>).</summary>
+    protected static Localization.Lang lang => CurrentEnvironment.Lang;
 #pragma warning restore IDE1006
 }
 

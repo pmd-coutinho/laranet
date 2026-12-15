@@ -115,15 +115,21 @@ public record CreatePostRequest(string Slug, string Title, string Body)
 {
     // Both hosts run these rules on deserialized input, where a missing property
     // can still be null regardless of its C# nullability annotation.
-    public Dictionary<string, string[]>? Validate()
+    public Dictionary<string, string[]>? Validate() => Validate(null);
+
+    /// <summary>
+    /// The same rules with each message from <paramref name="message"/> (field, rule, English text), so a host can
+    /// translate them; null keeps the English text.
+    /// </summary>
+    public Dictionary<string, string[]>? Validate(Func<string, string, string, string>? message)
     {
-        var errors = DraftValidation.ValidateContent(Title, Body);
+        var errors = DraftValidation.ValidateContent(Title, Body, message);
         if (string.IsNullOrWhiteSpace(Slug))
-            (errors ??= [])["slug"] = ["A slug is required."];
+            (errors ??= [])["slug"] = [DraftValidation.Message(message, "slug", "required", "A slug is required.")];
         else if (Slug.Length > 160)
-            (errors ??= [])["slug"] = ["A slug cannot exceed 160 characters."];
+            (errors ??= [])["slug"] = [DraftValidation.Message(message, "slug", "max", "A slug cannot exceed 160 characters.")];
         else if (!IsValidSlug(Slug))
-            (errors ??= [])["slug"] = ["Use lowercase letters, digits and single hyphens."];
+            (errors ??= [])["slug"] = [DraftValidation.Message(message, "slug", "format", "Use lowercase letters, digits and single hyphens.")];
 
         return errors;
     }
@@ -148,28 +154,35 @@ public record UpdatePostRequest(string Title, string Body)
 {
     // Shares the exact Title and Body rules with CreatePostRequest.
     public Dictionary<string, string[]>? Validate()
-        => DraftValidation.ValidateContent(Title, Body);
+        => DraftValidation.ValidateContent(Title, Body, null);
+
+    /// <inheritdoc cref="CreatePostRequest.Validate(Func{string, string, string, string})"/>
+    public Dictionary<string, string[]>? Validate(Func<string, string, string, string>? message)
+        => DraftValidation.ValidateContent(Title, Body, message);
 }
 
 internal static class DraftValidation
 {
-    internal static Dictionary<string, string[]>? ValidateContent(string? title, string? body)
+    internal static Dictionary<string, string[]>? ValidateContent(string? title, string? body, Func<string, string, string, string>? message)
     {
         Dictionary<string, string[]>? errors = null;
         if (string.IsNullOrWhiteSpace(title))
-            (errors ??= [])["title"] = ["A title is required."];
+            (errors ??= [])["title"] = [Message(message, "title", "required", "A title is required.")];
         else if (title.Contains('\0'))
-            (errors ??= [])["title"] = ["A title cannot contain a null character."];
+            (errors ??= [])["title"] = [Message(message, "title", "null_character", "A title cannot contain a null character.")];
         // PostgreSQL counts Unicode characters, whereas string.Length counts UTF-16 code units.
         else if (title.Length > 200 && (title.Length > 400 || title.EnumerateRunes().Count() > 200))
-            (errors ??= [])["title"] = ["A title cannot exceed 200 characters."];
+            (errors ??= [])["title"] = [Message(message, "title", "max", "A title cannot exceed 200 characters.")];
 
         if (body is null)
-            (errors ??= [])["body"] = ["A body is required."];
+            (errors ??= [])["body"] = [Message(message, "body", "required", "A body is required.")];
         else if (body.Contains('\0'))
-            (errors ??= [])["body"] = ["A body cannot contain a null character."];
+            (errors ??= [])["body"] = [Message(message, "body", "null_character", "A body cannot contain a null character.")];
         return errors;
     }
+
+    internal static string Message(Func<string, string, string, string>? message, string field, string rule, string english)
+        => message is null ? english : message(field, rule, english);
 }
 
 public sealed record ErrorResponse(string Error);

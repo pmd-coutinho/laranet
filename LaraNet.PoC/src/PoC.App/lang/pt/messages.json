@@ -1,0 +1,78 @@
+{
+  "app": {
+    "name": "LaraNet Publicações"
+  },
+  "nav": {
+    "home": "Início",
+    "posts": "Publicações",
+    "new_draft": "Novo rascunho",
+    "sign_in": "Entrar",
+    "sign_out": "Sair",
+    "language": "Idioma",
+    "switch": "Mudar"
+  },
+  "locales": {
+    "en": "English",
+    "pt": "Português"
+  },
+  "home": {
+    "intro": "Uma pequena aplicação de publicação em LaraNet. Entre como qualquer autor de exemplo (por exemplo :email) com a palavra-passe de exemplo.",
+    "upload": "Carregar um ficheiro"
+  },
+  "fields": {
+    "email": "Email",
+    "password": "Palavra-passe",
+    "slug": "Identificador",
+    "title": "Título",
+    "body": "Texto",
+    "note": "Nota",
+    "file": "Ficheiro"
+  },
+  "auth": {
+    "title": "Entrar",
+    "submit": "Entrar"
+  },
+  "posts": {
+    "title": "Publicações",
+    "published": "Publicadas",
+    "by": ":title por :author",
+    "count": "{0} Ainda não há publicações.|{1} Uma publicação.|[2,*] :count publicações.",
+    "your_drafts": "Os seus rascunhos",
+    "no_drafts": "Ainda não há rascunhos.",
+    "create": {
+      "title": "Novo rascunho",
+      "submit": "Criar rascunho"
+    },
+    "edit": {
+      "title": "Editar rascunho",
+      "submit": "Guardar rascunho",
+      "publish": "Publicar"
+    }
+  },
+  "uploads": {
+    "create": {
+      "title": "Carregar ficheiro",
+      "submit": "Carregar"
+    },
+    "show": {
+      "title": "Ficheiro carregado",
+      "name": "Nome",
+      "size": "Tamanho",
+      "size_human": "Tamanho (legível)",
+      "sha256": "SHA-256",
+      "note": "Nota",
+      "received": "Recebido"
+    }
+  },
+  "status": {
+    "draft_created": "Rascunho criado.",
+    "draft_saved": "Rascunho guardado.",
+    "published": "Publicado \":title\".",
+    "welcome_back": "Bem-vindo de volta, :name.",
+    "signed_out": "Terminou a sessão.",
+    "locale_changed": "O idioma é agora português."
+  },
+  "errors": {
+    "home": "Início"
+  }
+}

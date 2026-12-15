@@ -391,6 +391,35 @@ public sealed partial class RouteDispatcherGenerator
         };
     }
 
+    /// <summary>M14: the dispatchers' helper for validation messages in the request's locale.</summary>
+    private const string LocalizedValidationFqn = "global::LaraNet.Core.Localization.LocalizedValidation";
+
+    /// <summary>
+    /// M14: the expression of a binding message. A default message is read from validation.json in the request's
+    /// locale (Laravel's rule line where its English text is the same, else a LaraNet <c>validation.binding</c>
+    /// line), with the literal English as the text when no translator is registered; an InvalidMessage given in
+    /// code stays a literal.
+    /// </summary>
+    private static string InvalidMessageExpression(QueryMember m)
+    {
+        var english = SymbolDisplay.FormatLiteral(m.InvalidMessage, true);
+        if (m.InvalidMessage != DefaultInvalidMessage(m.Kind, m.Key, m.EnumNames))
+            return english;
+        var (rule, line, replaceName, replaceValue) = m.Kind switch
+        {
+            QueryKind.Boolean => ("boolean", null, null, null),
+            QueryKind.Int32 or QueryKind.Int64 => ("integer", "validation.binding.integer", null, null),
+            QueryKind.Decimal or QueryKind.Double => ("numeric", null, null, null),
+            QueryKind.Guid => ("uuid", "validation.binding.uuid", null, null),
+            QueryKind.DateOnly => ("date_format", "validation.binding.date_format", "format", "yyyy-MM-dd"),
+            QueryKind.DateTimeOffset => ("date_format", "validation.binding.date_time_format", "format", "yyyy-MM-ddTHH:mm:ssZ"),
+            QueryKind.Enum => ("enum", "validation.binding.enum", "values", string.Join(", ", m.EnumNames.AsEnumerable().Select(static n => CamelCase(n)))),
+            _ => ("invalid", (string?)"validation.binding.invalid", (string?)null, (string?)null),
+        };
+        string Literal(string? value) => value is null ? "null" : SymbolDisplay.FormatLiteral(value, true);
+        return $"{LocalizedValidationFqn}.Message(request, {english}, {Literal(rule)}, {Literal(line)}, {SymbolDisplay.FormatLiteral(m.Key, true)}, {Literal(replaceName)}, {Literal(replaceValue)})";
+    }
+
     private static string DefaultInvalidMessage(QueryKind kind, string key, EquatableArray<string> enumNames) => kind switch
     {
         QueryKind.Boolean => $"The {key} field must be true or false.",
@@ -474,7 +503,7 @@ public sealed partial class RouteDispatcherGenerator
         if (query.IsForm)
         {
             if (!EmitQueryRequiredMemberCheck(sb, localVar, query, errors, returnStatement))
-                sb.AppendLine($"        if ({QueryBindingFqn}.Validate({localVar}, {errors}) is {{ }} {localVar}Error) " + returnStatement($"{localVar}Error"));
+                sb.AppendLine($"        if ({LocalizedValidationFqn}.ValidateQuery({localVar}, request, {errors}) is {{ }} {localVar}Error) " + returnStatement($"{localVar}Error"));
         }
         else
             sb.AppendLine($"        if ({errors} is not null) " + returnStatement($"{QueryBindingFqn}.Failed({errors})"));
@@ -497,7 +526,7 @@ public sealed partial class RouteDispatcherGenerator
             return false;
 
         var missing = $"{localVar}Missing";
-        sb.AppendLine($"        var {missing} = {QueryBindingFqn}.ValidateAndMerge({localVar}, {errors});");
+        sb.AppendLine($"        var {missing} = {LocalizedValidationFqn}.ValidateAndMerge({localVar}, request, {errors});");
         sb.AppendLine($"        if ({string.Join(" || ", tests.Select(static t => t.Value + " is null"))})");
         sb.AppendLine("        {");
         // Validate may return a shared dictionary. Copy only on the required-error path.
@@ -505,7 +534,7 @@ public sealed partial class RouteDispatcherGenerator
         foreach (var (value, m) in tests)
         {
             sb.AppendLine($"            if ({value} is null) {QueryBindingFqn}.AddError(ref {missing}, {SymbolDisplay.FormatLiteral(m.Key, true)}, " +
-                $"{SymbolDisplay.FormatLiteral($"The {m.Key} field is required.", true)});");
+                $"{LocalizedValidationFqn}.Message(request, {SymbolDisplay.FormatLiteral($"The {m.Key} field is required.", true)}, \"required\", null, {SymbolDisplay.FormatLiteral(m.Key, true)}));");
         }
         sb.AppendLine("        }");
         sb.AppendLine($"        if ({missing} is not null) " + returnStatement($"{QueryBindingFqn}.Failed({missing})"));
@@ -521,9 +550,17 @@ public sealed partial class RouteDispatcherGenerator
         var raw = $"{localVar}v{j}";
         var parsed = $"{localVar}t{j}";
         var key = SymbolDisplay.FormatLiteral(m.Key, true);
-        var addError = $"{QueryBindingFqn}.AddError(ref {errors}, {key}, {SymbolDisplay.FormatLiteral(m.InvalidMessage, true)});";
+        var addError = $"{QueryBindingFqn}.AddError(ref {errors}, {key}, {InvalidMessageExpression(m)});";
 
-        var read = form is null ? $"{QueryBindingFqn}.TryGet(request, " : $"global::LaraNet.Core.Web.FormBinding.TryGet({form}, ";
+        // M14: the default repeated-key message is localized (and read only when the key is repeated).
+        var localizedRepeat = m.RepeatedMessage == $"The {m.Key} field may only be given once.";
+        var read = (form is null, localizedRepeat) switch
+        {
+            (true, true) => $"{LocalizedValidationFqn}.TryGetQuery(request, ",
+            (false, true) => $"{LocalizedValidationFqn}.TryGetForm(request, {form}, ",
+            (true, false) => $"{QueryBindingFqn}.TryGet(request, ",
+            _ => $"global::LaraNet.Core.Web.FormBinding.TryGet({form}, ",
+        };
         sb.AppendLine($"        if ({read}{key}, {SymbolDisplay.FormatLiteral(m.RepeatedMessage, true)}, ref {errors}, out var {raw}))");
         sb.AppendLine("        {");
         switch (m.Kind)

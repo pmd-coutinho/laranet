@@ -1,0 +1,22 @@
+{
+  "year": ":count ano|:count anos",
+  "month": ":count mês|:count meses",
+  "week": ":count semana|:count semanas",
+  "day": ":count dia|:count dias",
+  "hour": ":count hora|:count horas",
+  "minute": ":count minuto|:count minutos",
+  "second": ":count segundo|:count segundos",
+  "short": {
+    "year": ":counta",
+    "month": ":countm",
+    "week": ":countsem",
+    "day": ":countd",
+    "hour": ":counth",
+    "minute": ":countmin",
+    "second": ":counts"
+  },
+  "ago": "há :time",
+  "from_now": "em :time",
+  "after": ":time depois",
+  "before": ":time antes"
+}

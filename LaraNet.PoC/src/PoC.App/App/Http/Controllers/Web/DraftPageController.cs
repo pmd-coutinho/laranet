@@ -1,6 +1,7 @@
 using System.Globalization;
 using LaraNet.Core.Auth;
 using LaraNet.Core.Http;
+using LaraNet.Core.Localization;
 using LaraNet.Core.Routing;
 using LaraNet.Core.Web;
 using Microsoft.EntityFrameworkCore;
@@ -69,11 +70,11 @@ public sealed class DraftPageController
         {
             db.Entry(entity).State = EntityState.Detached;
             return await Redirect.Back(request)
-                .WithErrors(request, new() { ["slug"] = ["That slug is already taken."] })
+                .WithErrors(request, new() { ["slug"] = [ValidationMessages.For(request).Get("unique", "slug")] })
                 .WithInputAsync(request).ConfigureAwait(false);
         }
 
-        return Response.Redirect(urls.Route("posts.edit", ("post", entity.Slug))).With(request, "status", "Draft created.");
+        return Response.Redirect(urls.Route("posts.edit", ("post", entity.Slug))).With(request, "status", request.Trans("messages.status.draft_created"));
     }
 
     [Get("/posts/{post}/edit")]
@@ -99,7 +100,7 @@ public sealed class DraftPageController
             return Response.Error(Policies.DraftEditPolicy.AlreadyPublishedReason, 409);
 
         await postsCache.InvalidateAsync(CancellationToken.None).ConfigureAwait(false);
-        return Redirect.Route(request, "posts.edit", ("post", post.Slug)).With(request, "status", "Draft saved.");
+        return Redirect.Route(request, "posts.edit", ("post", post.Slug)).With(request, "status", request.Trans("messages.status.draft_saved"));
     }
 
     [Post("/posts/{post}/publish")]
@@ -120,6 +121,6 @@ public sealed class DraftPageController
 
         await postsCache.InvalidateAsync(CancellationToken.None).ConfigureAwait(false);
         workerSignal.Notify();
-        return Redirect.Route(request, "posts.index").With(request, "status", $"Published \"{post.Title}\".");
+        return Redirect.Route(request, "posts.index").With(request, "status", request.Trans("messages.status.published", ("title", post.Title)));
     }
 }

@@ -1,4 +1,5 @@
 using LaraNet.Core.Http;
+using LaraNet.Core.Localization;
 using LaraNet.Core.Routing;
 using LaraNet.Core.Web;
 using PoC.App.App.Http.Requests;
@@ -9,11 +10,6 @@ namespace PoC.App.App.Http.Controllers.Web;
 /// <summary>Cookie sign-in and sign-out. The session ID and CSRF token change at both.</summary>
 public sealed class SessionController
 {
-    private static readonly Dictionary<string, string[]> BadCredentials = new()
-    {
-        ["email"] = ["These credentials do not match our records."]
-    };
-
     [Get("/login")]
     public Response Create(Request request) => Views_Pages_Auth_Login.Render(request);
 
@@ -22,17 +18,17 @@ public sealed class SessionController
     public async Task<Response> Store([FromBody] LoginRequest form, Request request, UrlGenerator urls)
     {
         if (SessionAuthors.Attempt(form.Email, form.Password) is not { } author)
-            return await Redirect.Back(request).WithErrors(request, BadCredentials).WithInputAsync(request).ConfigureAwait(false);
+            return await Redirect.Back(request).WithErrors(request, new() { ["email"] = [request.Trans("auth.failed")] }).WithInputAsync(request).ConfigureAwait(false);
 
         request.Login(author, author.IdText);
         var home = urls.Has("posts.index") ? urls.Route("posts.index") : urls.Route("home");
-        return Redirect.Intended(request, home).With(request, "status", $"Welcome back, {author.Name}.");
+        return Redirect.Intended(request, home).With(request, "status", request.Trans("messages.status.welcome_back", ("name", author.Name)));
     }
 
     [Post("/logout")]
     public Response Destroy(Request request)
     {
         request.Logout();
-        return Redirect.To("/").With(request, "status", "You have been signed out.");
+        return Redirect.To("/").With(request, "status", request.Trans("messages.status.signed_out"));
     }
 }

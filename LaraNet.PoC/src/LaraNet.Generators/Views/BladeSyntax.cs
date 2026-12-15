@@ -70,6 +70,12 @@ internal sealed class EchoNode : BladeNode
 
     /// <summary>Where in the HTML the echo is written.</summary>
     public HtmlContext Context { get; init; }
+
+    /// <summary>
+    /// M14: <c>__</c> for <c>@lang(...)</c> and <c>trans_choice</c> for <c>@choice(...)</c>, whose arguments
+    /// <see cref="Expression"/> holds; null for <c>{{ }}</c> and <c>{!! !!}</c>.
+    /// </summary>
+    public string? Helper { get; init; }
 }
 
 /// <summary>A directive without a body: @yield, @include, @class, @json, @model, ...</summary>
@@ -374,6 +380,9 @@ internal static class BladeDirectives
         ["cannot"] = Arguments.Required,
         ["endcannot"] = Arguments.None,
         ["vite"] = Arguments.Required,
+        // Localization (M14): echoes of __() and trans_choice()
+        ["lang"] = Arguments.Required,
+        ["choice"] = Arguments.Required,
     };
 
 
@@ -407,8 +416,7 @@ internal static class BladeDirectives
         ["inject"] = "pass services' results in the view model",
         ["aware"] = "pass values to nested components as props",
         ["fragment"] = "not supported",
-        ["lang"] = "LaraNet has no localization yet",
-        ["choice"] = "LaraNet has no localization yet",
+        ["endlang"] = "the @lang ... @endlang block is not supported; use @lang('key') or {{ __(\"key\") }}",
         ["dd"] = "not supported",
         ["dump"] = "not supported",
         ["livewire"] = "not supported",

@@ -88,13 +88,16 @@ public sealed class BladeEscapingM10Tests
     public void ApplicationCodeCannotMakeTrustedHtml()
     {
         // HtmlContent is the only type {{ }} writes without encoding. Its constructor is private protected, so no
-        // other assembly can derive from it, and its two subclasses are sealed.
+        // other assembly can derive from it, and its subclasses are sealed. M14's TranslatedHtml (__html) has only an
+        // internal constructor: application code cannot build one from a string.
         var constructor = Assert.Single(typeof(HtmlContent).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic));
         Assert.True(constructor.IsFamilyAndAssembly);
         Assert.True(typeof(Slot).IsSealed);
         Assert.True(typeof(AttributeBag).IsSealed);
+        Assert.True(typeof(TranslatedHtml).IsSealed);
+        Assert.Empty(typeof(TranslatedHtml).GetConstructors());
         var subclasses = typeof(HtmlContent).Assembly.GetTypes().Where(static t => t.IsSubclassOf(typeof(HtmlContent)));
-        Assert.Equal(["AttributeBag", "Slot"], subclasses.Select(static t => t.Name).Order());
+        Assert.Equal(["AttributeBag", "Slot", "TranslatedHtml"], subclasses.Select(static t => t.Name).Order());
     }
 
     [Fact]

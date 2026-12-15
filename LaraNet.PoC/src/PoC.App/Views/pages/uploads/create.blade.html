@@ -1,11 +1,11 @@
 @extends('layouts.app')
-@section('title', "Upload")
+@section('title', __("messages.uploads.create.title"))
 @section('content')
 <form method="post" action="{{ route("uploads.store") }}" enctype="multipart/form-data">
 @csrf
-<label>File <input type="file" name="attachment"></label>
+<label>@lang('messages.fields.file') <input type="file" name="attachment"></label>
 @error('attachment')<p class="error" data-field="attachment">{{ message }}</p>@enderror
-<x-field name="note" label="Note" />
-<button type="submit">Upload</button>
+<x-field name="note" :label='__("messages.fields.note")' />
+<button type="submit">@lang('messages.uploads.create.submit')</button>
 </form>
 @endsection

@@ -1,10 +1,10 @@
 @extends('layouts.app')
-@section('title', "Sign in")
+@section('title', __("messages.auth.title"))
 @section('content')
 <form method="post" action="{{ route("login.store") }}">
 @csrf
-<x-field name="email" label="Email" type="email" />
-<x-field name="password" label="Password" type="password" />
-<button type="submit">Sign in</button>
+<x-field name="email" :label='__("messages.fields.email")' type="email" />
+<x-field name="password" :label='__("messages.fields.password")' type="password" />
+<button type="submit">@lang('messages.auth.submit')</button>
 </form>
 @endsection

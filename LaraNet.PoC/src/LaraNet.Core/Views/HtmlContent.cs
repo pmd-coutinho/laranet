@@ -278,3 +278,34 @@ public readonly record struct ClassEntry(string Name, bool Include)
     /// <summary>A name included when the condition is true.</summary>
     public static implicit operator ClassEntry((string Name, bool Include) entry) => new(entry.Name, entry.Include);
 }
+
+/// <summary>
+/// The result of <c>__html("key", ...)</c>: a translation line whose own markup is trusted (it comes from the
+/// application's <c>lang/</c> files) with every replacement value HTML-encoded. <c>{{ }}</c> writes it as HTML; in a
+/// quoted attribute value the whole text is encoded, markup included.
+/// </summary>
+public sealed class TranslatedHtml : HtmlContent
+{
+    internal TranslatedHtml(string html, string text)
+    {
+        Html = html;
+        Text = text;
+    }
+
+    /// <summary>The HTML: the line's markup as written, the replacement values encoded.</summary>
+    public string Html { get; }
+
+    /// <summary>The plain translation, as <c>__()</c> gives it.</summary>
+    public string Text { get; }
+
+    internal override void WriteTo(HtmlWriter writer)
+    {
+        if (writer.InAttributeValue)
+            writer.Write(Text);
+        else
+            writer.WriteRaw(Html);
+    }
+
+    /// <inheritdoc/>
+    public override string ToString() => Html;
+}

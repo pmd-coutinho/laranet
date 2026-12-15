@@ -753,7 +753,7 @@ A trimmed self-contained publish (`-p:PublishTrimmed=true`) of the M6 issue trac
 
 ## Server-rendered views
 
-Templates in `Views/**/*.blade.html` use Blade's syntax with C# expressions. The generator in this package compiles each one to a class, so a typo in a view fails the build with a diagnostic at the template's line (`LN100`–`LN110`), including an unknown model member, component or route name. `{{ }}` encodes by default, and the generator refuses output it cannot make safe, such as `{{ }}` in an unquoted attribute value. Views use no reflection and work with Native AOT.
+Templates in `Views/**/*.blade.html` use Blade's syntax with C# expressions. The generator in this package compiles each one to a class, so a typo in a view fails the build with a diagnostic at the template's line (`LN100`–`LN114`), including an unknown model member, component, route name or translation key. `{{ }}` encodes by default, and the generator refuses output it cannot make safe, such as `{{ }}` in an unquoted attribute value. Views use no reflection and work with Native AOT.
 
 An application project references the package (or, inside this repository, imports `buildTransitive/LaraNet.Core.targets`, as `src/PoC.App/PoC.App.csproj` does). Each file becomes a class named after its path: `Views/posts/index.blade.html` is `Views_Posts_Index` in the project's root namespace.
 
@@ -870,3 +870,39 @@ concurrent requests on a limit of N exactly N pass (Laravel's non-Redis limiter 
 **Events and sessions.** `services.AddEvents(events => events.Listen<CacheMissed>(e => ...))` receives `CacheHit`,
 `CacheMissed`, `KeyWritten`, `KeyForgotten` and the other cache events. `services.AddCacheSessions()` stores M9
 sessions in the cache.
+
+## Localization
+
+Laravel's translator, in the same layout with JSON files: groups in `lang/{locale}/{group}.json` (`messages.welcome`), sentence keys in `lang/{locale}.json`, package lines in `lang/vendor/{package}/...`. The package's targets embed `lang/**/*.json` in the assembly, and the translator reads them once at startup, AOT-clean. LaraNet ships Laravel's English `validation`, `auth`, `pagination` and `passwords` lines; an app's files override them line by line.
+
+```csharp
+// AppServiceProvider.Register
+services.AddTranslator(options =>
+{
+    options.AddAssembly(typeof(AppServiceProvider).Assembly); // the embedded lang/ files
+    options.SupportedLocales.Add("en");
+    options.SupportedLocales.Add("pt");
+});
+
+// Routes: SetLocale picks each request's locale from the session ("locale"), the user, then Accept-Language.
+router.Web().Middleware<SetLocale>().Group(web => { /* ... */ });
+```
+
+```csharp
+request.Trans("messages.welcome", ("name", user.Name));   // __('messages.welcome', ['name' => ...])
+request.TransChoice("messages.apples", 3);                // trans_choice('messages.apples', 3)
+request.SetLocale("pt");                                  // App::setLocale('pt'), for this request only
+request.Lang().Number.Currency(12.5m);                    // Number::currency in the request's locale
+```
+
+In views, `@lang('messages.welcome')`, `@choice('messages.apples', n)`, `{{ __("...") }}` and `{{ trans_choice("...", n) }}` work as in Blade, HTML-encoded; `{{ __html("...", ("name", v)) }}` writes a line with its own markup and encodes each replacement, and `{!! __(...) !!}` stays raw, replacements included, as in Laravel. A literal key missing from the fallback locale fails the build (LN111), as do replacements that do not match the line (LN112); other locales' missing keys are warnings (LN113). Form requests that implement `ILocalizedFormRequest` get their messages from `validation.json` in the request's locale, with its `custom` and `attributes` sections:
+
+```csharp
+public sealed record LoginRequest(string Email, string Password) : ILocalizedFormRequest
+{
+    public Dictionary<string, string[]>? Validate(ValidationMessages messages)
+        => string.IsNullOrWhiteSpace(Email) ? new() { ["email"] = [messages.Get("required", "email")] } : null;
+}
+```
+
+The locale lives on the request, never in static state, so concurrent requests in different locales do not affect each other. The [parity table](../../docs/localization/parity.md) lists every difference from Laravel; the publishing app (`src/PoC.App/lang/`) is translated into Portuguese.

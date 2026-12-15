@@ -1,0 +1,22 @@
+{
+  "year": ":count year|:count years",
+  "month": ":count month|:count months",
+  "week": ":count week|:count weeks",
+  "day": ":count day|:count days",
+  "hour": ":count hour|:count hours",
+  "minute": ":count minute|:count minutes",
+  "second": ":count second|:count seconds",
+  "short": {
+    "year": ":countyr|:countyrs",
+    "month": ":countmo|:countmos",
+    "week": ":countw",
+    "day": ":countd",
+    "hour": ":counth",
+    "minute": ":countm",
+    "second": ":counts"
+  },
+  "ago": ":time ago",
+  "from_now": ":time from now",
+  "after": ":time after",
+  "before": ":time before"
+}

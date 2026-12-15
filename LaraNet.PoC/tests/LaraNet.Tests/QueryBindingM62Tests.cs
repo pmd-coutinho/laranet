@@ -478,19 +478,19 @@ public sealed class QueryBindingM62Tests(ITestOutputHelper output)
 
         Assert.Empty(diagnostics);
         Assert.Contains("""string? p0m0 = default;""", source);
-        Assert.Contains("""if (global::LaraNet.Core.Http.QueryBinding.TryGet(request, "term", "The term field may only be given once.", ref p0Errors, out var p0v0))""", source);
+        Assert.Contains("""if (global::LaraNet.Core.Localization.LocalizedValidation.TryGetQuery(request, "term", "The term field may only be given once.", ref p0Errors, out var p0v0))""", source);
         Assert.Contains("""int p0m1 = 20;""", source);
         Assert.Contains("""if (global::LaraNet.Core.Http.QueryBinding.TryParseInt32(p0v1, out var p0t1)) p0m1 = p0t1;""", source);
         Assert.Contains("""else global::LaraNet.Core.Http.QueryBinding.AddError(ref p0Errors, "per_page", "Bad size.");""", source);
         Assert.Contains("""if (string.Equals(p0v2, "Open", global::System.StringComparison.OrdinalIgnoreCase)) p0m2 = global::Status.Open;""", source);
-        Assert.Contains("""else global::LaraNet.Core.Http.QueryBinding.AddError(ref p0Errors, "status", "The status field must be one of: open, closed.");""", source);
+        Assert.Contains("""else global::LaraNet.Core.Http.QueryBinding.AddError(ref p0Errors, "status", global::LaraNet.Core.Localization.LocalizedValidation.Message(request, "The status field must be one of: open, closed.", "enum", "validation.binding.enum", "status", "values", "open, closed"));""", source);
         // Constructor arguments, then init properties; settable properties are assigned after, only when present.
         Assert.Contains("""var p0 = new global::SearchQuery(p0m0!, p0m1) { Status = p0m2 };""", source);
         Assert.Contains("""p0.@class = p0v3;""", source);
         Assert.Contains("""if (global::LaraNet.Core.Http.QueryBinding.TryParseBoolean(p0v4, out var p0t4)) p0.Archived = p0t4;""", source);
         Assert.DoesNotContain("Ignored", source);
         // SearchQuery has a required string, so Validate() and the required check share one response.
-        Assert.Contains("""var p0Missing = global::LaraNet.Core.Http.QueryBinding.ValidateAndMerge(p0, p0Errors);""", source);
+        Assert.Contains("""var p0Missing = global::LaraNet.Core.Localization.LocalizedValidation.ValidateAndMerge(p0, request, p0Errors);""", source);
         // Without IFormRequest the binding errors alone decide. One action with two routes has one dispatcher (no LN008).
         Assert.Contains("""if (p0Errors is not null) return new ValueTask<Response>(global::LaraNet.Core.Http.QueryBinding.Failed(p0Errors));""", source);
         Assert.Contains("""var p0 = new global::ListQuery(p0m0, p0m1);""", source);
@@ -666,7 +666,7 @@ public sealed class QueryBindingM62Tests(ITestOutputHelper output)
         Assert.Empty(diagnostics);
         Assert.Contains("global::IssueSort p0m2 = (global::IssueSort)(0);", source);
         Assert.Contains("global::System.DateOnly? p0m3 = default;", source);
-        Assert.Contains("""QueryBinding.TryGet(request, "created_after", """, source);
+        Assert.Contains("""LocalizedValidation.TryGetQuery(request, "created_after", """, source);
     }
 
     [Fact]

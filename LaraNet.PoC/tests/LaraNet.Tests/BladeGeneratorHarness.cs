@@ -50,8 +50,15 @@ internal static class BladeGeneratorHarness
             && !(withTestTypes && assembly == typeof(BladeGeneratorHarness).Assembly)
             && assembly.GetReferencedAssemblies().Any(static r => r.Name == "LaraNet.Core");
 
+    /// <summary>The lang folder of the in-memory project (M14).</summary>
+    public const string LangRoot = "/app/lang/";
+
+    /// <summary>Templates by view name; a name ending in <c>.json</c> is a translation file under <see cref="LangRoot"/>
+    /// (<c>en/messages.json</c>, <c>pt.json</c>).</summary>
     public static ImmutableArray<AdditionalText> Templates(params (string Name, string Text)[] templates)
-        => [.. templates.Select(static t => (AdditionalText)new InMemoryText(Root + t.Name.Replace('.', '/') + ".blade.html", t.Text))];
+        => [.. templates.Select(static t => (AdditionalText)(t.Name.EndsWith(".json", StringComparison.Ordinal)
+            ? new InMemoryText(LangRoot + t.Name, t.Text)
+            : new InMemoryText(Root + t.Name.Replace('.', '/') + ".blade.html", t.Text)))];
 
     public static GeneratorDriver Driver(ImmutableArray<AdditionalText> templates) => CSharpGeneratorDriver.Create(
         [new BladeViewGenerator().AsSourceGenerator()],

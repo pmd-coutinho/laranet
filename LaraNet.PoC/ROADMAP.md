@@ -56,7 +56,7 @@ The [M7 pilot decision](docs/decisions/2026-12-14-m7-pilot.md) compared raw Kest
 | M11 · Inertia v3 | Can LaraNet pass the full Inertia v3 protocol with Vue? | Planned, after M9 and M10 ([plan](#m11--full-inertia-v3-support)) |
 | M12 · Broadcasting and live props | Can LaraNet broadcast like Laravel (Reverb protocol, Echo clients) and push Inertia live props? | Planned, starts when M11 lands ([plan](#m12--broadcasting-and-inertia-live-props)) |
 | M13 · Caching | Can LaraNet match Laravel's cache API, stores, locks and rate limiting? | Implemented, benchmarks pending ([decision](docs/decisions/2026-12-15-m13-cache.md), [parity table](docs/cache/parity.md)) |
-| M14 · Localization | Can LaraNet match Laravel's translations, pluralization and locale formatting? | Planned ([plan](#m14--localization-with-laravel-parity)) |
+| M14 · Localization | Can LaraNet match Laravel's translations, pluralization and locale formatting? | Implemented except Inertia sharing (waits for M11), benchmarks pending ([decision](docs/decisions/2026-12-15-m14-localization.md), [parity table](docs/localization/parity.md)) |
 
 Update each status with a link to a [decision record](#decision-record) when the evidence is in. M3 is optional. M4 onward can use plain EF Core even if the data API experiment stops.
 
@@ -388,24 +388,24 @@ Build a cache that behaves like [Laravel's](https://laravel.com/docs/12.x/cache)
 
 Translate apps the way [Laravel](https://laravel.com/docs/12.x/localization) does. Use the same file layout, keys, placeholder rules and pluralization. Use JSON files where Laravel uses PHP arrays.
 
-- [ ] **Files and lookup.**
+- [x] **Files and lookup.**
   - Groups go in `lang/{locale}/{group}.json` for keys like `messages.welcome`, and string keys go in `lang/{locale}.json`.
   - Support package namespaces (`package::group.key`), a fallback locale, and a missing key that returns the key itself, with a hook for missing keys.
   - Load the files at startup or embed them, AOT-clean.
-- [ ] **API.**
+- [x] **API.**
   - `__()`, `trans()` and `trans_choice()`, with placeholders `:name`, `:Name` and `:NAME`.
   - Pluralization with `apple|apples` and `{0} none|[1,19] some|[20,*] many`, using Laravel's per-locale plural rules.
   - `App.SetLocale`, `CurrentLocale` and `IsLocale`.
   - A per-request locale taken from the session, the user or `Accept-Language`, through middleware.
-- [ ] **Blade.** Support `@lang`, `@choice`, `{{ __('...') }}` and `trans_choice` in views. The generator checks that each literal key exists in the fallback locale and that its placeholders match, as LN110 does for route names. A missing key fails the build. Other locales get a report of the keys they lack.
-- [ ] **Validation.**
+- [x] **Blade.** Support `@lang`, `@choice`, `{{ __('...') }}` and `trans_choice` in views. The generator checks that each literal key exists in the fallback locale and that its placeholders match, as LN110 does for route names. A missing key fails the build. Other locales get a report of the keys they lack.
+- [x] **Validation.**
   - `IFormRequest` messages come from `lang/{locale}/validation.json`, with `attributes` and `custom` sections, as in Laravel.
   - Ship Laravel's English validation messages, the equivalent of `lang:publish`.
-- [ ] **Formatting.**
+- [x] **Formatting.**
   - Laravel's `Number` helpers (`format`, `currency`, `percentage`, `fileSize`, `forHumans`, `spell` where .NET allows) use the current locale.
   - Dates get a `translatedFormat` and `diffForHumans` equivalent.
 - [ ] **Inertia.** Share the current locale and its translations with Vue pages, in the style of `laravel-vue-i18n`. This item waits for M11.
-- [ ] **Publishing app.** Translate every page and validation message into a second locale. A browser contract test switches locale and checks the pages, errors and formatted numbers and dates.
+- [x] **Publishing app.** Translate every page and validation message into a second locale. A browser contract test switches locale and checks the pages, errors and formatted numbers and dates.
 - [ ] **Benchmarks.** Compare a translated page with the same page untranslated, and LaraNet's lookup with ASP.NET Core `IStringLocalizer` over `.resx`.
 
 **Keep** when:

@@ -442,13 +442,13 @@ public sealed class FormNullabilityM62Tests
                         new string?[] { null, null, null, "ext_ref", null, null });
             """.ReplaceLineEndings(), source.ReplaceLineEndings());
         Assert.Contains("""
-                    if (FormRequest.Validate(p0, out var p0Errors) is { } p0Error) return p0Error;
+                    if (global::LaraNet.Core.Localization.LocalizedValidation.Validate(p0, request, out var p0Errors) is { } p0Error) return p0Error;
                     if (p0.Tenant is null || p0.Title is null || p0.Tags is null || p0.ExternalRef is null || p0.WrittenWhenSet is null || p0.@event is null)
                     {
                         var p0Missing = FormRequiredMembers.F0_FormsController_Mixed_form.CreateErrors(p0Errors);
-                        if (p0.Tenant is null) FormRequiredMembers.F0_FormsController_Mixed_form.Add(p0Missing, 0);
+                        if (p0.Tenant is null) global::LaraNet.Core.Localization.LocalizedValidation.AddRequired(FormRequiredMembers.F0_FormsController_Mixed_form, p0Missing, 0, request);
             """.ReplaceLineEndings(), source.ReplaceLineEndings());
-        Assert.Contains("if (p0.@event is null) FormRequiredMembers.F0_FormsController_Mixed_form.Add(p0Missing, 5);", source);
+        Assert.Contains("if (p0.@event is null) global::LaraNet.Core.Localization.LocalizedValidation.AddRequired(FormRequiredMembers.F0_FormsController_Mixed_form, p0Missing, 5, request);", source);
         Assert.Contains("return global::LaraNet.Core.Http.Response.ValidationFailed(p0Missing);", source);
         // Validate()'s own errors are sent as they are, without a copy, when no required entry is added.
         Assert.Contains("if (p0Errors is not null) return global::LaraNet.Core.Http.Response.ValidationFailed(p0Errors);", source);

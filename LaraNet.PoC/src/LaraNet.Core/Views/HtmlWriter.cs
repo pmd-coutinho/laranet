@@ -408,6 +408,28 @@ public sealed class HtmlWriter
         }
     }
 
+    /// <summary>The text HTML-encoded as <see cref="Write(string)"/> writes it.</summary>
+    internal static string Encode(string value)
+    {
+        var special = value.AsSpan().IndexOfAny(HtmlSpecialChars);
+        if (special < 0)
+            return value;
+        var builder = new System.Text.StringBuilder(value.Length + 16).Append(value, 0, special);
+        foreach (var c in value.AsSpan(special))
+        {
+            builder.Append(c switch
+            {
+                '&' => "&amp;",
+                '<' => "&lt;",
+                '>' => "&gt;",
+                '"' => "&quot;",
+                '\'' => "&#39;",
+                _ => null,
+            } ?? c.ToString());
+        }
+        return builder.ToString();
+    }
+
     private void WriteEntity(char c) => Target.WriteBytes(c switch
     {
         '&' => "&amp;"u8,

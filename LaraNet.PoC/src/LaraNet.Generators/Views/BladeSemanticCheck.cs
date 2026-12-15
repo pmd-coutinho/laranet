@@ -23,7 +23,10 @@ internal static class BladeSemanticCheck
 {
     private const string TemplateTypeName = "LaraNet.Core.Views.Template";
 
-    public static EquatableArray<TemplateDiagnostic> Run(ImmutableArray<GeneratedTemplate> templates, Compilation compilation, CancellationToken cancellationToken)
+    public static EquatableArray<TemplateDiagnostic> Run(ImmutableArray<GeneratedTemplate> templates, Compilation compilation, CancellationToken cancellationToken) =>
+        Run(templates, compilation, null, cancellationToken);
+
+    public static EquatableArray<TemplateDiagnostic> Run(ImmutableArray<GeneratedTemplate> templates, Compilation compilation, TranslationSet? translations, CancellationToken cancellationToken)
     {
         if (templates.IsEmpty || compilation is not CSharpCompilation csharp || csharp.GetTypeByMetadataName(TemplateTypeName) is null)
             return EquatableArray<TemplateDiagnostic>.Empty;
@@ -96,6 +99,8 @@ internal static class BladeSemanticCheck
             }
             if (routeNames is not null)
                 CheckRoutes(template, tree, model, routeNames, findings, cancellationToken);
+            if (translations is not null)
+                CheckTranslations(template, tree, model, translations, findings, cancellationToken);
         }
         return findings.ToEquatableArray();
     }
@@ -241,6 +246,139 @@ internal static class BladeSemanticCheck
                 $"No route is named '{name}'. Name it with .Name(\"{name}\") where the route is mapped. Named routes: {known}{(names.Count > 12 ? ", ..." : string.Empty)}"));
         }
     }
+
+    /// <summary>
+    /// M14: the literal key of <c>__("key", ...)</c>, <c>trans(...)</c> and <c>trans_choice("key", n, ...)</c> (and so
+    /// of <c>@lang</c> and <c>@choice</c>) must have a line in the fallback locale (LN111). When every replacement is a
+    /// tuple literal with a literal name, the names must match the line's <c>:placeholders</c> (LN112); <c>count</c>
+    /// is supplied by <c>trans_choice</c>. Another locale's missing line, or a line whose placeholders differ, is a
+    /// warning (LN113): the fallback line is shown there. Namespaced keys (<c>package::group.line</c>) are not checked.
+    /// </summary>
+    private static void CheckTranslations(GeneratedTemplate template, SyntaxTree tree, SemanticModel model, TranslationSet translations, List<TemplateDiagnostic> findings, CancellationToken cancellationToken)
+    {
+        SourceText? text = null;
+        foreach (var invocation in tree.GetRoot(cancellationToken).DescendantNodes().OfType<InvocationExpressionSyntax>())
+        {
+            if (invocation.Expression is not IdentifierNameSyntax { Identifier.ValueText: "__" or "__html" or "trans" or "trans_choice" } name)
+                continue;
+            var arguments = invocation.ArgumentList.Arguments;
+            // The key is the first argument, or the one named key: (__(key: "messages.welcome")).
+            var keyArgument = arguments.FirstOrDefault(static a => a.NameColon?.Name.Identifier.ValueText == "key")
+                ?? (arguments.Count > 0 && arguments[0].NameColon is null ? arguments[0] : null);
+            if (keyArgument?.Expression is not LiteralExpressionSyntax literal || !literal.IsKind(SyntaxKind.StringLiteralExpression))
+                continue;
+            if (model.GetSymbolInfo(invocation, cancellationToken).Symbol is not IMethodSymbol helper ||
+                helper.ContainingType.ToDisplayString() != TemplateTypeName)
+                continue;
+            var key = literal.Token.ValueText;
+            if (key.IndexOf("::", StringComparison.Ordinal) >= 0)
+                continue;
+            var mapped = tree.GetMappedLineSpan(literal.Span, cancellationToken);
+            if (!mapped.HasMappedPath || !string.Equals(mapped.Path, template.Path, StringComparison.Ordinal))
+                continue;
+            text ??= SourceText.From(template.Text);
+            var span = ToTextSpan(text, mapped.Span);
+            void Report(ViewDiagnosticKind kind, string message) =>
+                findings.Add(new TemplateDiagnostic(kind, template.Path, span.Start, span.Length, mapped.Span, message));
+
+            var fallback = translations.Fallback;
+            if (!translations.TryGet(fallback, key, out var line))
+            {
+                Report(ViewDiagnosticKind.UnknownTranslation, key.IndexOf(' ') >= 0 || key.IndexOf('.') < 0
+                    ? $"The translation key '{key}' has no line in the fallback locale '{fallback}'. Add it to lang/{fallback}.json"
+                    : $"The translation key '{key}' has no line in the fallback locale '{fallback}'. Add it to lang/{fallback}/{key.Substring(0, key.IndexOf('.'))}.json, or to lang/{fallback}.json");
+                continue;
+            }
+            if (line is null)
+                continue; // a group of lines: __() gives the key back; the run time GetGroup reads it
+
+            var choice = name.Identifier.ValueText == "trans_choice";
+            var tags = new List<string>();
+            var supplied = keyArgument.NameColon is null ? SuppliedNames(arguments, choice ? 2 : 1, tags) : null;
+            if (supplied is not null)
+            {
+                // Laravel's closure replacement rewrites <name>...</name> tags, not :name placeholders.
+                foreach (var tag in tags)
+                {
+                    if (line.IndexOf("<" + tag + ">", StringComparison.Ordinal) < 0 || line.IndexOf("</" + tag + ">", StringComparison.Ordinal) < 0)
+                        Report(ViewDiagnosticKind.TranslationPlaceholders,
+                            $"The tag replacement '{tag}' has no <{tag}>...</{tag}> in the '{fallback}' line of '{key}': \"{line}\"");
+                }
+                // Laravel replaces only the names it is given, so with no replacement a colon in the line (":D",
+                // ":hover") is text, not a placeholder that must be filled.
+                var checkUnfilled = supplied.Count > 0;
+                if (choice)
+                    supplied.Add("count");
+                foreach (var placeholder in checkUnfilled ? Placeholders.In(line) : [])
+                {
+                    if (!supplied.Any(n => Placeholders.Fills(n, placeholder)))
+                        Report(ViewDiagnosticKind.TranslationPlaceholders,
+                            $"The '{fallback}' line of '{key}' has the placeholder :{placeholder}, which no replacement fills. Pass (\"{FirstLower(placeholder)}\", value): \"{line}\"");
+                }
+                var placeholders = Placeholders.In(line);
+                foreach (var supply in supplied)
+                {
+                    if (choice && supply == "count")
+                        continue;
+                    if (!placeholders.Any(p => Placeholders.Fills(supply, p)))
+                        Report(ViewDiagnosticKind.TranslationPlaceholders,
+                            $"The replacement '{supply}' is not a placeholder of the '{fallback}' line of '{key}': \"{line}\"");
+                }
+            }
+
+            var expected = Placeholders.Normalized(line);
+            foreach (var locale in translations.OtherLocales)
+            {
+                if (!translations.TryGet(locale, key, out var other))
+                {
+                    Report(ViewDiagnosticKind.TranslationMissingInLocale,
+                        $"The translation key '{key}' has no line in the locale '{locale}'; the '{fallback}' line is shown there");
+                    continue;
+                }
+                if (other is not null && Placeholders.Normalized(other) != expected)
+                    Report(ViewDiagnosticKind.TranslationMissingInLocale,
+                        $"The '{locale}' line of '{key}' has the placeholders ({Describe(other)}), but the '{fallback}' line has ({Describe(line)})");
+            }
+        }
+    }
+
+    /// <summary>
+    /// The literal names of the replacement tuples from <paramref name="first"/> on, or null when any is not a literal.
+    /// A tuple whose value is a lambda or an anonymous method (written bare or cast, <c>(Func&lt;string, string&gt;)(s =&gt; ...)</c>)
+    /// is a tag replacement and goes to <paramref name="tags"/> instead.
+    /// </summary>
+    private static List<string>? SuppliedNames(SeparatedSyntaxList<ArgumentSyntax> arguments, int first, List<string> tags)
+    {
+        var names = new List<string>();
+        for (var i = first; i < arguments.Count; i++)
+        {
+            if (arguments[i].NameColon is not null || arguments[i].Expression is not TupleExpressionSyntax { Arguments.Count: 2 } tuple ||
+                tuple.Arguments[0].Expression is not LiteralExpressionSyntax nameLiteral || !nameLiteral.IsKind(SyntaxKind.StringLiteralExpression))
+                return null;
+            if (IsFunction(tuple.Arguments[1].Expression))
+                tags.Add(nameLiteral.Token.ValueText);
+            else
+                names.Add(nameLiteral.Token.ValueText);
+        }
+        return names;
+    }
+
+    private static bool IsFunction(ExpressionSyntax value) => value switch
+    {
+        ParenthesizedExpressionSyntax parenthesized => IsFunction(parenthesized.Expression),
+        CastExpressionSyntax cast => IsFunction(cast.Expression),
+        AnonymousFunctionExpressionSyntax => true,
+        _ => false,
+    };
+
+    private static string Describe(string line)
+    {
+        var names = Placeholders.In(line);
+        return names.Count == 0 ? "none" : string.Join(", ", names.Select(static n => ":" + n));
+    }
+
+    private static string FirstLower(string name) =>
+        name.ToUpperInvariant() == name ? name.ToLowerInvariant() : char.ToLowerInvariant(name[0]) + name.Substring(1);
 
     private static bool ReceiverIsPartial(SemanticModel model, SyntaxTree tree, TextSpan span, CancellationToken cancellationToken)
     {

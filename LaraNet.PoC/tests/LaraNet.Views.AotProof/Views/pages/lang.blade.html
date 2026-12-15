@@ -1,0 +1,4 @@
+@model(string)
+<p>@lang('messages.hello', ("name", Model))</p><p>@choice('messages.items', 3)</p><p>{{ __("validation.required", ("attribute", "email")) }}</p>
+<p>{{ __html("messages.intro", ("name", Model + "<x>")) }}</p><p>{{ lang.Number.Format(1234.5) }}|{{ lang.Number.Percentage(2.5) }}|{{ lang.HtmlLang }}</p>
+<p>{{ lang.Number.Currency(-1234.5, "CHF") }}|{{ lang.Number.Currency(12.5, "BRL") }}|{{ lang.Number.Percentage(-0.001) }}|{{ lang.Date(new System.DateTimeOffset(2026, 12, 15, 10, 0, 0, System.TimeSpan.Zero)).TranslatedFormat("l, j F Y") }}|{{ lang.Date(new System.DateTimeOffset(2026, 12, 15, 10, 0, 0, System.TimeSpan.Zero)).Format("MMMM yyyy") }}</p>

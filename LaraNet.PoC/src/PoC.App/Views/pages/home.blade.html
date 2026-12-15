@@ -1,6 +1,7 @@
 @extends('layouts.app')
-@section('title', "LaraNet Publishing")
+@section('title', __("messages.app.name"))
 @section('content')
-<p>A small publishing app on LaraNet. Sign in as any seeded author (for example <code>ada@laranet.dev</code>) with the sample password.</p>
-<p><a href="{{ route("uploads.create") }}">Upload a file</a></p>
+{{-- The example address is markup: the line is trusted text from lang/, and the only replacement is a literal. --}}
+<p>{!! __("messages.home.intro", ("email", "<code>ada@laranet.dev</code>")) !!}</p>
+<p><a href="{{ route("uploads.create") }}">@lang('messages.home.upload')</a></p>
 @endsection

@@ -1,0 +1,78 @@
+{
+  "app": {
+    "name": "LaraNet Publishing"
+  },
+  "nav": {
+    "home": "Home",
+    "posts": "Posts",
+    "new_draft": "New draft",
+    "sign_in": "Sign in",
+    "sign_out": "Sign out",
+    "language": "Language",
+    "switch": "Switch"
+  },
+  "locales": {
+    "en": "English",
+    "pt": "Português"
+  },
+  "home": {
+    "intro": "A small publishing app on LaraNet. Sign in as any seeded author (for example :email) with the sample password.",
+    "upload": "Upload a file"
+  },
+  "fields": {
+    "email": "Email",
+    "password": "Password",
+    "slug": "Slug",
+    "title": "Title",
+    "body": "Body",
+    "note": "Note",
+    "file": "File"
+  },
+  "auth": {
+    "title": "Sign in",
+    "submit": "Sign in"
+  },
+  "posts": {
+    "title": "Posts",
+    "published": "Published",
+    "by": ":title by :author",
+    "count": "{0} No published posts yet.|{1} One published post.|[2,*] :count published posts.",
+    "your_drafts": "Your drafts",
+    "no_drafts": "No drafts yet.",
+    "create": {
+      "title": "New draft",
+      "submit": "Create draft"
+    },
+    "edit": {
+      "title": "Edit draft",
+      "submit": "Save draft",
+      "publish": "Publish"
+    }
+  },
+  "uploads": {
+    "create": {
+      "title": "Upload",
+      "submit": "Upload"
+    },
+    "show": {
+      "title": "Uploaded",
+      "name": "Name",
+      "size": "Size",
+      "size_human": "Size (readable)",
+      "sha256": "SHA-256",
+      "note": "Note",
+      "received": "Received"
+    }
+  },
+  "status": {
+    "draft_created": "Draft created.",
+    "draft_saved": "Draft saved.",
+    "published": "Published \":title\".",
+    "welcome_back": "Welcome back, :name.",
+    "signed_out": "You have been signed out.",
+    "locale_changed": "The language is now English."
+  },
+  "errors": {
+    "home": "Home"
+  }
+}

@@ -14,4 +14,23 @@
     <!-- dotnet watch: a template edit rebuilds and restarts the app. -->
     <Watch Include="$(LaraNetViewsRoot)**/*.blade.html" />
   </ItemGroup>
+
+  <!--
+    Localization (M14). Every lang/**/*.json file is embedded (TranslatorOptions.AddAssembly loads it, with no file
+    access at run time) and passed to the source generator, which checks the keys templates use against the
+    LaraNetFallbackLocale lines (LN111-LN114). Set LaraNetLangRoot to use another folder, or EnableLaraNetLang=false
+    to opt out.
+  -->
+  <PropertyGroup>
+    <LaraNetLangRoot Condition="'$(LaraNetLangRoot)' == ''">$(MSBuildProjectDirectory)/lang/</LaraNetLangRoot>
+    <LaraNetFallbackLocale Condition="'$(LaraNetFallbackLocale)' == ''">en</LaraNetFallbackLocale>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(EnableLaraNetLang)' != 'false'">
+    <CompilerVisibleProperty Include="LaraNetLangRoot" />
+    <CompilerVisibleProperty Include="LaraNetFallbackLocale" />
+    <AdditionalFiles Include="$(LaraNetLangRoot)**/*.json" />
+    <EmbeddedResource Include="$(LaraNetLangRoot)**/*.json" LogicalName="laranet/lang/%(RecursiveDir)%(Filename)%(Extension)" WithCulture="false" />
+    <Watch Include="$(LaraNetLangRoot)**/*.json" />
+  </ItemGroup>
 </Project>

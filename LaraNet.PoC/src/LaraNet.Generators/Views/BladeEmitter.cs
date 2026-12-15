@@ -224,6 +224,34 @@ internal sealed class BladeEmitter
         return CheckCode(expression, code.Start, 0);
     }
 
+    /// <summary>
+    /// M14: <c>@lang(args)</c> and <c>@choice(args)</c> write <c>__(args)</c> and <c>trans_choice(args)</c> encoded, as
+    /// <c>{{ }}</c> does. Laravel echoes them raw; the dialect keeps <c>{!! !!}</c> the only raw output.
+    /// </summary>
+    private void EmitTranslationEcho(CodeBuilder code, EchoNode echo, string helper)
+    {
+        var directive = helper == "__" ? "lang" : "choice";
+        if (string.IsNullOrWhiteSpace(echo.Expression.Text))
+            return; // the parser has reported that the directive needs arguments
+        if (!CheckArguments(echo.Expression, directive, out var list))
+            return;
+        if (list.Arguments.Count < (helper == "__" ? 1 : 2))
+        {
+            Report(ViewDiagnosticKind.Syntax, echo.Start, echo.End - echo.Start, helper == "__"
+                ? "@lang needs a key: @lang('messages.welcome') or @lang('messages.welcome', (\"name\", Model.Name))"
+                : "@choice needs a key and a count: @choice('messages.apples', Model.Count)");
+            return;
+        }
+        if (echo.Context == HtmlContext.UnquotedAttribute || echo.Context == HtmlContext.Tag)
+        {
+            Report(ViewDiagnosticKind.UnsafeContext, echo.Start, echo.End - echo.Start,
+                $"@{directive} writes text, which is only safe in text or a quoted attribute value. Quote the value: name=\"@{directive}(...)\"");
+            return;
+        }
+        var write = echo.Context.IsQuotedAttribute() ? "__w.WriteAttributeValue(" : "__w.Write(";
+        code.Mapped(echo.Expression, write + helper + "(", "));");
+    }
+
     /// <summary>Checks a directive's argument list, such as the arguments of @json or @class.</summary>
     private bool CheckArguments(Code code, string directive, out ArgumentListSyntax list)
     {
@@ -266,11 +294,15 @@ internal sealed class BladeEmitter
         {
             // old('e'): a one-character literal parses, then fails to convert to string far from the cause.
             if (token.IsKind(SyntaxKind.CharacterLiteralToken) && token.Parent?.Parent is ArgumentSyntax { Parent.Parent: InvocationExpressionSyntax call }
-                && call.Expression is IdentifierNameSyntax { Identifier.ValueText: "old" or "route" or "session" })
+                && call.Expression is IdentifierNameSyntax { Identifier.ValueText: "old" or "route" or "session" or "__" or "__html" or "trans" or "trans_choice" })
             {
                 Report(ViewDiagnosticKind.Syntax, start + token.SpanStart - shift, token.Span.Length, $"{token.Text} is a character: {DoubleQuotes}");
                 ok = false;
             }
+            // M14: Laravel's __("key") helper and its HTML form __html("key") are the names starting with "__" that
+            // template code may call.
+            if (token.IsKind(SyntaxKind.IdentifierToken) && token.ValueText is "__" or "__html" && token.Parent is IdentifierNameSyntax { Parent: InvocationExpressionSyntax invocation } helperName && invocation.Expression == helperName)
+                continue;
             if (token.IsKind(SyntaxKind.IdentifierToken) && token.ValueText.StartsWith("__", StringComparison.Ordinal))
             {
                 Report(ViewDiagnosticKind.Syntax, start + token.SpanStart - shift, token.Span.Length,
@@ -291,7 +323,7 @@ internal sealed class BladeEmitter
         if (ReadsRequest() is not { } reader)
             return;
         var through = reader == Signature.ViewName ? string.Empty : $" through '{reader}'";
-        var message = $"The view '{Signature.ViewName}' reads the request{through} (@csrf, @error, @auth, @can, @vite, old(), route(), session() or user()). " +
+        var message = $"The view '{Signature.ViewName}' reads the request{through} (@csrf, @error, @auth, @can, @vite, old(), route(), session(), user(), or the request's locale through @lang, @choice, __(), __html(), trans(), trans_choice() or lang). " +
             "Render it with Render(request, ...) from a web route; ViewRenderer.RenderToString(new " + Signature.ClassName + "(...)) renders it without one.";
         code.Line($"[global::System.Obsolete({Literal(message)}, true)]");
     }
@@ -423,7 +455,7 @@ internal sealed class BladeEmitter
         if (stub || body is null)
         {
             code.Indent++;
-            code.Line($"throw new global::System.InvalidOperationException(\"The template '{Signature.ViewName}' has build errors (LaraNet diagnostics LN100-LN109).\");");
+            code.Line($"throw new global::System.InvalidOperationException(\"The template '{Signature.ViewName}' has build errors (LaraNet diagnostics LN100-LN114).\");");
             code.Indent--;
         }
         else
@@ -531,6 +563,11 @@ internal sealed class BladeEmitter
                 if (extending)
                 {
                     OutsideSection(echo.Start, echo.End - echo.Start);
+                    return;
+                }
+                if (echo.Helper is { } helper)
+                {
+                    EmitTranslationEcho(code, echo, helper);
                     return;
                 }
                 CheckExpression(echo.Expression, echo.Raw ? "{!! !!}" : "{{ }}");

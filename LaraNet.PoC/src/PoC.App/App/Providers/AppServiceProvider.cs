@@ -1,5 +1,6 @@
 using LaraNet.Core.Auth;
 using LaraNet.Core.Cache;
+using LaraNet.Core.Localization;
 using LaraNet.Core.Web;
 using LaraNet.Data;
 using LaraNet.Generated;
@@ -106,6 +107,13 @@ public sealed class AppServiceProvider : LaraNet.Core.DependencyInjection.Servic
         // M10: the pages and error pages are Blade-style views; @can runs the policies for the session author.
         services.AddViewUser<AuthenticatedAuthor>();
         services.Replace(ServiceDescriptor.Singleton<IHtmlErrorPages, PoC.App.App.Http.Views.ViewErrorPages>());
+        // M14: the lang/ files are embedded at build time; the pages and validation messages are in English and Portuguese.
+        services.AddTranslator(options =>
+        {
+            options.AddAssembly(typeof(AppServiceProvider).Assembly);
+            foreach (var locale in PoC.App.App.Http.Requests.LocaleRequest.Supported)
+                options.SupportedLocales.Add(locale);
+        });
         if (_sessionStore == "database")
             services.AddPostgresSessions(static sp => sp.GetRequiredService<Npgsql.NpgsqlDataSource>());
 

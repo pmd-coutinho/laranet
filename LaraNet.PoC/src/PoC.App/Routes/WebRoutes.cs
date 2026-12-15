@@ -1,3 +1,4 @@
+using LaraNet.Core.Localization;
 using LaraNet.Core.Routing;
 using LaraNet.Core.Web;
 using LaraNet.Generated;
@@ -14,7 +15,8 @@ public sealed class WebRoutes : IRouteDefinition
 
     public static void Define(IRouter router, bool withDatabase)
     {
-        router.Web().Group(web =>
+        // M14: SetLocale runs after the web group's session and user, so it can read both.
+        router.Web().Middleware<SetLocale>().Group(web =>
         {
             web.Get("/", GeneratedDispatchers.HomeController_Index).Name("home");
             web.Get("/login", GeneratedDispatchers.SessionController_Create).Name("login");
@@ -22,6 +24,7 @@ public sealed class WebRoutes : IRouteDefinition
             web.Post("/logout", GeneratedDispatchers.SessionController_Destroy).Name("logout");
             web.Get("/uploads", GeneratedDispatchers.HomeController_CreateUpload).Name("uploads.create");
             web.Post("/uploads", GeneratedDispatchers.HomeController_StoreUpload).Name("uploads.store");
+            web.Post("/locale", GeneratedDispatchers.LocaleController_Update).Name("locale.update");
 
             if (!withDatabase)
                 return;

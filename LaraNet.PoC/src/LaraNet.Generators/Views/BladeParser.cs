@@ -62,6 +62,7 @@ internal static class BladeParser
         public bool SelfClosing;
         public HtmlContext Context;
         public string? RawElement;
+        public string? Helper;
     }
 
     // ---------------------------------------------------------------------------------------------- lexer
@@ -490,11 +491,57 @@ internal static class BladeParser
                         Error(BladeErrorKind.Syntax, $"'@{name}' needs arguments", i, end - i);
                 }
             }
+            if (name is "lang" or "choice")
+            {
+                // M14: @lang('key', ...) is {{ __("key", ...) }} and @choice('key', n, ...) is {{ trans_choice("key", n, ...) }}:
+                // an encoded echo of the helper call, with Blade's single-quoted key accepted.
+                var helperArguments = arguments is { } a ? DoubleQuoteFirstArgument(a) : new Code(string.Empty, end);
+                _tokens.Add(new Token { Kind = TokenKind.Echo, Start = i, End = end, Expression = helperArguments, Context = _html.Context, Helper = name == "lang" ? "__" : "trans_choice" });
+                _html.AfterOutput();
+                return end;
+            }
             _tokens.Add(new Token { Kind = TokenKind.Directive, Start = i, End = end, Name = name, NameStart = i + 1, Arguments = arguments, Context = _html.Context, RawElement = _html.RawTextElement });
             if (name is "json" or "yield" or "include" or "stack" or "parent")
                 _html.AfterOutput();
             TrackBlocks(name, arguments, i, end);
             return SwallowNewline(end);
+        }
+
+        /// <summary>
+        /// Blade writes <c>@lang('messages.welcome')</c>; in C# that is a character literal. A first argument in single
+        /// quotes is read as PHP reads it (<c>\'</c> is a quote, <c>\\</c> a backslash, any other backslash is
+        /// itself) and written as the same string in double quotes. Without a double quote or backslash inside, the
+        /// length is unchanged, so every position still maps to the template; with one, each escape added moves the
+        /// columns after the key by one character.
+        /// </summary>
+        private static Code DoubleQuoteFirstArgument(Code arguments)
+        {
+            var text = arguments.Text;
+            var start = 0;
+            while (start < text.Length && char.IsWhiteSpace(text[start]))
+                start++;
+            if (start >= text.Length || text[start] != '\'')
+                return arguments;
+            var literal = new StringBuilder("\"");
+            var close = -1;
+            for (var k = start + 1; k < text.Length; k++)
+            {
+                var c = text[k];
+                if (c == '\\' && k + 1 < text.Length && text[k + 1] is '\'' or '\\')
+                {
+                    c = text[++k];
+                }
+                else if (c == '\'')
+                {
+                    close = k;
+                    break;
+                }
+                literal.Append(c switch { '"' => "\\\"", '\\' => "\\\\", _ => c.ToString() });
+            }
+            if (close < 0)
+                return arguments;
+            literal.Append('"');
+            return new Code(text.Substring(0, start) + literal + text.Substring(close + 1), arguments.Start);
         }
 
         /// <summary>Returns the index after the closing ')' (or -1 when unclosed); <paramref name="open"/> is -1 when there are no arguments.</summary>
@@ -1064,7 +1111,7 @@ internal static class BladeParser
                     case TokenKind.Echo:
                     case TokenKind.RawEcho:
                         _index++;
-                        nodes.Add(new EchoNode(token.Expression, token.Kind == TokenKind.RawEcho, token.Start, token.End) { Context = token.Context });
+                        nodes.Add(new EchoNode(token.Expression, token.Kind == TokenKind.RawEcho, token.Start, token.End) { Context = token.Context, Helper = token.Helper });
                         break;
                     case TokenKind.ComponentClose:
                     case TokenKind.SlotClose:

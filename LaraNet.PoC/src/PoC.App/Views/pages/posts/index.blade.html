@@ -1,21 +1,22 @@
 @model(PostListPage)
 @use(PoC.App.App.Http.Views)
 @extends('layouts.app')
-@section('title', "Posts")
+@section('title', __("messages.posts.title"))
 @section('content')
-<h2>Published</h2>
+<h2>@lang('messages.posts.published')</h2>
+<p class="published-count">@choice('messages.posts.count', Model.Published.Count)</p>
 <ul class="published">
 @foreach (var post in Model.Published)
-<li>{{ post.Title }} by {{ post.Author }}</li>
+<li>@lang('messages.posts.by', ("title", post.Title), ("author", post.Author))</li>
 @endforeach
 </ul>
 @isset(Model.Drafts)
-<h2>Your drafts</h2>
+<h2>@lang('messages.posts.your_drafts')</h2>
 <ul class="drafts">
 @forelse (var draft in Model.Drafts!)
 <li><a href="{{ route("posts.edit", ("post", draft.Slug)) }}">{{ draft.Title }}</a></li>
 @empty
-<li class="none">No drafts yet.</li>
+<li class="none">@lang('messages.posts.no_drafts')</li>
 @endforelse
 </ul>
 @endisset
