@@ -36,6 +36,17 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# npm ci deletes node_modules' contents before installing. When node_modules is a symlink (a scratch copy of the
+# tree linked to another checkout's modules), that empties the other checkout's folder (seen in the M12 review's
+# Verification 1). So a symlinked node_modules is used as it is and never reinstalled: refresh it in its own tree.
+may_npm_ci() { # dir
+  if [ -L "$1/node_modules" ]; then
+    echo "   $1/node_modules is a symlink: not running npm ci (it would empty the linked folder); using it as it is"
+    return 1
+  fi
+  return 0
+}
+
 wait_for() { # url, seconds
   for _ in $(seq 1 "$2"); do
     if curl -fsS -o /dev/null "$1" 2>/dev/null; then return 0; fi
@@ -46,15 +57,20 @@ wait_for() { # url, seconds
 }
 
 echo "== frontend: npm ci, vite build (client and SSR)"
-(cd "$app" && "${node22[@]}" npm ci --no-audit --no-fund && "${node22[@]}" npm run build)
+if may_npm_ci "$app"; then
+  (cd "$app" && "${node22[@]}" npm ci --no-audit --no-fund)
+fi
+(cd "$app" && "${node22[@]}" npm run build)
 
 echo "== app: Release build (copies public/build to the output)"
 taskset -c 0-7,10-31 dotnet build "$app/PoC.App.csproj" -c Release -v quiet -nologo
 dll="$app/bin/Release/net10.0/PoC.App.dll"
 
 echo "== suite: npm ci in the Playwright image"
-docker run --rm --name laranet-m11-playwright --user "$(id -u):$(id -g)" -e HOME=/tmp \
-  -v "$suite:/work" -w /work "$image" npm ci --no-audit --no-fund
+if may_npm_ci "$suite"; then
+  docker run --rm --name laranet-m11-playwright --user "$(id -u):$(id -g)" -e HOME=/tmp \
+    -v "$suite:/work" -w /work "$image" npm ci --no-audit --no-fund
+fi
 
 status=0
 for mode in $modes; do
