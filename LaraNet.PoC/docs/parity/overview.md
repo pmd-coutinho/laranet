@@ -1,0 +1,619 @@
+# LaraNet ↔ Laravel parity report
+
+**Date:** 2026-12-15. **Code read:** `main` at `328c147` (M0–M11, M13, M14) and the uncommitted M12 diff on branch
+`pmd-coutinho/m12-broadcast`, which is under review. The M12 rows describe that diff before its review fixes. **Reference:** Laravel 12 docs, with Laravel 13 where it differs, and the
+`laravel/framework` source where the docs were not enough. **Method:** the code and tests were the evidence, with the docs read against them. No builds, tests or
+benchmarks were run. Paths are relative to `LaraNet.PoC/`. Test counts come from counting `[Fact]`/`[Theory]` attributes in the source, not from running the tests.
+
+**Reading time:** sections 1, 2, 4 and 5 take about ten minutes. Section 3 is the evidence for each area, for reference.
+
+**Levels:**
+- **Full:** a Laravel developer would not notice a gap.
+- **High:** the everyday API is there, and the gaps are edge features.
+- **Partial:** the core is there, but common features are missing.
+- **Minimal:** a seed or a hook exists, but most of the area is missing.
+- **None:** nothing exists at the framework level.
+
+**Effort:** **S** is days, **M** is one milestone, **L** is several milestones.
+
+---
+
+## 1. Summary table
+
+| # | Area | Level | Effort for the rest | Note |
+|---|---|---|---|---|
+| 1 | Routing | Partial | M | Has groups, named routes, model binding and build checks. Missing: resource routes, fallback, signed URLs, optional parameters, 405 |
+| 2 | Middleware | High | S | Mechanism is complete. Missing: aliases and string parameters, most built-in middleware |
+| 3 | Controllers | Partial | S–M | Has attribute routes and DI into actions. Missing: resource and single-action controllers |
+| 4 | Form requests & validation | **Minimal** | L | **0 of Laravel's 109 rules (110 in 13.x).** Validation is a hand-written `Validate()` |
+| 5 | Responses | Partial | S–M | Missing: download/stream/SSE responses and API Resources |
+| 6 | Authentication | **Minimal** | L | Has session login/logout and `[CurrentUser]`. Missing: guards, hashing, reset, verification, remember-me, Sanctum, Passport |
+| 7 | Authorization | Partial | S–M | Has resource policies with `[Can]` and `@can`. Missing: Gates, `before`, non-resource abilities |
+| 8a | Sessions, CSRF, cookies | High | S | Missing: Redis/file session stores (cache store covers part), non-string session values |
+| 8b | Encryption & hashing | Minimal | S | Cookie encryption uses Data Protection. Missing: `Crypt` API and `Hash` entirely |
+| 9 | Blade | High | S–M | Build-checked dialect; left-out list is documented and honest |
+| 10 | Vite | High | S | Has manifest, `@vite` and dev proxy. HMR socket is not proxied |
+| 11 | Inertia (v3) | **Full** | S | Differential test against Laravel passes; browser suite runs on Vue only |
+| 12 | Precognition | High | S | Runs the whole `Validate()`; Validate-Only filters the result afterwards |
+| 13 | Cache | **High→Full** | S | Parity table, Laravel tests ported. Missing: memcached/dynamodb/apc drivers and Artisan commands |
+| 14 | Rate limiting | High | S | `RateLimiter`, `Limit`, `throttle` with headers |
+| 15 | Localization | High | S | 649 cases conformance-checked against Laravel. Missing: non-English `spell`, locales beyond en/pt |
+| 16 | Broadcasting (M12, uncommitted) | High | S–M | Reverb protocol; official clients work. Queue is in memory |
+| 17 | Events & listeners | Minimal | M | Synchronous in-process dispatcher only |
+| 18 | Queues & jobs | **None** (framework) | L | The durable outbox is app code in `PoC.Data` |
+| 19 | Task scheduling | None | S–M | Cache locks needed for `withoutOverlapping` already exist |
+| 20 | Mail | None | M | Views render to string; there is no mailer |
+| 21 | Notifications | None | M | Only the broadcast notification event (M12) exists |
+| 22 | Database (Eloquent, builder, migrations, seeders, factories, pagination) | Partial (via EF Core) | M for DX; L+ and unwise for an Eloquent clone | Deliberate: EF Core is the ORM (M3) |
+| 23 | File storage | None | M | Streamed uploads and static files only |
+| 24 | Logging | Partial | S | `Microsoft.Extensions.Logging`, correlation IDs |
+| 25 | Error handling | Partial | S–M | Has JSON/HTML/Inertia error pages. Missing: exception handler registry |
+| 26 | Config & env | Minimal | S | Flat `AppConfig` with env override; no `.env` loading |
+| 27 | Container, providers, facades | Partial | S | MS DI, Register/Boot providers, registration by convention. No facades, by design |
+| 28 | Artisan & CLI | Minimal | M | `--routes` and a `dotnet new` template only |
+| 29 | HTTP client | None (framework) | S–M | .NET `HttpClient` + resilience covers most; missing fluent API and `Http::fake` |
+| 30 | Testing helpers | Minimal | M | In-memory `Kernel.HandleAsync` only. No fluent assertions, `actingAs` or fakes |
+| 31 | Collections, helpers, Str | Minimal | S–M | `Number` only. LINQ stands in for collections |
+| 32 | Octane-style hosting | **Full, and stronger** | — | Long-lived process by design, isolation tests, Native AOT |
+
+By level, over the 33 rows: Full 2, High 9 (Cache counted here), Partial 8, Minimal 8, None 6. Every High or Full row is a milestone from
+M9–M14. The None and Minimal rows are areas no milestone has started.
+
+---
+
+## 2. Verdict: how far from "a Laravel developer feels at home"?
+
+**The web front-end layer is close; the application back-end layer is far.**
+
+**What is already at home.** A Laravel developer will feel at home at the edges of a request:
+- routing with groups and names;
+- middleware;
+- sessions and CSRF;
+- Blade, Vite and Inertia with Precognition;
+- cache and rate limiting;
+- localization;
+- broadcasting with Echo, once M12 lands.
+
+Several of these meet or beat Laravel. Inertia passes a recorded differential against the real adapter. Cache and localization port
+Laravel's own tests and diff against Laravel's own output. Errors that Laravel finds at runtime fail the build: route
+parameters, view members, component and route names, translation keys and placeholders. Native AOT works.
+
+**What is missing.** The same developer will miss almost everything between "the request is valid" and "the
+response is sent":
+- there is no validation rule language, so every rule is hand-written C#;
+- there is no authentication kit, and no password hashing;
+- there are no queues, jobs, scheduler, mail, notifications or file storage;
+- there are no factories or seeders, and no paginator that renders links;
+- there are no fluent HTTP test assertions or fakes;
+- there is no Artisan, so no scaffolding or `migrate`.
+
+These are what make Laravel productive in its first hour (`make:model -mfs`, `$request->validate([...])`, Breeze, `dispatch()`,
+`Mail::to()`, `Storage::put()`, `$this->actingAs()->post()->assertRedirect()`).
+
+**How far.** **11 of the 33 rows** are at High or Full, and they are the ones M9–M14 targeted. The rest need roughly
+**6–8 more milestones of the M13/M14 kind**:
+- validation;
+- the auth kit;
+- queues and jobs, then mail and notifications on top;
+- testing;
+- the CLI, scaffolding and scheduling;
+- storage, and the database developer experience.
+
+Two of these are large: the validation rule engine and the queue. Neither is blocked by .NET. Both fit LaraNet's
+source-generator approach well, and could give build-time checking that Laravel cannot.
+
+---
+
+## 3. Area by area
+
+### 1. Routing — Partial (effort M)
+**Exists:**
+- A radix router (`src/LaraNet.Core/Routing/RadixRouter.cs`) for GET, POST, PUT, PATCH and DELETE, with `{id:int|long|guid}` constraints.
+- Attribute routes `[Get]`/`[Post]`… (`RouteAttribute.cs`), with dispatchers generated by `LaraNet.Generators/RouteDispatcherGenerator.cs`.
+- Groups with prefix and middleware (`IRouter.cs`, `RouteGroupBuilder`, `ScopedRouter`).
+- The `web`/`api` split (`Web/WebRoutes.cs`).
+- Named routes with `.Name()`, and `route()` (`Web/UrlGenerator.cs`), which is also checked at build time in Blade (LN110).
+- Route model binding through `IRouteModelBinder<TModel,TKey>`, with auto-404 and a nullable opt-out.
+- `--routes`, Laravel's `route:list` (`RouteListing.cs`).
+- Build-time errors for mismatched parameters (LN004/LN005).
+- Tests: `RadixRouterTests`, `RouteDiagnosticsM6Tests` (`RenamedTemplateParameterIsABuildError`…), `RouteListingM62Tests`, `BrowserM9Tests.MethodSpoofing_OnlyReachesWebRoutes`.
+
+**Gaps:**
+- No `Route::resource`/`apiResource`, `fallback`, `redirect`/`view` routes, `match`/`any`, optional parameters `{id?}`, regex `where`, domain routing, or group `name()`/`as` prefixes.
+- No signed or temporary signed URLs, and no `signed` middleware.
+- Route model binding needs one binder class per model. There is no implicit Eloquent-style binding by key or column (`{post:slug}`), no scoped bindings and no enum binding.
+- A wrong HTTP method returns 404, not 405 with `Allow`.
+
+**Different or stronger:**
+- Routes are checked at build time.
+- Binding is explicit and AOT-safe.
+- `.Name()` exists only on a group router, not on the top-level `IRouter`.
+
+**Effort:**
+- Resource routes, fallback, 405 and optional parameters are S each.
+- Signed URLs are S, using the Data Protection or HMAC already in M9/M12.
+- Column binding (`{post:slug}`) without reflection needs the generator plus EF metadata: M.
+
+### 2. Middleware — High (S)
+**Exists:**
+- `IMiddleware` with `next`.
+- Global middleware (`WithMiddleware`), group middleware, and `[Middleware<T>]` on a controller or action.
+- Factory middleware with arguments (`Throttle.Using("api")`), scoped or singleton.
+- An "after the response" hook in the rate limiter.
+- Tests: `MiddlewareAndKernelTests` (`KernelExecutesGlobalAndRouteMiddlewareInOrderWithPerRequestScope`).
+
+**Gaps:**
+- No string aliases with parameters (`'throttle:60,1'`, `'can:update,post'`).
+- No middleware priority, no `withoutMiddleware`, and no terminable middleware in general.
+- Most built-ins are missing: `auth`/`guest`/`verified`/`password.confirm`, `TrimStrings`, `ConvertEmptyStringsToNull`, CORS, `ValidatePostSize`, maintenance mode. `TrustProxies` is only a `WebOptions` setting.
+
+**Different:** middleware is typed instead of string-keyed, deliberately: the generator can check it.
+
+### 3. Controllers — Partial (S–M)
+**Exists:**
+- Plain classes with attribute routes.
+- Action parameters injected from route values, models, `[FromBody]`, `[FromQuery]`, `[CurrentUser]` and DI services.
+- Registration by convention (`RegisterControllers`).
+- The `laranet-api` template (`src/LaraNet.Templates`).
+- Tests: `DeveloperExperienceM61Tests`, `QueryBindingM62Tests`.
+
+**Gaps:**
+- No resource controller conventions (index, create, store, show, edit, update, destroy).
+- No single-action `__invoke` controllers, and no `make:controller`.
+- No `HasMiddleware` with `only`/`except`.
+- No generic `$request->input()`/`all()`/`only()` that merges query and body: `Request` exposes `Query`, `Header`, `Cookie`, `RouteParam` and `JsonAsync` (`Http/Request.cs`).
+
+**Stronger:** typed binding with a guaranteed non-null member (M6.2).
+
+### 4. Form requests & validation — Minimal (L)
+**Exists:**
+- `IFormRequest.Validate()` (`Http/FormRequest.cs`) returns a field→messages map, which is answered as a 422 `{errors}`. The same form binds from JSON and from HTML forms (M9).
+- The generated dispatcher adds type errors and missing-required errors to the same 422 (`FormRequiredMembers`; `FormNullabilityM62Tests`).
+- Laravel's English `validation.php` ships as JSON with **108 message lines** (`Localization/lang/en/validation.json`), resolved like `FormatsMessages`, with `custom` and `attributes` (`Localization/ValidationMessages.cs`).
+- Precognition reuses `Validate()`.
+
+**Rule coverage:**
+- Laravel 12 documents **109 built-in rules**, and 13.x documents **110** (adds `array_keys`; counted from the `rule-*` anchors in laravel/docs `validation.md`).
+- LaraNet implements **0 as a rule**. Every rule is hand-written C#: `PoC.Data/Contracts.cs` (`CreatePostRequest.Validate`) codes required, max:160 and a slug regex by hand, and `LoginRequest` codes `required` and `email`.
+- About 6 type checks come from binding (integer, numeric, boolean, GUID, date, enum "one of"). See `validation.binding.*` in the localization parity table.
+
+**Gaps:**
+- No rule language: neither `'required|max:255'` strings nor `Rule::` objects.
+- No `$request->validate()`, `Validator::make` or `validated()`/`safe()`, and no `sometimes`/`bail`/`nullable` semantics.
+- No nested `items.*.name` arrays.
+- No DB rules (`exists`, `unique`), no file rules (`mimes`, `image`, `dimensions`), no `confirmed`, `same` or `password` rules.
+- No `after()` hooks, no `prepareForValidation`, no `authorize()` on the request, and no named error bags.
+
+**Could be stronger:** a source generator could compile rule attributes (`[Required, Max(255), Unique<Post>("slug")]`) or rule strings to straight-line code. That would type-check rule parameters and field names at build time, which Laravel cannot do.
+
+**.NET note:** DataAnnotations exist, but they are reflection-based and weak. FluentValidation is reflection-light but not Laravel-shaped. A generated rule engine is the right call. This is the single biggest gap for a Laravel developer.
+
+### 5. Responses — Partial (S–M)
+**Exists:**
+- `Response.Text/Html/Json/Empty/Error/ValidationFailed/NotFound/…/Custom/Utf8` (`Http/Response.cs`).
+- Cookies.
+- `Redirect.To/Away/Route/Back/Intended/With/WithErrors` (`Web/Redirect.cs`).
+- Views (`Render(request, model)`) and Inertia responses.
+- Frozen, reusable responses with zero allocation.
+
+**Gaps:**
+- No `download`, `file`, `streamDownload` or `stream`, and no `eventStream` (SSE). `Custom` is the escape hatch.
+- No **API Resources** (`JsonResource`, collections, `whenLoaded`, conditional attributes, pagination meta).
+- No response macros and no JSONP.
+
+**Different:** JSON goes through source-generated `JsonTypeInfo` (AOT). Reflection is a fallback only.
+
+### 6. Authentication — Minimal (L)
+**Exists:**
+- `[CurrentUser]` injection, which fails closed with 401 (`Auth/RouteAuthorization.cs`).
+- `request.SetUser/GetUser`, and a replaceable 401 (`IAuthorizationResponses`).
+- Session login and logout that regenerate the session and CSRF token, and `AuthenticateSession` with `ISessionUserProvider` (`Web/WebMiddleware.cs`).
+- The intended-URL redirect.
+- Tests: `BrowserM9Tests.LoginLogout_RegeneratesTheSessionAndToken…`, `SessionFixation_APlantedCookieIsWorthless…`, `DeveloperExperienceM61Tests.RouteThatNeedsAUserButRunsNoMiddlewareFailsAtStartup`.
+- Bearer authentication exists only as sample app middleware (`PoC.Data/AuthorAuth.cs`).
+- The sample's password check compares a shared demo password (`PoC.App/App/Services/SessionAuthors.cs`).
+
+**Gaps:**
+- No guards or providers, no `Auth::attempt`, no hashing, and no remember-me.
+- No password reset (broker, tokens, `passwords.php` lines are shipped but unused), no email verification, and no password confirmation.
+- No login throttling. It is easy now with M13's `RateLimiter`.
+- No `logoutOtherDevices`.
+- No **Sanctum** (SPA cookie mode, personal access tokens with abilities).
+- No **Passport** (OAuth2 server), no Socialite, and no starter kits (Breeze, Fortify).
+
+**.NET note:**
+- Reuse ASP.NET Core Identity's `PasswordHasher` (PBKDF2) or Argon2/bcrypt libraries rather than writing crypto.
+- A Passport clone is unwise: adopt OpenIddict or an external IdP.
+- Sanctum-style tokens are S–M and fit well.
+
+### 7. Authorization — Partial (S–M)
+**Exists:**
+- `IResourcePolicy<TUser,TResource>` (`Auth/IResourcePolicy.cs`) and declarative `[Can<User>("update", nameof(post))]`, which the generator checks.
+- Cached denial responses (403/404 chosen per policy), and policies registered by convention.
+- `@can`/`@cannot` in Blade.
+- Tests: `AccessPolicyM4Tests` (9 test methods; the roadmap reports 72 Release tests passing for M4, including interleaved keep-alive isolation), `DeveloperExperienceM61Tests`.
+
+**Gaps:**
+- No **Gates** (`Gate::define` for abilities without a resource), and no policy methods without a model (`create`).
+- No `before`/`after` hooks (the admin bypass) and no `Gate::inspect`.
+- No `$this->authorize()` inside an action, and no `can:` middleware string.
+- No `@canany`.
+- No guest-aware policies beyond a nullable user.
+
+### 8a. Sessions, CSRF, cookies — High (S)
+**Exists:**
+- `Session` with `Get/Put/Has/Remove/Pull/Flash/Now/Reflash/Regenerate/Invalidate`, old input and errors (`Web/Session.cs`).
+- Session stores: cookie (encrypted), in-memory, PostgreSQL (`LaraNet.Data/Sessions`) and cache-backed (`Cache/CacheSessionStore.cs`, M13).
+- Idle and **absolute** timeouts.
+- CSRF through `_token`, `X-CSRF-TOKEN` or the `XSRF-TOKEN` cookie, answering 419 (`VerifyCsrfToken`), with `CsrfExcept`.
+- Signed and encrypted cookies (`Web/Cookies.cs`), and `_method` spoofing.
+- Adversarial tests in `BrowserM9Tests`: CSRF bypass, cookie tampering, open redirects, fixation, logout race, session isolation.
+
+**Gaps:**
+- Session values are strings (`Put(string,string)`), where Laravel stores any serializable value.
+- No `file` or `redis` store directly. A cache-backed store over Redis covers this.
+- No session blocking (`->block()`).
+- The PostgreSQL store writes on every request (known M9 gap).
+
+**Stronger:** absolute timeout, a revocable server store, and adversarial tests.
+
+### 8b. Encryption & hashing — Minimal (S)
+**Exists:**
+- `CookieProtector.Encrypt/TryDecrypt/Sign/TryUnsign` over ASP.NET Core Data Protection.
+- M12's `SecretBox` for encrypted channels.
+
+**Gaps:**
+- No general `Crypt::encryptString`/`decrypt`, no `APP_KEY` concept and no key rotation (`APP_PREVIOUS_KEYS`).
+- **No `Hash` at all** (bcrypt or argon, `needsRehash`).
+
+**.NET:** Data Protection is the right base, and it already rotates keys. Wrap it and add a hasher: S.
+
+### 9. Blade — High (S–M)
+**Exists:**
+- A source-generated dialect (`LaraNet.Generators/Views/*`, 9 files, about 5.8k lines).
+- Echo and raw output, control flow with `loop`, layouts, sections, stacks, components with slots and `@props`, `@class` and friends.
+- Form directives, `@auth`/`@can`, `@vite`, `@lang`/`@choice`.
+- Context-aware escaping (`HtmlContextTracker.cs`) and `#line` mapping.
+- The spec is `docs/views/blade-dialect.md`.
+- Tests: 16 `Blade*M10Tests` files (escaping, fuzz, diagnostics, attribute and output-context matrices, hot reload) and `BrowserContractM10Tests`.
+- Benchmarks: 101–133% of Razor Pages throughput, with 14–45% fewer allocations.
+
+**Gaps (all listed in the spec):**
+- `$attributes` forwarding (`<x-button {{ $attributes }}>`), class components, `<x-dynamic-component>`, slots inside conditionals.
+- `@switch`, `@once`/`@pushOnce`, `@includeIf`/`When`/`First`, `@each`, `@env`/`@production`.
+- `@php`, `@inject`, view composers and `View::share`.
+- Rendering a view by name at runtime.
+
+**Different or stronger:**
+- Expressions are C#, not PHP.
+- Unknown members, components, routes and translation keys fail the build.
+- `@lang` is HTML-encoded, where Laravel's is raw and an XSS risk.
+
+**Effort:** the `$attributes` bag and `@once` matter most (S–M). Runtime view-by-name and composers go against the design: leave them out.
+
+### 10. Vite — High (S)
+**Exists:**
+- Manifest reading, `@vite` with CSS and preloads, and a dev-server proxy (`Web/Vite.cs`).
+- Static files with ETag and precompressed variants (`Web/StaticFiles.cs`).
+- Tests: `InertiaViteM11Tests`, `BrowserM9Tests.StaticFiles_…`, `ViteDevProxy_…`.
+
+**Gaps:**
+- The HMR websocket is not proxied.
+- No `Vite::asset()`, `Vite::prefetch`, CSP nonce or `@viteReactRefresh`.
+- Static files have no Range requests.
+
+### 11. Inertia v3 — Full (S)
+**Exists:**
+- `Core/Inertia/*` (13 files): the full page object, partial reloads with dot paths, and every prop type (optional, defer with groups and rescue, merge, deep-merge, prepend, once, scroll).
+- History encryption, 409 version and location handling, and 302→303.
+- SSR with fallback and the `/health` check, and error bags.
+- Generated TypeScript prop types (`Generators/Inertia/InertiaPageGenerator.cs`).
+- M14 translations shared in the style of `laravel-vue-i18n`.
+- Evidence: the decision record reports a differential against a pinned Laravel app (`conformance/laravel-inertia`) with no undocumented difference in 106 steps (`conformance/documented-differences.json`, `InertiaDifferentialM11Tests`); this report did not re-run it. Also `InertiaProtocolM11Tests`, the Playwright browser suite (9/9 with and without SSR) and an AOT proof (`tests/LaraNet.Inertia.AotProof`).
+
+**Gaps:**
+- No `inertia:start-ssr` command.
+- An unmatched browser GET gets HTML, not the Inertia error page.
+- JSON API benchmarks are pending.
+- Live props are in M12.
+
+**Stronger:** prop types are generated for TypeScript.
+
+### 12. Precognition — High (S)
+**Exists:**
+- `Web/Precognition.cs`: 204 with `Precognition-Success`, and Laravel's 422 summary text.
+- `Precognition-Validate-Only` filters the errors, and the action never runs.
+
+**Gap:** with no rule engine, the whole `Validate()` always runs, so expensive checks run even for one field. Laravel filters the *rules* before it runs them.
+
+### 13. Cache — High, close to Full (S)
+**Exists:**
+- `Core/Cache/*` (20 files) and `LaraNet.Cache.Redis`.
+- The full Repository API, including `flexible` and `memo`.
+- Stores: array, file, database (with migration), redis, null and failover.
+- Tags where Laravel 12 supports them, locks (`block`, `restoreLock`, owner tokens) and cache events.
+- `docs/cache/parity.md` maps every public method.
+- Laravel's tests are ported: `RepositoryParityTests`, `StoreParityTests`, `ArrayStoreParityTests` and `RateLimiterParityTests`, plus `ReviewFindingsM13Tests` (98 tests in total, plus `CacheStoreContractTests`, which runs against every store).
+- Spot check: the methods in the parity table are present in `CacheRepository.cs`, `Locks.cs` and `RateLimiter.cs`.
+
+**Gaps:**
+- No memcached, dynamodb, apc or octane drivers.
+- No `cache:clear` or other Artisan commands.
+- Benchmarks against `HybridCache` are pending.
+
+**Stronger:**
+- Single-flight `remember`.
+- `TimeProvider` makes expiry testable.
+- Typed, AOT-clean serialization.
+
+### 14. Rate limiting — High (S)
+**Exists:** `RateLimiter` (named limiters, `Limit.PerMinute(...).By(...)`, `attempt`, `tooManyAttempts`), a `ConcurrencyLimiter` (`funnel`), and the `throttle` middleware with 429, `Retry-After` and `X-RateLimit-*` headers (`Cache/ThrottleRequests.cs`).
+
+**Gaps:** no `ThrottleRequestsWithRedis`, and no string syntax `throttle:60,1`.
+
+**Stronger:** atomic on every store.
+
+### 15. Localization — High (S)
+**Exists:**
+- `Core/Localization/*` (12 files): `__`/`trans`/`trans_choice`, placeholder case variants, Laravel's `MessageSelector` and plural rules for every locale.
+- Fallback, namespaces, the missing-key hook, and the `SetLocale` middleware (session, user, `Accept-Language`).
+- `Number` (`format`, `currency`, `percentage`, `fileSize`, `forHumans`), and `translatedFormat`/`diffForHumans`.
+- Build-time key and placeholder checks in Blade (LN111/LN112).
+- The parity table is `docs/localization/parity.md`.
+- Conformance: 649 cases recorded from real Laravel (`conformance/m14-laravel`).
+- Tests: 6 `Localization*M14Tests` files, including `PluralIndexMatchesLaravelForEveryLocale`.
+
+**Gaps:**
+- `Number::spell` only in English (.NET has no spell-out).
+- Date lines only in en and pt.
+- No `LocaleUpdated` event.
+- Attribute names are not humanized.
+
+**Different:** the locale belongs to the request, not to static state, which is correct for a long-lived process.
+
+### 16. Broadcasting — High (S–M), M12 uncommitted, under review
+**Exists (in the worktree):**
+- `Core/Broadcasting/*`: the manager, `ShouldBroadcast[Now]`, anonymous events, `toOthers`, and the Pusher, log, null and in-process server broadcasters.
+- A Pusher-protocol websocket server on raw Kestrel (`Broadcasting/Server/*`) with bounded send queues.
+- `/broadcasting/auth`, and channel rules generated by `Generators/Broadcasting/BroadcastChannelGenerator.cs`.
+- Redis and PostgreSQL fan-out packages, and Inertia live props (`Inertia/InertiaLive.cs`).
+- Tests: 47 tests in `tests/LaraNet.Tests/Broadcasting/`, including `OfficialClientM12Tests.Echo_and_pusher_js_work_unchanged_against_laranet`, `MultiNodeM12Tests.Presence_is_shared_and_a_crashed_nodes_members_are_removed` and `BroadcastServerRobustnessM12Tests.Protocol_messages_match_the_recorded_reverb_frames`. There is also a differential harness against Reverb 1.15.0 (`conformance/broadcast`) and Playwright tests (`tests/browser-m12`).
+
+**Gaps:**
+- Queued broadcasts use an **in-memory** queue, so a crash loses them.
+- Model broadcasting is manual (`ModelBroadcast.Created(model)`).
+- No notification system behind broadcast notifications.
+- No `pusher:signin`, and no `guards` channel option.
+- Soak tests and benchmarks are pending.
+
+**Stronger:** bounded memory per slow client, correct presence when a node dies, proper close codes, and a PostgreSQL scaling option.
+
+### 17. Events & listeners — Minimal (M)
+**Exists:** `Core/Events/EventDispatcher.cs`: a synchronous `Listen<T>(Action<T>)`, wildcard listeners and `Forget`. It was built for cache events.
+
+**Gaps:**
+- No class-based listeners with DI, no **queued listeners** (`ShouldQueue`), no subscribers and no event discovery.
+- No `ShouldDispatchAfterCommit` and no `Event::fake`.
+- No async listeners: listeners are `Action<T>`, not `Func<T, ValueTask>`.
+
+**.NET:** listener discovery can be done by the generator, which keeps it AOT-clean.
+
+### 18. Queues & jobs — None at framework level (L)
+**Exists:**
+- `WithWorker<T>()` registers an `IHostedService`.
+- The **M5 outbox is application code**: `PoC.Data/PublicationNotificationWorker.cs` has hand-written SQL with `FOR UPDATE SKIP LOCKED`, leases, retries, a `failed` status and dedup by event ID (`PublishNotifyM5Tests`, 22 test methods; the M5 review run reports 95 Release tests passing). It is a good, proven pattern, but it is not reusable.
+- M12 adds an in-memory `IBroadcastQueue` worker.
+
+**Gaps:**
+- No `dispatch()`, `ShouldQueue` jobs, drivers (database, redis, sync), delays, `tries`/`backoff`/`timeout` or `failed()`.
+- No `failed_jobs` table or `queue:retry`, no unique jobs and no job middleware.
+- No **batches**, **chains** or `Bus::fake`.
+- No `queue:work` or `queue:listen`.
+- No Horizon-style dashboard and metrics.
+
+**.NET:**
+- Hangfire, Quartz and Wolverine exist, but they lean on reflection or expression serialization, which is a problem for AOT.
+- A LaraNet queue should generalize the M5 outbox (PostgreSQL `SKIP LOCKED`, plus Redis later) with generated job serializers.
+- Effort L, but the hard part (leases and recovery) is already proven.
+
+### 19. Task scheduling — None (S–M)
+**Gaps:**
+- All of `Schedule::command/job/call`, cron expressions, `withoutOverlapping`, `onOneServer`, `runInBackground`, hooks, and `schedule:run`/`schedule:work`/`schedule:list`.
+
+**Easy because:** cache locks (`Locks.cs`) give `withoutOverlapping` and `onOneServer` already, and LaraNet is a long-lived process, so a hosted scheduler replaces the system cron entry.
+
+### 20. Mail — None (M)
+**Exists:** `ViewRenderer.RenderToString(...)` renders a Blade view without a request. The dialect doc names e-mail bodies as a use.
+
+**Gaps:**
+- Mailables, the mailer (SMTP, SES, Postmark, log, array), markdown mail and its components, attachments, queued mail, `Mail::fake` and previews.
+
+**.NET:** MailKit for SMTP.
+
+### 21. Notifications — None (M, after mail and queues)
+**Exists:** only M12's `BroadcastNotificationCreated` event, sent directly.
+
+**Gaps:**
+- `Notifiable`, channels (mail, database, broadcast, Slack, SMS), the `notifications` table, read/unread and `Notification::fake`.
+
+### 22. Database layer — Partial, via EF Core (M for developer experience; L+ and unwise for an Eloquent clone)
+**Exists:**
+- EF Core with PostgreSQL. The M3 decision makes direct EF the default.
+- `LaraNet.Data`: `IQueryScope`, `WhereIf`, `ToPageAsync` → `PagedResult` with constant query count, `TransactionRunner`, and `HttpQueryExtensions`.
+- EF migrations (`PoC.Data/Migrations`, 5 migrations) and a repeatable seed.
+- Tests: `DataAccessM3Tests` (`MigrationHasNoPendingChangesCreatesSchemaAndBulkDraftSeedWorks`).
+
+**Gaps against Laravel:**
+- No active-record Eloquent API. That is deliberate: EF covers relations, eager loading, casts and global filters for soft deletes.
+- No **factories** with states or relationships, and no **seeders** with `db:seed`.
+- No model events or observers. EF interceptors are an alternative.
+- No `paginate()` with links rendered in Blade, no `simplePaginate` and no `cursorPaginate`.
+- No query builder separate from LINQ (EF, or Dapper, fills this).
+- No `migrate:fresh` or `migrate:rollback` workflow: `dotnet ef` is the CLI.
+
+**.NET:** owning a query translator or migrations is unwise (the M3 rule). Factories, seeders, a paginator with Blade and Inertia links, and model events through EF interceptors are S–M each.
+
+### 23. File storage — None (M)
+**Exists:** streamed, size-limited multipart uploads (`Web/FormBinding.cs`, `BrowserM9Tests.OversizedUploads_Get413…`) and static files.
+
+**Gaps:**
+- The `Storage` disks (local, public, S3), `put`/`get`/`url`/`temporaryUrl`, `storage:link`, `UploadedFile::store` and `Storage::fake`.
+- `IFormFile` cannot be a member of an `IFormRequest` (M9 known gap).
+
+### 24. Logging — Partial (S)
+**Exists:** `ILogger<T>` (Microsoft.Extensions.Logging), correlation IDs on 500s, and the broadcast log driver.
+
+**Gaps:** no `config/logging.php` channels and stacks (daily, slack, papertrail), no `Log::withContext`/`Context`, and no `Log::fake`.
+
+**Deliberate:** the MEL ecosystem (Serilog, OpenTelemetry) replaces Monolog channels. Document the mapping rather than build channels.
+
+### 25. Error handling — Partial (S–M)
+**Exists:**
+- Unhandled exceptions become a 500 with `X-Correlation-Id`, and the exception is logged.
+- HTML error pages on web routes (`RenderWebErrors`, replaceable `IHtmlErrorPages`) and Inertia error pages.
+- Tests: `MiddlewareAndKernelTests.KernelCatchesUnhandledExceptionsAndReturns500`, `BrowserM9Tests.HtmlErrorPages_…`.
+
+**Gaps:**
+- No exception handler registry (`->render(fn (X $e) => …)`, `report`, `dontReport`, `throttle`).
+- No `abort(404)`/`abort_if` with `HttpException` types.
+- No `ModelNotFoundException`→404 outside binders.
+- No debug page (Ignition) in development.
+
+### 26. Config & env — Minimal (S)
+**Exists:** `Configuration/AppConfig.cs`, a flattened JSON file with an environment-variable override and `Get`/`GetInt`.
+
+**Gaps:**
+- No `.env` loading and no `env()`.
+- No per-file `config/*.php` equivalents or typed options, no `config()` writes and no `config:cache`.
+- No `app()->environment()` and no maintenance mode.
+
+**.NET:** `Microsoft.Extensions.Configuration` plus Options binding, with the source-generated binder for AOT. The ASP.NET adapter already has it; raw Kestrel should adopt it rather than grow `AppConfig`.
+
+### 27. Container, providers, facades — Partial (S)
+**Exists:**
+- Microsoft DI, and a two-phase `ServiceProvider` with `Register`/`Boot` (`DependencyInjection/ServiceProvider.cs`).
+- Registration by convention with `[RegisterExplicitly]`.
+- Startup validation of missing services, with readable errors.
+- `--routes` lists each service's class and lifetime.
+- Tests: `MiddlewareAndKernelTests.TwoPhaseServiceProviderRunsRegisterBeforeBoot`, `RouteListingM62Tests`.
+
+**Gaps:** no contextual binding, tagging, `make()` with parameters, deferred providers, `app()` helper or method injection outside actions.
+
+**Deliberately different:** **no facades**. Static ambient state is unsafe in a concurrent long-lived process, and the docs say so consistently (the cache and broadcasting parity tables).
+
+### 28. Artisan & CLI — Minimal (M)
+**Exists:** `dotnet run -- --routes` and the `dotnet new laranet-api` template.
+
+**Gaps:**
+- No command framework (signatures, arguments, prompts, scheduling commands).
+- No `make:*` scaffolding.
+- No `migrate` (delegated to `dotnet ef`), `cache:clear`, `queue:work`, `schedule:run` or `tinker`.
+
+**.NET:**
+- `System.CommandLine` works.
+- `tinker` needs Roslyn scripting (JIT). It is not possible in a Native AOT build. Offer it only in development builds, or skip it.
+- `dotnet new` item templates can carry `make:*`.
+
+### 29. HTTP client — None at framework level (S–M)
+**Exists:** `HttpClient` used internally (Vite proxy, Pusher broadcaster).
+
+**Gaps:** no fluent `Http::withToken()->retry()->post()`, pools, macros, or **`Http::fake`** with recorded assertions.
+
+**.NET:** `IHttpClientFactory` plus `Microsoft.Extensions.Http.Resilience` cover retries and timeouts. The value LaraNet could add is a fake and assertion layer, built on a `DelegatingHandler`.
+
+### 30. Testing helpers — Minimal (M)
+**Exists:**
+- `app.Kernel.HandleAsync(Request.Create(...))` runs the pipeline in memory (README, "Testing without a server").
+- `TimeProvider` for time travel in cache and localization.
+- The repo's own harnesses are internal (`tests/LaraNet.Tests/BrowserTestSupport.cs`, `CacheTestSupport.cs`), and so is Playwright.
+
+**Gaps:**
+- No fluent `get/post/…->assertStatus/assertJson/assertRedirect/assertSessionHas/assertInertia`.
+- No `actingAs`, `RefreshDatabase`/`DatabaseTransactions` or `withoutMiddleware`.
+- No fakes: Event, Queue, Bus, Mail, Notification, Storage, Http.
+- No `travel()` on a request-level clock.
+
+Ship a `LaraNet.Testing` package.
+
+### 31. Collections, helpers, Str — Minimal (S–M)
+**Exists:** `Localization/Number.cs` (Laravel's `Number`).
+
+**Gaps:** no `Str`/`Stringable` (`slug`, `limit`, `plural`, `uuid`/`ulid` helpers, `of()->…`), no `Arr`/`data_get`, and no `Collection` (LINQ covers most of it).
+
+**.NET:** LINQ is better than a port of `Collection`. A small `Str` covers what developers reach for most: slug, plural and singular (pluralizer rules), title, and `limit`. That is S.
+
+### 32. Octane-style hosting — Full, and stronger
+**Exists:**
+- The app runs as a long-lived process by design, on raw Kestrel (`Hosting/*`), with pooled `Request`/`HttpContext`. An ASP.NET Core adapter is available behind `--aspnet-host`.
+- Cross-request isolation is tested adversarially (M4: 120-request interleaved keep-alive, async yields, cancellations; M9 session isolation).
+- 30-minute endurance and restart runs (M7).
+- Graceful shutdown of workers (`PublishNotifyM5Tests.ApplicationRunAsync_StartsAndGracefullyStopsHostedWorkersInOrder`).
+- A Native AOT start in 16 ms.
+- Throughput at or above Minimal API.
+
+**Gaps:** no `Octane::concurrently` (`Task.WhenAll` covers it), ticks and intervals, or Octane tables. None of these matter much.
+
+---
+
+## 4. Top 10 gaps, ranked by how much a Laravel developer would miss them
+
+1. **Validation rules (0 of 109).**
+   - **M15 · Validation rules:** source-generate Laravel's rule set (string or attribute syntax) into `IFormRequest`, with `validated()`, nested `*` arrays, `exists`/`unique` over EF, and build-time checks of rule names, parameters and fields.
+   - **Keep** when Laravel's `ValidationValidatorTest` cases ported for the implemented rules pass and messages match `validation.json`.
+2. **Authentication kit.**
+   - **M16 · Authentication:** add guards, password hashing (reuse Identity's hasher), `Attempt` with login throttling, remember-me, password reset, email verification and password confirmation, and Sanctum-style API tokens and SPA auth.
+   - Diff the flows against a Breeze app.
+3. **Queues and jobs.**
+   - **M17 · Queues:** generalize the M5 outbox into `dispatch()` jobs on PostgreSQL (`SKIP LOCKED`) and Redis, with `tries`/`backoff`, `failed_jobs` with retry, chains, batches, unique jobs, queued listeners and broadcasts, and a `queue:work` host.
+   - **Keep** when M5's crash, duplicate and restart tests pass on the generic queue.
+4. **Testing helpers.**
+   - **M18 · Testing:** ship a `LaraNet.Testing` package with fluent HTTP assertions (status, JSON, redirect, session, Inertia), `ActingAs`, database refresh and transactions, and fakes for events, queues, mail, storage and HTTP.
+   - Rewrite one existing test file with it and count the lines saved.
+5. **Database developer experience.**
+   - **M19 · Factories, seeders and pagination:** add typed factories with states and relations, seeders with a `db:seed` command, a `paginate()`/`simplePaginate`/cursor paginator with Blade and Inertia links, and model events through EF interceptors.
+   - Leave querying to EF.
+6. **Routing completeness.**
+   - **M20 · Routing gaps:** add `Resource`/`ApiResource` routes, `Fallback`, optional parameters and `where` constraints, 405 with `Allow`, group name prefixes, `{post:slug}` column binding, and signed and temporary signed URLs with a `signed` middleware.
+7. **Artisan-style CLI.**
+   - **M21 · Commands:** add a command framework (signatures, prompts) and `make:*` item templates (controller, request, policy, job, migration), plus `migrate`, `cache:clear`, `route:list` and `queue:work` as commands.
+   - Record the time to scaffold a feature, as in the M6 timings.
+8. **Mail and notifications.**
+   - **M22 · Mail and notifications:** add mailables rendered from Blade, SMTP, log and array transports (MailKit), markdown mail components, and `Notifiable` with mail, database and broadcast channels, all queued through M17.
+9. **Task scheduling.**
+   - **M23 · Scheduler:** add an in-process scheduler with cron expressions, `withoutOverlapping` and `onOneServer` on M13 locks, `schedule:list`/`schedule:run`, and a test clock.
+   - Small, because the locks and the long-lived host exist.
+10. **File storage.**
+    - **M24 · Storage:** add `Storage` disks (local, public, S3), `put`/`url`/`temporaryUrl` (signed URLs from M20), uploaded-file members in `IFormRequest`, and `Storage.Fake`.
+
+Next tier:
+- Config/`.env` on `Microsoft.Extensions.Configuration` (S).
+- An exception handler registry with `abort()` (S).
+- Gates and `before` hooks (S).
+- API Resources (M).
+- `Str` (S).
+- An `Http` fake (S).
+- Download, stream and SSE responses (S).
+- The Blade `$attributes` bag (S–M).
+
+---
+
+## 5. Parity claims that turned out to be overstated
+
+1. **"A Vue, React or Svelte front end written for Laravel runs unchanged"** (`src/LaraNet.Core/README.md`, Inertia section, around line 723). Only Vue is exercised: the Playwright suites (`tests/browser-m11/specs`) and the generated TypeScript are Vue-only. No React or Svelte page is tested. The protocol is framework-neutral, so this is probably true, but it is unproven.
+2. **M12 decision record headline** (`docs/decisions/2026-12-15-m12-broadcasting.md`, in the worktree): *"`/broadcasting/auth`, source-generated channel rules, the broadcasting API, notifications and model events all follow Laravel."* The record's own `differences.md` says otherwise:
+   - LaraNet has no notification system; the broadcast notification event is sent by hand;
+   - model broadcasting is a manual `ModelBroadcast.Created(model)` call, because EF has no model events;
+   - queued broadcasts go to an in-memory queue that loses them on a crash, where Laravel uses a durable job queue.
+
+   The detailed tables are honest; the summary sentence is not.
+3. **M5 and "background workers"** (`ROADMAP.md` M5 "Passed"; the Core README's opening line lists "background workers"). The reliable delivery that M5 proved (leases, retries, failed status, dedup) lives in `PoC.Data/PublicationNotificationWorker.cs` as app-specific SQL. The framework itself offers only `WithWorker<T>()` (hosted-service registration). A reader could take it that LaraNet has a queue; it does not. The M13 roadmap item that said cache events go "through the M5 event system" assumed a system that did not exist. The M13 decision record corrects this.
+4. **M14 "Validation" item** (`ROADMAP.md` M14, checked): *"`IFormRequest` messages come from `lang/{locale}/validation.json` … Ship Laravel's English validation messages."* This is literally true, and the localization parity table admits that LaraNet has no rule engine. But the commit title "Laravel-parity localization (… validation messages …)" reads as validation parity. 108 message lines ship for rules of which none exist: the sample apps use about five of them by hand.
+5. **Roadmap header is stale.** The top of `ROADMAP.md` says "full Inertia v3 with Vue (M11) is in progress", while the status table says "Implemented, benchmarks pending", and the M12 row says "Planned" while M12 is implemented in the worktree. (M12's own diff may fix this; this report checked `main` only.)
+6. **Minor: "Laravel's cache with C# names: the same … stores"** (Core README, Cache section). Memcached, DynamoDB, APC, Octane and the `session` cache driver are left out. `docs/cache/parity.md` documents this correctly; the README sentence is broader than the table.
+
+Claims that were spot-checked and **held up**:
+- Cache: the methods in the parity table exist, Laravel's tests are ported per store, and the contract suite runs against every store.
+- Localization: the conformance corpus of 649 cases is recorded from Laravel, and plural rules are tested for every locale.
+- Inertia: the differential harness and the documented differences file exist.
+- Blade: the left-out list matches LN101.
+- M12: the official-client test and the multi-node presence test exist.
