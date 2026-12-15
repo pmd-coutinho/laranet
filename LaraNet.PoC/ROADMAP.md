@@ -1,6 +1,6 @@
 # LaraNet feasibility roadmap
 
-**Next — run the [M8 pilot](#m8--run-the-pilot-and-measure-the-cost-of-owning-hosting).** Browser support is in [M9–M12](#m9--browser-foundations): M9 and M10 are kept, full Inertia v3 with Vue (M11) is implemented, and broadcasting with Inertia live props (M12) is in review. [Caching](#m13--caching-with-laravel-parity) (M13) and [localization](#m14--localization-with-laravel-parity) (M14) are implemented with Laravel parity. Benchmarks for M11–M14 run at the end. The [parity report](docs/parity/overview.md) rates every Laravel area against LaraNet and ranks the biggest gaps. It can proceed alongside the pilot, which covers only the JSON API. M7 chose raw Kestrel, with the ASP.NET Core hosting adapter kept as an opt-in alternative ([decision](docs/decisions/2026-12-14-m7-pilot.md)). Build one small publishing API and evolve it through the milestones. A developer creates a draft, edits it, publishes it and sends one notification. Each step should leave a working application and enough evidence to decide what to keep.
+**Next — close the biggest Laravel gaps ([M15–M19](#m15--validation-rules-with-laravel-parity)): validation rules, queues and events, authentication, mail and notifications, and testing helpers.** The [M8 pilot](#m8--run-the-pilot-and-measure-the-cost-of-owning-hosting) waits until after them. Browser support is in [M9–M12](#m9--browser-foundations): M9 and M10 are kept, full Inertia v3 with Vue (M11) is implemented, and broadcasting with Inertia live props (M12) is in review. [Caching](#m13--caching-with-laravel-parity) (M13) and [localization](#m14--localization-with-laravel-parity) (M14) are implemented with Laravel parity. Benchmarks for M11–M14 run at the end. The [parity report](docs/parity/overview.md) rates every Laravel area against LaraNet and ranks the biggest gaps. It can proceed alongside the pilot, which covers only the JSON API. M7 chose raw Kestrel, with the ASP.NET Core hosting adapter kept as an opt-in alternative ([decision](docs/decisions/2026-12-14-m7-pilot.md)). Build one small publishing API and evolve it through the milestones. A developer creates a draft, edits it, publishes it and sends one notification. Each step should leave a working application and enough evidence to decide what to keep.
 
 ## Where we are
 
@@ -50,13 +50,18 @@ The [M7 pilot decision](docs/decisions/2026-12-14-m7-pilot.md) compared raw Kest
 | M6.1 · Developer experience | Which repeated steps can we remove from both applications? | Kept current user, declared policies and registration by convention ([decision](docs/decisions/2026-12-14-m6.1-developer-experience.md)) |
 | M6.2 · Query strings, form fields, route listing | Can we remove the last repeated step and make the generated wiring visible? | Kept `[FromQuery]`, guaranteed form fields and `--routes` ([decision](docs/decisions/2026-12-14-m6.2-developer-experience.md)) |
 | M7 · Pilot | Is owning the HTTP runtime worth the ongoing cost? | Limited pilot on raw Kestrel. ASP.NET Core adapter kept as an opt-in alternative ([decision](docs/decisions/2026-12-14-m7-pilot.md)) |
-| M8 · Pilot run | Does owning hosting stay cheap with real traffic and a real provider? | Next. Thresholds to agree ([plan](#m8--run-the-pilot-and-measure-the-cost-of-owning-hosting)) |
+| M8 · Pilot run | Does owning hosting stay cheap with real traffic and a real provider? | On hold until after M15–M19 (owner decision, 15 December 2026). Thresholds to agree ([plan](#m8--run-the-pilot-and-measure-the-cost-of-owning-hosting)) |
 | M9 · Browser foundations | Can LaraNet serve a browser safely: forms, sessions, CSRF, redirects, cookie login? | Kept: publishing API unchanged within the comparison rules, no extra allocation on API routes after a fix ([decision](docs/decisions/2026-12-14-m9-browser-foundations.md#2026-12-15--benchmarks)) |
 | M10 · Blade-style views | Is a source-generated Blade dialect worth it compared with Razor? | Kept: the same pages meet the comparison rules against Razor Pages, build errors point at the template, and the dev loop matches Razor's ([decision](docs/decisions/2026-12-14-m10-blade-views.md#2026-12-15--benchmark-against-razor-pages)) |
 | M11 · Inertia v3 | Can LaraNet pass the full Inertia v3 protocol with Vue? | Implemented, benchmarks pending ([decision](docs/decisions/2026-12-15-m11-inertia.md)) |
 | M12 · Broadcasting and live props | Can LaraNet broadcast like Laravel (Reverb protocol, Echo clients) and push Inertia live props? | Planned, starts when M11 lands ([plan](#m12--broadcasting-and-inertia-live-props)) |
 | M13 · Caching | Can LaraNet match Laravel's cache API, stores, locks and rate limiting? | Implemented, benchmarks pending ([decision](docs/decisions/2026-12-15-m13-cache.md), [parity table](docs/cache/parity.md)) |
 | M14 · Localization | Can LaraNet match Laravel's translations, pluralization and locale formatting? | Implemented, benchmarks pending ([decision](docs/decisions/2026-12-15-m14-localization.md), [parity table](docs/localization/parity.md)) |
+| M15 · Validation rules | Can LaraNet run Laravel's validation rules, checked at build time? | Planned ([plan](#m15--validation-rules-with-laravel-parity)) |
+| M16 · Queues, jobs and events | Can LaraNet offer Laravel's durable queues, jobs, batches and events? | Planned ([plan](#m16--queues-jobs-and-events)) |
+| M17 · Authentication | Can LaraNet match Laravel's guards, hashing, remember-me and API tokens? | Planned; reset and verification after M18 ([plan](#m17--authentication-with-laravel-parity)) |
+| M18 · Mail and notifications | Can LaraNet send Laravel-style mail and notifications? | Planned, after M16 ([plan](#m18--mail-and-notifications)) |
+| M19 · Testing helpers and factories | Can app tests read like Laravel feature tests? | Planned; fakes follow M16 and M18 ([plan](#m19--testing-helpers-and-factories)) |
 
 Update each status with a link to a [decision record](#decision-record) when the evidence is in. M3 is optional. M4 onward can use plain EF Core even if the data API experiment stops.
 
@@ -418,6 +423,155 @@ Translate apps the way [Laravel](https://laravel.com/docs/12.x/localization) doe
 - Laravel's plural rules pass a test ported from Laravel's own `MessageSelector` tests;
 - missing keys fail the build;
 - a translated page meets the comparison rules against the untranslated page.
+
+## M15 · Validation rules with Laravel parity
+
+Add Laravel's [validation](https://laravel.com/docs/12.x/validation) rule engine. M14 already ships the messages, but form requests still check every rule by hand in `Validate()`. Rules are parsed and checked at build time, and run without reflection.
+
+- [ ] **Parity table first.** List every built-in rule in Laravel 12 (109, and 110 in 13.x) with its LaraNet equivalent or the reason it is left out. Cover the features as well:
+  - `bail`, `sometimes`, `nullable`, `exclude_*`, `required_*`;
+  - arrays and wildcards (`items.*.name`);
+  - `validated()` and `safe()`, `after` hooks, `prepareForValidation`, `stopOnFirstFailure`;
+  - error bags, and `Validator.Make` for manual validation;
+  - custom rule classes and closures.
+- [ ] **Syntax.** Accept Laravel's string syntax (`"required|email|max:255"`) and a typed `Rule` builder (`Rule.In`, `Rule.Unique`, `Rule.Exists`, `Rule.Enum`, `Rule.File`, `Rule.Password`, `Rule.Dimensions`).
+  - The generator checks rule strings: an unknown rule, a wrong parameter count, a wildcard path that does not match the request type, or a rule that cannot apply to the property's type is a diagnostic, in the LN200 range.
+- [ ] **Execution.**
+  - Size rules (`min`, `max`, `size`, `between`) depend on the type, as in Laravel, including files.
+  - `unique` and `exists` run against EF Core/PostgreSQL, with ignore-by-id and extra where clauses.
+  - Messages come from M14, so `:attribute`, `:min`, `:values` and custom messages already work.
+- [ ] **Integration.**
+  - `IFormRequest` declares `Rules()`. A hand-written `Validate()` stays as an escape hatch.
+  - Precognition reuses the rules, with `Precognition-Validate-Only`.
+  - The publishing app and the issue tracker drop their hand-written checks.
+- [ ] **Conformance.** Record Laravel's `Validator` results (pass or fail, and the messages) over a corpus of rules and inputs with PHP. Commit the recording, as M14 did, and compare without PHP at test time. Port the relevant cases of Laravel's validator tests.
+- [ ] **Benchmarks.** Compare validation cost per request with the hand-written checks it replaces, and with FluentValidation and DataAnnotations on the same rules.
+
+**Keep** when:
+- the parity table has no unexplained gaps;
+- the conformance corpus matches Laravel;
+- rule mistakes fail the build;
+- validation stays within the comparison rules against the hand-written checks.
+
+## M16 · Queues, jobs and events
+
+Add Laravel's [queues](https://laravel.com/docs/12.x/queues) and [events](https://laravel.com/docs/12.x/events) as framework features. Today the M5 outbox is app code, M13 has a small synchronous event dispatcher, and M12 queues broadcasts in memory.
+
+- [ ] **Events.**
+  - Events and listeners, discovered by the source generator, with subscribers and wildcard listeners.
+  - Queued listeners (`ShouldQueue`), and dispatching after commit (`ShouldDispatchAfterCommit`).
+  - M13's dispatcher becomes this one.
+  - Model events (`creating`, `created`, `updating`, `updated`, `deleting`, `deleted`) through EF Core interceptors, with observers. M12's model broadcasting then becomes automatic.
+- [ ] **Jobs.**
+  - `ShouldQueue` jobs with `Dispatch`, `DispatchSync`, `DispatchAfterResponse`, delay, connection and queue selection.
+  - `tries`, `backoff`, `maxExceptions`, `timeout`, `retryUntil`, `failOnTimeout`.
+  - Unique jobs (`ShouldBeUnique`, on M13 locks).
+  - Job middleware (`WithoutOverlapping`, `RateLimited`, `ThrottlesExceptions`).
+  - Payloads are typed, source-generated JSON. Models are serialized by key and re-fetched, as with `SerializesModels`.
+- [ ] **Connections.**
+  - `sync`, `database` (PostgreSQL, `FOR UPDATE SKIP LOCKED`), `redis` and `null`.
+  - A `failed_jobs` table, with retry, forget, flush and prune.
+  - `afterCommit` dispatch, so a job never runs for a rolled-back transaction, as M5 proved for its outbox.
+- [ ] **Workers.**
+  - A `queue:work` equivalent with `--queue` priorities, `--tries`, `--timeout`, `--sleep`, `--max-jobs`, `--max-time` and `--stop-when-empty`.
+  - Graceful shutdown and restart signals, and several worker processes at once.
+- [ ] **Batches and chains.** `Bus.Batch` with `then`, `catch`, `finally`, cancellation and progress, a `job_batches` table, and `Bus.Chain`.
+- [ ] **Move existing work onto it.**
+  - M5's notification outbox becomes a queued job; its durability tests stay.
+  - M12's queued broadcasts become durable, and the startup warning goes.
+- [ ] **Robustness.** Test:
+  - crash and restart mid-job;
+  - several workers contending for jobs;
+  - timeouts that kill a stuck job;
+  - poison jobs that land in `failed_jobs`;
+  - at-least-once delivery with idempotent effects.
+- [ ] **Benchmarks.** Measure jobs per second and dispatch-to-start latency per driver, and dispatch cost on the request path, compared with Hangfire on the same PostgreSQL.
+
+**Keep** when:
+- no job is lost across a crash;
+- retries and failed jobs behave like Laravel's;
+- M5's and M12's durability tests pass on the new queue;
+- the request-path cost of a dispatch meets the comparison rules.
+
+## M17 · Authentication with Laravel parity
+
+Add Laravel's [authentication](https://laravel.com/docs/12.x/authentication): guards, providers, hashing, remember-me and API tokens. Today the publishing app has its own session login and `[CurrentUser]`.
+
+- [ ] **Hashing.**
+  - `Hash.Make`, `Check` and `NeedsRehash`, with bcrypt and argon2id, in PHP's hash formats. A password hashed by a Laravel app verifies in LaraNet, and the reverse.
+  - Test both directions against PHP.
+- [ ] **Guards and providers.**
+  - `Auth.Attempt`, `Login`, `LoginUsingId`, `Logout`, `User`, `Check`, `Id` and `Guard(name)`.
+  - The session guard, a token guard, and user providers over EF Core.
+  - The `auth` and `guest` middleware with guard parameters, redirecting to the named `login` route.
+  - The `Login`, `Logout`, `Failed`, `Attempting` and `Lockout` events (M16).
+  - `[CurrentUser]` and M4 policies read the guard's user.
+- [ ] **Remember-me.** Recaller cookies and remember tokens, with rotation on logout.
+- [ ] **Throttling and confirmation.**
+  - Login throttling with M13's `RateLimiter`.
+  - Password confirmation (`password.confirm`).
+  - Logging out other devices.
+- [ ] **API tokens, in the style of Sanctum.**
+  - A personal access tokens table, abilities and `tokenCan`, and expiry.
+  - SPA cookie authentication for stateful domains.
+  - `auth:sanctum`-style middleware.
+- [ ] **Signed URLs.** `URL.SignedRoute` and `TemporarySignedRoute`, and the `signed` middleware. Email verification needs these.
+- [ ] **Phase 2, after M18 (mail).**
+  - Password reset: a token table, the broker and throttling.
+  - Email verification (`MustVerifyEmail` and the `verified` middleware).
+  - Starter pages in Blade and Inertia, in the style of Breeze, for the publishing app.
+- [ ] **Benchmarks.** Measure the per-request cost of the session and token guards against the current hand-written login, and the hashing cost against PHP's defaults.
+
+**Keep** when:
+- Laravel password hashes verify in both directions;
+- the guards, remember-me, tokens and signed URLs pass ported Laravel tests;
+- the PoC's login moves to the guard with no behaviour change;
+- the per-request auth cost meets the comparison rules.
+
+## M18 · Mail and notifications
+
+Add Laravel's [mail](https://laravel.com/docs/12.x/mail) and [notifications](https://laravel.com/docs/12.x/notifications). Starts when M16 (queues) is on `main`.
+
+- [ ] **Mailables.**
+  - Blade (M10) views as the HTML and text parts, and Markdown mail components.
+  - Attachments and inline embeds, `Mail.To(...).Send`, `Queue` and `Later` (M16).
+  - Localized mail (M14), and a browser preview of a mailable.
+- [ ] **Mailers.**
+  - `smtp`, `log`, `array`, `failover` and `roundrobin`.
+  - Tests send through a Mailpit container and check the received message.
+- [ ] **Notifications.**
+  - `Notifiable` users, `Via` channels, and the `mail`, `database` (a notifications table with read and unread state) and `broadcast` (M12) channels.
+  - Queued notifications (M16), on-demand notifications, and localized notifications.
+- [ ] **Publishing app.** When a post is published, notify the author by mail and in the database, replacing M5's test receiver with a real notification.
+- [ ] **Unblocks M17 phase 2.** Password reset and email verification mails.
+- [ ] **Benchmarks.** Measure the cost of rendering a mailable and queueing it on the request path.
+
+**Keep** when:
+- mailables render the same HTML as the equivalent Laravel mail for a shared template;
+- all three notification channels pass browser or Mailpit tests;
+- queued mail survives a worker crash.
+
+## M19 · Testing helpers and factories
+
+Add Laravel's [testing](https://laravel.com/docs/12.x/testing) helpers, so that app tests read like Laravel feature tests. Also add [factories](https://laravel.com/docs/12.x/eloquent-factories) and [seeders](https://laravel.com/docs/12.x/seeding).
+
+- [ ] **HTTP tests.**
+  - `Get`, `Post`, `Json` and so on against the app in process, with no socket, through the real middleware pipeline.
+  - Fluent assertions: `AssertStatus`, `AssertOk`, `AssertRedirect`, `AssertJsonPath`, `AssertJson` with fluent JSON, `AssertSee`/`AssertDontSee`, `AssertSessionHas`/`AssertSessionHasErrors`, `AssertViewHas` for M10 view models, and `AssertInertia` for M11 pages.
+  - `ActingAs` (M17 guards once they land; the session login until then), and `WithoutMiddleware`.
+- [ ] **Database helpers.**
+  - `RefreshDatabase` through transactions, and `AssertDatabaseHas`, `Missing` and `Count`.
+  - Model factories: source-generated, with states, sequences, relations and `Has`/`For`.
+  - Seeders.
+- [ ] **Fakes and time.**
+  - `Event.Fake`, `Queue.Fake` and `Bus.Fake` (after M16), and `Mail.Fake` and `Notification.Fake` (after M18), each with Laravel's assertions.
+  - Time travel via `TimeProvider` (`TravelTo`, `FreezeTime`).
+- [ ] **Adoption.** Rewrite a representative set of the PoC's existing tests with the helpers, and record lines saved and anything that became harder.
+
+**Keep** when:
+- the helpers cover the Laravel feature-test API that the PoC needs;
+- the rewritten tests are clearly shorter;
+- the fakes assert what Laravel's fakes assert.
 
 ## Comparison rules
 
