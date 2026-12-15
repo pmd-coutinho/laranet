@@ -54,7 +54,7 @@ The [M7 pilot decision](docs/decisions/2026-12-14-m7-pilot.md) compared raw Kest
 | M9 · Browser foundations | Can LaraNet serve a browser safely: forms, sessions, CSRF, redirects, cookie login? | Kept: publishing API unchanged within the comparison rules, no extra allocation on API routes after a fix ([decision](docs/decisions/2026-12-14-m9-browser-foundations.md#2026-12-15--benchmarks)) |
 | M10 · Blade-style views | Is a source-generated Blade dialect worth it compared with Razor? | Kept: the same pages meet the comparison rules against Razor Pages, build errors point at the template, and the dev loop matches Razor's ([decision](docs/decisions/2026-12-14-m10-blade-views.md#2026-12-15--benchmark-against-razor-pages)) |
 | M11 · Inertia v3 | Can LaraNet pass the full Inertia v3 protocol with Vue? | Planned, after M9 and M10 ([plan](#m11--full-inertia-v3-support)) |
-| M12 · Broadcasting and live props | Can LaraNet push live updates to Inertia pages? | Planned, after M11 ([plan](#m12--broadcasting-and-inertia-live-props)) |
+| M12 · Broadcasting and live props | Can LaraNet broadcast like Laravel (Reverb protocol, Echo clients) and push Inertia live props? | Planned, starts when M11 lands ([plan](#m12--broadcasting-and-inertia-live-props)) |
 | M13 · Caching | Can LaraNet match Laravel's cache API, stores, locks and rate limiting? | Planned ([plan](#m13--caching-with-laravel-parity)) |
 | M14 · Localization | Can LaraNet match Laravel's translations, pluralization and locale formatting? | Planned ([plan](#m14--localization-with-laravel-parity)) |
 
@@ -292,12 +292,65 @@ Implement a server-side adapter for the [Inertia v3 protocol](https://laravel.co
 
 ## M12 · Broadcasting and Inertia live props
 
-Inertia v3's live props push updates over a websocket broadcaster. LaraNet has no broadcasting today. Plan this in detail once M11 is complete.
+Add Laravel-style [broadcasting](https://laravel.com/docs/12.x/broadcasting) and Inertia v3 live props. Speak the Pusher channels protocol that Laravel Reverb implements, so the official clients (`laravel-echo` with `pusher-js`, and `@laravel/echo-vue`) work unchanged. Do not invent a protocol. Starts once M11 is on `main`. Uses M13's Redis for fan-out when that has landed.
 
-- [ ] Add websocket support on raw Kestrel, with public, private and presence channels and a channel authorization endpoint. Speak the protocol the official client stack expects (Laravel Echo with a Pusher-compatible server such as Reverb) instead of inventing one.
-- [ ] Broadcast from controllers and the background worker. Start with a single node, then fan out across nodes, for example with PostgreSQL `LISTEN/NOTIFY`.
-- [ ] Emit `liveProps` metadata, send `__inertia.props` payloads, and honor `X-Socket-Id` to skip the sender.
-- [ ] Test reconnects, authorization failures, ordering and backpressure. Measure memory and connections per open socket over a 30-minute run, as in M7.
+- [ ] **Protocol spec first.** Write down the subset of the Pusher protocol (version 7) that Reverb serves, as the contract:
+  - the websocket path `/app/{key}`;
+  - `pusher:connection_established` with `socket_id` and `activity_timeout`;
+  - `pusher:subscribe`/`unsubscribe`, `pusher_internal:subscription_succeeded`;
+  - `pusher:ping`/`pong`;
+  - `pusher:error` codes 4000–4299, with their close semantics;
+  - client events (`client-*`) on private and presence channels;
+  - presence `member_added`/`member_removed`;
+  - `private-encrypted-` channels;
+  - the HTTP API for triggering events (`POST /apps/{id}/events` and `/batch_events`, signed with `auth_key`, `auth_timestamp`, `auth_version`, `body_md5` and `auth_signature`), and channel queries.
+
+  List what is left out and why.
+- [ ] **Websocket server on raw Kestrel.** Run it in-process with the app, or as a standalone host like `reverb:start`. Cover:
+  - app keys and allowed origins;
+  - an activity timeout with ping/pong;
+  - limits on message size and connections;
+  - per-connection send queues with backpressure: a slow client is disconnected, never allowed to grow memory without bound.
+- [ ] **Channel authorization.**
+  - `POST /broadcasting/auth`, protected by the M9 session and CSRF, returns the HMAC `auth`. For presence channels it also returns `channel_data`.
+  - Channel rules work like `routes/channels.php`: `Broadcast.Channel("posts.{post}", (user, post) => ...)` with route-model binding and M4 policies, source-generated like the rest of routing.
+- [ ] **Broadcasting API (Laravel parity).** Write a parity table first.
+  - `ShouldBroadcast` and `ShouldBroadcastNow` events, with `broadcastOn`, `broadcastAs`, `broadcastWith`, `broadcastWhen` and `broadcastQueue`.
+  - `Broadcast.On(...)` anonymous events, and `toOthers()` driven by `X-Socket-Id`.
+  - Broadcasting notifications and model broadcasting where it fits.
+  - Queued broadcasts go through the M5 background worker.
+  - Broadcasters: the in-process server, the Pusher HTTP API (so a real Reverb or Pusher can be the server), `log` and `null`.
+- [ ] **Multiple nodes.**
+  - Fan out across several server processes through Redis pub/sub, as Reverb does.
+  - PostgreSQL `LISTEN/NOTIFY` is an option for apps without Redis.
+  - Presence membership stays correct when a node dies.
+- [ ] **Inertia live props.**
+  - Implement v3's live props as the docs and the reference `inertia-laravel` adapter define them: `liveProps` metadata in the page object, `__inertia.props` payloads, channel and authorization wiring, and skipping the sender with `X-Socket-Id`.
+  - In the publishing app, make the post list and a post's page update live when a post is published or edited.
+- [ ] **Conformance.**
+  - Run the official `pusher-js`/Echo client against LaraNet in tests.
+  - Do a differential run of a scripted client against Laravel Reverb (pinned version) and against LaraNet. Diff the frames, error codes and HTTP API responses, and document every difference.
+  - Add Playwright tests with two browsers: a publish in one browser updates the other, and private and presence channels deny an unauthorized user.
+- [ ] **Robustness.** Test:
+  - reconnects and resubscribes;
+  - authorization failures and expired sessions;
+  - message ordering per channel;
+  - slow consumers;
+  - a node restart under load;
+  - server shutdown that closes sockets cleanly.
+- [ ] **Benchmarks and soak.**
+  - A 30-minute soak, as in M7, at a fixed number of open sockets, measuring memory per connection, GC and broadcast latency (P50/P99, from trigger to client).
+  - The same scripted load against Reverb, for reference.
+  - The JSON API benchmark must be unchanged.
+
+**Keep** when:
+- the official clients work unchanged;
+- the differential run shows only documented differences;
+- live props update across browsers;
+- memory per connection stays flat over the soak;
+- broadcast latency and memory are within 1.5× of Reverb on the same machine.
+
+**Revise** if a slow client can grow server memory, or if authorization can be bypassed.
 
 ## M13 · Caching with Laravel parity
 
