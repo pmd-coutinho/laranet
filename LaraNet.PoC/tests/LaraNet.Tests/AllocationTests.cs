@@ -136,6 +136,54 @@ public sealed class AllocationTests(ITestOutputHelper output)
         });
     }
 
+    /// <summary>
+    /// The M9 benchmark found every dynamically built API response 8 B larger than before M9: Response had gained a
+    /// field for Set-Cookie values. Cookies now share the overflow header array, so Response has exactly its pre-M9
+    /// fields and an API response allocates what it did before (docs/evidence/m9-bench).
+    /// </summary>
+    [Fact]
+    public void Response_HasNoFieldBeyondItsPreM9Layout()
+    {
+        string[] preM9 =
+        [
+            "<ContentType>k__BackingField", "<StatusCode>k__BackingField", "_customWriter", "_h0Key", "_h0Val", "_h1Key",
+            "_h1Val", "_h2Key", "_h2Val", "_headerCount", "_isFrozen", "_jsonPayload", "_jsonType", "_jsonTypeInfo", "_kind",
+            "_overflowHeaders", "_text", "_utf8Bytes"
+        ];
+        var fields = typeof(Response)
+            .GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)
+            .Select(static f => f.Name)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+        Assert.Equal(preM9, fields);
+    }
+
+    [Fact]
+    public async Task Cookies_ShareTheOverflowHeaders_WithoutClobberingOrBeingClobbered()
+    {
+        var response = Response.Text("ok")
+            .WithCookie("a=1; path=/")
+            .WithHeader("X-One", "1").WithHeader("X-Two", "2").WithHeader("X-Three", "3").WithHeader("X-Four", "4")
+            .WithCookie("b=2; path=/")
+            .WithHeader("Set-Cookie", "manual=3; path=/")
+            .WithHeader("X-Four", "four");
+
+        Assert.Equal(["a=1; path=/", "b=2; path=/"], response.Cookies);
+        Assert.Equal("four", response.GetHeader("X-Four"));
+        Assert.Equal("manual=3; path=/", response.GetHeader("Set-Cookie"));
+
+        var frozen = response.Freeze().WithCookie("c=3; path=/");
+        Assert.Equal(["a=1; path=/", "b=2; path=/", "c=3; path=/"], frozen.Cookies);
+        Assert.Equal(2, response.Cookies.Count);
+
+        var context = new DefaultHttpContext();
+        context.Response.Body = new MemoryStream();
+        await frozen.WriteToAsync(context.Response, default);
+        Assert.Equal<string>(["manual=3; path=/", "a=1; path=/", "b=2; path=/", "c=3; path=/"], context.Response.Headers.SetCookie.Select(static v => v!).ToArray());
+        Assert.Equal("four", context.Response.Headers["X-Four"].ToString());
+        Assert.Empty(Response.Text("plain").Cookies);
+    }
+
     private sealed class CountingSessionStore : ISessionStore
     {
         private readonly InMemorySessionStore _inner = new();

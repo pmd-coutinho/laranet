@@ -39,11 +39,14 @@ public sealed class Response
     private string? _h0Key, _h0Val;
     private string? _h1Key, _h1Val;
     private string? _h2Key, _h2Val;
+    // Headers beyond the three inline slots, and every Set-Cookie value. Set-Cookie can repeat, unlike the
+    // replace-on-write custom headers, so cookies are stored under the SetCookieKey instance and found by reference.
+    // Keeping them here instead of in their own field keeps Response the size it was before M9: an API response
+    // allocates no more than before (measured in docs/evidence/m9-bench).
     private KeyValuePair<string, string>[]? _overflowHeaders;
     private int _headerCount;
     private bool _isFrozen;
-    // Set-Cookie values: a header that can repeat, unlike the replace-on-write custom headers above.
-    private string[]? _cookies;
+    private static readonly string SetCookieKey = new(Microsoft.Net.Http.Headers.HeaderNames.SetCookie);
 
     public int StatusCode { get; private set; }
     public string ContentType { get; }
@@ -63,8 +66,7 @@ public sealed class Response
         string? h1Key = null, string? h1Val = null,
         string? h2Key = null, string? h2Val = null,
         KeyValuePair<string, string>[]? overflowHeaders = null,
-        int headerCount = 0,
-        string[]? cookies = null)
+        int headerCount = 0)
     {
         StatusCode = statusCode;
         ContentType = contentType;
@@ -80,7 +82,6 @@ public sealed class Response
         _h2Key = h2Key; _h2Val = h2Val;
         _overflowHeaders = overflowHeaders;
         _headerCount = headerCount;
-        _cookies = cookies;
     }
 
     public static Response Empty(int statusCode = 204) =>
@@ -245,7 +246,8 @@ public sealed class Response
         {
             for (var i = 0; i < _overflowHeaders.Length; i++)
             {
-                if (string.Equals(_overflowHeaders[i].Key, name, StringComparison.OrdinalIgnoreCase))
+                if (!ReferenceEquals(_overflowHeaders[i].Key, SetCookieKey) &&
+                    string.Equals(_overflowHeaders[i].Key, name, StringComparison.OrdinalIgnoreCase))
                 {
                     _overflowHeaders[i] = new KeyValuePair<string, string>(name, value);
                     return this;
@@ -253,14 +255,19 @@ public sealed class Response
             }
         }
 
+        AppendOverflow(name, value);
+        _headerCount++;
+        return this;
+    }
+
+    private void AppendOverflow(string key, string value)
+    {
         var oldLen = _overflowHeaders?.Length ?? 0;
         var next = new KeyValuePair<string, string>[oldLen + 1];
         if (_overflowHeaders is not null)
             Array.Copy(_overflowHeaders, next, oldLen);
-        next[oldLen] = new KeyValuePair<string, string>(name, value);
+        next[oldLen] = new KeyValuePair<string, string>(key, value);
         _overflowHeaders = next;
-        _headerCount++;
-        return this;
     }
 
     public Response WithStatus(int statusCode)
@@ -281,7 +288,7 @@ public sealed class Response
         {
             foreach (var kv in _overflowHeaders)
             {
-                if (string.Equals(kv.Key, name, StringComparison.OrdinalIgnoreCase))
+                if (!ReferenceEquals(kv.Key, SetCookieKey) && string.Equals(kv.Key, name, StringComparison.OrdinalIgnoreCase))
                     return kv.Value;
             }
         }
@@ -298,21 +305,26 @@ public sealed class Response
         if (_isFrozen)
             return CloneMutable().WithCookie(setCookieHeader);
 
-        if (_cookies is null)
-        {
-            _cookies = [setCookieHeader];
-            return this;
-        }
-
-        var next = new string[_cookies.Length + 1];
-        _cookies.CopyTo(next, 0);
-        next[^1] = setCookieHeader;
-        _cookies = next;
+        AppendOverflow(SetCookieKey, setCookieHeader);
         return this;
     }
 
     /// <summary>The <c>Set-Cookie</c> values added with <see cref="WithCookie"/>, in order.</summary>
-    public IReadOnlyList<string> Cookies => _cookies ?? [];
+    public IReadOnlyList<string> Cookies
+    {
+        get
+        {
+            if (_overflowHeaders is null)
+                return [];
+            List<string>? cookies = null;
+            foreach (var kv in _overflowHeaders)
+            {
+                if (ReferenceEquals(kv.Key, SetCookieKey))
+                    (cookies ??= []).Add(kv.Value);
+            }
+            return cookies is null ? [] : cookies;
+        }
+    }
 
     public string? TextBody => _text;
     public object? JsonPayload => _jsonPayload;
@@ -328,8 +340,7 @@ public sealed class Response
 
         return new Response(
             StatusCode, ContentType, _kind, _text, _utf8Bytes, _jsonPayload, _jsonType, _jsonTypeInfo, _customWriter,
-            _h0Key, _h0Val, _h1Key, _h1Val, _h2Key, _h2Val, overflowCopy, _headerCount,
-            _cookies is null ? null : (string[])_cookies.Clone());
+            _h0Key, _h0Val, _h1Key, _h1Val, _h2Key, _h2Val, overflowCopy, _headerCount);
     }
 
     public Task WriteToAsync(HttpResponse httpResponse, CancellationToken ct)
@@ -343,17 +354,21 @@ public sealed class Response
             httpResponse.Headers[_h0Key!] = _h0Val;
             if (_headerCount >= 2) httpResponse.Headers[_h1Key!] = _h1Val;
             if (_headerCount >= 3) httpResponse.Headers[_h2Key!] = _h2Val;
-            if (_overflowHeaders is not null)
-            {
-                foreach (var kv in _overflowHeaders)
-                    httpResponse.Headers[kv.Key] = kv.Value;
-            }
         }
 
-        if (_cookies is not null)
+        if (_overflowHeaders is not null)
         {
-            foreach (var cookie in _cookies)
-                httpResponse.Headers.Append(Microsoft.Net.Http.Headers.HeaderNames.SetCookie, cookie);
+            foreach (var kv in _overflowHeaders)
+            {
+                if (!ReferenceEquals(kv.Key, SetCookieKey))
+                    httpResponse.Headers[kv.Key] = kv.Value;
+            }
+            // Cookies last, appended, so a custom Set-Cookie header set with WithHeader cannot overwrite them.
+            foreach (var kv in _overflowHeaders)
+            {
+                if (ReferenceEquals(kv.Key, SetCookieKey))
+                    httpResponse.Headers.Append(SetCookieKey, kv.Value);
+            }
         }
 
         switch (_kind)
