@@ -1,19 +1,23 @@
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using LaraNet.Core.Events;
 using LaraNet.Core.Hosting;
 using LaraNet.Core.Http;
 using LaraNet.Core.Inertia;
+using LaraNet.Core.Queue;
 using LaraNet.Core.Web;
 using LaraNet.Data.Factories;
 using LaraNet.Testing;
 using LaraNet.Testing.AotProof;
+using LaraNet.Testing.Fakes;
 using Microsoft.Extensions.DependencyInjection;
 
 // M19: LaraNet.Testing under Native AOT. A small app (JSON API, Blade page, session form with CSRF, Inertia page, a
 // custom middleware and a clock route) is tested in-process through its real pipeline: status, header, fluent JSON,
 // session, view and Inertia assertions, the automatic CSRF token and a 419 without it, WithoutMiddleware, time travel,
-// and a source-generated model factory (Make, a state, a sequence, Count, Raw). A failed assertion must throw
-// AssertionFailedException. Exits 0 only when every check holds.
+// a source-generated model factory (Make, a state, a sequence, Count, Raw), and (phase 2a) the Event, Queue and Bus
+// fakes on M16's dispatchers, which need the LaraNet.Testing.Hooks feature switch the project file sets. A failed
+// assertion must throw AssertionFailedException. Exits 0 only when every check holds.
 var builder = Application.Configure()
     .WithServices(services =>
     {
@@ -25,6 +29,8 @@ var builder = Application.Configure()
             o.Ssr.Enabled = false;
         });
         services.AddInertiaMiddleware<ProofInertia>();
+        services.AddEvents();
+        services.AddQueue(static q => q.AddSync());
     })
     .WithRoutes(routes => routes.Map(router =>
     {
@@ -32,6 +38,13 @@ var builder = Application.Configure()
         {
             api.Get("/api/users/{id:int}", static (_, request) => ValueTask.FromResult(Response.Json(
                 new UserDto(request.RouteInt("id"), "Ada Lovelace", ["admin", "author"]), ProofJsonContext.Default.UserDto)));
+            api.Post("/orders/{id:int}", static async (services, request) =>
+            {
+                var id = request.RouteInt("id");
+                await ((EventDispatcher)services.GetService(typeof(EventDispatcher))!).DispatchAsync(new OrderPlaced(id), services);
+                await request.Dispatch(new ShipOrder(id)).OnQueue("shipping");
+                return Response.Text("placed");
+            });
             api.Get("/time", static (services, _) => ValueTask.FromResult(
                 Response.Text(((TimeProvider)services.GetService(typeof(TimeProvider))!).GetUtcNow().ToString("O"))));
         });
@@ -98,6 +111,31 @@ app.Travel(5).Days();
 (await app.GetAsync("/time")).AssertContent("2030-01-07T03:04:05.0000000+00:00");
 app.TravelBack();
 
+// Phase 2a: the Event, Queue and Bus fakes on M16's real dispatchers.
+using (var events = Event.Fake(app))
+using (var queue = Queue.Fake(app))
+{
+    (await app.PostAsync("/orders/5")).AssertOk().AssertContent("placed");
+    events.AssertDispatched<OrderPlaced>(static e => e.Id == 5);
+    events.AssertNotDispatched<OrderPlaced>(static e => e.Id == 6);
+    queue.AssertPushedOn<ShipOrder>("shipping", static job => job.OrderId == 5);
+    queue.AssertCount(1);
+    Require(Message(() => events.AssertNothingDispatched()) == "1 unexpected events were dispatched:\n\n- LaraNet.Testing.AotProof.OrderPlaced dispatched 1 time\n",
+        "the event fake's message");
+    Require(Message(() => queue.AssertNotPushed<ShipOrder>()) == "The unexpected [LaraNet.Testing.AotProof.ShipOrder] job was pushed.", "the queue fake's message");
+}
+using (var bus = Bus.Fake(app))
+{
+    (await app.PostAsync("/orders/6")).AssertOk();
+    bus.AssertDispatched<ShipOrder>(static job => job.OrderId == 6 && job.QueueName == "shipping");
+    Require(Message(() => bus.AssertDispatchedSync<ShipOrder>()) == "The expected [LaraNet.Testing.AotProof.ShipOrder] job was not dispatched synchronously.",
+        "the bus fake's message");
+}
+// Restored: the sync queue runs the job again.
+ShipOrder.Shipped = 0;
+(await app.PostAsync("/orders/7")).AssertOk();
+Require(ShipOrder.Shipped == 7, "the fakes restore the dispatchers");
+
 // A failed assertion throws the single exception type.
 var threw = false;
 try
@@ -118,8 +156,21 @@ var notes = NoteFactory.New().Sequence(static n => n.Title = "a", static n => n.
 Require(notes.Count == 3 && notes[0].Title == "a" && notes[1].Title == "b" && notes[2].Title == "a", "a sequence cycles");
 Require(NoteFactory.New().Raw(static n => n.Title = "raw")["Title"] as string == "raw", "Raw gives the attributes");
 
-Console.WriteLine("OK: M19 testing helpers under Native AOT (in-process requests, JSON, session, CSRF, Blade view, Inertia, WithoutMiddleware, time travel, factories).");
+Console.WriteLine("OK: M19 testing helpers under Native AOT (in-process requests, JSON, session, CSRF, Blade view, Inertia, WithoutMiddleware, time travel, factories, Event/Queue/Bus fakes).");
 return 0;
+
+static string? Message(Action assertion)
+{
+    try
+    {
+        assertion();
+        return null;
+    }
+    catch (AssertionFailedException e)
+    {
+        return e.Message;
+    }
+}
 
 static void Require(bool condition, string what)
 {
@@ -132,6 +183,20 @@ namespace LaraNet.Testing.AotProof
     public sealed record UserDto(int Id, string Name, string[] Roles);
 
     public sealed record ProfileModel(string Name, string Bio);
+
+    public sealed class OrderPlaced(int id)
+    {
+        public int Id { get; } = id;
+    }
+
+    public sealed class ShipOrder(int orderId) : Job, IShouldQueue
+    {
+        public static int Shipped;
+
+        public int OrderId { get; } = orderId;
+
+        public void Handle() => Shipped = OrderId;
+    }
 
     public sealed class Note
     {

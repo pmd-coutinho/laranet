@@ -1,0 +1,13 @@
+<!--
+  M19 phase 2a: the test-only seams (Http/TestingHooks.cs). Unless an application sets the LaraNet.Testing.Hooks
+  feature switch on (LaraNet.Testing's AOT proof does), TestingHooks.Supported is the constant false in trimmed and
+  AOT output, and the trimmer removes the hooks it guards: the event, queue and bus fakes' seams, the ActingAs hook,
+  the middleware filter and the view recorder.
+-->
+<linker>
+  <assembly fullname="LaraNet.Core">
+    <type fullname="LaraNet.Core.Http.TestingHooks" feature="LaraNet.Testing.Hooks" featurevalue="false" featuredefault="true">
+      <method signature="System.Boolean get_Supported()" body="stub" value="false" />
+    </type>
+  </assembly>
+</linker>

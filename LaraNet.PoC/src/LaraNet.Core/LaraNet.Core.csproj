@@ -54,6 +54,11 @@
     <EmbeddedResource Include="Localization\lang-laranet\**\*.json" LogicalName="laranet/framework/ns/laranet/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
+  <!-- M19 phase 2a: trims the test-only seams out of applications that do not set the LaraNet.Testing.Hooks switch. -->
+  <ItemGroup>
+    <EmbeddedResource Include="ILLink.Substitutions.xml" LogicalName="ILLink.Substitutions.xml" />
+  </ItemGroup>
+
   <ItemGroup>
     <None Include="buildTransitive\LaraNet.Core.props" Pack="true" PackagePath="buildTransitive/" />
     <None Include="buildTransitive\LaraNet.Core.props" Pack="true" PackagePath="build/" />

@@ -86,7 +86,7 @@ payload reader and writer and its `Handle` call, so nothing uses reflection.
 | `pipeThrough($pipes)` | `PipeThrough(pipes)`, `Dispatcher.PipeThroughGlobally(pipes)` | Same | |
 | `map`, `hasCommandHandler`, `getCommandHandler` | Left out | | Separate command-handler classes are rare in Laravel 12; a job handles itself |
 | `withDispatchingAfterResponses`, `withoutDispatchingAfterResponses` | Left out | | Test-only switches (M19) |
-| `Bus::fake()` and its assertions | Later (M19) | | |
+| `Bus::fake()` and its assertions | Yes (M19 phase 2a) | | In LaraNet.Testing: see the [testing parity table](../testing/parity.md#bus) |
 
 ### PendingDispatch
 
@@ -143,7 +143,7 @@ payload reader and writer and its `Handle` call, so nothing uses reflection.
 | `clear` | `ClearAsync`; `queue:clear` | Same | |
 | `createPayloadUsing` | `QueueBase.CreatePayloadUsing(hook)` | Same | |
 | `getJobTries`, `getJobBackoff`, `getJobExpiration` | Internal to payload creation | Same | |
-| `Queue::fake()` | Later (M19) | | |
+| `Queue::fake()` | Yes (M19 phase 2a) | | In LaraNet.Testing: see the [testing parity table](../testing/parity.md#queue) |
 
 ### Drivers
 
@@ -227,7 +227,7 @@ payload reader and writer and its `Handle` call, so nothing uses reflection.
 | `Event::defer()` | Left out | | |
 | `setQueueResolver`, `setTransactionManagerResolver` | DI | Same | |
 | `makeListener`, `createClassListener` | Internal | | |
-| `Event::fake()` and assertions | Later (M19) | | |
+| `Event::fake()` and assertions | Yes (M19 phase 2a) | | In LaraNet.Testing: see the [testing parity table](../testing/parity.md#events) |
 | `Dispatchable` on events: `Event::dispatch(...)`, `dispatchIf`, `dispatchUnless`, `broadcast` | `events.DispatchAsync(new E(...))` / `request.Events()` | Different | No static dispatch |
 
 ### Model events (Eloquent) on EF Core

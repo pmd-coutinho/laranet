@@ -4,13 +4,17 @@ using LaraNet.Core.Web;
 
 namespace LaraNet.Testing.Auth;
 
-/// <summary>The user <c>ActingAs</c> set: the user object, the ID the application finds them by, and the guard.</summary>
-public sealed record ActingAs(object User, string? Id, string? Guard);
+/// <summary>
+/// The user <c>ActingAs</c> set: the user object, the ID the application finds them by (for the session login), the
+/// guard (null for the default guard), and, for <c>Sanctum.ActingAs</c>, the token.
+/// </summary>
+public sealed record ActingAs(object User, string? Id, string? Guard, IAccessToken? Token = null);
 
 /// <summary>
 /// How <c>ActingAs</c> signs a user in: the seam between the test client and the application's authentication. The
-/// default is <see cref="SessionActingAsDriver"/>, the session login of M9. A driver for M17's guards plugs in
-/// here (<see cref="TestApplicationOptions.ActingAsDriver"/>) and the tests keep calling <c>ActingAs</c>.
+/// default is <see cref="GuardActingAsDriver"/> (M17's guards) for an application with <c>services.AddAuth(...)</c>,
+/// and <see cref="SessionActingAsDriver"/> (M9's session login) for one without it. Set
+/// <see cref="TestApplicationOptions.ActingAsDriver"/> to choose.
 /// </summary>
 public interface IActingAsDriver
 {
@@ -40,7 +44,10 @@ public interface IActingAsDriver
 /// stop it: the next request is still the user's, as Laravel's guard keeps its user.</item>
 /// </list>
 /// An application without sessions (an API) gets only the per-request user; its own authentication middleware still
-/// runs, so send its credentials with <c>WithToken</c> as well. M17's other guards are not driven yet.
+/// runs, so send its credentials with <c>WithToken</c> as well.
+/// <para>M19 phase 2a keeps this driver for applications without <c>services.AddAuth(...)</c>: they sign users in with
+/// M9's <c>request.Login(user, id)</c> and have no guard to set a user on, so the session login is the only way in.
+/// With <c>AddAuth</c>, <see cref="GuardActingAsDriver"/> is the default.</para>
 /// </summary>
 public sealed class SessionActingAsDriver : IActingAsDriver
 {
@@ -49,7 +56,7 @@ public sealed class SessionActingAsDriver : IActingAsDriver
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(actingAs);
         if (actingAs.Guard is { } guard && guard != "web")
-            throw new NotSupportedException($"The session login has no guard '{guard}'. ActingAs signs in through M9's session login; a driver for M17's guards is not written yet.");
+            throw new NotSupportedException($"The session login has no guard '{guard}'. This application has no services.AddAuth(...), so ActingAs signs in through M9's session login, which has only the web guard.");
         if (!app.Sessions.Available)
             return;
         var id = actingAs.Id ?? throw new InvalidOperationException(

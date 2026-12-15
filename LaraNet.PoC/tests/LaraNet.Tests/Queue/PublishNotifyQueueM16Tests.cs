@@ -14,6 +14,8 @@ using Microsoft.Extensions.Logging;
 using PoC.Data;
 using Xunit;
 using ApiRoutes = Sample::PoC.App.Routes.ApiRoutes;
+using FakeBus = LaraNet.Testing.Fakes.Bus;
+using FakeQueue = LaraNet.Testing.Fakes.Queue;
 using AppServiceProvider = Sample::PoC.App.App.Providers.AppServiceProvider;
 using DeliverPublicationNotification = Sample::PoC.App.App.Jobs.DeliverPublicationNotification;
 
@@ -127,6 +129,40 @@ public sealed class PublishNotifyQueueM16Tests : IAsyncLifetime
         Assert.Equal(NotificationStatus.Delivered, row.Status);
         Assert.Equal(1, row.AttemptCount);
         Assert.NotNull(row.DeliveredAtUtc);
+        Assert.Equal(0, await JobsAsync(app));
+    }
+
+    /// <summary>
+    /// M19 phase 2a: the same publish, asserted with Laravel's fakes (<c>Queue::fake()</c>, <c>Bus::fake()</c>) through the
+    /// test client: one notification job on the notifications queue for the event, none for the 409, and nothing in the
+    /// real queue.
+    /// </summary>
+    [Fact]
+    public async Task Publishing_queues_one_notification_job_asserted_with_the_queue_and_bus_fakes()
+    {
+        await using var app = BuildApp();
+        await using var test = LaraNet.Testing.TestApplication.For(app);
+
+        using (var queue = FakeQueue.Fake(test))
+        {
+            var response = (await test.PostAsync("/api/v1/posts/draft-welcome/publish")).AssertOk();
+            var eventId = Guid.Parse(response.Json("notification.eventId")!.GetValue<string>());
+            queue.AssertPushedOn<DeliverPublicationNotification>(DeliverPublicationNotification.Queue,
+                job => job.EventId == eventId && job.MaxAttempts == NotificationDefaults.MaxAttempts && job.RetryBackoff is { Length: > 0 });
+            queue.AssertPushedWithoutChain<DeliverPublicationNotification>();
+            queue.AssertCount(1);
+
+            (await test.PostAsync("/api/v1/posts/draft-welcome/publish")).AssertStatus(409);
+            queue.AssertCount(1);
+        }
+        Assert.Equal(0, await JobsAsync(app));
+
+        using var bus = FakeBus.Fake(test);
+        await PostDatabaseInitializer.ResetAndSeedAsync(ConnectionString);
+        (await test.PostAsync("/api/v1/posts/draft-welcome/publish")).AssertOk();
+        bus.AssertDispatchedOnce<DeliverPublicationNotification>();
+        bus.AssertDispatched<DeliverPublicationNotification>(job => job.QueueName == DeliverPublicationNotification.Queue);
+        bus.AssertNotDispatchedSync<DeliverPublicationNotification>();
         Assert.Equal(0, await JobsAsync(app));
     }
 

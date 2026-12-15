@@ -2,8 +2,8 @@
 
 Laravel-style feature tests for LaraNet apps. The package sends requests into the app in process, through the app's
 real kernel, routes and middleware, with no socket. It provides fluent assertions for responses, JSON, sessions, Blade
-views and Inertia pages. It also provides `ActingAs`, `WithoutMiddleware`, time travel and a fresh PostgreSQL schema
-per test class. Model factories and seeders are in [LaraNet.Data](../LaraNet.Data/README.md#factories).
+views and Inertia pages. It also provides `ActingAs` (with `Sanctum.ActingAs`), `WithoutMiddleware`, time travel, the
+`Event`, `Queue` and `Bus` fakes, and a fresh PostgreSQL schema per test class. Model factories and seeders are in [LaraNet.Data](../LaraNet.Data/README.md#factories).
 
 The package does not need a particular test framework. A failed assertion throws `AssertionFailedException`, which
 xunit, NUnit, MSTest and TUnit all report as a failure. The [parity table](../../docs/testing/parity.md) maps Laravel's
@@ -61,9 +61,14 @@ the connection without an answer, the client throws with an explanation.
 - `WithoutMiddleware()` skips all middleware. `WithoutMiddleware<T>()` skips only `T`, also where a generated
   controller declares it with `[Middleware<T>]`. Only this test's requests are affected. The filter travels in an
   internal request item that only this client sets; nothing in a request from the network can set it.
-- `ActingAs(user, id)` signs the user in through the session, as M9's login does. Like Laravel's `actingAs`, it lasts
-  until the app logs the user out, even when the session expires. The driver is behind `IActingAsDriver`. M17's guards
-  are not driven yet: a driver for them is a follow-up.
+- `ActingAs(user, guard)` is Laravel's `actingAs`. In an app with `services.AddAuth(...)` it sets the user on M17's
+  guard (session, token, Sanctum or custom) and makes that guard the default, writing nothing to the session. An
+  undefined guard throws when `ActingAs` is called. It lasts until the app signs the user out of that guard or signs
+  someone else in. `Sanctum.ActingAs(app, user, ["posts:read"])` acts as the user on the `sanctum` guard with a token
+  that has those abilities (`*` for all), which `TokenCan` and the `abilities` middleware see.
+- An app without `AddAuth` signs users in with M9's `request.Login(user, id)` and has no guard. There `ActingAs(user,
+  id: "1")` stores the ID in the session as that login does, and only the `web` guard exists. The driver is behind
+  `IActingAsDriver` (`TestApplicationOptions.ActingAsDriver`), which picks one of the two by default.
 
 ## Assertions
 
@@ -108,8 +113,45 @@ Each `RefreshDatabase` creates its own schema, so test classes can run in parall
 Laravel wraps each test in a transaction instead; the [decision record](../../docs/decisions/2026-12-15-m19-testing.md)
 explains why LaraNet does not. Rows that a migration inserts are removed by a refresh, so insert them again in `Seed`.
 
+## Fakes
+
+`Event.Fake(app)`, `Queue.Fake(app)` and `Bus.Fake(app)` (in `LaraNet.Testing.Fakes`) are Laravel's fakes, with its
+assertions and failure messages. Each fakes one application, so parallel tests are unaffected. Disposing the fake
+restores the application, and so does disposing the `TestApplication` it was made from, even one made with
+`TestApplication.For` on a shared application: a bare `Event.Fake(app);` ends with its test, as in Laravel. A fake is
+one slot per application, so tests that fake on a shared application must not run in parallel: faking while another
+`TestApplication`'s fake of the same kind is live on that application throws. Keep such tests in one xUnit collection,
+or give each its own application.
+
+```csharp
+using var events = Event.Fake(app);
+using var queue = Queue.Fake(app);
+
+(await app.PostAsync("/orders")).AssertCreated();
+
+events.AssertDispatched<OrderPlaced>(e => e.Total == 42);
+queue.AssertPushedOn<SendInvoice>("billing", job => job.OrderId == 7);
+queue.AssertCount(1);
+```
+
+- `Event.Fake(app, typeof(OrderPlaced))` fakes only that event; `Event.FakeExcept`, `.Except(...)`, `Event.FakeFor`
+  and `Event.FakeExceptFor` are Laravel's. `AssertDispatched`, `AssertDispatchedTimes`, `AssertNotDispatched`,
+  `AssertNothingDispatched` and `AssertListening<TEvent, TListener>()`. An after-commit event is recorded when its
+  transaction commits, and not at all if it rolls back, as in Laravel. A `FakeFilter.When(e => ...)` predicate gets
+  the event object, where Laravel's closure gets the name and payload.
+- `Queue.Fake` stands in for every queue connection: `AssertPushed`, `AssertPushedOn`, `AssertPushedWithChain`,
+  `AssertPushedWithoutChain`, `AssertNotPushed`, `AssertNothingPushed` and `AssertCount`; `PushedRaw`, `RawPushes`
+  and `ListenersPushed<TListener>`. Jobs that are not faked go to their real connection.
+- `Bus.Fake` records `Dispatch`, `DispatchSync`, `DispatchAfterResponse`, chains and batches: `AssertDispatched`,
+  `AssertDispatchedSync`, `AssertDispatchedAfterResponse`, `AssertChained` (classes, jobs and `Func<Job, bool>`
+  entries, mixed), `AssertNothingChained`, `AssertNothingPlaced`, `AssertBatched` (a callback, or the jobs),
+  `AssertNothingBatched`, `AssertBatchCount`, `DispatchedBatches`, and `HasJobs(...)`, `HasThenCallbacks()` and the
+  like on a recorded `PendingBatch`.
+
+The fakes reach M16's dispatchers through internal seams in LaraNet.Core. In a trimmed or Native AOT app the seams are
+removed unless the app sets `<RuntimeHostConfigurationOption Include="LaraNet.Testing.Hooks" Value="true" Trim="true" />`,
+as a test program published with Native AOT must.
+
 ## Coming later
 
-`Event.Fake`, `Queue.Fake` and `Bus.Fake` will follow M16. `Mail.Fake` and `Notification.Fake` will follow M18. They
-will plug in as services that a test swaps through `TestApplication.Services`, with assertions that throw
-`AssertionFailedException` like the rest.
+`Mail.Fake` and `Notification.Fake` will follow M18.

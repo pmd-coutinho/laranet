@@ -12,7 +12,7 @@ namespace LaraNet.Core.Auth;
 /// <c>UserAsync</c>, <c>CheckAsync</c>, <c>IdAsync</c>, <c>LoginAsync</c>, <c>LogoutAsync</c> and the rest to the
 /// default guard, as <c>Auth::attempt</c> forwards to <c>Auth::guard()</c>.
 /// </summary>
-public sealed class AuthManager
+public sealed partial class AuthManager
 {
     internal const string ItemKey = "LaraNet.Auth.Manager";
 
@@ -45,6 +45,8 @@ public sealed class AuthManager
             throw new InvalidOperationException($"Auth guard [{name}] is not defined.");
         guard = Create(definition);
         _guards[name] = guard;
+        if (TestingHooks.On)
+            ActAs(name, guard); // M19: ActingAs sets the test's user on the guard
         return guard;
     }
 
@@ -58,7 +60,10 @@ public sealed class AuthManager
     /// </summary>
     public void ShouldUse(string? name)
     {
-        name ??= Options.DefaultGuard;
+        // Laravel's shouldUse(null) takes getDefaultDriver(), which an earlier shouldUse($name) has already changed
+        // (setDefaultDriver writes the config), so null keeps the current default guard. (M19 phase 2a: ActingAs on a
+        // named guard, then the auth middleware without a guard.)
+        name ??= DefaultGuardName;
         _defaultGuard = name;
     }
 
@@ -134,6 +139,8 @@ public sealed class AuthManager
 
     internal void Dispatch<TEvent>(Func<TEvent> create) where TEvent : class
     {
+        if (TestingHooks.On && _actingAsQuiet)
+            return; // M19: ActingAs raised Authenticated once, when it was called, as Laravel's be() does
         if (Request.Services?.GetService(typeof(IEventDispatcher)) is IEventDispatcher events && events.HasListeners<TEvent>())
             events.Dispatch(create());
     }
@@ -250,6 +257,8 @@ public static class AuthManagerRequestExtensions
                       ?? throw new InvalidOperationException("request.Auth() needs services.AddAuth(...).");
         var manager = new AuthManager(request, options);
         request.SetItem(AuthManager.ItemKey, manager);
+        if (TestingHooks.On)
+            manager.UseActingAsGuard(); // M19: ActingAs's guard becomes the default (Auth::shouldUse)
         return manager;
     }
 }

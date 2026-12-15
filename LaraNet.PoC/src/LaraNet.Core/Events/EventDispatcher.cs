@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using LaraNet.Core.Http;
 using LaraNet.Core.Queue;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -79,7 +80,7 @@ public interface IEventSubscriber
 public sealed record StringEvent(string Name, object?[] Payload);
 
 /// <summary>The default <see cref="IEventDispatcher"/>. Thread-safe; listeners may be added at any time.</summary>
-public sealed class EventDispatcher : IEventDispatcher
+public sealed partial class EventDispatcher : IEventDispatcher
 {
     private readonly ConcurrentDictionary<Type, Listener[]> _typed = new();
     private readonly ConcurrentDictionary<string, Listener[]> _named = new(StringComparer.Ordinal);
@@ -249,11 +250,11 @@ public sealed class EventDispatcher : IEventDispatcher
     // ---- Queries --------------------------------------------------------------------------------------------
 
     public bool HasListeners<TEvent>() where TEvent : class
-        => _all.Length > 0 || _wildcards.Length > 0 || ListenersFor(typeof(TEvent)).Length > 0;
+        => (TestingHooks.On && MayBeFaked(typeof(TEvent), NameOf(typeof(TEvent)))) || _all.Length > 0 || _wildcards.Length > 0 || ListenersFor(typeof(TEvent)).Length > 0;
 
     /// <summary>True when a string event has listeners, wildcard ones included.</summary>
     public bool HasListeners(string eventName)
-        => _named.ContainsKey(eventName) || HasWildcardListeners(eventName) || _all.Length > 0;
+        => (TestingHooks.On && MayBeFaked(null, eventName)) || _named.ContainsKey(eventName) || HasWildcardListeners(eventName) || _all.Length > 0;
 
     /// <summary>True when a wildcard pattern matches <paramref name="eventName"/>.</summary>
     public bool HasWildcardListeners(string eventName) => _wildcards.Any(w => Matches(w.Pattern, eventName));
@@ -381,6 +382,8 @@ public sealed class EventDispatcher : IEventDispatcher
 
     private async ValueTask<object?> DispatchNamedAsync(string eventName, object?[] payload, bool halt)
     {
+        if (TestingHooks.On && RecordedByFake(null, eventName, new StringEvent(eventName, payload), payload))
+            return null; // M19: faked (Event::fake); until() returns null
         var listeners = new List<Listener>();
         if (_named.TryGetValue(eventName, out var exact))
             listeners.AddRange(exact);
@@ -403,6 +406,8 @@ public sealed class EventDispatcher : IEventDispatcher
 
     private ValueTask<object?> DispatchCoreAsync(object @event, IServiceProvider? services, bool halt, CancellationToken ct)
     {
+        if (TestingHooks.On && Faked(@event, services) is { } faked)
+            return faked; // M19: faked (Event::fake), after the commit for an after-commit event; until() returns null
         if (@event is IShouldDispatchAfterCommit && Transactions(services) is { InTransaction: true } transactions)
         {
             return DeferAsync(transactions, () => InvokeListenersAsync(@event, services, halt, ct));
@@ -506,6 +511,8 @@ public sealed class EventDispatcher : IEventDispatcher
 
     private sealed class ClassAsWildcard(Listener inner, string name) : Listener
     {
+        public Listener Inner => inner;
+
         public override ValueTask<object?> InvokeAsync(DispatchContext context) => inner.InvokeAsync(context with { Name = name });
     }
 
@@ -515,6 +522,8 @@ public sealed class EventDispatcher : IEventDispatcher
     /// </summary>
     private sealed class ClassListener(QueueableDescriptor descriptor) : Listener
     {
+        public Type ListenerType => descriptor.Type;
+
         public override async ValueTask<object?> InvokeAsync(DispatchContext context)
         {
             if (descriptor.Create is null)

@@ -1,9 +1,9 @@
   Determining projects to restore...
-  Restored /home/pedrocoutinho/orca/workspaces/laranet/m19-testing/LaraNet.PoC/src/LaraNet.Testing/LaraNet.Testing.csproj (in 195 ms).
-  Restored /home/pedrocoutinho/orca/workspaces/laranet/m19-testing/LaraNet.PoC/src/LaraNet.Data/LaraNet.Data.csproj (in 199 ms).
-  Restored /home/pedrocoutinho/orca/workspaces/laranet/m19-testing/LaraNet.PoC/src/LaraNet.Core/LaraNet.Core.csproj (in 195 ms).
-  Restored /home/pedrocoutinho/orca/workspaces/laranet/m19-testing/LaraNet.PoC/src/LaraNet.Generators/LaraNet.Generators.csproj (in 201 ms).
-  Restored /home/pedrocoutinho/orca/workspaces/laranet/m19-testing/LaraNet.PoC/tests/LaraNet.Testing.AotProof/LaraNet.Testing.AotProof.csproj (in 199 ms).
+  Restored /home/pedrocoutinho/orca/workspaces/laranet/m19-testing/LaraNet.PoC/src/LaraNet.Data/LaraNet.Data.csproj (in 244 ms).
+  Restored /home/pedrocoutinho/orca/workspaces/laranet/m19-testing/LaraNet.PoC/src/LaraNet.Generators/LaraNet.Generators.csproj (in 249 ms).
+  Restored /home/pedrocoutinho/orca/workspaces/laranet/m19-testing/LaraNet.PoC/src/LaraNet.Testing/LaraNet.Testing.csproj (in 242 ms).
+  Restored /home/pedrocoutinho/orca/workspaces/laranet/m19-testing/LaraNet.PoC/src/LaraNet.Core/LaraNet.Core.csproj (in 242 ms).
+  1 of 5 projects are up-to-date for restore.
   LaraNet.Generators -> /home/pedrocoutinho/orca/workspaces/laranet/m19-testing/LaraNet.PoC/src/LaraNet.Generators/bin/Release/netstandard2.0/LaraNet.Generators.dll
   LaraNet.Core -> /home/pedrocoutinho/orca/workspaces/laranet/m19-testing/LaraNet.PoC/src/LaraNet.Core/bin/Release/net10.0/LaraNet.Core.dll
   LaraNet.Testing -> /home/pedrocoutinho/orca/workspaces/laranet/m19-testing/LaraNet.PoC/src/LaraNet.Testing/bin/Release/net10.0/LaraNet.Testing.dll

@@ -2,6 +2,8 @@ using System.Collections.Concurrent;
 using System.Data.Common;
 using LaraNet.Core.Cache;
 using LaraNet.Core.Events;
+using LaraNet.Core.Http;
+using LaraNet.Core.Testing;
 using LaraNet.Core.Queue.Events;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -99,7 +101,7 @@ public sealed class QueueOptions
 /// hooks <c>Before</c>, <c>After</c>, <c>ExceptionOccurred</c>, <c>Looping</c>, <c>Failing</c> and
 /// <c>Stopping</c>, and pauses and resumes queues through the cache.
 /// </summary>
-public sealed class QueueManager
+public sealed partial class QueueManager
 {
     private readonly QueueOptions _options;
     private readonly IServiceProvider _services;
@@ -126,6 +128,14 @@ public sealed class QueueManager
     public IQueue Connection(string? name = null)
     {
         name ??= DefaultConnection;
+        if (TestingHooks.On && QueueFake is { } fake)
+            return fake.Connection(name, this); // M19: Queue::fake stands in for every connection
+        return RealConnection(name);
+    }
+
+    /// <summary>The connection itself, never a fake's stand-in.</summary>
+    internal IQueue RealConnection(string name)
+    {
         return _connections.GetOrAdd(name, n =>
         {
             if (!_options.Connections.TryGetValue(n, out var factory))

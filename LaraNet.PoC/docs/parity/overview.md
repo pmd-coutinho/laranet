@@ -39,8 +39,8 @@ benchmarks were run. Paths are relative to `LaraNet.PoC/`. Test counts come from
 | 14 | Rate limiting | High | S | `RateLimiter`, `Limit`, `throttle` with headers |
 | 15 | Localization | High | S | 649 cases conformance-checked against Laravel. Missing: non-English `spell`, locales beyond en/pt |
 | 16 | Broadcasting (M12) | High | S–M | Reverb protocol (differential: 0 undocumented differences); official clients work. Notifications are manual calls. Since M16, queued broadcasts are durable on the job queue and model broadcasting is automatic |
-| 17 | Events & listeners (M16) | High | S | Class listeners with DI discovered by the generator, subscribers, wildcards, string events, halting, queued listeners, after-commit dispatch, EF model events and observers. No `Event::fake` (M19) |
-| 18 | Queues & jobs (M16) | High | S–M | `sync`, `database` (PostgreSQL `SKIP LOCKED`), `redis`, `null`; Laravel's payload, worker, retries, `failed_jobs`, unique jobs, middleware, chains, batches and `queue:*` commands; real-process crash tests. No SQS/Beanstalkd, `queue:listen`, Horizon or `Queue::fake`; benchmarks pending |
+| 17 | Events & listeners (M16) | High | S | Class listeners with DI discovered by the generator, subscribers, wildcards, string events, halting, queued listeners, after-commit dispatch, EF model events and observers. `Event::fake` is in M19's testing helpers |
+| 18 | Queues & jobs (M16) | High | S–M | `sync`, `database` (PostgreSQL `SKIP LOCKED`), `redis`, `null`; Laravel's payload, worker, retries, `failed_jobs`, unique jobs, middleware, chains, batches and `queue:*` commands; real-process crash tests. No SQS/Beanstalkd, `queue:listen` or Horizon (`Queue::fake` and `Bus::fake` are in M19's testing helpers); benchmarks pending |
 | 19 | Task scheduling | None | S–M | Cache locks needed for `withoutOverlapping` already exist |
 | 20 | Mail | None | M | Views render to string; there is no mailer |
 | 21 | Notifications | None | M | Only the broadcast notification event (M12) exists |
@@ -383,7 +383,7 @@ source-generator approach well, and could give build-time checking that Laravel 
 - EF Core model events through a `SaveChangesInterceptor`: `saving`, `creating`, `updating`, `deleting` (return `false` to cancel) and `created`, `updated`, `saved`, `deleted`, as class events, observers (`ModelObserver<T>`) and `eloquent.{event}: {Model}` string events.
 - Tests: `EventsM16Tests`, `ModelEventsM16Tests`, generator diagnostics in `QueueGeneratorM16Tests`.
 
-**Gaps:** no `retrieved`, `trashed`, `restored`, `replicating` events (EF has no load hook we use, and no soft deletes); no `Event::fake` (M19); model events fire per `SaveChanges`, not per `save()` call, and not for `ExecuteUpdate`/`ExecuteDelete` (Laravel's mass updates skip them too). See [docs/queue/parity.md](../queue/parity.md).
+**Gaps:** no `retrieved`, `trashed`, `restored`, `replicating` events (EF has no load hook we use, and no soft deletes); `Event::fake` is in M19's testing helpers; model events fire per `SaveChanges`, not per `save()` call, and not for `ExecuteUpdate`/`ExecuteDelete` (Laravel's mass updates skip them too). See [docs/queue/parity.md](../queue/parity.md).
 
 ### 18. Queues & jobs — High (S–M), M16 implemented, benchmarks pending
 **Exists** (`Core/Queue/*`, `LaraNet.Queue.Redis`, `Data/Queue/*`):
@@ -394,7 +394,7 @@ source-generator approach well, and could give build-time checking that Laravel 
 - M5's notification outbox is now a queued job; its durability tests pass on it.
 - Tests: about 120 in `tests/LaraNet.Tests/Queue/`, including real worker processes killed with SIGKILL, contention, stuck-job timeouts, poison jobs and at-least-once delivery; a Native AOT proof.
 
-**Gaps:** no SQS, Beanstalkd or `queue:listen`; no Horizon or `queue:monitor`; no `Queue::fake`/`Bus::fake` (M19); closures are not queueable (use a `QueueCallback` class); benchmarks pending. See [docs/queue/parity.md](../queue/parity.md).
+**Gaps:** no SQS, Beanstalkd or `queue:listen`; no Horizon or `queue:monitor`; `Queue::fake` and `Bus::fake` are in M19's testing helpers; closures are not queueable (use a `QueueCallback` class); benchmarks pending. See [docs/queue/parity.md](../queue/parity.md).
 
 ### 19. Task scheduling — None (S–M)
 **Gaps:**

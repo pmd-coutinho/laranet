@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using LaraNet.Core.Events;
 using LaraNet.Core.Http;
 using LaraNet.Core.Queue.Events;
+using LaraNet.Core.Testing;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -65,7 +66,7 @@ public readonly struct BatchItem
 }
 
 /// <summary>The default <see cref="IBus"/>.</summary>
-public sealed class Dispatcher : IBus
+public sealed partial class Dispatcher : IBus
 {
     private static readonly List<IJobMiddleware> GlobalPipes = [];
     private readonly IServiceProvider _services;
@@ -89,6 +90,8 @@ public sealed class Dispatcher : IBus
     public async ValueTask<object?> DispatchAsync(Job job, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(job);
+        if (TestingHooks.On && RecordedByFake(BusFakeKind.Dispatched, job))
+            return null;
         if (job is IShouldQueue)
             return await DispatchToQueueAsync(job, ct).ConfigureAwait(false);
         await DispatchNowAsync(job, new QueueInvocation(_services, ct)).ConfigureAwait(false);
@@ -98,6 +101,8 @@ public sealed class Dispatcher : IBus
     public async ValueTask DispatchSyncAsync(Job job, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(job);
+        if (TestingHooks.On && RecordedByFake(BusFakeKind.Sync, job))
+            return;
         if (job is IShouldQueue)
         {
             job.QueueConnection = "sync";
@@ -110,6 +115,8 @@ public sealed class Dispatcher : IBus
     public async ValueTask DispatchNowAsync(Job job, QueueInvocation? invocation = null)
     {
         ArgumentNullException.ThrowIfNull(job);
+        if (TestingHooks.On && RecordedByFake(BusFakeKind.Dispatched, job))
+            return;
         invocation ??= new QueueInvocation(_services, CancellationToken.None);
         var handle = QueueRegistry.Get(job.GetType()).Handle
             ?? throw new InvalidOperationException($"{job.GetType()} has no Handle method.");
@@ -129,6 +136,8 @@ public sealed class Dispatcher : IBus
     public ValueTask<string?> DispatchToQueueAsync(Job job, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(job);
+        if (TestingHooks.On && !QueuedByFramework(job) && RecordedByFake(BusFakeKind.Dispatched, job))
+            return ValueTask.FromResult<string?>(null);
         var queue = Queues.Connection(job.QueueConnection);
         return job.QueueDelay is { } delay && delay > TimeSpan.Zero
             ? queue.LaterAsync(delay, job, job.QueueName, Context, ct)
@@ -138,6 +147,8 @@ public sealed class Dispatcher : IBus
     public ValueTask DispatchAfterResponseAsync(Job job, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(job);
+        if (TestingHooks.On && RecordedByFake(BusFakeKind.AfterResponse, job))
+            return ValueTask.CompletedTask;
         if (Response is not { } response)
             return DispatchSyncAsync(job, ct);
         var scopes = _services.GetRequiredService<IServiceScopeFactory>();
@@ -161,7 +172,8 @@ public sealed class Dispatcher : IBus
     public PendingBatch Batch(IEnumerable<BatchItem> jobs) => new(_services, [.. jobs]);
 
     public ValueTask<Batch?> FindBatchAsync(string batchId, CancellationToken ct = default)
-        => _services.GetService<IBatchRepository>() is { } repository ? repository.FindAsync(batchId, ct) : ValueTask.FromResult<Batch?>(null);
+        => TestingHooks.On && BusFake is { } fake ? fake.FindBatchAsync(batchId, ct)
+        : _services.GetService<IBatchRepository>() is { } repository ? repository.FindAsync(batchId, ct) : ValueTask.FromResult<Batch?>(null);
 
     public IBus PipeThrough(IEnumerable<IJobMiddleware> pipes)
     {
@@ -466,6 +478,8 @@ public sealed class PendingBatch
     /// </summary>
     public async ValueTask<Batch> DispatchAsync(CancellationToken ct = default)
     {
+        if (TestingHooks.On && _services.GetService<QueueManager>()?.BusFake is { } fake)
+            return await fake.RecordBatchAsync(this, ct).ConfigureAwait(false); // M19: Bus::fake records every batch
         var repository = _services.GetService<IBatchRepository>()
             ?? throw new InvalidOperationException("Batches need a batch repository: call queue.AddDatabaseBatches(...) in services.AddQueue(...).");
         // The batch row joins the caller's transaction, as its jobs do (Laravel's repository uses the app's connection).

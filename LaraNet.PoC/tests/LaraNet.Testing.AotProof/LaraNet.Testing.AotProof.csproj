@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- M19 proof: a Native AOT publish of a program that tests a LaraNet app with LaraNet.Testing: in-process requests
        through the real pipeline, status, header, JSON (fluent), session, CSRF, Blade view and Inertia assertions,
-       WithoutMiddleware, time travel and a source-generated model factory (Make, states, sequences, Count).
+       WithoutMiddleware, time travel, a source-generated model factory (Make, states, sequences, Count), and the
+       Event, Queue and Bus fakes (phase 2a).
        Not part of the solution, so the normal build and test need no native toolchain. See
        docs/decisions/2026-12-15-m19-testing.md for the command. -->
   <Import Project="..\..\src\LaraNet.Core\buildTransitive\LaraNet.Core.props" />
@@ -20,6 +21,12 @@
     <!-- LN264: the proof's factory model is a plain class, not an EF Core entity (no database in an AOT proof). -->
     <NoWarn>$(NoWarn);LN264</NoWarn>
   </PropertyGroup>
+
+  <!-- M19 phase 2a: keeps the test-only seams (LaraNet.Core's TestingHooks) that the fakes and ActingAs need. An app
+       that does not set this switch gets them trimmed out (LaraNet.Core's ILLink.Substitutions.xml). -->
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="LaraNet.Testing.Hooks" Value="true" Trim="true" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\LaraNet.Core\LaraNet.Core.csproj" />

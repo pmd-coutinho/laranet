@@ -3,11 +3,11 @@
 This table maps Laravel 12's feature-test API ([HTTP tests](https://laravel.com/docs/12.x/http-tests),
 [database testing](https://laravel.com/docs/12.x/database-testing), [factories](https://laravel.com/docs/12.x/eloquent-factories),
 [seeding](https://laravel.com/docs/12.x/seeding) and [mocking time](https://laravel.com/docs/12.x/mocking#interacting-with-time))
-to M19 phase 1. A "Yes" is backed by a test in [tests/LaraNet.Tests/Testing](../../tests/LaraNet.Tests/Testing/). The
+to M19 phases 1 and 2a. A "Yes" is backed by a test in [tests/LaraNet.Tests/Testing](../../tests/LaraNet.Tests/Testing/). The
 design is in the [decision record](../decisions/2026-12-15-m19-testing.md).
 
-**Status:** phase 1 is implemented. The fakes (`Event`, `Queue`, `Bus`, `Mail`, `Notification`) are on hold, by the
-owner's decision; they would follow M16 and M18.
+**Status:** phase 1 and phase 2a are implemented. Phase 2a added the `Event`, `Queue` and `Bus` fakes over M16, and
+`ActingAs` on M17's guards with `Sanctum.ActingAs`. The `Mail` and `Notification` fakes wait for M18, which is in progress.
 
 ## Making requests
 
@@ -21,7 +21,9 @@ owner's decision; they would follow M16 and M18.
 | `from` | `From(url)` | Yes | Sets `Referer`, which M9's `back()` reads |
 | `withCookie(s)`, `withUnencryptedCookie(s)` | Same names, plus `WithoutCookies` | Yes | Cookies persist between requests and expire on the test clock, which Laravel's test client does not do |
 | `withSession` | `WithSession` | Yes | Writes through the app's session store |
-| `actingAs`, `be` | `ActingAs(user, id)`, `Be` | Partial (M9 session login) | Signs in through M9's session login, which `AuthenticateSession` reads. Like Laravel, it lasts until the app logs out, even after the session expires. A guard other than `web` throws. M17's guards (its `SessionGuard` session key, token guards and `Sanctum::actingAs`) landed after M19 phase 1 and are not driven yet; a driver for them plugs in through `IActingAsDriver` |
+| `actingAs($user, $guard)`, `be` | `ActingAs(user, guard)`, `Be` | Yes (with `AddAuth`) | Phase 2a. As Laravel's `actingAs`, it sets the user on the guard (`setUser`) and makes that guard the default (`shouldUse`); nothing is written to the session. A session guard's `Authenticated` is raised once, when `ActingAs` is called, as Laravel's `be()` raises it, so an `Event.Fake` made afterwards records none; the token and Sanctum guards raise nothing, as in Laravel. A custom guard's own events from `SetUser` are not raised (Laravel would raise them once). The user is also on the request, for code that reads it without resolving a guard. Works on M17's session, token, Sanctum and custom guards. An undefined guard throws "Auth guard [x] is not defined." when `ActingAs` is called. It lasts until the app signs the user out of that guard or signs someone else in ([FakesReviewM19Tests](../../tests/LaraNet.Tests/Testing/FakesReviewM19Tests.cs) covers both). Laravel's guard object lives across the test's requests; a LaraNet guard lives for one request, so the test client sets the user on each request's guard ([ActingAsM19Tests](../../tests/LaraNet.Tests/Testing/ActingAsM19Tests.cs)) |
+| `actingAs` without `AddAuth` | `ActingAs(user, id: ...)` | LaraNet addition | An app with no `services.AddAuth(...)` signs users in with M9's `request.Login(user, id)` and has no guard, so `ActingAs` keeps M9's session login there: it stores the ID under `_auth_id`. Only the `web` guard exists |
+| `Sanctum::actingAs($user, $abilities, $guard)` | `Sanctum.ActingAs(app, user, abilities, guard)` | Yes | Phase 2a. Acts as the user on the `sanctum` guard with a token that can do the listed abilities (`*` for all, none by default, as in Laravel). The token is the user's `CurrentAccessToken` and the request's, so `TokenCan` and the `abilities` and `ability` middleware see it. Laravel's token is a Mockery mock on which `cant()` returns false for every ability; LaraNet's `Cant` is `!Can` |
 | `withoutMiddleware()`, `withoutMiddleware(X::class)`, `withMiddleware` | `WithoutMiddleware()`, `WithoutMiddleware<T>()`, `WithMiddleware` | Yes | Only this test's requests skip the middleware, so parallel tests are unaffected. `WithoutMiddleware<T>()` also skips a source-generated controller's `[Middleware<T>]`. A middleware added with a hand-written factory has no type and is skipped only by `WithoutMiddleware()`. The skip seam is internal and is set only by the in-process client, so a production request cannot reach it ([KestrelRulesM19Tests](../../tests/LaraNet.Tests/Testing/KestrelRulesM19Tests.cs)) |
 | CSRF in tests | Automatic token | Different | Laravel skips `VerifyCsrfToken` when running unit tests. LaraNet sends the session's token instead, so the real check runs. `WithoutAutomaticCsrfToken()` tests the 419 response |
 | `followingRedirects` | `FollowingRedirects` | Yes | 303 becomes `GET`; 307 and 308 keep the method and body. After 10 hops the request fails with the chain of locations, where Laravel would loop forever |
@@ -156,12 +158,85 @@ form of `assertJson` is strict:
 |---|---|---|
 | `travelTo`, `travel(5)->days()`, `travel(...)->...()`, `travelBack`, `freezeTime`, `freezeSecond`, `travelTo($t, fn)` | `TravelTo`, `Travel(5).Days()`, `Travel(TimeSpan)`, `TravelBack`, `FreezeTime`, `FreezeSecond`, `TravelTo(t, callback)` | Yes. Replaces the app's `TimeProvider`; code that reads `DateTime.UtcNow` directly does not see it, as code that bypasses Carbon does not in Laravel |
 
-## Fakes (later phases)
+## Fakes (phase 2a)
+
+The fakes plug into M16's real dispatchers through internal seams on the application's `EventDispatcher` and
+`QueueManager` singletons, so a fake acts on one application and parallel tests are unaffected. Each is
+`IDisposable`; disposing it restores the dispatcher (Laravel's `fakeFor` does the same around a callback). A fake made
+from a `TestApplication` is also disposed with that `TestApplication`, even one made with `TestApplication.For` on a
+shared application, so a bare `Event.Fake(app);` never outlives its test, as Laravel's fresh application per test
+ensures. Nested fakes may be disposed in any order: a disposed fake is never reinstalled. A fake is one slot per
+application, so two tests that fake at the same time on one shared application would record each other's events
+(Laravel boots an application per test). `Event.Fake(app)`, `Queue.Fake(app)` and `Bus.Fake(app)` therefore throw when
+another `TestApplication`'s fake of the same kind is still live on that application: tests that fake on a shared
+application must not run in parallel (xUnit runs one class, or one collection, at a time). A fake made from
+`IServiceProvider` is not checked. Failure
+messages are Laravel 12's, with the class's full .NET name where Laravel prints the PHP class. Every assertion is
+tested passing and failing in [FakesM19Tests](../../tests/LaraNet.Tests/Testing/FakesM19Tests.cs) and
+[FakesReviewM19Tests](../../tests/LaraNet.Tests/Testing/FakesReviewM19Tests.cs), and each test was checked to fail
+when an assertion is made lenient. Static facades are `Event`, `Queue` and `Bus` in
+`LaraNet.Testing.Fakes`; inside a namespace that ends in `.Queue`, alias them.
+
+The seams are test-only. They are internal (visible to LaraNet.Testing and the test project only), every read is
+behind `TestingHooks.On`, which is false until a test application or a fake switches it on, and in trimmed and Native
+AOT output `TestingHooks.Supported` is the constant `false` (an embedded `ILLink.Substitutions.xml` keyed to the
+`LaraNet.Testing.Hooks` feature switch), so the trimmer removes the hooks. The Views and Inertia proofs show the seams
+are gone from an app's output; the Testing proof turns the switch on and runs the fakes under Native AOT.
+
+### Events
+
+| Laravel | LaraNet | Parity |
+|---|---|---|
+| `Event::fake()`, `Event::fake([...])`, `Event::fakeExcept([...])`, `Event::fake()->except([...])`, `Event::fakeFor`, `Event::fakeExceptFor` | `Event.Fake(app, ...)`, `Event.FakeExcept`, `.Except(...)`, `Event.FakeFor`, `Event.FakeExceptFor` | Yes. A filter is a type (exact class, as Laravel's `get_class`; a subclass is not faked), an event name, or a predicate. Typed and string events and `until` (which returns null) are faked. A faked `IShouldDispatchAfterCommit` event is recorded through M16's transaction callbacks, as Laravel's `fakeEvent` uses `db.transactions->addCallback`: at the commit, at once outside a transaction, and never after a rollback. M16's model events go through the same dispatcher, but no test fakes them yet. `HasListeners` and `DispatchIfListened` answer yes for a faked event, so an event LaraNet would skip for want of listeners is still recorded, as Laravel's unconditional dispatch records it |
+| The filter closure `fn ($eventName, $payload)` | `FakeFilter.When(e => ...)` | Different. The predicate gets the event object (a `StringEvent` for a string event), where Laravel's closure gets the name and the payload, which is `[]` for an object event. Once any predicate filter is set, `HasListeners` answers yes for every event, since a predicate can only be run on an event; Laravel's `EventFake::hasListeners` asks the real dispatcher. Only app code that calls `HasListeners` itself sees this; the fake still records only matching events |
+| `assertDispatched($e)`, `assertDispatched($e, fn)`, `assertDispatched($e, $times)`, `assertDispatchedTimes`, `assertDispatchedOnce`, `assertNotDispatched`, `assertNothingDispatched` | Same names, generic on the event type; string events by name with a payload callback | Yes. Messages: "The expected [X] event was not dispatched.", "... was dispatched N times instead of M times." (with "1 time" in the singular, as Laravel's `Str::plural('time', $n)`), "The unexpected [X] event was dispatched.", "N unexpected events were dispatched:\n\n- X dispatched N times\n" |
+| `assertListening($event, $listener)` | `AssertListening<TEvent, TListener>()`, `AssertListening(name, type)` | Yes. A closure listener is `Delegate`, as Laravel's is `Closure::class`. "Event [X] does not have the [Y] listener attached to it" |
+| `dispatched`, `hasDispatched`, `dispatchedEvents` | `Dispatched<T>`, `HasDispatched<T>`, `DispatchedEvents` | Yes |
+| `Event::fake()` callback forms with a first-parameter type (`assertDispatched(fn (E $e) => ...)`) | The generic type argument | Different. C# names the type in the generic argument |
+
+### Queue
+
+| Laravel | LaraNet | Parity |
+|---|---|---|
+| `Queue::fake()`, `Queue::fake([...])`, `Queue::fakeExcept`, `->except([...])`, `Queue::fakeFor`, `Queue::fakeExceptFor` | Same, on `Queue` | Yes. The fake stands in for every connection; a job not faked goes to its real connection. A filter matches `instanceof`, or is a predicate, as in Laravel |
+| `assertPushed($job)`, with a callback `($job, $queue)`, with `$times`, `assertPushedTimes`, `assertPushedOn`, `assertNotPushed`, `assertNothingPushed`, `assertCount` | Same names | Yes. "The expected [X] job was not pushed.", "... was pushed N times instead of M times." ("1 time" in the singular), "The unexpected [X] job was pushed.", "Expected N jobs to be pushed, but found M instead.", "The following jobs were pushed unexpectedly:\n\n- X\n". The queue recorded is the one the job named (null for none), as Laravel records `$queue` |
+| `assertPushedWithChain($job, [...])`, `assertPushedWithoutChain` | Same names | Yes. A chain of classes compares class names; a chain of jobs compares their serialized form, as Laravel compares `serialize()`. A job in a chain of classes matches nothing, as in Laravel. "The expected chain can not be empty.", "The expected chain was not pushed." |
+| `pushed`, `hasPushed`, `pushedJobs`, `size` | `Pushed<T>`, `HasPushed<T>`, `PushedJobs`, `SizeAsync` on a connection | Yes. Keyed by the exact class, as Laravel keys `$jobs` by `get_class`: `Pushed<Base>` holds no subclass. `size($queue)` counts the recorded jobs on that queue |
+| `listenersPushed($listenerClass, $callback)` | `ListenersPushed<TListener>((event, job, queue) => ...)` | Yes. The queued-listener jobs for that listener class. The callback has no `$data` (see below) |
+| `push`, `later`, `bulk` | Recorded | Yes. A delayed job is recorded like a pushed one, as in Laravel |
+| `pushRaw`, `pushedRaw($callback)`, `rawPushes()` | `PushRawAsync` records; `PushedRaw((payload, queue) => ...)`, `RawPushes()` | Yes. A raw push is recorded whatever the filters and never sent, as in Laravel. `RawPush` holds the delay LaraNet's `PushRawAsync` takes where Laravel's entry holds `$options` |
+| `pop`, pending, delayed and reserved sizes under the fake | Read the real connection | Different. Laravel's fake answers these itself; LaraNet's workers keep working jobs that were not faked |
+| `assertClosurePushed`, `assertClosureNotPushed`, `serializeAndRestore` | — | No. LaraNet has no queued closures; jobs are recorded as dispatched, not round-tripped through serialization |
+| Callback's third argument `$data` | — | No. LaraNet's bus always pushes without data; `PushedJob.Data` is empty |
+
+### Bus
+
+| Laravel | LaraNet | Parity |
+|---|---|---|
+| `Bus::fake()`, `Bus::fake([...])`, `Bus::fakeExcept`, `->except([...])` | Same, on `Bus` | Yes. A filter is the exact class, or a predicate, as in Laravel. A job not faked is dispatched as usual. A unique job still takes its lock under the fake, as in Laravel |
+| `assertDispatched` (dispatched, sync and after-response lists), with a callback, with `$times`, `assertDispatchedTimes`, `assertDispatchedOnce`, `assertNotDispatched`, `assertNothingDispatched` | Same names | Yes. `Dispatch`, `DispatchNow` and `DispatchToQueue` record in the dispatched list. As in Laravel, `assertNothingDispatched` checks only that list. "The expected [X] job was not dispatched.", "... was pushed N times instead of M times." ("1 time" in the singular), "The unexpected [X] job was dispatched.", "The following jobs were dispatched unexpectedly:\n\n- X\n" |
+| `assertDispatchedSync`, `assertDispatchedSyncTimes`, `assertNotDispatchedSync` | Same names | Yes. "... was not dispatched synchronously.", "... was synchronously pushed N times instead of M times.", "The unexpected [X] job was dispatched synchronously." |
+| `assertDispatchedAfterResponse`, `assertDispatchedAfterResponseTimes`, `assertNotDispatchedAfterResponse` | Same names | Yes. "... was not dispatched after sending the response.", "The unexpected [X] job was dispatched after sending the response." |
+| `assertChained([...])`, `assertDispatchedWithoutChain` | `AssertChained(params object[])`, `AssertDispatchedWithoutChain<T>` | Yes. The first entry is a class or a job (compared serialized, without its chain properties, as Laravel's `resetChainPropertiesToDefaults`), looked for in all three lists first, as Laravel's `assertDispatched`. The rest are compared one by one, as Laravel's `assertDispatchedWithChainOfObjects`: a class by its class name, a job by its serialized form, and a `Func<Job, bool>` (Laravel's closure) called with the chained job, so mixed chains work. "The expected chain was not dispatched." |
+| `assertChained` with a closure as the first entry, or a closure entry typed by its parameter | — | Different. C# has no first-parameter type to read: a `Func<Job, bool>` entry checks the type itself (`job is MyJob m && ...`), and Laravel's "class does not match" exception is not raised |
+| `assertNothingChained()`, `assertNothingPlaced()` | Same names | Yes. As in Laravel, `AssertNothingChained` is `AssertNothingDispatched`, and `AssertNothingPlaced` is `AssertNothingDispatched` then `AssertNothingBatched`, with their messages |
+| `assertChained` with a `Bus::chainedBatch` entry | — | No. M16 chains hold no batches |
+| `assertBatched(fn)`, `assertBatched([$jobs])`, `assertBatchCount`, `assertNothingBatched`, `dispatchedBatches()` | Same names | Yes. `AssertBatched(params object[])` is Laravel's array form, through `PendingBatch.HasJobs`. Every batch is recorded, faked jobs or not, as in Laravel. "The expected batch was not dispatched.", "Failed asserting that actual size N matches expected size M." (PHPUnit's `assertCount`), "The following batched jobs were dispatched unexpectedly:\n\n- X\n" |
+| `PendingBatchFake`: `jobs`, `name`, `hasThenCallbacks`, `hasCatchCallbacks`, `hasFinallyCallbacks`, `hasProgressCallbacks`, `allowsFailures`, `connection`, `queue` | `PendingBatch.Jobs`, `.Name`, `.HasThenCallbacks()` ... `.AllowsFailures()`, `.Options.Connection`, `.Options.Queue` | Yes |
+| `PendingBatchFake::hasJobs([...])` | `PendingBatch.HasJobs(params object[])` | Yes. The same count, in order; an entry is a class (exact), a job (serialized) or a `Func<Job, bool>`. A chain inside the batch matches an `object[]` of the same jobs, compared serialized, as Laravel compares the serialized arrays |
+| The batch a faked dispatch returns, `Bus::findBatch` | A `Batch` from an in-memory repository, with its jobs counted | Yes |
+| `Bus::dispatchFakeBatch`, `$job->withFakeBatch()`, `BatchFake` assertions | — | No |
+| `dispatched`, `dispatchedSync`, `dispatchedAfterResponse`, `batched`, `hasDispatched...` | Same names | Yes |
+
+A queued event listener and a queued broadcast are pushed onto the queue in Laravel, not dispatched through the bus,
+so `Bus.Fake` lets them through and `Queue.Fake` records them. On the `sync` connection, the queue then runs the
+listener through the bus's `dispatchNow`, which `Bus.Fake` records, as Laravel's `CallQueuedHandler` does.
+
+### Not yet
 
 | Laravel | Status |
 |---|---|
-| `Event::fake`, `Queue::fake`, `Bus::fake` | After M16 |
-| `Mail::fake`, `Notification::fake` | After M18 |
+| `Mail::fake`, `Notification::fake` | After M18, which is in progress |
 | `Http::fake`, `Storage::fake`, `Cache` spies | Not planned in M19 |
 
 ## Adoption

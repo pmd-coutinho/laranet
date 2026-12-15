@@ -1,0 +1,56 @@
+# Phase 2a review rerun (after the review fixes). Seam markers: TestingHooks|IEventFakeSeam|IQueueFakeSeam|IBusFakeSeam|ActingAsHook|BusFakeKind|_actingAsQuiet plus the phase 2a pattern, in each proof's ILC map; binary-strings counts seam names in the native binary.
+LaraNet.Testing.AotProof publish rc=0 warnings/errors=0 run rc=0 seam symbols in map=40 binary-strings=3 :: OK: M19 testing helpers under Native AOT (in-process requests, JSON, session, CSRF, Blade view, Inertia, WithoutMiddleware, time travel, factories, Event/Queue/Bus fakes).
+LaraNet.Views.AotProof publish rc=0 warnings/errors=0 run rc=0 seam symbols in map=0 binary-strings=0 :: OK: layout, component, loop, stack and @json rendered, a web view with @csrf, @method, route(), old(), @error and @auth (419 without a token), and @lang/@choice/__()/__html() in pt and en from embedded JSON lines, with invariant globalization, under Native AOT (single native binary)
+LaraNet.Inertia.AotProof publish rc=0 warnings/errors=0 run rc=0 seam symbols in map=0 binary-strings=0 :: OK: Inertia first visit (root view), X-Inertia JSON visit, deferred partial reload and once-prop skip, with a typed page's deferred, merge and once props, and the shared InertiaTranslations prop in en and pt with the translations endpoint, under Native AOT (single native binary)
+LaraNet.Cache.AotProof publish rc=0 warnings/errors=0 run rc=0 seam symbols in map=0 binary-strings=0 :: OK: array, file and database stores with source-generated JSON, locks, tags, flexible, rate limiter and events
+LaraNet.Cache.RedisAotProof publish rc=0 warnings/errors=0 run rc=0 seam symbols in map=0 binary-strings=0 :: OK: redis store with source-generated JSON, increment, lock, tags, flexible and the rate limiter
+LaraNet.Broadcasting.AotProof publish rc=0 warnings/errors=0 run rc=0 seam symbols in map=0 binary-strings=0 :: M12 AOT proof passed: server, socket, public/private/presence/encrypted channels, manager and Pusher driver.
+LaraNet.Auth.AotProof publish rc=0 warnings/errors=0 run rc=0 seam symbols in map=0 binary-strings=0 :: OK
+LaraNet.Queue.AotProof publish rc=0 warnings/errors=0 run rc=0 seam symbols in map=0 binary-strings=0 :: OK: database queue with generated payloads, unique job, chain, batch, queued listener and failed job
+LaraNet.Validation.AotProof publish rc=0 warnings/errors=0 run rc=0 seam symbols in map=0 binary-strings=0 :: OK: a form request with nested wildcard rules (JSON), a multipart upload with a file rule, and the ported rule engines validate with Laravel's messages under Native AOT
+
+LaraNet.Testing.AotProof: 40 :: __DelegateCtor_S_P_CoreLib_System_Delegate__InitializeClosedInstance__LaraNet_Testing_LaraNet_Testing_Fakes_EventFake___c__DisplayClass41_0___LaraNet_Core_Testing_IEventFakeSeam_MayFake_b__0 __DelegateCtor_S_P_CoreLib_System_Delegate__InitializeClosedInstance__LaraNet_Testing_LaraNet_Testing_Fakes_EventFake___c__DisplayClass41_0___LaraNet_Core_Testing_IEventFakeSeam
+LaraNet.Views.AotProof: 0 ::
+
+LaraNet.Inertia.AotProof: 0 ::
+
+LaraNet.Cache.AotProof: 0 ::
+
+LaraNet.Cache.RedisAotProof: 0 ::
+
+LaraNet.Broadcasting.AotProof: 0 ::
+
+LaraNet.Auth.AotProof: 0 ::
+
+LaraNet.Queue.AotProof: 0 ::
+
+LaraNet.Validation.AotProof: 0 ::
+
+
+# Phase 2a (before the review):
+M19 phase 2a: all nine Native AOT proofs re-published and run on the phase 2a tree (base 349e152), 2026-12-15.
+Command per proof: nix shell nixpkgs#clang nixpkgs#lld nixpkgs#zlib --command dotnet publish tests/<proof> -c Release -r linux-x64 -p:TrimmerSingleWarn=false -p:IlcGenerateMapFile=true -o <out>; then <out>/<proof>
+
+LaraNet.Testing.AotProof publish rc=0 warnings/errors=0 run rc=0 seam symbols in map=16 binary-strings=3 :: OK: M19 testing helpers under Native AOT (in-process requests, JSON, session, CSRF, Blade view, Inertia, WithoutMiddleware, time travel, factories, Event/Queue/Bus fakes).
+LaraNet.Views.AotProof publish rc=0 warnings/errors=0 run rc=0 seam symbols in map=0 binary-strings=0 :: OK: layout, component, loop, stack and @json rendered, a web view with @csrf, @method, route(), old(), @error and @auth (419 without a token), and @lang/@choice/__()/__html() in pt and en from embedded JSON lines, with invariant globalization, under Native AOT (single native binary)
+LaraNet.Inertia.AotProof publish rc=0 warnings/errors=0 run rc=0 seam symbols in map=0 binary-strings=0 :: OK: Inertia first visit (root view), X-Inertia JSON visit, deferred partial reload and once-prop skip, with a typed page's deferred, merge and once props, and the shared InertiaTranslations prop in en and pt with the translations endpoint, under Native AOT (single native binary)
+LaraNet.Cache.AotProof publish rc=0 warnings/errors=0 run rc=0 seam symbols in map=0 binary-strings=0 :: OK: array, file and database stores with source-generated JSON, locks, tags, flexible, rate limiter and events
+LaraNet.Cache.RedisAotProof publish rc=0 warnings/errors=0 run rc=0 seam symbols in map=0 binary-strings=0 :: OK: redis store with source-generated JSON, increment, lock, tags, flexible and the rate limiter
+LaraNet.Broadcasting.AotProof publish rc=0 warnings/errors=0 run rc=0 seam symbols in map=0 binary-strings=0 :: M12 AOT proof passed: server, socket, public/private/presence/encrypted channels, manager and Pusher driver.
+LaraNet.Auth.AotProof publish rc=0 warnings/errors=0 run rc=0 seam symbols in map=0 binary-strings=0 :: OK
+LaraNet.Queue.AotProof publish rc=0 warnings/errors=0 run rc=0 seam symbols in map=0 binary-strings=0 :: OK: database queue with generated payloads, unique job, chain, batch, queued listener and failed job
+LaraNet.Validation.AotProof publish rc=0 warnings/errors=0 run rc=0 seam symbols in map=0 binary-strings=0 :: OK: a form request with nested wildcard rules (JSON), a multipart upload with a file rule, and the ported rule engines validate with Laravel's messages under Native AOT
+
+Seam check: symbols in each proof's ILC map (obj/Release/net10.0/linux-x64/native/<proof>.map.xml) that name the test-only seams
+(pattern: TestingHooks | IEventFakeSeam | IQueueFakeSeam | IBusFakeSeam | ActingAsHook | BusFakeKind). The private seam helpers
+(RecordedByFake, ActAs) are inlined, so the types and statics are the reliable markers.
+LaraNet.Testing.AotProof: 37 map lines
+LaraNet.Views.AotProof: 0 map lines
+LaraNet.Inertia.AotProof: 0 map lines
+LaraNet.Cache.AotProof: 0 map lines
+LaraNet.Cache.RedisAotProof: 0 map lines
+LaraNet.Broadcasting.AotProof: 0 map lines
+LaraNet.Auth.AotProof: 0 map lines
+LaraNet.Queue.AotProof: 0 map lines
+LaraNet.Validation.AotProof: 0 map lines
+Only the Testing proof sets the LaraNet.Testing.Hooks switch. Its map keeps __GetNonGCStaticBase_LaraNet_Core_LaraNet_Core_Http_TestingHooks and the ActingAsHook type; the other eight have none, although the Queue and Auth proofs run the dispatchers and the AuthManager that carry the seams.

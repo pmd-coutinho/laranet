@@ -72,7 +72,7 @@ then `LARANET_RECORD_M17=1 dotnet test --filter RecordLaraNetSide`, then the scr
 
 | Laravel | LaraNet | Notes |
 |---|---|---|
-| `Auth::guard($name)`, `shouldUse`, `getDefaultDriver` | `Guard(name)`, `ShouldUse`, `DefaultGuardName` | |
+| `Auth::guard($name)`, `shouldUse`, `getDefaultDriver` | `Guard(name)`, `ShouldUse`, `DefaultGuardName` | `ShouldUse(null)` keeps the current default guard, as Laravel's `shouldUse(null)` reads the default an earlier `shouldUse` set (fixed in M19 phase 2a) |
 | `attempt`, `attemptWhen`, `once`, `onceUsingId`, `validate`, `login`, `loginUsingId`, `logout`, `logoutCurrentDevice`, `user`, `id`, `check`, `guest`, `hasUser`, `setUser`, `forgetUser`, `viaRemember` | The same names with `Async` where they can reach the provider | |
 | `logoutOtherDevices($password)` | `LogoutOtherDevicesAsync(password)` on `AuthManager` and `SessionGuard` | Rehashes the password, so other sessions fail `auth.session` and other remember cookies stop working |
 | `basic`, `onceBasic` (`auth.basic`, `auth.basic.once`) | `BasicAsync`, `OnceBasicAsync`, `Requires.Basic()` | |
@@ -135,7 +135,7 @@ then `LARANET_RECORD_M17=1 dotnet test --filter RecordLaraNetSide`, then the scr
 | `sanctum:prune-expired` | `Store.PruneExpiredAsync(before)` | No console command (no artisan in LaraNet) |
 | `GET /sanctum/csrf-cookie` | Left out | Every web route already sets M9's `XSRF-TOKEN` cookie; add a web route that returns 204 if the SPA wants that URL |
 | `Sanctum::authenticateAccessTokensUsing`, `getAccessTokenFromRequestUsing` | Left out | Use `AuthOptions.RequestGuard` for custom token rules |
-| `Sanctum::actingAs` | M19 (testing helpers) | |
+| `Sanctum::actingAs` | Yes (M19 phase 2a) | `Sanctum.ActingAs(app, user, abilities)` in LaraNet.Testing, with `ActingAs(user, guard)` on every guard: see the [testing parity table](../testing/parity.md#making-requests) |
 
 ## Signed URLs
 

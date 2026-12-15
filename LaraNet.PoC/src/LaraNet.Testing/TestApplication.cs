@@ -31,10 +31,12 @@ public sealed class TestApplicationOptions
     public bool ReplaceTimeProvider { get; set; } = true;
 
     /// <summary>
-    /// How <c>ActingAs</c> signs a user in. The default, <see cref="SessionActingAsDriver"/>, stores the user's ID in the
-    /// session as <c>request.Login</c> does. A driver for M17's guards would plug in here.
+    /// How <c>ActingAs</c> signs a user in. Null (the default) chooses by the application: with
+    /// <c>services.AddAuth(...)</c>, <see cref="GuardActingAsDriver"/> sets the user on M17's guard, as Laravel's
+    /// <c>actingAs</c> does; without it, <see cref="SessionActingAsDriver"/> stores the user's ID in the session as M9's
+    /// <c>request.Login</c> does.
     /// </summary>
-    public IActingAsDriver ActingAsDriver { get; set; } = new SessionActingAsDriver();
+    public IActingAsDriver? ActingAsDriver { get; set; }
 
     /// <summary>The user's ID for <c>ActingAs(user)</c> without an ID (Laravel's <c>getAuthIdentifier()</c>).</summary>
     public Func<object, string?>? UserId { get; set; }
@@ -87,7 +89,7 @@ public sealed partial class TestApplication : IAsyncDisposable
         _clock = clock;
         Options = options;
         Sessions = new SessionAccess(application.Services, Cookies);
-        TestingHooks.Active = true;
+        LaraNet.Testing.Fakes.Seams.SwitchOn("TestApplication");
     }
 
     /// <summary>
@@ -103,7 +105,7 @@ public sealed partial class TestApplication : IAsyncDisposable
         var clock = options.ReplaceTimeProvider ? options.Clock : null;
         if (clock is not null)
             builder.WithServices(services => services.Replace(ServiceDescriptor.Singleton<TimeProvider>(clock)));
-        TestingHooks.Active = true;
+        LaraNet.Testing.Fakes.Seams.SwitchOn("TestApplication");
         return new TestApplication(builder.Build(), ownsApplication: true, clock, options);
     }
 
@@ -271,20 +273,36 @@ public sealed partial class TestApplication : IAsyncDisposable
     // ---------------------------------------------------------------- state: authentication
 
     /// <summary>
-    /// Runs later requests as <paramref name="user"/> (Laravel's <c>actingAs</c>). <paramref name="id"/> is what the
-    /// application's <c>ISessionUserProvider</c> looks the user up by, as passed to <c>request.Login(user, id)</c>;
-    /// leave it out when <see cref="TestApplicationOptions.UserId"/> can tell. See <see cref="SessionActingAsDriver"/>.
+    /// Runs later requests as <paramref name="user"/> on <paramref name="guard"/> (Laravel's <c>actingAs($user, $guard)</c>;
+    /// null is the default guard). With <c>services.AddAuth(...)</c> the user is set on the guard
+    /// (<see cref="GuardActingAsDriver"/>) and an undefined guard throws, as <c>Auth::guard</c> does. Without it, the
+    /// user signs in through M9's session login (<see cref="SessionActingAsDriver"/>), where <paramref name="id"/> is
+    /// what the application's <c>ISessionUserProvider</c> looks the user up by; leave it out when
+    /// <see cref="TestApplicationOptions.UserId"/> can tell.
     /// </summary>
-    public TestApplication ActingAs(object user, string? id = null, string? guard = null)
+    public TestApplication ActingAs(object user, string? guard = null, string? id = null) => ActingAs(user, guard, id, null);
+
+    internal TestApplication ActingAs(object user, string? guard, string? id, LaraNet.Core.Auth.IAccessToken? token)
     {
         ArgumentNullException.ThrowIfNull(user);
-        _actingAs = new ActingAs(user, id ?? Options.UserId?.Invoke(user), guard);
+        var actingAs = new ActingAs(user, id ?? Options.UserId?.Invoke(user), guard, token);
+        if (ActingAsDriver is GuardActingAsDriver)
+            GuardActingAsDriver.RaiseAuthenticated(this, actingAs);
+        else if (token is not null)
+            throw new InvalidOperationException("Sanctum.ActingAs needs services.AddAuth(...) with a sanctum guard, or TestApplicationOptions.ActingAsDriver set to a GuardActingAsDriver.");
+        _actingAs = actingAs;
         _actingAsApplied = false;
         return this;
     }
 
-    /// <summary>Laravel's <c>be</c>, the same as <see cref="ActingAs"/>.</summary>
-    public TestApplication Be(object user, string? id = null, string? guard = null) => ActingAs(user, id, guard);
+    /// <summary>Laravel's <c>be</c>, the same as <see cref="ActingAs(object, string?, string?)"/>.</summary>
+    public TestApplication Be(object user, string? guard = null, string? id = null) => ActingAs(user, guard, id);
+
+    /// <summary>The <c>ActingAs</c> driver: the one in the options, else the one for this application (see <see cref="TestApplicationOptions.ActingAsDriver"/>).</summary>
+    internal IActingAsDriver ActingAsDriver => _actingAsDriver ??= Options.ActingAsDriver
+        ?? (Services.GetService<LaraNet.Core.Auth.AuthOptions>() is not null ? new GuardActingAsDriver() : new SessionActingAsDriver());
+
+    private IActingAsDriver? _actingAsDriver;
 
     // ---------------------------------------------------------------- state: middleware
 
@@ -585,7 +603,7 @@ public sealed partial class TestApplication : IAsyncDisposable
             }
             request.SetItem(TestingHooks.ViewRecorderKey, new Action<Template>(views.Add));
             if (actingAs is not null)
-                Options.ActingAsDriver.Prepare(request, actingAs);
+                ActingAsDriver.Prepare(request, actingAs);
         }, ct).ConfigureAwait(false);
 
         ApplySetCookies(exchange.Headers);
@@ -614,7 +632,7 @@ public sealed partial class TestApplication : IAsyncDisposable
 
         if (_actingAs is { } actingAs && !_actingAsApplied)
         {
-            await Options.ActingAsDriver.SignInAsync(this, actingAs, ct).ConfigureAwait(false);
+            await ActingAsDriver.SignInAsync(this, actingAs, ct).ConfigureAwait(false);
             _actingAsApplied = true;
         }
     }
@@ -625,7 +643,7 @@ public sealed partial class TestApplication : IAsyncDisposable
     /// </summary>
     private void CheckActingAs(Request request, ActingAs? sent)
     {
-        if (sent is not null && ReferenceEquals(sent, _actingAs) && !Options.ActingAsDriver.IsStillSignedIn(request, sent))
+        if (sent is not null && ReferenceEquals(sent, _actingAs) && !ActingAsDriver.IsStillSignedIn(request, sent))
             _actingAs = null;
     }
 
@@ -755,6 +773,7 @@ public sealed partial class TestApplication : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        DisposeFakes();
         if (_ownsApplication)
             await Application.DisposeAsync().ConfigureAwait(false);
     }
