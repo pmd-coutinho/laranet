@@ -1,0 +1,13 @@
+  Determining projects to restore...
+  Restored /home/pedrocoutinho/orca/workspaces/laranet/m19-testing/LaraNet.PoC/src/LaraNet.Testing/LaraNet.Testing.csproj (in 195 ms).
+  Restored /home/pedrocoutinho/orca/workspaces/laranet/m19-testing/LaraNet.PoC/src/LaraNet.Data/LaraNet.Data.csproj (in 199 ms).
+  Restored /home/pedrocoutinho/orca/workspaces/laranet/m19-testing/LaraNet.PoC/src/LaraNet.Core/LaraNet.Core.csproj (in 195 ms).
+  Restored /home/pedrocoutinho/orca/workspaces/laranet/m19-testing/LaraNet.PoC/src/LaraNet.Generators/LaraNet.Generators.csproj (in 201 ms).
+  Restored /home/pedrocoutinho/orca/workspaces/laranet/m19-testing/LaraNet.PoC/tests/LaraNet.Testing.AotProof/LaraNet.Testing.AotProof.csproj (in 199 ms).
+  LaraNet.Generators -> /home/pedrocoutinho/orca/workspaces/laranet/m19-testing/LaraNet.PoC/src/LaraNet.Generators/bin/Release/netstandard2.0/LaraNet.Generators.dll
+  LaraNet.Core -> /home/pedrocoutinho/orca/workspaces/laranet/m19-testing/LaraNet.PoC/src/LaraNet.Core/bin/Release/net10.0/LaraNet.Core.dll
+  LaraNet.Testing -> /home/pedrocoutinho/orca/workspaces/laranet/m19-testing/LaraNet.PoC/src/LaraNet.Testing/bin/Release/net10.0/LaraNet.Testing.dll
+  LaraNet.Data -> /home/pedrocoutinho/orca/workspaces/laranet/m19-testing/LaraNet.PoC/src/LaraNet.Data/bin/Release/net10.0/LaraNet.Data.dll
+  LaraNet.Testing.AotProof -> /home/pedrocoutinho/orca/workspaces/laranet/m19-testing/LaraNet.PoC/tests/LaraNet.Testing.AotProof/bin/Release/net10.0/linux-x64/LaraNet.Testing.AotProof.dll
+  Generating native code
+  LaraNet.Testing.AotProof -> /tmp/claude-1000/-home-pedrocoutinho-orca-workspaces-laranet-m19-testing/c4a3b577-e715-4a7d-aa38-c2df70145dcd/scratchpad/aot/LaraNet.Testing.AotProof/

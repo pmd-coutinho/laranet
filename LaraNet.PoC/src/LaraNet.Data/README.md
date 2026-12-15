@@ -88,3 +88,51 @@ rolled-back savepoint drops the after-commit work queued inside it. `context.Can
 listener cancelled (Laravel's `save()` returning false). When another model of the same save points to a cancelled
 insert, `SaveChanges` throws `ModelSaveCancelledException` and saves nothing. Entities that implement
 `IBroadcastsEvents` are broadcast after the commit. `retrieved` and the soft-delete events do not exist.
+
+## Factories
+
+A model factory makes entities for tests and seeders, like Laravel's [Eloquent factories](https://laravel.com/docs/12.x/eloquent-factories). Declare a `partial` class with a `Definition` and any states. A source generator writes the rest from the EF Core model: `New()`, a `For{Navigation}` method for each reference navigation, a `Has{Navigation}` method for each collection navigation, and the `DbContext` lookup that `CreateAsync(services)` uses.
+
+```csharp
+public sealed partial class PostFactory : Factory<PostEntity, PostFactory>
+{
+    protected override PostFactory Configure() => ForAuthor();   // 'author_id' => Author::factory()
+
+    protected override void Definition(PostEntity post, FactoryContext f)
+    {
+        post.Title = f.Fake.Sentence(4);
+        post.Slug = f.Fake.Slug();
+    }
+
+    public PostFactory Published() => State(post => post.Status = PostStatus.Published);
+}
+
+var draft = PostFactory.New().Make();                                     // not saved
+var posts = await PostFactory.New().Published().Count(3).CreateAsync(services);
+var mine = await PostFactory.New().ForAuthor(ada).CreateAsync(db);        // an existing parent
+var author = await AuthorFactory.New().HasPosts(2, p => p.Published()).CreateAsync(db);
+```
+
+- **States and sequences.** `State(...)` changes attributes. `Sequence(a, b)` gives the models `a`, `b`, `a`, ... in turn, counting across the whole `Make` or `CreateAsync` call, nested `Has` batches included, as Laravel's does. `Sequence((model, s) => ...)` exposes the index and the number of items in the sequence; the model's position in its batch is `FactoryContext.Index`.
+- **Relations.** `For{Navigation}()` creates a parent with its factory; `For{Navigation}(factory)` and `For{Navigation}(parent)` use another factory or an existing entity. As Laravel's `for()` does, a `For` creates one parent that every model of the call shares: `ForAuthor().Count(3)` gives three posts by one author. A `For` in `Configure` works like a factory-valued attribute in a Laravel definition, and gives each model its own parent. `CreateAsync` creates a parent after the states run, and only when no state set the navigation or its foreign key, so a state that sets the parent leaves no unused row. A later `For` replaces an earlier one for the same navigation, including the one in `Configure`. `Has{Navigation}(count)` creates children after the model. `Recycle(models)` uses existing entities for every matching parent, in turn.
+- **Make and Create.** `Make` builds the model and its `For` parents without saving them. This differs from Laravel on purpose: Laravel's `make()` saves the parents, and `Make` here needs no database. `Has` children are only created by `CreateAsync`. `Raw()` returns the attributes as a dictionary.
+- **Callbacks and fake data.** `AfterMaking` and `AfterCreating` run per model. `FactoryContext.Fake` is a small stand-in for Faker: random names, words, sentences, numbers and dates, and e-mail addresses, slugs and `Unique()` values that never repeat in a test run. `using var _ = FakeData.Seed(1234);` (Faker's `seed(1234)`) makes the data repeatable for the rest of the test, and `FakeData.CurrentSeed` reports the seed.
+
+The generator reports diagnostics LN260 to LN268: a factory that is not `partial` (LN260), whose second type argument is not itself (LN261), whose model cannot be created (LN262), or that is not a top-level class with a parameterless constructor (LN268); two factories for one model (LN263); a model that is not an EF Core entity (LN264, which still gets `New()` and `Make`); several navigations back to the model (LN265); a member the factory already declares (LN266); and a model in several `DbContext` types (LN267).
+
+## Seeders
+
+A `Seeder` fills the database, like Laravel's [seeders](https://laravel.com/docs/12.x/seeding). `RunAsync` can use factories, `Db<TContext>()`, and `CallAsync<TSeeder>()` or `CallOnceAsync<TSeeder>()` to run other seeders.
+
+```csharp
+public sealed class DatabaseSeeder : Seeder
+{
+    public override async Task RunAsync(CancellationToken ct)
+    {
+        await CallAsync<AuthorSeeder>(ct);
+        await PostFactory.New().Count(10).CreateAsync(Db<AppDb>(), ct: ct);
+    }
+}
+
+await Seeder.RunAsync<DatabaseSeeder>(scope.ServiceProvider, ct);
+```

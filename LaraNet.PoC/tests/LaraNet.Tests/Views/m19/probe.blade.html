@@ -1,0 +1,4 @@
+{{-- M19: the view the assertion probes read back (AssertViewIs, AssertViewHas, AssertViewMissing on a null member). --}}
+@model(LaraNet.Tests.Testing.ProbeViewModel)
+<h1>{{ Model.Name }}</h1>
+<p>{{ Model.Bio ?? "no bio" }}</p>

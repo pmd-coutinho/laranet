@@ -1,0 +1,26 @@
+Existing AOT proofs re-published and run on the M19 commit rebased onto 50d39e5 (after M15, M16 and M17), 2026-12-15.
+Command per proof: nix shell nixpkgs#clang nixpkgs#lld nixpkgs#zlib --command dotnet publish tests/<proof> -c Release -r linux-x64 -p:TrimmerSingleWarn=false -o <out>; then <out>/<proof>
+
+== LaraNet.Views.AotProof: publish warnings/errors: 0, exit 0
+OK: layout, component, loop, stack and @json rendered, a web view with @csrf, @method, route(), old(), @error and @auth (419 without a token), and @lang/@choice/__()/__html() in pt and en from embedded JSON lines, with invariant globalization, under Native AOT (single native binary)
+
+== LaraNet.Inertia.AotProof: publish warnings/errors: 0, exit 0
+OK: Inertia first visit (root view), X-Inertia JSON visit, deferred partial reload and once-prop skip, with a typed page's deferred, merge and once props, and the shared InertiaTranslations prop in en and pt with the translations endpoint, under Native AOT (single native binary)
+
+== LaraNet.Cache.AotProof: publish warnings/errors: 0, exit 0
+OK: array, file and database stores with source-generated JSON, locks, tags, flexible, rate limiter and events
+
+== LaraNet.Cache.RedisAotProof: publish warnings/errors: 0, exit 0
+OK: redis store with source-generated JSON, increment, lock, tags, flexible and the rate limiter
+
+== LaraNet.Broadcasting.AotProof: publish warnings/errors: 0, exit 0
+M12 AOT proof passed: server, socket, public/private/presence/encrypted channels, manager and Pusher driver.
+
+== LaraNet.Auth.AotProof: publish warnings/errors: 0, exit 0
+OK
+
+== LaraNet.Queue.AotProof: publish warnings/errors: 0, exit 0
+OK: database queue with generated payloads, unique job, chain, batch, queued listener and failed job
+
+== LaraNet.Validation.AotProof: publish warnings/errors: 0, exit 0
+OK: a form request with nested wildcard rules (JSON), a multipart upload with a file rule, and the ported rule engines validate with Laravel's messages under Native AOT

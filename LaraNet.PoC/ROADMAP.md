@@ -61,7 +61,7 @@ The [M7 pilot decision](docs/decisions/2026-12-14-m7-pilot.md) compared raw Kest
 | M16 · Queues, jobs and events | Can LaraNet offer Laravel's durable queues, jobs, batches and events? | Implemented, benchmarks pending ([decision](docs/decisions/2026-12-15-m16-queues.md), [parity table](docs/queue/parity.md)) |
 | M17 · Authentication | Can LaraNet match Laravel's guards, hashing, remember-me and API tokens? | Phase 1 implemented; phase 2 on hold (owner decision); benchmarks pending ([decision](docs/decisions/2026-12-15-m17-auth.md), [parity table](docs/auth/parity.md)) |
 | M18 · Mail and notifications | Can LaraNet send Laravel-style mail and notifications? | Planned, after M16 ([plan](#m18--mail-and-notifications)) |
-| M19 · Testing helpers and factories | Can app tests read like Laravel feature tests? | Planned; fakes follow M16 and M18 ([plan](#m19--testing-helpers-and-factories)) |
+| M19 · Testing helpers and factories | Can app tests read like Laravel feature tests? | Phase 1 implemented; Event/Queue/Bus/Mail/Notification fakes on hold (owner decision); benchmarks pending ([decision](docs/decisions/2026-12-15-m19-testing.md), [plan](#m19--testing-helpers-and-factories)) |
 
 Update each status with a link to a [decision record](#decision-record) when the evidence is in. M3 is optional. M4 onward can use plain EF Core even if the data API experiment stops.
 
@@ -555,18 +555,18 @@ Add Laravel's [mail](https://laravel.com/docs/12.x/mail) and [notifications](htt
 
 Add Laravel's [testing](https://laravel.com/docs/12.x/testing) helpers, so that app tests read like Laravel feature tests. Also add [factories](https://laravel.com/docs/12.x/eloquent-factories) and [seeders](https://laravel.com/docs/12.x/seeding).
 
-- [ ] **HTTP tests.**
+- [x] **HTTP tests.**
   - `Get`, `Post`, `Json` and so on against the app in process, with no socket, through the real middleware pipeline.
   - Fluent assertions: `AssertStatus`, `AssertOk`, `AssertRedirect`, `AssertJsonPath`, `AssertJson` with fluent JSON, `AssertSee`/`AssertDontSee`, `AssertSessionHas`/`AssertSessionHasErrors`, `AssertViewHas` for M10 view models, and `AssertInertia` for M11 pages.
   - `ActingAs` (M17 guards once they land; the session login until then), and `WithoutMiddleware`.
-- [ ] **Database helpers.**
-  - `RefreshDatabase` through transactions, and `AssertDatabaseHas`, `Missing` and `Count`.
+- [x] **Database helpers.**
+  - `RefreshDatabase` (built as a schema per test class, emptied before each test instead of rolled back: [why](docs/decisions/2026-12-15-m19-testing.md#decisions)), and `AssertDatabaseHas`, `Missing` and `Count`.
   - Model factories: source-generated, with states, sequences, relations and `Has`/`For`.
   - Seeders.
 - [ ] **Fakes and time.**
-  - `Event.Fake`, `Queue.Fake` and `Bus.Fake` (after M16), and `Mail.Fake` and `Notification.Fake` (after M18), each with Laravel's assertions.
-  - Time travel via `TimeProvider` (`TravelTo`, `FreezeTime`).
-- [ ] **Adoption.** Rewrite a representative set of the PoC's existing tests with the helpers, and record lines saved and anything that became harder.
+  - `Event.Fake`, `Queue.Fake` and `Bus.Fake` (after M16), and `Mail.Fake` and `Notification.Fake` (after M18), each with Laravel's assertions. On hold (owner decision).
+  - [x] Time travel via `TimeProvider` (`TravelTo`, `FreezeTime`).
+- [x] **Adoption.** Rewrite a representative set of the PoC's existing tests with the helpers, and record lines saved and anything that became harder.
 
 **Keep** when:
 - the helpers cover the Laravel feature-test API that the PoC needs;

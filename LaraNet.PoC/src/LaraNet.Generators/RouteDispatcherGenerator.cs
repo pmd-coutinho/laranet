@@ -1072,7 +1072,8 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
                 if (ep.Middlewares.Length > 0)
                 {
                     bodyName = $"{dispatcherName}_Action";
-                    var factories = string.Join(", ", ep.Middlewares.Select(static m => $"static sp => sp.GetRequiredService<{m}>()"));
+                    // M19: the typed factory, so WithoutMiddleware<T>() in tests (and the route listing) can tell which middleware it is.
+                    var factories = string.Join(", ", ep.Middlewares.Select(static m => $"global::LaraNet.Core.Http.MiddlewareChain.Factory<{m}>()"));
                     sb.AppendLine($"    private static readonly NextMiddleware {dispatcherName}_Pipeline = global::LaraNet.Core.Http.MiddlewareChain.Build(");
                     sb.AppendLine($"        new Func<IServiceProvider, IMiddleware>[] {{ {factories} }},");
                     sb.AppendLine($"        static request => {bodyName}(request.Services, request));");

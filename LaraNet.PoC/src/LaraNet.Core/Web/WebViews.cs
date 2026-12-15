@@ -37,6 +37,9 @@ public static class WebViews
             buffer.Dispose();
             throw;
         }
+        // M19: lets the in-process test client's assertViewHas see the view and its model.
+        if (TestingHooks.Active)
+            TestingHooks.ViewRendered(request, view);
         return Response.Custom(statusCode, ViewRenderer.HtmlContentType, new RenderedPage(buffer).WriteAsync);
     }
 

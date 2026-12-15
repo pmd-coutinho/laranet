@@ -1,0 +1,2 @@
+OK: M19 testing helpers under Native AOT (in-process requests, JSON, session, CSRF, Blade view, Inertia, WithoutMiddleware, time travel, factories).
+exit code: 0

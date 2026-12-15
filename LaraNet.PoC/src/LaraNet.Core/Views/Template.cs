@@ -21,6 +21,12 @@ public abstract class Template
     [ThreadStatic]
     private static ViewContext? t_current;
 
+    /// <summary>
+    /// The view's dotted name (<c>pages.posts.index</c>), as Blade names it and <c>assertViewIs</c> checks it. Generated
+    /// views return it; a hand-written template returns null.
+    /// </summary>
+    public virtual string? ViewName => null;
+
     /// <summary>Renders this template, and its layout if it has one, into <paramref name="context"/>.</summary>
     public void Execute(ViewContext context)
     {

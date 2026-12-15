@@ -410,6 +410,13 @@ internal sealed class BladeEmitter
         code.Line("{");
         code.Indent++;
 
+        if (!IsComponent)
+        {
+            // M19: the dotted name, for assertViewIs.
+            code.Line($"public override string ViewName => \"{Signature.ViewName.Replace("\\", "\\\\").Replace("\"", "\\\"")}\";");
+            code.Line(string.Empty);
+        }
+
         if (IsComponent)
         {
             foreach (var prop in _props)
