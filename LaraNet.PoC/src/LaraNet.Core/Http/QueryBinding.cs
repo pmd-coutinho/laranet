@@ -73,7 +73,7 @@ public static class QueryBinding
     /// <summary>Validate once. The result can belong to the validator, so copy it before adding required errors.</summary>
     public static Dictionary<string, string[]>? ValidateAndMerge(IFormRequest query, Dictionary<string, string[]>? bindingErrors)
     {
-        var errors = query.Validate();
+        var errors = Validation.FormValidation.Run(query, Localization.ValidationMessages.Default);
         if (errors is not { Count: > 0 })
             return bindingErrors;
         if (bindingErrors is null)

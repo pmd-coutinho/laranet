@@ -164,17 +164,17 @@
   "custom": {
     "title": {
       "required": "O título é obrigatório.",
-      "null_character": "O título não pode conter um carácter nulo.",
+      "not_regex": "O título não pode conter um carácter nulo.",
       "max": "O título não pode ter mais de 200 caracteres."
     },
     "body": {
-      "required": "O texto é obrigatório.",
-      "null_character": "O texto não pode conter um carácter nulo."
+      "present": "O texto é obrigatório.",
+      "not_regex": "O texto não pode conter um carácter nulo."
     },
     "slug": {
       "required": "O identificador é obrigatório.",
       "max": "O identificador não pode ter mais de 160 caracteres.",
-      "format": "Use letras minúsculas, dígitos e hífenes simples.",
+      "regex": "Use letras minúsculas, dígitos e hífenes simples.",
       "unique": "Esse identificador já está a ser utilizado."
     },
     "attachment": {

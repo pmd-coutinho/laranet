@@ -2,17 +2,17 @@
   "custom": {
     "title": {
       "required": "A title is required.",
-      "null_character": "A title cannot contain a null character.",
+      "not_regex": "A title cannot contain a null character.",
       "max": "A title cannot exceed 200 characters."
     },
     "body": {
-      "required": "A body is required.",
-      "null_character": "A body cannot contain a null character."
+      "present": "A body is required.",
+      "not_regex": "A body cannot contain a null character."
     },
     "slug": {
       "required": "A slug is required.",
       "max": "A slug cannot exceed 160 characters.",
-      "format": "Use lowercase letters, digits and single hyphens.",
+      "regex": "Use lowercase letters, digits and single hyphens.",
       "unique": "That slug is already taken."
     },
     "attachment": {

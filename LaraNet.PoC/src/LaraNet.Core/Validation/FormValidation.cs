@@ -1,0 +1,318 @@
+using System.Collections.Concurrent;
+using System.ComponentModel;
+using System.Globalization;
+using System.Text.Json;
+using LaraNet.Core.Http;
+using LaraNet.Core.Localization;
+using Microsoft.AspNetCore.Http;
+
+namespace LaraNet.Core.Validation;
+
+/// <summary>
+/// M15: runs an <see cref="IFormRequest"/>'s <see cref="IFormRequest.Rules"/> the way Laravel's <c>FormRequest</c>
+/// does: <c>prepareForValidation()</c>, the validator with the form's <c>messages()</c> and <c>attributes()</c>,
+/// <c>withValidator()</c>, then the hand-written <see cref="IFormRequest.Validate()"/> as an after hook. On a
+/// precognitive request with <c>Precognition-Validate-Only</c>, only the matching rule keys run, as Laravel's
+/// <c>filterPrecognitiveRules</c> keeps them.
+/// </summary>
+/// <remarks>
+/// The data is the bound form: its members by JSON name, converted by code the generator writes (no reflection).
+/// A member that is null is left out, as if the key had not been sent: a typed form cannot tell a missing key from a
+/// null one, and leaving it out keeps <c>sometimes</c> working.
+/// </remarks>
+public static class FormValidation
+{
+    private const string ValidatedKey = "LaraNet.Validation.Validated";
+
+    /// <summary>
+    /// The errors of <paramref name="form"/>'s rules and its <see cref="IFormRequest.Validate()"/> (or the localized
+    /// <see cref="ILocalizedFormRequest.Validate(ValidationMessages)"/>), or null when both pass. Without rules this is
+    /// the hand-written validation alone.
+    /// </summary>
+    public static Dictionary<string, string[]>? Run(IFormRequest form, ValidationMessages messages, Request? request = null)
+    {
+        ArgumentNullException.ThrowIfNull(form);
+        var rules = form.Rules();
+        return rules is null ? HandWritten(form, messages) : RunRules(form, rules, messages, request);
+    }
+
+    internal static Dictionary<string, string[]>? RunRules(IFormRequest form, RuleSet rules, ValidationMessages messages, Request? request)
+    {
+        var validator = CreateValidator(form, rules, messages, request);
+        var passes = validator.Passes();
+        var errors = passes ? null : validator.Errors.ToDictionary();
+        var extra = HandWritten(form, messages);
+        if (extra is { Count: > 0 })
+        {
+            errors ??= new Dictionary<string, string[]>(StringComparer.Ordinal);
+            foreach (var (key, list) in extra)
+                errors[key] = errors.TryGetValue(key, out var existing) ? [.. existing, .. list] : list;
+        }
+        if (errors is { Count: > 0 })
+            return errors;
+        request?.SetItem(ValidatedKey, validator.Validated());
+        return null;
+    }
+
+    /// <summary>
+    /// The validator <see cref="Run"/> uses for <paramref name="form"/>, before it runs: data prepared, rules filtered
+    /// for Precognition, <see cref="IFormRequest.WithValidator"/> applied.
+    /// </summary>
+    public static Validator CreateValidator(IFormRequest form, RuleSet rules, ValidationMessages messages, Request? request = null)
+    {
+        ArgumentNullException.ThrowIfNull(form);
+        ArgumentNullException.ThrowIfNull(rules);
+        var data = FormValidationData.For(form);
+        form.PrepareForValidation(data);
+        // Only when the router guarantees that no action follows (Web.Precognition.Guard): a filtered rule set must
+        // never let input through to a controller.
+        if (request is not null && Web.Precognition.IsGuarded(request) && request.Header("Precognition-Validate-Only") is { } only)
+            rules = FilterPrecognitiveRules(rules, only);
+        var validator = Validator.Make(data, rules, form.Messages(), form.Attributes(), messages, request?.Services);
+        validator.StopOnFirstFailure(form.StopOnFirstFailure);
+        form.WithValidator(validator);
+        return validator;
+    }
+
+    /// <summary>The data the last successful <see cref="Run"/> validated on this request (Laravel's <c>$request-&gt;validated()</c>).</summary>
+    public static ValidationArray? Validated(this Request request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return request.GetItem<ValidationArray>(ValidatedKey);
+    }
+
+    /// <summary>Laravel's <c>filterPrecognitiveRules</c>: the rule keys that match a pattern of the header.</summary>
+    public static RuleSet FilterPrecognitiveRules(RuleSet rules, string validateOnly)
+    {
+        ArgumentNullException.ThrowIfNull(rules);
+        ArgumentNullException.ThrowIfNull(validateOnly);
+        // Matched per request, without a cache: the patterns come from a request header (Laravel builds its regex per
+        // request too).
+        var patterns = validateOnly.Split(',');
+        var kept = new RuleSet();
+        foreach (var (key, list) in rules)
+        {
+            if (Internal.WildcardKey.MatchesAny(patterns, key))
+                kept.Add(key, list);
+        }
+        return kept;
+    }
+
+    private static Dictionary<string, string[]>? HandWritten(IFormRequest form, ValidationMessages messages)
+        => form is ILocalizedFormRequest localized ? localized.Validate(messages) : form.Validate();
+}
+
+/// <summary>
+/// The validation data of form types, registered by generated code (a module initializer per assembly) so the
+/// conversion needs no reflection. Members convert as JSON would write them: numbers, strings, booleans, enums as
+/// their number, dates and GUIDs as ISO strings, collections as lists, dictionaries and nested types as arrays,
+/// uploads as <see cref="ValidationFile"/>.
+/// </summary>
+public static class FormValidationData
+{
+    private static readonly ConcurrentDictionary<Type, Func<object, ValidationArray>> Converters = new();
+
+    /// <summary>Registers the conversion of <typeparamref name="T"/> (generated code calls this).</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static void Register<T>(Func<T, ValidationArray> convert) where T : class
+    {
+        ArgumentNullException.ThrowIfNull(convert);
+        Converters[typeof(T)] = value => convert((T)value);
+    }
+
+    /// <summary>True when a conversion of <paramref name="type"/> is registered.</summary>
+    public static bool IsRegistered(Type type) => Converters.ContainsKey(type);
+
+    /// <summary>The validation data of <paramref name="form"/>; a new array on each call.</summary>
+    public static ValidationArray For(object form)
+    {
+        ArgumentNullException.ThrowIfNull(form);
+        if (form is ValidationArray array)
+            return array.Clone();
+        return Converters.TryGetValue(form.GetType(), out var convert)
+            ? convert(form)
+            : throw new InvalidOperationException(
+                $"{form.GetType().Name} has Rules() but no generated validation data. Build it with the LaraNet generator, " +
+                "or give the form a member it can convert (public properties of supported types).");
+    }
+
+    /// <summary>
+    /// The validation data of a submitted HTML form, as PHP reads it into Laravel's request: <c>a[b][]</c> names nest
+    /// (<c>[]</c> appends), a repeated plain name keeps its last value, <c>.</c> and spaces in a top-level name become
+    /// <c>_</c>, and each upload is a <see cref="ValidationFile"/> (a file input left empty arrives as an empty field).
+    /// </summary>
+    public static ValidationArray FromForm(IFormCollection form)
+    {
+        ArgumentNullException.ThrowIfNull(form);
+        var data = new ValidationArray();
+        foreach (var (name, values) in form)
+        {
+            foreach (var value in values)
+                SetFormValue(data, name, value ?? string.Empty);
+        }
+        foreach (var file in form.Files)
+            SetFormValue(data, file.Name, ValidationFile.FromFormFile(file));
+        return data;
+    }
+
+    // php_register_variable_ex: the base name up to the first '[', then each [segment]; an empty segment appends.
+    private static void SetFormValue(ValidationArray data, string name, object value)
+    {
+        var open = name.IndexOf('[', StringComparison.Ordinal);
+        var baseName = (open < 0 ? name : name[..open]).TrimStart(' ').Replace(' ', '_').Replace('.', '_');
+        if (baseName.Length == 0)
+            return;
+        var segments = new List<string?>();
+        var i = open;
+        while (i >= 0 && i < name.Length && name[i] == '[')
+        {
+            var close = name.IndexOf(']', i + 1);
+            if (close < 0)
+            {
+                // An unclosed bracket: PHP turns it into '_' and keeps the rest of the name in the base name.
+                if (segments.Count == 0)
+                {
+                    baseName = (baseName + "_" + name[(i + 1)..]).Replace(' ', '_').Replace('.', '_');
+                }
+                break;
+            }
+            var segment = name[(i + 1)..close];
+            segments.Add(segment.Length == 0 ? null : segment);
+            i = close + 1;
+        }
+
+        var target = data;
+        var key = baseName;
+        foreach (var segment in segments)
+        {
+            if (target[key] is not ValidationArray child)
+            {
+                child = new ValidationArray();
+                target.Set(key, child);
+            }
+            target = child;
+            if (segment is null)
+            {
+                target.Append(null);
+                key = Last(target);
+            }
+            else
+            {
+                key = segment;
+            }
+        }
+        target.Set(key, value);
+    }
+
+    private static string Last(ValidationArray array)
+    {
+        string last = string.Empty;
+        foreach (var key in array.Keys)
+            last = key;
+        return last;
+    }
+
+    // ---------------------------------------------------------------------------------------- generated helpers
+
+    /// <summary>Sets <paramref name="key"/> unless <paramref name="value"/> is null (a null member counts as missing).</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static void Set(ValidationArray data, string key, object? value)
+    {
+        if (value is not null)
+            data.Set(key, value);
+    }
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static object Value(long value) => value;
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static object Value(ulong value) => value <= long.MaxValue ? (long)value : (double)value;
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static object Value(double value) => value;
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static object Value(decimal value)
+        => decimal.Truncate(value) == value && value is >= long.MinValue and <= long.MaxValue ? (long)value : (double)value;
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static object Value(bool value) => value;
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static object? Value(string? value) => value;
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static object Value(char value) => value.ToString();
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static object Value(Guid value) => value.ToString("D");
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static object Value(DateTime value) => JsonText(value);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static object Value(DateTimeOffset value) => JsonText(value);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static object Value(DateOnly value) => value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static object Value(TimeOnly value) => value.ToString("HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static object Value(TimeSpan value) => value.ToString("c", CultureInfo.InvariantCulture);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static object? Value(JsonElement value) => ValidationArray.FromJsonValue(value);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static object? Value(JsonElement? value) => value is { } element ? ValidationArray.FromJsonValue(element) : null;
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static object? Value(IFormFile? value) => value is null ? null : ValidationFile.FromFormFile(value);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static object? Value(ValidationFile? value) => value;
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static object? Value(ValidationArray? value) => value?.Clone();
+
+    /// <summary>A list of converted items (null items stay, as JSON keeps them).</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static object? List<T>(IEnumerable<T>? items, Func<T, object?> convert)
+    {
+        if (items is null)
+            return null;
+        var list = new ValidationArray();
+        foreach (var item in items)
+            list.Append(item is null ? null : convert(item));
+        return list;
+    }
+
+    /// <summary>A keyed array of converted values.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static object? Map<TKey, T>(IEnumerable<KeyValuePair<TKey, T>>? items, Func<T, object?> convert)
+    {
+        if (items is null)
+            return null;
+        var map = new ValidationArray();
+        foreach (var (key, item) in items)
+            map.Set(Convert.ToString(key, CultureInfo.InvariantCulture) ?? string.Empty, item is null ? null : convert(item));
+        return map;
+    }
+
+    private static string JsonText<T>(T value)
+    {
+        var text = value switch
+        {
+            DateTime d => JsonSerializer.Serialize(d, FormValidationJsonContext.Default.DateTime),
+            DateTimeOffset d => JsonSerializer.Serialize(d, FormValidationJsonContext.Default.DateTimeOffset),
+            _ => throw new ArgumentOutOfRangeException(nameof(value)),
+        };
+        return text[1..^1];
+    }
+}
+
+[System.Text.Json.Serialization.JsonSerializable(typeof(DateTime))]
+[System.Text.Json.Serialization.JsonSerializable(typeof(DateTimeOffset))]
+internal sealed partial class FormValidationJsonContext : System.Text.Json.Serialization.JsonSerializerContext;

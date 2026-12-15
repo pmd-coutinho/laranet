@@ -63,6 +63,11 @@ public static class LocalizedValidation
     public static Dictionary<string, string[]>? Run(IFormRequest form, Request request)
     {
         ArgumentNullException.ThrowIfNull(form);
+        // M15: a form with Rules() runs them first, with the request's messages (English without a translator).
+        if (form.Rules() is { } rules)
+            return Validation.FormValidation.RunRules(form, rules, RequestLocalization.TranslatorOf(request) is { } t
+                ? new ValidationMessages(t, request.CurrentLocale())
+                : ValidationMessages.Default, request);
         return form is ILocalizedFormRequest localized && RequestLocalization.TranslatorOf(request) is { } translator
             ? localized.Validate(new ValidationMessages(translator, request.CurrentLocale()))
             : form.Validate();

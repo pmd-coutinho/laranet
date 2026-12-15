@@ -1,5 +1,7 @@
-using System.Text.RegularExpressions;
+using System.Collections.Concurrent;
+using System.Reflection;
 using LaraNet.Core.Http;
+using LaraNet.Core.Routing;
 
 namespace LaraNet.Core.Web;
 
@@ -27,6 +29,45 @@ public static class Precognition
     public static Response? Intercept(Request request) => IsPrecognitive(request) ? Success() : null;
 
     internal static void Mark(Request request) => request.SetItem(ItemKey, Flag);
+
+    private const string GuardKey = "LaraNet.Precognitive.Guarded";
+    private static readonly ConcurrentDictionary<MethodInfo, byte> SelfIntercepting = new();
+
+    // The class the route generator writes its dispatchers into, in each application assembly.
+    private const string GeneratedDispatchersType = "LaraNet.Generated.GeneratedDispatchers";
+
+    /// <summary>
+    /// For generated code only; do not call it. <paramref name="dispatcher"/> is a static method of the route
+    /// generator's <c>LaraNet.Generated.GeneratedDispatchers</c>, which answers a precognitive request with
+    /// <see cref="Intercept"/> after binding, validation and policies and never calls its action. The router runs it for
+    /// a precognitive request; any other handler gets the success answer before it runs. Any other method throws
+    /// <see cref="ArgumentException"/>, so a hand-written handler can never be trusted to stop a precognitive request
+    /// itself (review V1-2). The method is public only because generated code lives in the application's assembly.
+    /// </summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    public static void RegisterDispatcher(RouteHandler dispatcher)
+    {
+        ArgumentNullException.ThrowIfNull(dispatcher);
+        if (dispatcher.Target is not null || !dispatcher.Method.IsStatic
+            || dispatcher.Method.DeclaringType?.FullName != GeneratedDispatchersType)
+            throw new ArgumentException(
+                "Only the route generator's dispatchers (LaraNet.Generated.GeneratedDispatchers) may be registered: the router trusts them to answer a precognitive request without running the action.",
+                nameof(dispatcher));
+        SelfIntercepting[dispatcher.Method] = 0;
+    }
+
+    /// <summary>True when <paramref name="handler"/> is a generated dispatcher that stops a precognitive request itself.</summary>
+    internal static bool InterceptsItself(RouteHandler handler)
+        => handler.Target is null && !SelfIntercepting.IsEmpty && SelfIntercepting.ContainsKey(handler.Method);
+
+    /// <summary>
+    /// Marks a precognitive request that the router hands to a self-intercepting dispatcher. Only such a request may
+    /// have its rules filtered by <c>Precognition-Validate-Only</c>: a filtered rule set is never followed by an action.
+    /// </summary>
+    internal static void Guard(Request request) => request.SetItem(GuardKey, Flag);
+
+    /// <summary>True when the request is precognitive and the router guarantees that no action runs for it.</summary>
+    internal static bool IsGuarded(Request request) => IsPrecognitive(request) && request.GetItem<object>(GuardKey) is not null;
 
     /// <summary>
     /// Laravel's 422 for a precognitive request: <c>{"message": ..., "errors": {...}}</c>, the message being the first
@@ -63,13 +104,11 @@ public static class Precognition
     /// </summary>
     internal static Dictionary<string, string[]> Filter(Dictionary<string, string[]> errors, string validateOnly)
     {
-        var patterns = validateOnly.Split(',')
-            .Select(static p => new Regex("^" + Regex.Escape(p).Replace("\\*", "[^.]+", StringComparison.Ordinal) + "$", RegexOptions.CultureInvariant))
-            .ToArray();
+        var patterns = validateOnly.Split(',');
         var kept = new Dictionary<string, string[]>(StringComparer.Ordinal);
         foreach (var (field, messages) in errors)
         {
-            if (patterns.Any(p => p.IsMatch(field)))
+            if (Validation.Internal.WildcardKey.MatchesAny(patterns, field))
                 kept[field] = messages;
         }
         return kept;

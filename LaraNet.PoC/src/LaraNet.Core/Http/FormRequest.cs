@@ -9,8 +9,41 @@ namespace LaraNet.Core.Http;
 /// <summary>A typed JSON body validated before invoking its controller.</summary>
 public interface IFormRequest
 {
-    /// <summary>Return field errors, or null on success.</summary>
-    Dictionary<string, string[]>? Validate();
+    /// <summary>
+    /// Return field errors, or null on success. With <see cref="Rules"/> this is the escape hatch: it runs after the
+    /// rules and its messages are added to theirs.
+    /// </summary>
+    Dictionary<string, string[]>? Validate() => null;
+
+    /// <summary>
+    /// M15: Laravel's <c>rules()</c>, checked against the bound form (its members by JSON name). Null (the default)
+    /// keeps validation to <see cref="Validate()"/>. The generator checks the rule strings and the form's members (LN200-LN210; LN211-LN219 are reserved).
+    /// </summary>
+    global::LaraNet.Core.Validation.RuleSet? Rules() => null;
+
+    /// <summary>Messages by <c>attribute.rule</c> or <c>rule</c> (Laravel's <c>messages()</c>).</summary>
+    IReadOnlyDictionary<string, string>? Messages() => null;
+
+    /// <summary>Display names by attribute (Laravel's <c>attributes()</c>).</summary>
+    IReadOnlyDictionary<string, string>? Attributes() => null;
+
+    /// <summary>Stops at the first attribute that fails (Laravel's <c>$stopOnFirstFailure</c>).</summary>
+    bool StopOnFirstFailure => false;
+
+    /// <summary>
+    /// Laravel's <c>prepareForValidation()</c>: changes the data the rules see (the bound form is not changed).
+    /// </summary>
+    void PrepareForValidation(global::LaraNet.Core.Validation.ValidationArray data)
+    {
+    }
+
+    /// <summary>
+    /// Laravel's <c>withValidator()</c> and <c>after()</c>: configure the validator before it runs, for instance
+    /// <c>validator.After(v =&gt; ...)</c> or <c>validator.Sometimes(...)</c>.
+    /// </summary>
+    void WithValidator(global::LaraNet.Core.Validation.Validator validator)
+    {
+    }
 }
 
 /// <summary>Common response contract for generated JSON body binding.</summary>
@@ -112,7 +145,7 @@ public static class FormRequest
         errors = null;
         if (payload is null)
             return InvalidJson;
-        if (payload is IFormRequest form && form.Validate() is { Count: > 0 } validateErrors)
+        if (payload is IFormRequest form && Validation.FormValidation.Run(form, Localization.ValidationMessages.Default) is { Count: > 0 } validateErrors)
             errors = validateErrors;
         return null;
     }
@@ -122,7 +155,7 @@ public static class FormRequest
         if (payload is null)
             return InvalidJson;
 
-        if (payload is IFormRequest form && form.Validate() is { Count: > 0 } errors)
+        if (payload is IFormRequest form && Validation.FormValidation.Run(form, Localization.ValidationMessages.Default) is { Count: > 0 } errors)
             return Response.Json(new FormErrors(errors), RequestJsonContext.Default.FormErrors, 422);
 
         return null;

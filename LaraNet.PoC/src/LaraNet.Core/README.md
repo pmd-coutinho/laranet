@@ -326,7 +326,7 @@ The LaraNet generator looks for `[JsonSerializable]` entries on contexts **in th
 
 ## Form requests
 
-A `[FromBody]` type that implements `IFormRequest` is validated before the action runs:
+A `[FromBody]` type that implements `IFormRequest` is validated before the action runs. Declare Laravel's rules in `Rules()` ([Validation](#validation)); a hand-written `Validate()`, shown here, is the escape hatch for checks no rule covers:
 
 ```csharp
 using LaraNet.Core.Http;
@@ -373,7 +373,65 @@ The generated dispatcher returns these responses without calling the action:
 | `Validate()` returns errors | 422 | `{"errors":{"title":["The title field is required."]}}` |
 | A non-nullable reference-type member is `null` (also added to `Validate()`'s errors when its key is not there) | 422 | `{"errors":{"title":["The title field is required."]}}` |
 
-A `[FromBody]` type that does not implement `IFormRequest` gets the same 415 and 400 handling but no validation and no `null` check: a missing member arrives as `null` whatever its annotation. Implement `IFormRequest` (with a `Validate()` that returns `null`) to get the check. Parameters are bound in declaration order, which decides which check wins. Put `[FromBody]` before a route-bound model to return 422 before 404, and before services that are expensive to construct (a DbContext, for example) to reject malformed requests before those services are resolved.
+A `[FromBody]` type that does not implement `IFormRequest` gets the same 415 and 400 handling but no validation and no `null` check: a missing member arrives as `null` whatever its annotation. Implement `IFormRequest` (no member is required) to get the check. Parameters are bound in declaration order, which decides which check wins. Put `[FromBody]` before a route-bound model to return 422 before 404, and before services that are expensive to construct (a DbContext, for example) to reject malformed requests before those services are resolved.
+
+## Validation
+
+Laravel 12's validator, ported: all 109 built-in rules, Laravel's string syntax, the typed `Rule` builder and M14's messages. The [parity table](../../docs/validation/parity.md) lists every rule and every difference from Laravel. A form request declares its rules, and the generated dispatcher runs them for JSON bodies, `[FromQuery]` objects and HTML forms:
+
+```csharp
+using LaraNet.Core.Http;
+using LaraNet.Core.Validation;
+
+public sealed record CreateIssueRequest(string Title, string? Description, string Priority, List<LineItem>? Lines)
+    : IFormRequest
+{
+    public RuleSet Rules() => new()
+    {
+        ["title"] = "required|string|between:3,120",
+        ["description"] = "nullable|string|max:2000",
+        ["priority"] = ["required", Rule.In("low", "normal", "high")],
+        ["lines.*.sku"] = "required_with:lines|regex:/^[A-Z]{3}-\\d+$/",
+    };
+
+    public IReadOnlyDictionary<string, string>? Messages() => new Dictionary<string, string>
+    {
+        ["title.required"] = "Give the issue a title.",
+    };
+
+    public void PrepareForValidation(ValidationArray data)
+    {
+        if (data["title"] is string title) data["title"] = title.Trim();
+    }
+}
+
+public sealed record LineItem(string Sku, int Quantity);
+```
+
+- The rules see the bound form by JSON name (camelCase, `[JsonPropertyName]` or `[FromQuery(Name)]`). A `null` member is a missing key. Generated code builds the data, without reflection. `confirmed` reads `{key}_confirmation`, so name that member `[JsonPropertyName("password_confirmation")]`.
+- The form itself is not filtered: a member excluded by `exclude_*`, or with no rule, still holds what the client sent. Read data that must be validated from `request.Validated()`, as Laravel apps read `$request->validated()`.
+- `Attributes()`, `StopOnFirstFailure` and `WithValidator(v)` (Laravel's `after` hooks) are optional. A `Validate()` still runs after the rules, and its errors are appended to theirs.
+- `request.Validated()` returns `validated()`.
+- A precognitive request (`Precognition: true`) never runs the action, on API, web and Inertia routes alike, as Laravel's precognition dispatchers do: it is answered with `204` (`Precognition-Success: true`) or `422`. With `Precognition-Validate-Only`, only the listed fields are validated.
+- `Validator.Make(data, rules, messages, attributes, translator, services)` validates anything else: `ValidationArray.FromJson(element)`, `FormValidationData.FromForm(form)` (PHP-style nesting, uploads as `ValidationFile`), or a `ValidationArray` you build. Call `Passes()`/`Fails()`, then read `Errors` and `Validated()`, or call `Validate()` to throw a `ValidationException`.
+- Custom rules extend `ValidationRule`, or are registered by name with `Validator.Extend`.
+- `unique` and `exists` need a presence verifier. `services.AddLaraNetPresenceVerifier<AppDbContext>()` (LaraNet.Data) runs them on the context's database with parameterized SQL. Tables and columns are entity or table names and property or column names. `Rule.Unique("users", "email").Ignore(id)` and the `Where*` clauses work as in Laravel.
+
+The generator checks the literal rules in `Rules()`, and the form's members, at build time:
+
+| Code | Severity | Finding |
+|---|---|---|
+| LN200 | Warning | Unknown rule, with the nearest name: a different case, or at most two edits (a rule may be added at run time with `Validator.Extend`) |
+| LN201 | Error | Too few parameters (`between:1`) |
+| LN202 | Error | Invalid parameter: a PCRE pattern .NET cannot run, or a non-number for a size rule |
+| LN203 | Warning | A key segment names no member of the form |
+| LN204 | Error | A key goes through a scalar member (`title.*`) |
+| LN205 | Error | The rule cannot apply to the member's type (`image` on a `string`, `email` on an `int`) |
+| LN206 | Warning | A field parameter (`same:x`, `required_with:x`) names no member |
+| LN207 | Error | The form is generic or not accessible to generated code |
+| LN208 | Warning | Too many parameters |
+| LN209 | Error | A member named like an `IFormRequest` member (`Rules()`, `Messages()`, `Attributes()`, ...) that does not implement it, so validation never calls it: a wrong signature, or a derived type whose base already implements the interface |
+| LN210 | Warning | `confirmed` on a key whose `{key}_confirmation` field names no member |
 
 ## Query strings
 

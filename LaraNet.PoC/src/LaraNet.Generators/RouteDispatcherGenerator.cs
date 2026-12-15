@@ -1239,9 +1239,10 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
                         Return($"global::LaraNet.Core.Auth.RouteAuthorization.Denied(services, request, authz{c})"));
                 }
 
-                // M11: a precognitive request stops here, after binding, validation and policies, without the action.
-                if (webForm)
-                    sb.AppendLine("        if (global::LaraNet.Core.Web.Precognition.Intercept(request) is { } precognition) " + Return("precognition"));
+                // M11/M15: a precognitive request stops here, after binding, validation and policies, without the
+                // action, on every route type: Laravel 12.77's PrecognitionControllerDispatcher::dispatch() runs
+                // ensureMethodExists and resolveParameters, then abort(204, headers: ['Precognition-Success' => 'true']).
+                sb.AppendLine("        if (global::LaraNet.Core.Web.Precognition.Intercept(request) is { } precognition) " + Return("precognition"));
 
                 sb.AppendLine($"        var controller = services.GetRequiredService<{ep.ControllerFqn}>();");
                 var call = $"controller.{ep.MethodName}({string.Join(", ", argNames)})";
@@ -1276,6 +1277,27 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
         }
         sb.AppendLine("}");
         sb.AppendLine();
+
+        if (emittedDispatchers.Count > 0)
+        {
+            // Tells the router that these dispatchers stop a precognitive request themselves, after validation.
+            sb.AppendLine("internal static class GeneratedPrecognitionDispatchers");
+            sb.AppendLine("{");
+            sb.AppendLine("#pragma warning disable CA2255 // registers this assembly's dispatchers with LaraNet.Core, which is what a module initializer is for");
+            sb.AppendLine("    [global::System.Runtime.CompilerServices.ModuleInitializer]");
+            sb.AppendLine("#pragma warning restore CA2255");
+            sb.AppendLine("    internal static void Register()");
+            sb.AppendLine("    {");
+            foreach (var name in emittedDispatchers.OrderBy(static n => n, StringComparer.Ordinal))
+            {
+                sb.AppendLine($"        global::LaraNet.Core.Web.Precognition.RegisterDispatcher(GeneratedDispatchers.{name});");
+                if (webFormDispatchers.Contains(name))
+                    sb.AppendLine($"        global::LaraNet.Core.Web.Precognition.RegisterDispatcher(GeneratedDispatchers.{name}__WebForm);");
+            }
+            sb.AppendLine("    }");
+            sb.AppendLine("}");
+            sb.AppendLine();
+        }
 
         if (webFormDispatchers.Count > 0)
         {

@@ -114,7 +114,7 @@ The app runs a Reverb-compatible websocket server in its own process, on its own
 
 ## Validating draft requests
 
-A typed `[FromBody]` parameter can implement `IFormRequest`. Its `Validate()` method returns field names and message arrays, or `null` on success. In the [draft endpoint](src/PoC.App/App/Http/Controllers/PostController.cs), the body comes first so the generated dispatcher validates it before resolving the controller and post store. Both hosts use the [same rules](src/PoC.Data/Contracts.cs).
+A typed `[FromBody]` parameter can implement `IFormRequest`. Its `Rules()` method declares Laravel validation rules (M15, see the [validation parity table](docs/validation/parity.md)), and a hand-written `Validate()` remains an escape hatch. In the [draft endpoint](src/PoC.App/App/Http/Controllers/PostController.cs), the body comes first so the generated dispatcher validates it before resolving the controller and post store. The [draft rules](src/PoC.App/App/Http/Requests/CreateDraftRequest.cs) give the same results as the hand-written checks in [`PoC.Data`](src/PoC.Data/Contracts.cs) that they replace, and `SampleRulesM15Tests` compares the two.
 
 | Input to `POST /api/v1/posts` | HTTP response | Database behavior |
 |---|---|---|

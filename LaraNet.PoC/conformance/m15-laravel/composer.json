@@ -1,0 +1,13 @@
+{
+    "require": {
+        "illuminate/translation": "^12.0",
+        "illuminate/validation": "^12.0",
+        "illuminate/support": "^12.0",
+        "illuminate/database": "^12.0",
+        "illuminate/http": "^12.0",
+        "nesbot/carbon": "^3.0",
+        "ramsey/uuid": "^4.7",
+        "symfony/uid": "^7.0"
+    },
+    "config": { "allow-plugins": false }
+}

@@ -61,12 +61,9 @@ public sealed class InertiaHomeController
         if (read.Error is { } error)
             return error;
 
-        if (read.Form!.Files.GetFile("attachment") is not { Length: > 0 } file)
-        {
-            return await Redirect.Back(request)
-                .WithErrors(request, new() { ["attachment"] = [request.Trans("validation.custom.attachment.required")] })
-                .WithInputAsync(request).ConfigureAwait(false);
-        }
+        if (PoC.App.App.Http.Requests.UploadRules.Validate(request, read.Form!) is { } errors)
+            return await Redirect.Back(request).WithErrors(request, errors).WithInputAsync(request).ConfigureAwait(false);
+        var file = read.Form!.Files.GetFile("attachment")!;
 
         string sha256;
         await using (var stream = file.OpenReadStream())

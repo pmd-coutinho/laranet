@@ -19,6 +19,8 @@
 
   <ItemGroup>
     <Compile Include="..\..\samples\IssueTracker.LaraNet\SearchQuery.cs" Link="Samples\SearchQuery.cs" />
+    <!-- M15: the issue tracker's create, update and list forms, to compare their rules with the domain's checks. -->
+    <Compile Include="..\..\samples\IssueTracker.LaraNet\Requests.cs" Link="Samples\Requests.cs" />
   </ItemGroup>
 
   <ItemGroup>

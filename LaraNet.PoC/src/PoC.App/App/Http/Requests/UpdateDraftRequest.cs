@@ -1,13 +1,20 @@
 using LaraNet.Core.Http;
-using LaraNet.Core.Localization;
+using LaraNet.Core.Validation;
 using PoC.Data;
 
 namespace PoC.App.App.Http.Requests;
 
-/// <summary>The draft edit form: the JSON API's rules, with messages in the request's locale (M14).</summary>
+/// <summary>The draft edit form (M15): the create form's title and body rules.</summary>
 public sealed record UpdateDraftRequest(string Title, string Body)
-    : UpdatePostRequest(Title, Body), ILocalizedFormRequest
+    : UpdatePostRequest(Title, Body), IFormRequest
 {
-    public Dictionary<string, string[]>? Validate(ValidationMessages messages)
-        => Validate(DraftMessages.From(messages));
+    public RuleSet Rules() => new()
+    {
+        ["title"] = DraftRules.Title,
+        ["body"] = DraftRules.Body,
+    };
+
+    public void PrepareForValidation(ValidationArray data) => DraftRules.EmptyWhitespace(data, "title");
+
+    Dictionary<string, string[]>? IFormRequest.Validate() => null;
 }

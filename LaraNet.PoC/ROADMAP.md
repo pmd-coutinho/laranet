@@ -57,7 +57,7 @@ The [M7 pilot decision](docs/decisions/2026-12-14-m7-pilot.md) compared raw Kest
 | M12 · Broadcasting and live props | Can LaraNet broadcast like Laravel (Reverb protocol, Echo clients) and push Inertia live props? | Implemented, benchmarks pending ([decision](docs/decisions/2026-12-15-m12-broadcasting.md), [protocol](docs/broadcasting/protocol.md), [parity table](docs/broadcasting/parity.md)) |
 | M13 · Caching | Can LaraNet match Laravel's cache API, stores, locks and rate limiting? | Implemented, benchmarks pending ([decision](docs/decisions/2026-12-15-m13-cache.md), [parity table](docs/cache/parity.md)) |
 | M14 · Localization | Can LaraNet match Laravel's translations, pluralization and locale formatting? | Implemented, benchmarks pending ([decision](docs/decisions/2026-12-15-m14-localization.md), [parity table](docs/localization/parity.md)) |
-| M15 · Validation rules | Can LaraNet run Laravel's validation rules, checked at build time? | Planned ([plan](#m15--validation-rules-with-laravel-parity)) |
+| M15 · Validation rules | Can LaraNet run Laravel's validation rules, checked at build time? | Implemented, benchmarks pending ([decision](docs/decisions/2026-12-15-m15-validation.md), [parity table](docs/validation/parity.md)) |
 | M16 · Queues, jobs and events | Can LaraNet offer Laravel's durable queues, jobs, batches and events? | Planned ([plan](#m16--queues-jobs-and-events)) |
 | M17 · Authentication | Can LaraNet match Laravel's guards, hashing, remember-me and API tokens? | Phase 1 implemented; phase 2 on hold (owner decision); benchmarks pending ([decision](docs/decisions/2026-12-15-m17-auth.md), [parity table](docs/auth/parity.md)) |
 | M18 · Mail and notifications | Can LaraNet send Laravel-style mail and notifications? | Planned, after M16 ([plan](#m18--mail-and-notifications)) |
@@ -428,24 +428,24 @@ Translate apps the way [Laravel](https://laravel.com/docs/12.x/localization) doe
 
 Add Laravel's [validation](https://laravel.com/docs/12.x/validation) rule engine. M14 already ships the messages, but form requests still check every rule by hand in `Validate()`. Rules are parsed and checked at build time, and run without reflection.
 
-- [ ] **Parity table first.** List every built-in rule in Laravel 12 (109, and 110 in 13.x) with its LaraNet equivalent or the reason it is left out. Cover the features as well:
+- [x] **Parity table first.** List every built-in rule in Laravel 12 (109, and 110 in 13.x) with its LaraNet equivalent or the reason it is left out. Cover the features as well:
   - `bail`, `sometimes`, `nullable`, `exclude_*`, `required_*`;
   - arrays and wildcards (`items.*.name`);
   - `validated()` and `safe()`, `after` hooks, `prepareForValidation`, `stopOnFirstFailure`;
   - error bags, and `Validator.Make` for manual validation;
   - custom rule classes and closures.
-- [ ] **Syntax.** Accept Laravel's string syntax (`"required|email|max:255"`) and a typed `Rule` builder (`Rule.In`, `Rule.Unique`, `Rule.Exists`, `Rule.Enum`, `Rule.File`, `Rule.Password`, `Rule.Dimensions`).
+- [x] **Syntax.** Accept Laravel's string syntax (`"required|email|max:255"`) and a typed `Rule` builder (`Rule.In`, `Rule.Unique`, `Rule.Exists`, `Rule.Enum`, `Rule.File`, `Rule.Password`, `Rule.Dimensions`).
   - The generator checks rule strings: an unknown rule, a wrong parameter count, a wildcard path that does not match the request type, or a rule that cannot apply to the property's type is a diagnostic, in the LN200 range.
-- [ ] **Execution.**
+- [x] **Execution.**
   - Size rules (`min`, `max`, `size`, `between`) depend on the type, as in Laravel, including files.
   - `unique` and `exists` run against EF Core/PostgreSQL, with ignore-by-id and extra where clauses.
   - Messages come from M14, so `:attribute`, `:min`, `:values` and custom messages already work.
-- [ ] **Integration.**
+- [x] **Integration.**
   - `IFormRequest` declares `Rules()`. A hand-written `Validate()` stays as an escape hatch.
   - Precognition reuses the rules, with `Precognition-Validate-Only`.
   - The publishing app and the issue tracker drop their hand-written checks.
-- [ ] **Conformance.** Record Laravel's `Validator` results (pass or fail, and the messages) over a corpus of rules and inputs with PHP. Commit the recording, as M14 did, and compare without PHP at test time. Port the relevant cases of Laravel's validator tests.
-- [ ] **Benchmarks.** Compare validation cost per request with the hand-written checks it replaces, and with FluentValidation and DataAnnotations on the same rules.
+- [x] **Conformance.** Record Laravel's `Validator` results (pass or fail, and the messages) over a corpus of rules and inputs with PHP. Commit the recording, as M14 did, and compare without PHP at test time. Port the relevant cases of Laravel's validator tests.
+- [ ] **Benchmarks.** Compare validation cost per request with the hand-written checks it replaces, and with FluentValidation and DataAnnotations on the same rules. Report allocations too: the M15 review measured 6.7 KB for a passing `CreateIssueRequest`, against 64 B for the check it replaced.
 
 **Keep** when:
 - the parity table has no unexplained gaps;

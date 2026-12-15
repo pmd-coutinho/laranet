@@ -1,22 +1,17 @@
-using LaraNet.Core.Localization;
+using LaraNet.Core.Http;
+using LaraNet.Core.Validation;
 
 namespace PoC.App.App.Http.Requests;
 
 /// <summary>
-/// The sign-in form. Bound from the form body on the web route, like any IFormRequest. Its messages are Laravel's
-/// <c>required</c> and <c>email</c> lines, in the request's locale (M14).
+/// The sign-in form. Bound from the form body on the web route, like any IFormRequest. Laravel's rules (M15), with
+/// the <c>required</c> and <c>email</c> lines in the request's locale (M14).
 /// </summary>
-public sealed record LoginRequest(string Email, string Password) : ILocalizedFormRequest
+public sealed record LoginRequest(string Email, string Password) : IFormRequest
 {
-    public Dictionary<string, string[]>? Validate(ValidationMessages messages)
+    public RuleSet Rules() => new()
     {
-        Dictionary<string, string[]>? errors = null;
-        if (string.IsNullOrWhiteSpace(Email))
-            (errors ??= new())["email"] = [messages.Get("required", "email")];
-        else if (Email.Length > 254 || !Email.Contains('@'))
-            (errors ??= new())["email"] = [messages.Get("email", "email")];
-        if (string.IsNullOrEmpty(Password))
-            (errors ??= new())["password"] = [messages.Get("required", "password")];
-        return errors;
-    }
+        ["email"] = "bail|required|email",
+        ["password"] = "required",
+    };
 }

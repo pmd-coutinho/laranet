@@ -1,12 +1,15 @@
-using LaraNet.Core.Localization;
+using LaraNet.Core.Http;
+using LaraNet.Core.Validation;
 
 namespace PoC.App.App.Http.Requests;
 
-/// <summary>M14: the language switch in the layout. Only the app's locales are accepted (Laravel's <c>in</c> rule).</summary>
-public sealed record LocaleRequest(string Locale) : ILocalizedFormRequest
+/// <summary>M14: the language switch in the layout. Only the app's locales are accepted (Laravel's <c>in</c> rule, M15).</summary>
+public sealed record LocaleRequest(string Locale) : IFormRequest
 {
     public static readonly string[] Supported = ["en", "pt"];
 
-    public Dictionary<string, string[]>? Validate(ValidationMessages messages)
-        => Array.IndexOf(Supported, Locale) < 0 ? new() { ["locale"] = [messages.Get("in", "locale")] } : null;
+    public RuleSet Rules() => new()
+    {
+        ["locale"] = ["required", Rule.In(Supported)],
+    };
 }

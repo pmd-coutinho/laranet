@@ -107,6 +107,19 @@ public readonly struct ValidationMessages
     public string Attribute(string attribute)
         => Line("validation.attributes." + attribute) is { Length: > 0 } name ? name : attribute;
 
+    /// <summary>M15: the raw line at <paramref name="key"/> (no replacements), or null when the locale has none.</summary>
+    internal string? RawLine(string key) => Line(key);
+
+    /// <summary>
+    /// M15: Laravel's <c>getCustomMessageFromTranslator</c> for <paramref name="attribute"/> and
+    /// <paramref name="lowerRule"/> (typed key first for a size rule), or null.
+    /// </summary>
+    internal string? CustomLine(string attribute, string lowerRule, string? type) => Custom(attribute, lowerRule, type);
+
+    /// <summary>M15: <c>validation.attributes</c> flattened with dots, for wildcard attribute names.</summary>
+    internal IEnumerable<(string Key, string Value)> AttributeLines()
+        => Translator.GetGroup("validation.attributes", Locale) is { } attributes ? Dot(attributes, string.Empty) : [];
+
     private string? Line(string key)
     {
         var translator = Translator;

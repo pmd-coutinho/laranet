@@ -25,7 +25,7 @@ benchmarks were run. Paths are relative to `LaraNet.PoC/`. Test counts come from
 | 1 | Routing | Partial | M | Has groups, named routes, model binding and build checks. Missing: resource routes, fallback, optional parameters, 405 (signed URLs came with M17) |
 | 2 | Middleware | High | S | Mechanism is complete. Missing: aliases and string parameters, most built-in middleware |
 | 3 | Controllers | Partial | S–M | Has attribute routes and DI into actions. Missing: resource and single-action controllers |
-| 4 | Form requests & validation | **Minimal** | L | **0 of Laravel's 109 rules (110 in 13.x).** Validation is a hand-written `Validate()` |
+| 4 | Form requests & validation | High | S | M15: all 109 rules of 12.x, checked at build time and matching a Laravel recording ([parity table](../validation/parity.md)). Missing: `array_keys` (13.x), `Rule::can`, named error bags on redirects. Rules see the typed form, which is not filtered (read `request.Validated()`); regex runs on .NET's engine (10 differences in the table) |
 | 5 | Responses | Partial | S–M | Missing: download/stream/SSE responses and API Resources |
 | 6 | Authentication | High (phase 1) | M | M17: guards, providers over EF Core, remember-me, throttling, `password.confirm`, Sanctum-style tokens and SPA auth, signed URLs. Missing: password reset and email verification (after M18), Passport |
 | 7 | Authorization | Partial | S–M | Has resource policies with `[Can]` and `@can`. Missing: Gates, `before`, non-resource abilities |
@@ -165,28 +165,18 @@ source-generator approach well, and could give build-time checking that Laravel 
 
 **Stronger:** typed binding with a guaranteed non-null member (M6.2).
 
-### 4. Form requests & validation — Minimal (L)
-**Exists:**
-- `IFormRequest.Validate()` (`Http/FormRequest.cs`) returns a field→messages map, which is answered as a 422 `{errors}`. The same form binds from JSON and from HTML forms (M9).
-- The generated dispatcher adds type errors and missing-required errors to the same 422 (`FormRequiredMembers`; `FormNullabilityM62Tests`).
-- Laravel's English `validation.php` ships as JSON with **108 message lines** (`Localization/lang/en/validation.json`), resolved like `FormatsMessages`, with `custom` and `attributes` (`Localization/ValidationMessages.cs`).
-- Precognition reuses `Validate()`.
-
-**Rule coverage:**
-- Laravel 12 documents **109 built-in rules**, and 13.x documents **110** (adds `array_keys`; counted from the `rule-*` anchors in laravel/docs `validation.md`).
-- LaraNet implements **0 as a rule**. Every rule is hand-written C#: `PoC.Data/Contracts.cs` (`CreatePostRequest.Validate`) codes required, max:160 and a slug regex by hand, and `LoginRequest` codes `required` and `email`.
-- About 6 type checks come from binding (integer, numeric, boolean, GUID, date, enum "one of"). See `validation.binding.*` in the localization parity table.
+### 4. Form requests & validation — High (S)
+**Exists (M15, [parity table](../validation/parity.md)):**
+- A port of Laravel 12.77's `Validator`: all **109** rules documented for 12.x, Laravel's string syntax and a typed `Rule` builder, `bail`, `sometimes`, `nullable`, `exclude_*`, wildcards, `validated()`/`safe()`, custom messages and attributes, rule objects and closures. Messages come from M14's `validation.json`.
+- `IFormRequest.Rules()`, `Messages()`, `Attributes()`, `PrepareForValidation`, `WithValidator` and `StopOnFirstFailure`, for JSON, query strings and HTML forms. A hand-written `Validate()` stays as an escape hatch. Precognition never runs the action on any route type, and filters rules with `Precognition-Validate-Only`.
+- `unique`/`exists` on EF Core/PostgreSQL (`EfPresenceVerifier`). Build-time diagnostics LN200–LN210.
+- A committed Laravel recording of 11,628 cases matches, except 4 documented differences.
+- Linear on large input (wildcards over 20,000 items, `decimal`, `distinct`); `regex` runs on .NET's `NonBacktracking` engine or stops at 25 ms per match and 250 ms per validation run, and fails as Laravel's `preg_match` false does. The M15 review's findings are fixed (decision record).
 
 **Gaps:**
-- No rule language: neither `'required|max:255'` strings nor `Rule::` objects.
-- No `$request->validate()`, `Validator::make` or `validated()`/`safe()`, and no `sometimes`/`bail`/`nullable` semantics.
-- No nested `items.*.name` arrays.
-- No DB rules (`exists`, `unique`), no file rules (`mimes`, `image`, `dimensions`), no `confirmed`, `same` or `password` rules.
-- No `after()` hooks, no `prepareForValidation`, no `authorize()` on the request, and no named error bags.
-
-**Could be stronger:** a source generator could compile rule attributes (`[Required, Max(255), Unique<Post>("slug")]`) or rule strings to straight-line code. That would type-check rule parameters and field names at build time, which Laravel cannot do.
-
-**.NET note:** DataAnnotations exist, but they are reflection-based and weak. FluentValidation is reflection-light but not Laravel-shaped. A generated rule engine is the right call. This is the single biggest gap for a Laravel developer.
+- `array_keys` (13.x only), `Rule::can` (waits for M17's gates), and named error bags on a web redirect.
+- The typed form: rules see the bound form, where missing and `null` are the same; `confirmed` needs a `[JsonPropertyName("x_confirmation")]` member (LN210); excluded and unvalidated members still reach the action, so data that must be validated is read from `request.Validated()`.
+- The other differences in the parity table: the regex engine (characters outside the BMP; `not_regex` gets the true answer where PCRE's backtrack limit fails it), dates before year 1, DNS checks without MX, `email:spoof`, file type detection, `unique`/`exists` on unconvertible values, `encoding`, flat typed size messages, and no input-trimming middleware.
 
 ### 5. Responses — Partial (S–M)
 **Exists:**
@@ -554,7 +544,7 @@ Ship a `LaraNet.Testing` package.
 
 ## 4. Top 10 gaps, ranked by how much a Laravel developer would miss them
 
-1. **Validation rules (0 of 109).**
+1. **Validation rules (0 of 109; implemented in M15).**
    - **M15 · Validation rules:** source-generate Laravel's rule set (string or attribute syntax) into `IFormRequest`, with `validated()`, nested `*` arrays, `exists`/`unique` over EF, and build-time checks of rule names, parameters and fields.
    - **Keep** when Laravel's `ValidationValidatorTest` cases ported for the implemented rules pass and messages match `validation.json`.
 2. **Authentication kit.**
