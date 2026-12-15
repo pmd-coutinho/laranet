@@ -1,6 +1,6 @@
 # LaraNet feasibility roadmap
 
-**Next — finish the Laravel gaps in flight ([M15–M19](#m15--validation-rules-with-laravel-parity)): M18 mail and notifications, then M17 phase 2 and M19's mail fakes. Then run the benchmark backlog (M11–M18), one at a time on a quiet machine, before starting new features. After that: [file storage](#m20--file-storage-with-laravel-parity) (M20), [routing and API resources](#m21--routing-controllers-and-api-resources) (M21), [Artisan, configuration and scheduling](#m22--artisan-configuration-and-task-scheduling) (M22), [database developer experience](#m23--database-developer-experience-on-ef-core) (M23), and [HTTP client, gates, encryption and error handling](#m24--http-client-gates-encryption-and-error-handling) (M24).** The [M8 pilot](#m8--run-the-pilot-and-measure-the-cost-of-owning-hosting) waits until after them. Browser support is in [M9–M12](#m9--browser-foundations): M9 and M10 are kept, full Inertia v3 with Vue (M11) is implemented, and broadcasting with Inertia live props (M12) is implemented, with benchmarks pending. [Caching](#m13--caching-with-laravel-parity) (M13) and [localization](#m14--localization-with-laravel-parity) (M14) are implemented with Laravel parity. Benchmarks for M11–M14 run at the end. The [parity report](docs/parity/overview.md) rates every Laravel area against LaraNet and ranks the biggest gaps. It can proceed alongside the pilot, which covers only the JSON API. M7 chose raw Kestrel, with the ASP.NET Core hosting adapter kept as an opt-in alternative ([decision](docs/decisions/2026-12-14-m7-pilot.md)). Build one small publishing API and evolve it through the milestones. A developer creates a draft, edits it, publishes it and sends one notification. Each step should leave a working application and enough evidence to decide what to keep.
+**Next — finish the Laravel gaps in flight ([M15–M19](#m15--validation-rules-with-laravel-parity)): M18 mail and notifications, then M17 phase 2 and M19's mail fakes. Then run the benchmark backlog (M11–M18), one at a time on a quiet machine, before starting new features. After that: [file storage](#m20--file-storage-with-laravel-parity) (M20), [routing and API resources](#m21--routing-controllers-and-api-resources) (M21), [Artisan, configuration and scheduling](#m22--artisan-configuration-and-task-scheduling) (M22), [database developer experience](#m23--database-developer-experience-on-ef-core) (M23), [HTTP client, gates, encryption and error handling](#m24--http-client-gates-encryption-and-error-handling) (M24), [the request layer](#m25--finish-the-request-layer) (M25), [helpers](#m26--helpers-str-arr-collections-and-friends) (M26), and [a starter kit with a usability test](#m27--starter-kit-and-the-feels-at-home-test) (M27).** The [M8 pilot](#m8--run-the-pilot-and-measure-the-cost-of-owning-hosting) waits until after M27, so it runs on the full stack. Horizon and Passport are candidates after that, once the foundation holds. Browser support is in [M9–M12](#m9--browser-foundations): M9 and M10 are kept, full Inertia v3 with Vue (M11) is implemented, and broadcasting with Inertia live props (M12) is implemented, with benchmarks pending. [Caching](#m13--caching-with-laravel-parity) (M13) and [localization](#m14--localization-with-laravel-parity) (M14) are implemented with Laravel parity. Benchmarks for M11–M14 run at the end. The [parity report](docs/parity/overview.md) rates every Laravel area against LaraNet and ranks the biggest gaps. It can proceed alongside the pilot, which covers only the JSON API. M7 chose raw Kestrel, with the ASP.NET Core hosting adapter kept as an opt-in alternative ([decision](docs/decisions/2026-12-14-m7-pilot.md)). Build one small publishing API and evolve it through the milestones. A developer creates a draft, edits it, publishes it and sends one notification. Each step should leave a working application and enough evidence to decide what to keep.
 
 ## Where we are
 
@@ -50,7 +50,7 @@ The [M7 pilot decision](docs/decisions/2026-12-14-m7-pilot.md) compared raw Kest
 | M6.1 · Developer experience | Which repeated steps can we remove from both applications? | Kept current user, declared policies and registration by convention ([decision](docs/decisions/2026-12-14-m6.1-developer-experience.md)) |
 | M6.2 · Query strings, form fields, route listing | Can we remove the last repeated step and make the generated wiring visible? | Kept `[FromQuery]`, guaranteed form fields and `--routes` ([decision](docs/decisions/2026-12-14-m6.2-developer-experience.md)) |
 | M7 · Pilot | Is owning the HTTP runtime worth the ongoing cost? | Limited pilot on raw Kestrel. ASP.NET Core adapter kept as an opt-in alternative ([decision](docs/decisions/2026-12-14-m7-pilot.md)) |
-| M8 · Pilot run | Does owning hosting stay cheap with real traffic and a real provider? | On hold until after M15–M19 (owner decision, 15 December 2026). Thresholds to agree ([plan](#m8--run-the-pilot-and-measure-the-cost-of-owning-hosting)) |
+| M8 · Pilot run | Does owning hosting stay cheap with real traffic and a real provider? | On hold until after M27, so it runs on the full stack (owner decision, 15 December 2026). Thresholds to agree ([plan](#m8--run-the-pilot-and-measure-the-cost-of-owning-hosting)) |
 | M9 · Browser foundations | Can LaraNet serve a browser safely: forms, sessions, CSRF, redirects, cookie login? | Kept: publishing API unchanged within the comparison rules, no extra allocation on API routes after a fix ([decision](docs/decisions/2026-12-14-m9-browser-foundations.md#2026-12-15--benchmarks)) |
 | M10 · Blade-style views | Is a source-generated Blade dialect worth it compared with Razor? | Kept: the same pages meet the comparison rules against Razor Pages, build errors point at the template, and the dev loop matches Razor's ([decision](docs/decisions/2026-12-14-m10-blade-views.md#2026-12-15--benchmark-against-razor-pages)) |
 | M11 · Inertia v3 | Can LaraNet pass the full Inertia v3 protocol with Vue? | Implemented, benchmarks pending ([decision](docs/decisions/2026-12-15-m11-inertia.md)) |
@@ -67,6 +67,9 @@ The [M7 pilot decision](docs/decisions/2026-12-14-m7-pilot.md) compared raw Kest
 | M22 · Artisan, configuration and scheduling | Can LaraNet match Laravel's `.env` and config, the Artisan console and the task scheduler? | Planned, after M21 ([plan](#m22--artisan-configuration-and-task-scheduling)) |
 | M23 · Database developer experience | Can EF Core apps get Laravel's pagination, soft deletes, `findOrFail` and migration commands? | Planned, after M22 ([plan](#m23--database-developer-experience-on-ef-core)) |
 | M24 · HTTP client, gates, encryption, errors | Can LaraNet match Laravel's `Http` client and fake, Gates, `Crypt` and exception handler? | Planned, after M23 ([plan](#m24--http-client-gates-encryption-and-error-handling)) |
+| M25 · Request layer | Do middleware, sessions, CORS, Vite HMR and logging context behave like Laravel's? | Planned, after M24 ([plan](#m25--finish-the-request-layer)) |
+| M26 · Helpers | Can Laravel code that leans on `Str`, `Arr`, `Collection`, `Pipeline` and `Process` port naturally? | Planned, after M25 ([plan](#m26--helpers-str-arr-collections-and-friends)) |
+| M27 · Starter kit and usability test | Can a Laravel developer start a LaraNet app and build a feature without getting stuck? | Planned, after M26 ([plan](#m27--starter-kit-and-the-feels-at-home-test)) |
 
 Update each status with a link to a [decision record](#decision-record) when the evidence is in. M3 is optional. M4 onward can use plain EF Core even if the data API experiment stops.
 
@@ -734,6 +737,73 @@ Close four smaller gaps together.
 - `Crypt` payloads decrypt both ways with PHP;
 - the `Http` fake asserts what Laravel's asserts;
 - gates and policies give the same answers as Laravel for a shared set of cases.
+
+## M25 · Finish the request layer
+
+Close the small request-layer gaps that Laravel developers meet every day. The parity report rates these areas as High or Partial, with gaps it lists.
+
+- [ ] **Middleware.**
+  - Aliases and string parameters (`throttle:60,1`, `can:update,post`), and Laravel's middleware groups and priority.
+  - Laravel's built-in middleware: `TrimStrings`, `ConvertEmptyStringsToNull`, `TrustProxies`, `TrustHosts`, `ValidatePostSize`, `SetCacheHeaders`, `HandlePrecognitiveRequests` (M15) and `EnsureFrontendRequestsAreStateful` (M17), each with Laravel's options.
+  - CORS configured as in Laravel's `config/cors.php`, compared against Laravel's `HandleCors`.
+- [ ] **Sessions.**
+  - Redis and file stores beside the cookie and cache stores.
+  - Non-string session values, with Laravel's flash and `reflash`/`keep` semantics.
+- [ ] **Vite.** Proxy the HMR WebSocket in development, so hot reload works through the LaraNet dev server.
+- [ ] **Logging.**
+  - `Log.WithContext`, `Log.ShareContext` and Laravel's `Context`, whose data follows a request into queued jobs (M16) and broadcasts (M12).
+  - A documented mapping from Laravel's `config/logging.php` channels and stacks to `Microsoft.Extensions.Logging` providers.
+- [ ] **Benchmarks.** The cost of the default middleware stack on a request, against today's.
+
+**Keep** when:
+- each middleware matches Laravel on a recorded corpus;
+- `Context` reaches queued jobs;
+- the default stack stays within the [comparison rules](#comparison-rules).
+
+## M26 · Helpers: Str, Arr, collections and friends
+
+The parity report rates collections, helpers and `Str` as Minimal. Laravel code uses them constantly, so ported apps feel foreign without them.
+
+- [ ] **`Str`.** The static methods and the fluent `Str.Of(...)` builder, following Laravel 12's method list:
+  - `Slug`, `Snake`, `Camel`, `Studly`, `Title`, `Headline`, `Plural` and `Singular` (shared with M14's pluralizer), `Limit`, `Words`, `Mask`, `Random`, `Uuid`, `Ulid`, `Is`, `Contains`, `Between`, `Before` and `After`, `Replace*`, `Markdown` and more.
+  - Test against a conformance corpus recorded from PHP.
+- [ ] **`Arr`.** Dot-notation `Get`, `Set`, `Has`, `Forget`, `Dot` and `Undot`, plus `Only`, `Except`, `Pluck`, `Wrap`, `Flatten` and the rest.
+- [ ] **`Collection` and `LazyCollection`.**
+  - Laravel's method names on top of LINQ: `Map`, `Filter`, `Reduce`, `Pluck`, `KeyBy`, `GroupBy`, `Chunk`, `Sole`, `FirstOrFail`, `Partition`, `Pipe`, `When` and `Unless`, and higher-order messages where C# allows.
+  - Document where LINQ is already the better answer.
+- [ ] **Newer Laravel helpers:**
+  - `Pipeline`;
+  - `Process`, with `Process.Fake`;
+  - `Concurrency`;
+  - `Lottery`;
+  - `Sleep`, with `Sleep.Fake`;
+  - `Benchmark`;
+  - `Number`, completed beside M14's.
+- [ ] **AOT.** Everything stays reflection-free.
+- [ ] **Benchmarks.** `Collection` against plain LINQ for common chains, and `Str` against hand-written equivalents.
+
+**Keep** when:
+- the PHP corpus matches, apart from documented differences;
+- `Collection` overhead against LINQ stays within the [comparison rules](#comparison-rules), or is documented with a reason.
+
+## M27 · Starter kit and the "feels at home" test
+
+The roadmap's real question is whether a Laravel developer can be productive in LaraNet. After M15–M26 the features exist; this milestone tests the experience with real people.
+
+- [ ] **Starter kit.**
+  - A starter kit that mirrors Laravel 12's Vue starter kit: login, registration, password reset, email verification (M17 phase 2), profile settings and a dashboard, on Inertia (M11) with Vite (M10).
+  - Generated by one command, as `laravel new` does, through `dotnet new` or the M22 console.
+  - Ships with tests written with M19's helpers.
+- [ ] **Getting-started guide.** A guide written for Laravel developers: the concepts that map one to one, the ones that differ (EF Core instead of Eloquent, dependency injection instead of facades, build-time checks), and a "Laravel to LaraNet" cheat sheet.
+- [ ] **Usability test.**
+  - One or two Laravel developers who have not used LaraNet build a small feature from a written brief: a model, a form with validation, a queued mail and a policy.
+  - Record where they got stuck, the time each step took, and the questions they asked. Compare with the same brief in Laravel.
+- [ ] **Fix the top friction points** the test finds, or schedule them.
+
+**Keep** when:
+- the participants finish the brief without help on framework internals;
+- their time is within a margin of Laravel's, agreed before the test;
+- the friction list has an owner for every item.
 
 ## Comparison rules
 
