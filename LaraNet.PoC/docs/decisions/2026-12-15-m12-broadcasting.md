@@ -182,6 +182,14 @@ Two more items from that pass:
   buffers it sometimes kept up, and the queue never overflowed (1 failure in a full-suite run). It now uses a raw
   websocket that stops reading after it subscribes.
 
+**After the commit: the send queue read by two consumers.** The M17 review's full run failed
+`Slow_consumer_is_disconnected_with_4100...` again, with a `NullReferenceException` in `ServerConnection.Close`
+called from `Send` during a broadcast. That was a real server race, which the raw-socket change above had only made rarer.
+
+| Finding | Fix | Test (fails without the fix) |
+|---|---|---|
+| Send queue · an over-capacity close drained the send queue on the broadcasting thread while the writer loop was reading it | The queue is a single-reader channel, and its single-consumer queue gives two concurrent readers the same item or a cleared (null) one. The result was a null frame in `Close` (the reported stack), and frames lost, repeated or reordered. Now only the writer loop reads the queue. `Close(dropQueue: true)` sets a flag and enqueues a marker. The writer discards and releases every frame before the marker, then sends the 4100 error and close frames, and discards anything queued after the close frame. It also releases what is left when it stops. No new frames are accepted once closing, so memory stays bounded. Frames already queued are freed when the writer reaches them, at the latest when the 1 s grace aborts the socket | `SendQueueRaceM12Tests.Overflowing_the_queue_while_the_writer_drains_it_drops_the_queue_once_and_in_order`: 300 rounds per run. Each round fills a 4,000-frame queue, lets the writer drain it, and overflows the queue from another thread. Writes cost a little more than a `Send`, so every round overflows. The test checks that data frames are in order and sent once, that the error and close frames come last, and that the queued bytes return to 0. With the fix reverted it failed 30 runs out of 30: 28 with the reported NRE, 2 with a misplaced frame. With the fix it passed 30 of 30, and `Slow_consumer...` passed 50 of 50 ([output](../evidence/m12-review/send-queue-race.txt)) |
+
 **NIT-2, documented.** Two gaps remain:
 - The roadmap asks that "the post list and a post's page update live". What is live is the new `/inertia/live`
   page and the author's draft editor. The existing `/inertia/posts` list and the public post page are not.
@@ -233,7 +241,8 @@ All commands run from `LaraNet.PoC/`.
 - **Build:** `taskset -c 0-7,10-31 dotnet build LaraNet.PoC.sln -c Release`: 0 warnings, 0 errors.
 - **Tests:** `taskset -c 0-7,10-31 dotnet test LaraNet.PoC.sln -c Release --no-build`, with `laranet-pg` and
   `laranet-redis` running: **2,601 passed, 0 failed, none aborted**, twice in a row. That is 2,512 on the main the
-  work started from plus M12's 89 (54 before the review, 27 added by it, 8 by its verification).
+  work started from plus M12's 89 (54 before the review, 27 added by it, 8 by its verification). After the send-queue
+  fix: 2,602 passed (with `SendQueueRaceM12Tests`), twice, none aborted.
   `MultiNodeM12Tests` uses Redis database 6 with a unique key prefix, and a throwaway PostgreSQL schema.
 - **AOT:**
   `nix shell nixpkgs#clang nixpkgs#lld nixpkgs#zlib -c dotnet publish tests/LaraNet.Broadcasting.AotProof -c Release -o <out>`:

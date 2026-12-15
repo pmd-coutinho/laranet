@@ -1,0 +1,22 @@
+# The send queue read by two consumers (found by the M17 review's full run)
+
+Reported stack (NullReferenceException):
+  ServerConnection.Close line 196 (dropped.Length on a null item)
+  <- ServerConnection.Send line 172 <- ChannelSubscription.Deliver <- ServerChannel.Broadcast <- BroadcastServer.TriggerAsync
+
+## Negative control: the fix reverted (ServerConnection.cs from cc74679), the new test run 30 times
+  taskset -c 0-7,10-31 dotnet test tests/LaraNet.Tests -c Release --no-build --filter "FullyQualifiedName~SendQueueRaceM12Tests"
+reverted: passed=0 failed=30
+  28 x Assert.Null() Failure: System.NullReferenceException (Send threw)
+   2 x Assert.Equal() Failure: a data frame where the 4100 error frame should be
+Stack of the NullReferenceException in the reverted run (the reported one):
+  at ServerConnection.Close(...) in ServerConnection.cs:line 196
+  at ServerConnection.Send(Byte[] frame) in ServerConnection.cs:line 172
+
+## With the fix
+SendQueueRaceM12Tests, 30 runs: passed=30 failed=0 (300 rounds each)
+Slow_consumer_is_disconnected_with_4100_and_memory_stays_bounded, 50 runs: passed=50 failed=0
+Full suite, twice: Passed! - Failed: 0, Passed: 2602, Skipped: 0, Total: 2602 (no "aborted")
+M12 Playwright: 5 passed (CSR), 5 passed (SSR)
+Broadcasting AOT proof: 0 warnings; "M12 AOT proof passed: ..."
+Differential against the AOT build: 17 scenarios, 185 Reverb lines, 8 documented differences, 0 undocumented

@@ -11,6 +11,12 @@ namespace LaraNet.Core.Broadcasting.Server;
 /// and a reader loop that parses frames and hands complete messages to the server. A connection whose queue goes
 /// over its byte or message bound is told it is over capacity (4100) and closed: memory per connection never grows
 /// without limit.
+/// <para>
+/// The writer loop is the queue's only reader (the channel is single-reader, and its single-consumer queue hands two
+/// concurrent readers the same slot, or a cleared null one). A close that drops the queue therefore never reads it:
+/// it enqueues <see cref="DropMarker"/> and the writer discards every frame up to the marker, then sends the close
+/// handshake and discards anything queued after the close frame.
+/// </para>
 /// </summary>
 internal sealed class ServerConnection
 {
@@ -30,6 +36,11 @@ internal sealed class ServerConnection
         AllowSynchronousContinuations = false,
     });
     private readonly CancellationTokenSource _abort = new();
+
+    // A unique instance (never written to the wire): the writer drops every frame queued before it.
+    private static readonly byte[] DropMarker = new byte[1];
+    private int _dropping;
+    private byte[]? _closeFrame;
     private readonly HashSet<string> _channels = new(StringComparer.Ordinal);
     private readonly Lock _channelsGate = new();
     private long _queuedBytes;
@@ -184,6 +195,7 @@ internal sealed class ServerConnection
     /// <summary>
     /// Starts the close handshake: optionally an error message, then a close frame with <paramref name="code"/>. The
     /// transport is aborted if the client has not closed after the handshake timeout (or <paramref name="abortAfter"/>).
+    /// With <paramref name="dropQueue"/>, the frames still queued are discarded by the writer loop instead of sent.
     /// </summary>
     public void Close(int code, string? errorJson = null, bool dropQueue = false, TimeSpan? abortAfter = null)
     {
@@ -191,15 +203,15 @@ internal sealed class ServerConnection
             return;
         if (dropQueue)
         {
-            while (_queue.Reader.TryRead(out var dropped))
-            {
-                Interlocked.Add(ref _queuedBytes, -dropped.Length);
-                Interlocked.Decrement(ref _queuedCount);
-            }
+            // Only the writer loop reads the queue: it discards the frames ahead of the marker and releases them.
+            Volatile.Write(ref _dropping, 1);
+            Enqueue(DropMarker);
         }
         if (errorJson is not null)
             Enqueue(WebSocketProtocol.TextFrame(errorJson));
-        Enqueue(WebSocketProtocol.CloseFrame(code));
+        var closeFrame = WebSocketProtocol.CloseFrame(code);
+        Volatile.Write(ref _closeFrame, closeFrame);
+        Enqueue(closeFrame);
         _queue.Writer.TryComplete();
         try
         {
@@ -294,20 +306,36 @@ internal sealed class ServerConnection
 
     private async Task WriteLoopAsync()
     {
+        // The queue's only reader: Close never reads it (see the class remarks).
         var reader = _queue.Reader;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_abort.Token);
+        var closeSent = false;
         try
         {
             while (await reader.WaitToReadAsync(_abort.Token).ConfigureAwait(false))
             {
                 while (reader.TryRead(out var frame))
                 {
+                    if (Volatile.Read(ref _dropping) == 1)
+                    {
+                        // Over capacity: frames queued before the marker are dropped, not sent.
+                        if (ReferenceEquals(frame, DropMarker))
+                            Volatile.Write(ref _dropping, 0);
+                        Release(frame);
+                        continue;
+                    }
+                    if (closeSent || ReferenceEquals(frame, DropMarker))
+                    {
+                        // Nothing goes on the wire after the close frame (a send that raced the close).
+                        Release(frame);
+                        continue;
+                    }
                     timeout.CancelAfter(App.SendTimeout);
                     await _stream.WriteAsync(frame, timeout.Token).ConfigureAwait(false);
                     if (!timeout.TryReset())
                         throw new OperationCanceledException();
-                    Interlocked.Add(ref _queuedBytes, -frame.Length);
-                    Interlocked.Decrement(ref _queuedCount);
+                    Release(frame);
+                    closeSent = ReferenceEquals(frame, Volatile.Read(ref _closeFrame));
                 }
             }
             await _stream.FlushAsync(_abort.Token).ConfigureAwait(false);
@@ -319,6 +347,19 @@ internal sealed class ServerConnection
                 _server.Diagnostics.SendTimeout();
             Abort();
         }
+        finally
+        {
+            // Release what is left (Abort has completed the queue, so nothing more is accepted).
+            _queue.Writer.TryComplete();
+            while (reader.TryRead(out var frame))
+                Release(frame);
+        }
+    }
+
+    private void Release(byte[] frame)
+    {
+        Interlocked.Add(ref _queuedBytes, -frame.Length);
+        Interlocked.Decrement(ref _queuedCount);
     }
 
     private async Task ReadLoopAsync()
