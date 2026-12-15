@@ -28,6 +28,13 @@ public sealed class DbDiagnosticsTracker : IDisposable
     private long _activeConnections;
     private long _idleConnections;
 
+    // Optional benchmark trace of individual command durations (LARANET_DB_COMMAND_TRACE=<capacity>).
+    // Preallocated at startup so recording a command never allocates. Npgsql reports one duration per
+    // command at completion; COMMIT issued through DbTransaction is not reported as a command.
+    private readonly long[]? _traceEnd;
+    private readonly long[]? _traceDurationNs;
+    private long _traceCount;
+
     internal string PoolName { get; } = $"publishing-{Guid.NewGuid():N}";
 
     public DbDiagnosticsTracker(bool enabled, int maxPoolSize)
@@ -35,6 +42,12 @@ public sealed class DbDiagnosticsTracker : IDisposable
         _enabled = enabled;
         _maxPoolSize = maxPoolSize;
         if (!enabled) return;
+
+        if (int.TryParse(Environment.GetEnvironmentVariable("LARANET_DB_COMMAND_TRACE"), out var capacity) && capacity > 0)
+        {
+            _traceEnd = GC.AllocateUninitializedArray<long>(capacity);
+            _traceDurationNs = GC.AllocateUninitializedArray<long>(capacity);
+        }
 
         _listener.InstrumentPublished = (instrument, listener) =>
         {
@@ -48,6 +61,15 @@ public sealed class DbDiagnosticsTracker : IDisposable
             if (instrument.Name != Duration || !OwnsPool(tags)) return;
             Interlocked.Increment(ref _commandsExecuted);
             Interlocked.Add(ref _totalCommandDurationNs, (long)(seconds * 1_000_000_000.0));
+            if (_traceEnd is not null)
+            {
+                var slot = Interlocked.Increment(ref _traceCount) - 1;
+                if (slot < _traceEnd.Length)
+                {
+                    _traceEnd[slot] = Stopwatch.GetTimestamp();
+                    _traceDurationNs![slot] = (long)(seconds * 1_000_000_000.0);
+                }
+            }
         });
         _listener.SetMeasurementEventCallback<long>((i, value, tags, _) => RecordCount(i.Name, value, tags));
         _listener.SetMeasurementEventCallback<int>((i, value, tags, _) => RecordCount(i.Name, value, tags));
@@ -120,6 +142,32 @@ public sealed class DbDiagnosticsTracker : IDisposable
                 PendingRequests: _pendingRequests,
                 ProcessId: Environment.ProcessId);
         }
+    }
+
+    /// <summary>
+    /// Writes the commands recorded since the previous call to the file named by
+    /// LARANET_DB_COMMAND_TRACE_FILE and starts a new trace. Each record is two little-endian
+    /// int64 values: the Stopwatch timestamp at completion and the duration in nanoseconds.
+    /// Call only while no requests are in flight. Returns "written dropped".
+    /// </summary>
+    public string FlushCommandTrace()
+    {
+        var path = Environment.GetEnvironmentVariable("LARANET_DB_COMMAND_TRACE_FILE");
+        if (_traceEnd is null || _traceDurationNs is null || string.IsNullOrEmpty(path))
+            return "disabled";
+
+        var recorded = Interlocked.Exchange(ref _traceCount, 0);
+        var written = (int)Math.Min(recorded, _traceEnd.Length);
+        using (var file = new FileStream(path, FileMode.Create, FileAccess.Write))
+        using (var writer = new BinaryWriter(file))
+        {
+            for (var i = 0; i < written; i++)
+            {
+                writer.Write(_traceEnd[i]);
+                writer.Write(_traceDurationNs[i]);
+            }
+        }
+        return $"{written} {recorded - written}";
     }
 
     public void Dispose() => _listener.Dispose();

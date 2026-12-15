@@ -127,6 +127,8 @@ if (options.Suite == "comparison")
         durationSeconds = options.DurationSeconds,
         rotation = options.Rotation,
         reverseOrder = options.ReverseOrder,
+        onlyPublish = options.OnlyPublish,
+        traced = options.TraceDir is not null,
         order = engines.Select(e => e.DataMode),
         minimal = results[minimal],
         direct = results[direct],
@@ -340,6 +342,9 @@ static Scenario[] BuildScenarios(RunnerOptions options)
             EnforceExactCommandCount: false));
     }
 
+    if (options.OnlyPublish)
+        list.RemoveAll(static s => s.Kind != ScenarioKind.DataPublishPost);
+
     return list.ToArray();
 }
 
@@ -374,6 +379,17 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
     psi.Environment.Remove("LARANET_WORKER_POLL_MS");
     if (options.Suite == "issues")
         psi.Environment["ISSUES_BENCH_DIAGNOSTICS"] = "1";
+    psi.Environment.Remove("LARANET_DB_COMMAND_TRACE");
+    psi.Environment.Remove("LARANET_DB_COMMAND_TRACE_FILE");
+    string? commandTracePath = null;
+    if (options.TraceDir is not null)
+    {
+        Directory.CreateDirectory(options.TraceDir);
+        commandTracePath = Path.Combine(options.TraceDir, $"{engine.DataMode}-commands.bin");
+        // Preallocated in the host at startup: 8,000,000 commands, 128 MB, outside any measured window.
+        psi.Environment["LARANET_DB_COMMAND_TRACE"] = "8000000";
+        psi.Environment["LARANET_DB_COMMAND_TRACE_FILE"] = commandTracePath;
+    }
     if (hasDb)
     {
         psi.Environment["LARANET_CONNECTION_STRING"] = options.ConnectionString;
@@ -561,10 +577,22 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
                     ?? throw new InvalidOperationException("Failed to read DB snapshot before")
                 : null;
 
+            var tracing = commandTracePath is not null && scenario.IsDatabase;
+            CommitProbe? probe = null;
+            ConcurrentBag<(long[] Starts, double[] LatenciesUs)>? timeline = null;
+            if (tracing)
+            {
+                // Discard warmup and seeding commands, then sample commit latency on a separate connection.
+                await TailCorrelation.FlushCommandTraceAsync(client, engine.Label);
+                probe = await CommitProbe.StartAsync(options.ConnectionString!);
+                timeline = new();
+            }
+
             var measureSeq = new SharedSequence();
             var loadStart = Stopwatch.GetTimestamp();
-            var (count, errors, latenciesUs) = await ExecuteLoadAsync(client, scenario, options.Concurrency, TimeSpan.FromSeconds(options.DurationSeconds), recordLatencies: true, runTag: $"{runTag}m", sharedSeq: measureSeq, authorTokens: PolicyTokens.ByAuthorId);
+            var (count, errors, latenciesUs) = await ExecuteLoadAsync(client, scenario, options.Concurrency, TimeSpan.FromSeconds(options.DurationSeconds), recordLatencies: true, runTag: $"{runTag}m", sharedSeq: measureSeq, authorTokens: PolicyTokens.ByAuthorId, timeline: timeline);
             var loadTime = Stopwatch.GetElapsedTime(loadStart);
+            var probeSamples = probe is null ? null : await probe.StopAsync();
             if (scenario.Kind is ScenarioKind.DataPublishPost or ScenarioKind.NotifyPublishPost && measureSeq.Current > publishDraftSeedCount)
                 throw new InvalidOperationException($"{engine.Label} {scenario.Name} measurement exhausted {publishDraftSeedCount:N0} seeded drafts ({measureSeq.Current:N0} issued).");
 
@@ -581,6 +609,13 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
 
             if (count == 0 || errors != 0)
                 throw new InvalidOperationException($"{engine.Label} {scenario.Name}: {count} responses, {errors} errors. Comparison invalid.");
+
+            TailCorrelation? tail = null;
+            if (tracing)
+            {
+                var dropped = await TailCorrelation.FlushCommandTraceAsync(client, engine.Label);
+                tail = TailCorrelation.Analyze(timeline!, commandTracePath!, dropped, probeSamples!, options.TraceDir!, engine.DataMode!);
+            }
 
             var elapsedSec = loadTime.TotalSeconds;
             var rps = count / elapsedSec;
@@ -633,7 +668,8 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
                 Requests: count,
                 GcPauseMs: gcAfter.PauseTicks is long end && gcBefore.PauseTicks is long start
                     ? TimeSpan.FromTicks(end - start).TotalMilliseconds
-                    : null);
+                    : null,
+                Tail: tail);
 
             results.Add(result);
             var dbNote = scenario.IsDatabase
@@ -643,6 +679,8 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
                 ? $" | GC pause={pauseMs:F2}ms"
                 : string.Empty;
             Console.WriteLine($" {rps:N0} req/s | P99={p99:F2}ms | {bytesPerReq:N0} B/req | GC={result.Gen0}/{result.Gen1}/{result.Gen2}{pauses} | err={errors}{dbNote}");
+            if (tail is not null)
+                Console.WriteLine("  " + tail.Describe());
             if (scenario.Kind == ScenarioKind.DataPublishPost)
                 await VerifyPublishedEventsAsync(options.ConnectionString!, count);
             else if (scenario.Kind == ScenarioKind.NotifyPublishPost)
@@ -1703,8 +1741,11 @@ static async Task<(long Total, long Errors, double[] LatenciesUs)> ExecuteLoadAs
     bool recordLatencies,
     string runTag,
     SharedSequence? sharedSeq = null,
-    string[]? authorTokens = null)
+    string[]? authorTokens = null,
+    ConcurrentBag<(long[] Starts, double[] LatenciesUs)>? timeline = null)
 {
+    if (timeline is not null && (!recordLatencies || !scenario.IsDatabase))
+        throw new ArgumentException("A request timeline needs every latency of a database scenario.");
     using var cts = new CancellationTokenSource(duration);
     long total = 0;
     long errors = 0;
@@ -1718,6 +1759,7 @@ static async Task<(long Total, long Errors, double[] LatenciesUs)> ExecuteLoadAs
         tasks[w] = Task.Run(async () =>
         {
             var localLatencies = recordLatencies ? new List<double>(4096) : null;
+            var localStarts = timeline is not null ? new List<long>(4096) : null;
             var localCount = 0L;
             var localErrors = 0L;
             var seq = 0L;
@@ -1756,6 +1798,7 @@ static async Task<(long Total, long Errors, double[] LatenciesUs)> ExecuteLoadAs
                     if (localLatencies is not null && (scenario.IsDatabase || (++sampleStride & 3) == 0))
                     {
                         localLatencies.Add(Stopwatch.GetElapsedTime(start).TotalMicroseconds);
+                        localStarts?.Add(start);
                     }
                 }
                 catch
@@ -1768,6 +1811,8 @@ static async Task<(long Total, long Errors, double[] LatenciesUs)> ExecuteLoadAs
             Interlocked.Add(ref errors, localErrors);
             if (localLatencies is not null && localLatencies.Count > 0)
                 samples.Add(localLatencies.ToArray());
+            if (localStarts is not null && localStarts.Count > 0)
+                timeline!.Add((localStarts.ToArray(), localLatencies!.ToArray()));
         });
     }
 
@@ -1894,7 +1939,8 @@ sealed record RunResult(
     long PoolWaits,
     long ConnectionTimeouts,
     long Requests,
-    double? GcPauseMs);
+    double? GcPauseMs,
+    TailCorrelation? Tail = null);
 
 sealed record RunnerOptions(
     string LaraNetDll,
@@ -1908,7 +1954,9 @@ sealed record RunnerOptions(
     int DbMaxPoolSize,
     string Suite,
     int Rotation,
-    int? MaxNotifyBacklog)
+    int? MaxNotifyBacklog,
+    bool OnlyPublish = false,
+    string? TraceDir = null)
 {
     public static RunnerOptions Parse(string[] args)
     {
@@ -1920,6 +1968,8 @@ sealed record RunnerOptions(
         string? connectionString = null;
         var dbMaxPoolSize = PublishingDataServiceCollectionExtensions.DefaultMaxPoolSize;
         string? suite = null;
+        var onlyPublish = false;
+        string? traceDir = null;
 
         for (var i = 0; i < args.Length; i++)
         {
@@ -1948,6 +1998,12 @@ sealed record RunnerOptions(
                     dbMaxPoolSize = pool;
                     i++;
                     break;
+                case "--only-publish":
+                    onlyPublish = true;
+                    break;
+                case "--trace-dir" when i + 1 < args.Length:
+                    traceDir = Path.GetFullPath(args[++i]);
+                    break;
                 case "--suite" when i + 1 < args.Length:
                     suite = args[++i].ToLowerInvariant();
                     break;
@@ -1966,6 +2022,8 @@ sealed record RunnerOptions(
             throw new ArgumentException("--max-notify-backlog requires a measured --suite notify run.");
         if (suite != "comparison" && rotation is not null)
             throw new ArgumentException("--rotation requires --suite comparison.");
+        if ((onlyPublish || traceDir is not null) && (suite != "comparison" || connectionString is null || validateOnly))
+            throw new ArgumentException("--only-publish and --trace-dir require a measured --suite comparison run with a database.");
 
         var laraNetDll = positional.Count > 0 ? positional[0] : throw new ArgumentException("Pass path to PoC.App.dll as arg 0");
         string minimalDll;
@@ -2006,6 +2064,8 @@ sealed record RunnerOptions(
             dbMaxPoolSize,
             suite,
             rotation ?? 0,
-            maxNotifyBacklog);
+            maxNotifyBacklog,
+            onlyPublish,
+            traceDir);
     }
 }

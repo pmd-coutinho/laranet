@@ -1,0 +1,41 @@
+# medium btrfs | started 2026-12-14T22:26:21Z rev da5d68a load 1.73 3.92 2.83
+=== LaraNet PoC Sustained Load Benchmark ===
+Suite: comparison | Order: LaraNet (Data Package) -> LaraNet (Direct EF) -> Minimal API Baseline | DB Pool: 32
+Concurrency: 32 | Warmup: 10s | Duration: 30s per scenario
+
+--- Starting LaraNet (Data Package) on port 18080 ---
+LaraNet listening on all interfaces, port 18080: http://localhost:18080 (Press Ctrl+C to stop)
+  LaraNet (Data Package) passed all response checks.
+  Running M3 3 (publish + event tx 200) (warmup 10s + load 30s)... 2,054 req/s | P99=26.11ms | 63,425 B/req | GC=220/1/0 | GC pause=544.03ms | err=0 | cmd=5.12ms (5.00 cmd/req) | wait=0.00ms
+  tail: slow>=26.11ms n=617 P99.9=52.30 max=165.76 | cmd n=308240 dropped=0 P50=0.75 P99=3.94 P99.9=6.17 max=20.96 | commit probe n=1023 P50=8.79 P99=16.10 max=142.53 | cmd>=half latency: slow 0.0 % vs all 0.0 % | max contained cmd median: slow 4.88 vs all 2.83 ms | overlapping probe median: slow 12.36 vs all 8.88 ms | 250ms bins=120 rho(reqP99,cmdP99)=0.61 rho(reqP99,probeMax)=0.61
+  Verified 61,648 committed publishes with matching events.
+--- Starting LaraNet (Direct EF) on port 18082 ---
+LaraNet listening on all interfaces, port 18082: http://localhost:18082 (Press Ctrl+C to stop)
+  LaraNet (Direct EF) passed all response checks.
+  Running M3 3 (publish + event tx 200) (warmup 10s + load 30s)... 2,012 req/s | P99=27.40ms | 63,127 B/req | GC=257/3/1 | GC pause=688.49ms | err=0 | cmd=5.24ms (5.00 cmd/req) | wait=0.00ms
+  tail: slow>=27.40ms n=605 P99.9=50.68 max=151.07 | cmd n=302020 dropped=0 P50=0.76 P99=4.14 P99.9=6.53 max=16.51 | commit probe n=1022 P50=8.64 P99=17.06 max=143.86 | cmd>=half latency: slow 0.0 % vs all 0.0 % | max contained cmd median: slow 5.46 vs all 2.91 ms | overlapping probe median: slow 14.19 vs all 8.83 ms | 250ms bins=120 rho(reqP99,cmdP99)=0.48 rho(reqP99,probeMax)=0.42
+  Verified 60,404 committed publishes with matching events.
+--- Starting Minimal API Baseline on port 18081 ---
+Minimal API Baseline running on http://localhost:18081
+  Minimal API Baseline passed all response checks.
+  Running M3 3 (publish + event tx 200) (warmup 10s + load 30s)... 2,043 req/s | P99=26.12ms | 62,972 B/req | GC=265/54/1 | GC pause=750.14ms | err=0 | cmd=5.23ms (5.00 cmd/req) | wait=0.00ms
+  tail: slow>=26.12ms n=614 P99.9=31.87 max=123.76 | cmd n=306585 dropped=0 P50=0.77 P99=4.11 P99.9=6.16 max=9.31 | commit probe n=1030 P50=8.80 P99=15.43 max=116.48 | cmd>=half latency: slow 0.0 % vs all 0.1 % | max contained cmd median: slow 5.18 vs all 2.90 ms | overlapping probe median: slow 11.78 vs all 8.91 ms | 250ms bins=120 rho(reqP99,cmdP99)=0.56 rho(reqP99,probeMax)=0.47
+  Verified 61,317 committed publishes with matching events.
+
+=== SIDE-BY-SIDE COMPARISON ===
+
+| Scenario | Engine | Req/sec | Host/Minimal | P50 (ms) | P95 (ms) | P99 (ms) | P99 Ratio | Alloc/Req (B) | Alloc Delta | GC (G0/G1/G2) | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|
+| M3 3 (publish + event tx 200) | Minimal API | 2,043 | baseline | 15.69 | 22.72 | 26.12 | baseline | 62,972 | baseline | 265/54/1 | 0 |
+| M3 3 (publish + event tx 200) | LaraNet (Direct EF) | **2,012** | **98.5%** | 16.20 | 23.25 | 27.40 | 1.049x | 63,127 | +155 B (+0.2%) | 257/3/1 | 0 |
+| M3 3 (publish + event tx 200) | **LaraNet (Data Pkg)** | **2,054** | **100.5%** | 15.80 | 22.63 | 26.11 | 0.999x | 63,425 | +453 B (+0.7%) | 220/1/0 | 0 |
+
+=== DATABASE TIMING & POOL BREAKDOWN ===
+
+| Scenario | Engine | Cmds/Req | Mean Req (ms) | Command/Req (ms) | Queue/Req (ms) | Other/Req (ms) | Pool Waits | Timeouts |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| M3 3 (publish + event tx 200) | Minimal API | 5.00 | 15.659 | 5.234 | 0.000 | 10.425 | 0 | 0 |
+| M3 3 (publish + event tx 200) | LaraNet (Direct EF) | 5.00 | 15.900 | 5.240 | 0.000 | 10.660 | 0 | 0 |
+| M3 3 (publish + event tx 200) | **LaraNet (Data Pkg)** | 5.00 | 15.577 | 5.115 | 0.000 | 10.462 | 0 | 0 |
+COMPARISON_JSON {"concurrency":32,"dbMaxPoolSize":32,"warmupSeconds":10,"durationSeconds":30,"rotation":0,"reverseOrder":true,"onlyPublish":true,"traced":true,"order":["helper","direct","minimal"],"minimal":[{"ScenarioName":"M3 3 (publish \u002B event tx 200)","RequestsPerSec":2043.2525341369826,"MeanLatencyMs":15.65885305054056,"P50Ms":15.688799999999999,"P95Ms":22.715400000000002,"P99Ms":26.1215,"BytesPerRequest":62972.05786323532,"AllocRateMbPerSec":122.70719223868969,"Gen0":265,"Gen1":54,"Gen2":1,"ThreadCount":29,"Errors":0,"CommandsPerRequest":5,"MeanCommandMs":5.234300090643703,"MeanPoolWaitMs":0,"PoolWaits":0,"ConnectionTimeouts":0,"Requests":61317,"GcPauseMs":750.138,"Tail":{"Requests":61317,"SlowThresholdMs":26.1215,"SlowRequests":614,"P999Ms":31.8665,"MaxMs":123.7625,"Commands":306585,"DroppedCommands":0,"CommandP50Ms":0.7702,"CommandP99Ms":4.1065,"CommandP999Ms":6.1645,"CommandMaxMs":9.3099,"Probes":1030,"ProbeP50Ms":8.801739,"ProbeP99Ms":15.43281,"ProbeMaxMs":116.475674,"SlowCommandDominatedShare":0,"BaselineCommandDominatedShare":0.0014677103718199608,"SlowMedianMaxCommandMs":5.1776,"BaselineMedianMaxCommandMs":2.904,"SlowMedianOverlappingProbeMs":11.784086,"BaselineMedianOverlappingProbeMs":8.906305,"Bins":120,"BinSpearmanCommandP99":0.5586985207306063,"BinSpearmanProbeMax":0.4733106465726787}}],"direct":[{"ScenarioName":"M3 3 (publish \u002B event tx 200)","RequestsPerSec":2012.285434993471,"MeanLatencyMs":15.900309315608173,"P50Ms":16.1955,"P95Ms":23.2513,"P99Ms":27.4007,"BytesPerRequest":63126.63492483942,"AllocRateMbPerSec":121.14411165180638,"Gen0":257,"Gen1":3,"Gen2":1,"ThreadCount":31,"Errors":0,"CommandsPerRequest":5,"MeanCommandMs":5.240051965085093,"MeanPoolWaitMs":0,"PoolWaits":0,"ConnectionTimeouts":0,"Requests":60404,"GcPauseMs":688.49,"Tail":{"Requests":60404,"SlowThresholdMs":27.4007,"SlowRequests":605,"P999Ms":50.6804,"MaxMs":151.0724,"Commands":302020,"DroppedCommands":0,"CommandP50Ms":0.7624,"CommandP99Ms":4.1431,"CommandP999Ms":6.5294,"CommandMaxMs":16.5077,"Probes":1022,"ProbeP50Ms":8.640868,"ProbeP99Ms":17.061781,"ProbeMaxMs":143.861416,"SlowCommandDominatedShare":0,"BaselineCommandDominatedShare":0,"SlowMedianMaxCommandMs":5.4603,"BaselineMedianMaxCommandMs":2.90755,"SlowMedianOverlappingProbeMs":14.190097,"BaselineMedianOverlappingProbeMs":8.829106,"Bins":120,"BinSpearmanCommandP99":0.4761511216056671,"BinSpearmanProbeMax":0.42472393916244183}}],"helper":[{"ScenarioName":"M3 3 (publish \u002B event tx 200)","RequestsPerSec":2053.7950106027233,"MeanLatencyMs":15.57724473786648,"P50Ms":15.7959,"P95Ms":22.6337,"P99Ms":26.1077,"BytesPerRequest":63425.35323124838,"AllocRateMbPerSec":124.22816659169506,"Gen0":220,"Gen1":1,"Gen2":0,"ThreadCount":32,"Errors":0,"CommandsPerRequest":5,"MeanCommandMs":5.1154451559985725,"MeanPoolWaitMs":0,"PoolWaits":0,"ConnectionTimeouts":0,"Requests":61648,"GcPauseMs":544.026,"Tail":{"Requests":61648,"SlowThresholdMs":26.1077,"SlowRequests":617,"P999Ms":52.2977,"MaxMs":165.7586,"Commands":308240,"DroppedCommands":0,"CommandP50Ms":0.7491,"CommandP99Ms":3.9384,"CommandP999Ms":6.1735,"CommandMaxMs":20.9587,"Probes":1023,"ProbeP50Ms":8.792748,"ProbeP99Ms":16.102081,"ProbeMaxMs":142.525258,"SlowCommandDominatedShare":0,"BaselineCommandDominatedShare":0.00048661800486618007,"SlowMedianMaxCommandMs":4.8824,"BaselineMedianMaxCommandMs":2.8316,"SlowMedianOverlappingProbeMs":12.358585,"BaselineMedianOverlappingProbeMs":8.880145,"Bins":120,"BinSpearmanCommandP99":0.6059979963860728,"BinSpearmanProbeMax":0.6071602194596847}}]}
+# finished 2026-12-14T22:29:05Z

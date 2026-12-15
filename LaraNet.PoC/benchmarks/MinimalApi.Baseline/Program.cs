@@ -109,6 +109,9 @@ app.MapGet("/_diagnostics/db", (HttpContext context, DbDiagnosticsTracker tracke
     return Results.Json(tracker.Snapshot(), PublishingJsonContext.Default.DbDiagnosticsSnapshot);
 });
 
+// Optional per-command timing trace for the benchmark harness (disabled unless configured)
+app.MapGet("/_diagnostics/db/trace", (DbDiagnosticsTracker tracker) => Results.Text(tracker.FlushCommandTrace()));
+
 // Background notification worker & receiver diagnostics endpoint
 app.MapGet("/_diagnostics/notifications", (IServiceProvider services, DeduplicatingNotificationReceiver receiver) =>
 {

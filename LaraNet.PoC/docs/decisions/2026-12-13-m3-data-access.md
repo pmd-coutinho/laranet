@@ -2,6 +2,8 @@
 
 **2026-12-13 · GO for direct EF Core and optional read helpers. Recheck helper publishing.** The [balanced retest](#independent-review-and-balanced-retest) passed all eight comparisons against direct EF inside LaraNet. In the [three-way comparison](#comparison-with-minimal-api), direct EF met every target against Minimal API. The transaction helper missed the 32-worker publish P99 target. Keep the package optional and use direct EF for publishing while investigating. Do not start a custom ORM or restore exceptions for expected misses.
 
+**2026-12-15 · Helper publishing passes on retest.** In a [longer, interleaved 32-worker retest](#2026-12-15--retest-of-helper-publishing-at-32-workers) the helper's median publish P99 was 1.030× Minimal API on the btrfs database and 1.001× on a tmpfs database, with throughput ≥95.8% and allocations below 512 B/request. The earlier miss was an order effect. On btrfs, publish P99 mostly measures commit latency. The transaction helper is now an acceptable option for publishing. Direct EF remains the default.
+
 ## What we tested
 
 Does a small, optional EF Core helper package (`LaraNet.Data`) remove repeated application code across three real tasks while preserving identical SQL, query counts, transactional safety, and performance against direct EF Core inside LaraNet?
@@ -181,6 +183,77 @@ dotnet run --file benchmarks/Compare.cs -- docs/evidence/m3-comparison --summari
 dotnet run --file benchmarks/Compare.cs -- docs/evidence/m3-comparison --balance 16 --summarize
 dotnet run --file benchmarks/Compare.cs -- docs/evidence/m3-comparison --balance 32 --summarize
 ```
+
+## 2026-12-15 · Retest of helper publishing at 32 workers
+
+**Verdict: the transaction helper meets the publish target. It can be recommended for publishing as an option. Direct EF stays the default.** In 12 interleaved runs on each storage medium, the median helper/Minimal API publish P99 was 1.030× on the existing btrfs database and 1.001× on a tmpfs database. The target is ≤1.10×. Median throughput was 95.8% and 99.9%, and the median allocation increase was +409 and +347 B/request, below the 512 B threshold. All 24 runs had zero errors and a matching event for every publish. The [1.143× result above](#comparison-with-minimal-api) came from an order effect that the interleaved design removes. Single runs still ranged up to 1.15–1.20×, so judge this path only by balanced medians.
+
+### What changed from the original comparison
+
+Following the [protocol](../evidence/m3-retest/PROTOCOL.md), fixed before measuring:
+
+- Publishing only at 32 workers with pool 32.
+- 10 s warmup and 30 s measurement per host, compared with 3 s and 8 s.
+- 12 runs per medium: r0, r0-rev, r1, r1-rev, r2, r2-rev, twice. Forward and reversed runs alternate, so time and order are no longer confounded. Each host took each position four times.
+- No other work ran. The 1-minute load average was at most 2 before every run.
+
+The runner also timed every database command inside each host, with zero allocations on the request path. A separate connection timed one commit every 20 ms, because Npgsql's command metric omits `COMMIT`. The runner related slow requests to both, over time and per request.
+
+The machine is an Intel i9-14900HX on NixOS, at revision `da5d68a`, so compare these runs only with each other, not with the M1 Pro results. Since M5 the publish transaction also writes an outbox notification row. This changes the work equally for all three hosts. The route, SQL and response shape are otherwise unchanged from M3.
+
+### Results
+
+Ratios are LaraNet over Minimal API in the same run, shown as median (range). [btrfs summary](../evidence/m3-retest/btrfs/summary.md) · [tmpfs summary](../evidence/m3-retest/tmpfs/summary.md) · [evidence and container command](../evidence/m3-retest/README.md)
+
+| Medium | Host | Runs | Throughput | P99 | Δ B/req |
+|---|---|---|---:|---:|---:|
+| btrfs (laranet-pg) | helper | all 12 | 95.8% (89.9–102.5%) | **1.030×** (0.921–1.154×) | +409 (−55 to +622) |
+| | | forward 6 | 95.8% (92.3–98.6%) | 1.050× (1.016–1.075×) | +391 |
+| | | reversed 6 | 96.5% (89.9–102.5%) | 1.001× (0.921–1.154×) | +416 |
+| | direct | all 12 | 98.5% (93.3–104.9%) | 1.047× (0.869–1.117×) | +175 (−485 to +4,398) |
+| | | forward / reversed | 98.1% / 99.4% | 1.062× / 1.047× | +152 / +333 |
+| tmpfs (laranet-pg-ram) | helper | all 12 | 99.9% (91.1–110.1%) | **1.001×** (0.827–1.195×) | +347 (+29 to +905) |
+| | | forward 6 | 101.6% (91.1–108.7%) | 0.973× (0.850–1.195×) | +398 |
+| | | reversed 6 | 98.9% (91.6–110.1%) | 1.010× (0.827–1.193×) | +319 |
+| | direct | all 12 | 100.7% (90.8–110.5%) | 0.982× (0.826–1.213×) | +100 (−254 to +535) |
+| | | forward / reversed | 99.8% / 101.2% | 0.981× / 0.982× | +140 / +24 |
+
+The median helper/direct P99 was 0.983× on btrfs and 1.009× on tmpfs. Absolute Minimal API P99 was 24.4–27.5 ms at about 2,150 publishes/s on btrfs, and 3.44–4.24 ms at about 14,000 publishes/s on tmpfs. Two direct EF runs on btrfs allocated +3,141 and +4,398 B/request more than Minimal API. In both, direct EF recorded one Gen2 collection with a single Gen1. Both outliers are included in the medians.
+
+The worst single helper ratios were on btrfs: 89.9% throughput and 1.154× P99, both in run 12, where the helper ran last. On tmpfs, the helper exceeded 1.10× only in the three runs where it ran third (1.184–1.195×). Direct EF did the same when it ran third (1.154–1.213×).
+
+### Order effect
+
+On btrfs, the median P99 by position in the run was flat: 26.24, 26.45 and 26.10 ms. Forward and reversed medians differ by 0.05× for the helper and by 0.015× for direct EF. The original 1.29–1.39× forward results do not reappear.
+
+On tmpfs, whichever host ran third was slower. The median P99 by position was 3.48, 3.51 and 4.18 ms. Median throughput fell from 14,326 to 13,036 req/s, command time per request rose from 1.60 to 1.76 ms, and command P99.9 rose from 1.50 to 1.66 ms. This affects every host in third position, so it reflects database state late in a run, not the framework. The helper/Minimal P99 ratio follows the helper/Minimal command P99.9 ratio across the 12 runs (Spearman ρ = 0.96). The helper ran at 0.854× Minimal API when it ran before it and at 1.140× when it ran after it. Direct EF ran at 0.844× and 1.163×. The cause is still unidentified. Each host seeds about 1.5 million draft rows into a fresh schema, so checkpoints and autovacuum across successive schemas are likely candidates. The balanced schedule puts each host third four times, so the medians cancel the effect.
+
+### Is publish P99 measuring the host or the disk?
+
+**On btrfs, mostly the disk.** The protocol's disk-bound test was met:
+
+- A commit-probe transaction took 8.64 ms at the median, 57% of the 15.13 ms mean publish request. The five timed commands, excluding `COMMIT`, took 4.91 ms per request, and pool waits were zero.
+- Host P99 followed commit-probe P99 across the 36 host runs (ρ = 0.79). The helper/Minimal P99 ratio followed the helper/Minimal commit-probe ratio across the 12 runs (ρ = 0.75).
+- Over 250 ms bins, request P99 correlated with command P99 (median ρ 0.60) and with the slowest commit probe (median ρ 0.55).
+- The slowest overlapping commit probe had a median of 12.5 ms for slow requests and 8.8 ms for all requests.
+
+**On tmpfs, not disk-bound.** A commit took 0.27 ms, 12% of the 2.26 ms mean request. The bin correlation with commits fell to 0.32 and the cross-run correlation to 0.46. Request P99 followed command P99.9 instead (ρ = 0.92), meaning PostgreSQL's processing of the five commands, including the third-position slowdown. The tmpfs result is the better measure of framework cost. It is still a database-heavy path: commands account for about 72% of mean latency.
+
+**Decision.** Recommend `ITransactionRunner` from `LaraNet.Data` as an acceptable choice for publishing transactions, alongside direct EF. Both met every target on both media. Keep direct EF Core as the documented default because the package is optional. The helper's remaining costs are its extra allocations (+350–410 B/request, about 0.6%) and one more step when debugging. Latency is no longer a reason to avoid it. Do not compare single runs against 1.10× on this path. Database state late in a run can move one run by ±20% on any host.
+
+**Open.** The tmpfs third-position slowdown is unexplained. Run `CHECKPOINT` and record `pg_stat_checkpointer` and autovacuum activity between hosts to confirm the cause if a later comparison needs single-run precision. The btrfs runs measure this machine's commit latency, not the framework, so do not use them alone to set write-path latency targets.
+
+### Reproduce
+
+```bash
+dotnet build LaraNet.PoC.sln -c Release
+M3_RETEST_MEDIUM=btrfs scripts/run-m3-retest.sh
+M3_RETEST_MEDIUM=tmpfs LARANET_TEST_CONNECTION_STRING="Host=127.0.0.1;Port=5433;Database=laranet_test" scripts/run-m3-retest.sh
+python3 benchmarks/summarize_m3_retest.py docs/evidence/m3-retest/btrfs "btrfs (laranet-pg)"
+python3 benchmarks/summarize_m3_retest.py docs/evidence/m3-retest/tmpfs "tmpfs (laranet-pg-ram)"
+```
+
+The harness additions are `--only-publish` and `--trace-dir` in the [runner](../../benchmarks/LaraNet.LoadRunner/Program.cs), the [tail correlation and commit probe](../../benchmarks/LaraNet.LoadRunner/TailCorrelation.cs), and an optional command trace in [`DbDiagnosticsTracker`](../../src/PoC.Data/DbDiagnosticsTracker.cs). The trace is off unless `LARANET_DB_COMMAND_TRACE` is set. It is served by `GET /_diagnostics/db/trace` on both hosts.
 
 ## Developer experience
 

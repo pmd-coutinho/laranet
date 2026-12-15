@@ -35,6 +35,10 @@ public sealed class ApiRoutes : IRouteDefinition
                 .WithHeader("X-Data-Mode", dataMode));
         });
 
+        // Optional per-command timing trace for the benchmark harness (disabled unless configured)
+        router.Get("/_diagnostics/db/trace", static (services, _) =>
+            ValueTask.FromResult(Response.Text(services.GetRequiredService<DbDiagnosticsTracker>().FlushCommandTrace())));
+
         // Background notification worker & receiver diagnostics endpoint
         router.Get("/_diagnostics/notifications", (services, _) =>
         {
