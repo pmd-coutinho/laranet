@@ -604,7 +604,7 @@ The code lives under a nested `LaraNet.PoC/` folder, the sample app sits beside 
   - `docs/evidence/` gets an index.
   - `docs/history/` holds:
     - the finished milestone plans (M0–M19), moved out of the ROADMAP, which keeps the status table and the milestones still ahead;
-    - the original plan, converted from `Laravel-Style .NET Framework Architecture & PoC Plan.docx` to Markdown. The `.docx` is then deleted; Git history keeps it.
+    - the original plan, converted from `Laravel-Style .NET Framework Architecture & PoC Plan.docx` to Markdown. The `.docx` is then deleted; Git history keeps it (owner confirmed).
   - `BENCHMARK_REPORT.md` moves to `docs/benchmarks/`.
   - Delete the stale `docs/HANDOFF-M62-M7.md`.
   - Fix every link and path the move breaks, and check them with a link checker.
@@ -614,7 +614,7 @@ The code lives under a nested `LaraNet.PoC/` folder, the sample app sits beside 
   - Add `docker-compose.yml` for the development services: PostgreSQL, Redis and Mailpit. Use new container names, so it never touches the existing `laranet-pg`.
 - [ ] **CI and license.**
   - A GitHub Actions workflow with the PostgreSQL, Redis and Mailpit services: the Release build, the full suite, the AOT proofs and `git diff --check`. Browser suites can run on a schedule.
-  - A `LICENSE` file: MIT, as Laravel uses. The owner confirms the license before it is added.
+  - A `LICENSE` file: MIT, as Laravel uses (owner confirmed).
 - [ ] **Proof that nothing broke.** From the new paths, all of these pass:
   - the full suite;
   - every AOT proof;
