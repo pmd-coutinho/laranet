@@ -35,10 +35,17 @@ static class PageWorkloads
         yield return new Scenario("M10 7 (404 error page, missing draft)", ScenarioKind.PageError, HttpMethod.Get, "/posts/no-such-draft/edit", null, 404, CommandsPerRequest: 1);
     }
 
+    /// <summary>Benchmark backlog (M13): the post lists, cached against uncached. A list is 1 command (the drafts) when cached.</summary>
+    public static IEnumerable<Scenario> CacheScenarios()
+    {
+        yield return new Scenario("M13 1 (post list, 10 posts)", ScenarioKind.PageList10, HttpMethod.Get, "/posts?size=10", null, 200, CommandsPerRequest: 1, EnforceExactCommandCount: false);
+        yield return new Scenario("M13 2 (post list, 100 posts)", ScenarioKind.PageList100, HttpMethod.Get, "/posts?size=100", null, 200, CommandsPerRequest: 1, EnforceExactCommandCount: false);
+    }
+
     public static bool IsPage(ScenarioKind kind) => kind is >= ScenarioKind.PageList10 and <= ScenarioKind.PageError;
 
     /// <summary>A prepared GET: the cookies to replay and the response length every request must have.</summary>
-    public sealed record PreparedPage(Scenario Scenario, string Cookies, int Length);
+    public sealed record PreparedPage(Scenario Scenario, string Cookies, int Length, (string Name, string Value)[]? Headers = null, int LengthTolerance = 0);
 
     /// <summary>
     /// Reseeds for the scenario (fresh seed, plus 100 newer published posts with titles full of characters that need
@@ -151,9 +158,9 @@ static class PageWorkloads
     /// Response checks before any load, after the M9 browser checks: every page renders with the expected content on
     /// this host, and its HTML is kept for the cross-host comparison.
     /// </summary>
-    public static async Task ValidateAsync(HttpClient client, string label, string connectionString, string? htmlDir)
+    public static async Task ValidateAsync(HttpClient client, string label, string connectionString, string? htmlDir, IEnumerable<Scenario>? only = null)
     {
-        foreach (var scenario in Scenarios())
+        foreach (var scenario in only ?? Scenarios())
         {
             var page = await PrepareAsync(client, scenario, connectionString);
             var (_, body) = await GetAsync(client, scenario.Path, page.Cookies);
@@ -180,7 +187,7 @@ static class PageWorkloads
     }
 
     /// <summary>Prints each page's size on both hosts and fails when the normalized pages differ.</summary>
-    public static void CompareHtml(string reference, string candidate)
+    public static void CompareHtml(string reference, string candidate, bool strict = true)
     {
         Console.WriteLine();
         Console.WriteLine("=== PAGE HTML (normalized comparison) ===");
@@ -188,7 +195,7 @@ static class PageWorkloads
         Console.WriteLine($"| Page | {reference} (B) | {candidate} (B) | Normalized HTML |");
         Console.WriteLine("|---|---:|---:|---|");
         var mismatches = new List<string>();
-        foreach (var scenario in Scenarios())
+        foreach (var scenario in Scenarios().Concat(CacheScenarios()))
         {
             if (!Captured.TryGetValue((reference, scenario.Name), out var r) || !Captured.TryGetValue((candidate, scenario.Name), out var c))
                 continue;
@@ -197,7 +204,8 @@ static class PageWorkloads
                 mismatches.Add(scenario.Name);
             Console.WriteLine($"| {scenario.Name} | {Encoding.UTF8.GetByteCount(r.Raw):N0} | {Encoding.UTF8.GetByteCount(c.Raw):N0} | {(same ? "identical" : "DIFFERENT")} |");
         }
-        if (mismatches.Count > 0)
+        // Two builds of one app (M14) may render different pages on purpose; the table reports it.
+        if (mismatches.Count > 0 && strict)
             throw new InvalidOperationException("The hosts render different pages: " + string.Join(", ", mismatches) + ". Comparison invalid.");
     }
 
@@ -221,9 +229,11 @@ static class PageWorkloads
                 {
                     using var request = new HttpRequestMessage(HttpMethod.Get, page.Scenario.Path);
                     request.Headers.Add("Cookie", page.Cookies);
+                    foreach (var (name, value) in page.Headers ?? [])
+                        request.Headers.Add(name, value);
                     using var response = await client.SendAsync(request, HttpCompletionOption.ResponseContentRead).ConfigureAwait(false);
                     var body = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
-                    if ((int)response.StatusCode != page.Scenario.ExpectedStatus || body.Length != page.Length)
+                    if ((int)response.StatusCode != page.Scenario.ExpectedStatus || Math.Abs(body.Length - page.Length) > page.LengthTolerance)
                     {
                         failed++;
                         lastError = $"{(int)response.StatusCode}, {body.Length} B (expected {page.Scenario.ExpectedStatus}, {page.Length} B)";

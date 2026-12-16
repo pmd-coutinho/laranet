@@ -1,0 +1,50 @@
+# backlog-suite inertia | started 2026-12-16T13:01:35Z runner-rev d91d5ed current d91d5ed base - load 3.90 11.70 13.42 runner-cpus 16-31 server-cpus 0-7,10-15
+=== LaraNet PoC Sustained Load Benchmark ===
+Suite: inertia | Order: LaraNet PoC (Inertia, run A) -> LaraNet PoC (Inertia, run B) | DB Pool: 32
+Concurrency: 32 | Warmup: 5s | Duration: 10s per scenario
+
+--- Starting LaraNet PoC (Inertia, run A) on port 18081 ---
+WARNING: APP_KEY is not set. A random key is used for this process (local environment): signed URLs and remember-me cookies stop working when it restarts. Set APP_KEY before deploying.
+LaraNet listening on all interfaces, port 18081: http://localhost:18081 (Press Ctrl+C to stop)
+  LaraNet PoC (Inertia, run A) passed the Inertia page checks.
+  LaraNet PoC (Inertia, run A) passed all response checks.
+  Running M11 1 (Inertia first visit, HTML) (warmup 5s + load 10s)... 15,129 req/s | P99=3.87ms | 151,490 B/req | GC=577/127/0 | GC pause=494.35ms | err=0 | cmd=1.50ms (4.00 cmd/req) | wait=0.00ms
+  Running M11 2 (Inertia visit, JSON) (warmup 5s + load 10s)... 15,770 req/s | P99=3.59ms | 89,412 B/req | GC=382/85/0 | GC pause=321.77ms | err=0 | cmd=1.47ms (4.00 cmd/req) | wait=0.00ms
+  Running M11 3 (partial reload, deferred drafts) (warmup 5s + load 10s)... 25,959 req/s | P99=2.77ms | 48,719 B/req | GC=356/54/0 | GC pause=339.30ms | err=0 | cmd=0.76ms (2.00 cmd/req) | wait=0.00ms
+  Running M11 4 (Blade post list, 10 posts) (warmup 5s + load 10s)... 23,592 req/s | P99=2.92ms | 68,859 B/req | GC=373/55/0 | GC pause=327.36ms | err=0 | cmd=0.80ms (2.00 cmd/req) | wait=0.00ms
+--- Starting LaraNet PoC (Inertia, run B) on port 18080 ---
+WARNING: APP_KEY is not set. A random key is used for this process (local environment): signed URLs and remember-me cookies stop working when it restarts. Set APP_KEY before deploying.
+LaraNet listening on all interfaces, port 18080: http://localhost:18080 (Press Ctrl+C to stop)
+  LaraNet PoC (Inertia, run B) passed the Inertia page checks.
+  LaraNet PoC (Inertia, run B) passed all response checks.
+  Running M11 1 (Inertia first visit, HTML) (warmup 5s + load 10s)... 12,203 req/s | P99=5.20ms | 151,740 B/req | GC=473/103/0 | GC pause=492.20ms | err=0 | cmd=1.85ms (4.00 cmd/req) | wait=0.00ms
+  Running M11 2 (Inertia visit, JSON) (warmup 5s + load 10s)... 13,403 req/s | P99=4.37ms | 89,541 B/req | GC=325/73/0 | GC pause=309.62ms | err=0 | cmd=1.74ms (4.00 cmd/req) | wait=0.00ms
+  Running M11 3 (partial reload, deferred drafts) (warmup 5s + load 10s)... 25,772 req/s | P99=2.71ms | 48,775 B/req | GC=334/48/0 | GC pause=312.53ms | err=0 | cmd=0.76ms (2.00 cmd/req) | wait=0.00ms
+  Running M11 4 (Blade post list, 10 posts) (warmup 5s + load 10s)... 23,708 req/s | P99=2.94ms | 68,913 B/req | GC=375/54/0 | GC pause=327.42ms | err=0 | cmd=0.80ms (2.00 cmd/req) | wait=0.00ms
+
+=== SIDE-BY-SIDE COMPARISON ===
+
+| Scenario | Engine | Req/sec | B/A | P50 (ms) | P95 (ms) | P99 (ms) | P99 Ratio | Alloc/Req (B) | Alloc Delta | GC (G0/G1/G2) | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|
+| M11 1 (Inertia first visit, HTML) | Run A | 15,129 | baseline | 1.98 | 3.10 | 3.87 | baseline | 151,490 | baseline | 577/127/0 | 0 |
+| M11 1 (Inertia first visit, HTML) | **Run B** | **12,203** | **80.7%** | 2.49 | 4.11 | 5.20 | 1.342x | 151,740 | +250 B (+0.2%) | 473/103/0 | 0 |
+| M11 2 (Inertia visit, JSON) | Run A | 15,770 | baseline | 1.93 | 2.91 | 3.59 | baseline | 89,412 | baseline | 382/85/0 | 0 |
+| M11 2 (Inertia visit, JSON) | **Run B** | **13,403** | **85.0%** | 2.30 | 3.55 | 4.37 | 1.216x | 89,541 | +129 B (+0.1%) | 325/73/0 | 0 |
+| M11 3 (partial reload, deferred drafts) | Run A | 25,959 | baseline | 1.14 | 2.06 | 2.77 | baseline | 48,719 | baseline | 356/54/0 | 0 |
+| M11 3 (partial reload, deferred drafts) | **Run B** | **25,772** | **99.3%** | 1.15 | 2.05 | 2.71 | 0.977x | 48,775 | +56 B (+0.1%) | 334/48/0 | 0 |
+| M11 4 (Blade post list, 10 posts) | Run A | 23,592 | baseline | 1.26 | 2.25 | 2.92 | baseline | 68,859 | baseline | 373/55/0 | 0 |
+| M11 4 (Blade post list, 10 posts) | **Run B** | **23,708** | **100.5%** | 1.25 | 2.26 | 2.94 | 1.010x | 68,913 | +55 B (+0.1%) | 375/54/0 | 0 |
+
+=== DATABASE TIMING & POOL BREAKDOWN ===
+
+| Scenario | Engine | Cmds/Req | Mean Req (ms) | Command/Req (ms) | Queue/Req (ms) | Other/Req (ms) | Pool Waits | Timeouts |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| M11 1 (Inertia first visit, HTML) | Run A | 4.00 | 2.114 | 1.503 | 0.000 | 0.611 | 6 | 0 |
+| M11 1 (Inertia first visit, HTML) | **Run B** | 4.00 | 2.622 | 1.850 | 0.000 | 0.772 | 3 | 0 |
+| M11 2 (Inertia visit, JSON) | Run A | 4.00 | 2.028 | 1.468 | 0.000 | 0.560 | 6 | 0 |
+| M11 2 (Inertia visit, JSON) | **Run B** | 4.00 | 2.387 | 1.735 | 0.000 | 0.652 | 13 | 0 |
+| M11 3 (partial reload, deferred drafts) | Run A | 2.00 | 1.232 | 0.756 | 0.000 | 0.476 | 3 | 0 |
+| M11 3 (partial reload, deferred drafts) | **Run B** | 2.00 | 1.241 | 0.764 | 0.000 | 0.477 | 5 | 0 |
+| M11 4 (Blade post list, 10 posts) | Run A | 2.00 | 1.356 | 0.802 | 0.000 | 0.553 | 4 | 0 |
+| M11 4 (Blade post list, 10 posts) | **Run B** | 2.00 | 1.349 | 0.798 | 0.000 | 0.551 | 3 | 0 |
+# exit 0 finished 2026-12-16T13:03:45Z

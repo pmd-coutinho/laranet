@@ -33,8 +33,18 @@ var laraNet = issues
 // M9: two builds of the same PoC.App (--baseline-build), or one build with each session store (--suite web).
 // The data suite runs both builds through the Data Package (helper), the M3 recommendation.
 var abMode = options.Suite == "data" ? "helper" : null;
-var baseBuild = new EngineSpec("LaraNet PoC (base build)", "Base build", options.MinimalDll, 18081, abMode);
-var currentBuild = new EngineSpec("LaraNet PoC (current build)", "**Current build**", options.LaraNetDll, 18080, abMode);
+// Benchmark backlog (M14): the pages of two builds, both with the cookie session store, as in M10.
+string[]? abArgs = options.Suite == "pages" ? ["--session-store", "cookie"] : null;
+var baseBuild = new EngineSpec("LaraNet PoC (base build)", "Base build", options.MinimalDll, 18081, abMode, abArgs);
+var currentBuild = new EngineSpec("LaraNet PoC (current build)", "**Current build**", options.LaraNetDll, 18080, abMode, abArgs);
+// Benchmark backlog (M13): the post list with the null cache store (every request queries) and the array store.
+var uncachedList = new EngineSpec("LaraNet PoC (null cache store)", "Uncached", options.LaraNetDll, 18081, null, ["--session-store", "cookie"],
+    new() { ["LARANET_CACHE_STORE"] = "null" });
+var cachedList = new EngineSpec("LaraNet PoC (array cache store)", "**Cached**", options.LaraNetDll, 18080, null, ["--session-store", "cookie"],
+    new() { ["LARANET_CACHE_STORE"] = "array" });
+// Benchmark backlog (M11): Inertia pages have no reference, so the same build runs twice (A/A); the ratio is the noise.
+var inertiaA = new EngineSpec("LaraNet PoC (Inertia, run A)", "Run A", options.LaraNetDll, 18081, null, ["--session-store", "cookie"]);
+var inertiaB = new EngineSpec("LaraNet PoC (Inertia, run B)", "**Run B**", options.LaraNetDll, 18080, null, ["--session-store", "cookie"]);
 var cookieStore = new EngineSpec("LaraNet PoC (cookie sessions)", "Cookie store", options.LaraNetDll, 18081, null, ["--session-store", "cookie"]);
 var databaseStore = new EngineSpec("LaraNet PoC (PostgreSQL sessions)", "**PostgreSQL store**", options.LaraNetDll, 18080, null, ["--session-store", "database"]);
 // M10: PoC.App's Blade views (cookie session store) against the Razor Pages baseline (--suite pages).
@@ -47,6 +57,8 @@ EngineSpec[] reportOrder = options.Suite switch
     _ when options.BaselineBuild => [baseBuild, currentBuild],
     "web" => [cookieStore, databaseStore],
     "pages" => [razorPages, bladePages],
+    "cache" => [uncachedList, cachedList],
+    "inertia" => [inertiaA, inertiaB],
     "comparison" => [minimal, direct, helper],
     "data" => [direct, helper],
     _ => [minimal, laraNet]
@@ -73,8 +85,8 @@ var results = new Dictionary<EngineSpec, List<RunResult>>();
 foreach (var engine in engines)
     results[engine] = await RunSuiteForServerAsync(engine, scenarios, options);
 
-if (options.Suite == "pages")
-    PageWorkloads.CompareHtml(razorPages.Label, bladePages.Label);
+if (options.Suite is "pages" or "cache")
+    PageWorkloads.CompareHtml(reportOrder[0].Label, reportOrder[1].Label, strict: !options.BaselineBuild);
 
 if (options.ValidateOnly)
 {
@@ -89,6 +101,8 @@ var ratioHeader = options.Suite switch
     _ when options.BaselineBuild => "Current/Base",
     "web" => "Postgres/Cookie",
     "pages" => "Blade/Razor",
+    "cache" => "Cached/Uncached",
+    "inertia" => "B/A",
     "comparison" => "Host/Minimal",
     "data" => "DataPkg/Direct",
     _ => "Lara/Ref"
@@ -362,7 +376,18 @@ static Scenario[] BuildScenarios(RunnerOptions options)
     }
 
     if (options.Suite == "pages")
-        list.AddRange(PageWorkloads.Scenarios());
+    {
+        // Two builds (M14): the M13 cache serves the published list, so a list is 1 command (the drafts), not 2.
+        list.AddRange(options.BaselineBuild
+            ? PageWorkloads.Scenarios().Select(static s => s with { CommandsPerRequest = Math.Min(s.CommandsPerRequest ?? 0, 1), EnforceExactCommandCount = false })
+            : PageWorkloads.Scenarios());
+    }
+
+    if (options.Suite == "cache")
+        list.AddRange(PageWorkloads.CacheScenarios());
+
+    if (options.Suite == "inertia")
+        list.AddRange(InertiaWorkloads.Scenarios());
 
     if (options.Suite is "web" or "pages")
     {
@@ -378,7 +403,7 @@ static Scenario[] BuildScenarios(RunnerOptions options)
             null,
             200,
             CommandsPerRequest: 4,
-            EnforceExactCommandCount: options.Suite == "pages"));
+            EnforceExactCommandCount: options.Suite == "pages" && !options.BaselineBuild));
     }
 
     if (options.OnlyPublish)
@@ -407,6 +432,14 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
         FileName = "dotnet",
         UseShellExecute = false
     };
+    // Benchmark backlog: LARANET_BENCH_SERVER_CPUS pins the host to its own CPUs (taskset -c), away from the runner.
+    if (Environment.GetEnvironmentVariable("LARANET_BENCH_SERVER_CPUS") is { Length: > 0 } serverCpus)
+    {
+        psi.FileName = "taskset";
+        psi.ArgumentList.Add("-c");
+        psi.ArgumentList.Add(serverCpus);
+        psi.ArgumentList.Add("dotnet");
+    }
     psi.ArgumentList.Add(engine.DllPath);
     psi.ArgumentList.Add("--port");
     psi.ArgumentList.Add(engine.Port.ToString());
@@ -448,6 +481,9 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
     }
     foreach (var extra in engine.ExtraArgs ?? [])
         psi.ArgumentList.Add(extra);
+    psi.Environment.Remove("LARANET_CACHE_STORE");
+    foreach (var (name, value) in engine.Env ?? [])
+        psi.Environment[name] = value;
 
     using var proc = Process.Start(psi) ?? throw new InvalidOperationException($"Failed to start {engine.DllPath}");
 
@@ -525,6 +561,15 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
             {
                 await WebBrowser.ValidateAsync(browser, engine.Label, options.ConnectionString!);
                 await PageWorkloads.ValidateAsync(browser, engine.Label, options.ConnectionString!, options.HtmlDir);
+            }
+            else if (options.Suite == "cache")
+            {
+                await WebBrowser.ValidateAsync(browser, engine.Label, options.ConnectionString!);
+                await PageWorkloads.ValidateAsync(browser, engine.Label, options.ConnectionString!, null, PageWorkloads.CacheScenarios());
+            }
+            else if (options.Suite == "inertia")
+            {
+                await InertiaWorkloads.ValidateAsync(browser, engine.Label, options.ConnectionString!);
             }
             else if (options.Suite == "policy")
             {
@@ -605,6 +650,8 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
             // M10: one signed-in cookie set, replayed by every worker (reseeded first).
             var page = PageWorkloads.IsPage(scenario.Kind)
                 ? await PageWorkloads.PrepareAsync(browser, scenario, options.ConnectionString!)
+                : InertiaWorkloads.IsInertia(scenario.Kind)
+                ? await InertiaWorkloads.PrepareAsync(browser, scenario, options.ConnectionString!)
                 : null;
 
             Console.Write($"  Running {scenario.Name} (warmup {options.WarmupSeconds}s + load {options.DurationSeconds}s)...");
@@ -716,8 +763,11 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
             var dbPoolWaitMs = dbBefore is not null && dbAfter is not null ? Math.Max(0.0, dbAfter.TotalPoolWaitDurationMs - dbBefore.TotalPoolWaitDurationMs) : 0.0;
             var dbTimeouts = dbBefore is not null && dbAfter is not null ? Math.Max(0, dbAfter.ConnectionTimeouts - dbBefore.ConnectionTimeouts) : 0;
 
+            // Benchmark backlog: since M16 the publishing app runs a queue worker in process that polls the jobs table
+            // once a second (Sleep = 1), outside any request. An exact count allows that many extra commands.
+            var backgroundAllowance = (long)Math.Ceiling(loadTime.TotalSeconds) + 2;
             var invalidCommands = scenario.EnforceExactCommandCount
-                ? dbCmds != count * scenario.CommandsPerRequest
+                ? dbCmds < count * scenario.CommandsPerRequest || dbCmds > count * scenario.CommandsPerRequest + backgroundAllowance
                 : dbCmds < count * scenario.CommandsPerRequest;
 
             if (dbAfter is not null &&
@@ -1986,6 +2036,10 @@ enum ScenarioKind
     PageEditErrors,
     PageHome,
     PageError,
+    // Benchmark backlog (M11): Inertia page responses (InertiaWorkloads.IsInertia relies on this order).
+    InertiaFirstVisit,
+    InertiaJsonVisit,
+    InertiaPartialReload,
     // Keep the issue kinds last: ValidateInMemoryScenarioAsync skips kinds from IssueList on.
     IssueList,
     IssueShow,
@@ -1995,7 +2049,7 @@ enum ScenarioKind
     IssueCreate
 }
 
-sealed record EngineSpec(string Label, string ShortLabel, string DllPath, int Port, string? DataMode = null, string[]? ExtraArgs = null);
+sealed record EngineSpec(string Label, string ShortLabel, string DllPath, int Port, string? DataMode = null, string[]? ExtraArgs = null, Dictionary<string, string>? Env = null);
 sealed record UserPayload(int Id, string Name, string Email, string Role);
 sealed record Scenario(
     string Name,
@@ -2116,10 +2170,12 @@ sealed record RunnerOptions(
         }
 
         suite ??= string.IsNullOrWhiteSpace(connectionString) ? "inmemory" : "db";
-        if (suite is not ("inmemory" or "db" or "validation" or "data" or "comparison" or "policy" or "notify" or "issues" or "web" or "pages" or "all"))
-            throw new ArgumentException($"Unsupported --suite '{suite}'. Use: inmemory, db, validation, data, comparison, policy, notify, issues, web, pages, all.");
-        if (baselineBuild is not null && suite is not ("inmemory" or "db" or "data" or "policy"))
-            throw new ArgumentException("--baseline-build compares two PoC.App builds on --suite inmemory, db, data or policy.");
+        if (suite is not ("inmemory" or "db" or "validation" or "data" or "comparison" or "policy" or "notify" or "issues" or "web" or "pages" or "cache" or "inertia" or "all"))
+            throw new ArgumentException($"Unsupported --suite '{suite}'. Use: inmemory, db, validation, data, comparison, policy, notify, issues, web, pages, cache, inertia, all.");
+        if (baselineBuild is not null && suite is not ("inmemory" or "db" or "data" or "policy" or "pages"))
+            throw new ArgumentException("--baseline-build compares two PoC.App builds on --suite inmemory, db, data, policy or pages.");
+        if (suite is "cache" or "inertia" && connectionString is null)
+            throw new ArgumentException("--suite cache and --suite inertia need a database.");
         if (suite == "web" && connectionString is null)
             throw new ArgumentException("--suite web needs a database: the draft pages and the PostgreSQL session store use it.");
         if (suite == "pages" && connectionString is null)
@@ -2139,7 +2195,7 @@ sealed record RunnerOptions(
         string minimalDll;
         int numericStart;
 
-        if (baselineBuild is not null || suite == "web")
+        if (baselineBuild is not null || suite is "web" or "cache" or "inertia")
         {
             // Arg 0 is the current PoC.App build; --baseline-build names the other one.
             minimalDll = baselineBuild ?? laraNetDll;

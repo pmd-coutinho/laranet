@@ -1,0 +1,17 @@
+# backlog-ab data | started 2026-12-16T09:16:23Z rev d91d5ed base 2de32b6 load 2.94 5.51 8.74 runner-cpus 16-31 server-cpus 0-7,10-15
+=== LaraNet PoC Sustained Load Benchmark ===
+Suite: data | Order: LaraNet PoC (current build) -> LaraNet PoC (base build) | DB Pool: 32
+Concurrency: 32 | Warmup: 5s | Duration: 10s per scenario
+
+--- Starting LaraNet PoC (current build) on port 18080 ---
+WARNING: APP_KEY is not set. A random key is used for this process (local environment): signed URLs and remember-me cookies stop working when it restarts. Set APP_KEY before deploying.
+LaraNet listening on all interfaces, port 18080: http://localhost:18080 (Press Ctrl+C to stop)
+  LaraNet PoC (current build) passed all response checks.
+  Running M3 1a (published lookup hit 200) (warmup 5s + load 10s)...Unhandled exception. System.InvalidOperationException: LaraNet PoC (current build) M3 1a (published lookup hit 200): 477250 responses, 477260 commands (expected 1 per request), 0 timeouts, 0 still queued. Comparison invalid.
+   at Program.<<Main>$>g__RunSuiteForServerAsync|0_4(EngineSpec engine, Scenario[] scenarios, RunnerOptions options) in /home/pedrocoutinho/orca/workspaces/laranet/bench-backlog/LaraNet.PoC/benchmarks/LaraNet.LoadRunner/Program.cs:line 733
+   at Program.<<Main>$>g__RunSuiteForServerAsync|0_4(EngineSpec engine, Scenario[] scenarios, RunnerOptions options) in /home/pedrocoutinho/orca/workspaces/laranet/bench-backlog/LaraNet.PoC/benchmarks/LaraNet.LoadRunner/Program.cs:line 788
+   at Program.<<Main>$>g__RunSuiteForServerAsync|0_4(EngineSpec engine, Scenario[] scenarios, RunnerOptions options) in /home/pedrocoutinho/orca/workspaces/laranet/bench-backlog/LaraNet.PoC/benchmarks/LaraNet.LoadRunner/Program.cs:line 791
+   at Program.<Main>$(String[] args) in /home/pedrocoutinho/orca/workspaces/laranet/bench-backlog/LaraNet.PoC/benchmarks/LaraNet.LoadRunner/Program.cs:line 74
+   at Program.<Main>(String[] args)
+scripts/run-backlog-ab.sh: line 25: 556716 Aborted                    (core dumped) taskset -c "$runner_cpus" dotnet "$runner" "$poc" "${args[@]}"
+# exit 134 finished 2026-12-16T09:16:42Z
