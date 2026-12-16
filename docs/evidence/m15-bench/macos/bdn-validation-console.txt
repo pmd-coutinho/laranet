@@ -965,7 +965,7 @@ Apple M1 Pro, 1 CPU, 10 logical and 10 physical cores
   [Host]     : .NET 10.0.16 (10.0.1626.57010), Arm64 RyuJIT AdvSIMD
   Job-MOVVIM : .NET 10.0.16 (10.0.1626.57010), Arm64 RyuJIT AdvSIMD
 
-IterationCount=10  LaunchCount=1  WarmupCount=3  
+IterationCount=10  LaunchCount=1  WarmupCount=3
 
 | Method          | Valid | Mean          | Error      | StdDev     | Ratio    | RatioSD | Gen0   | Gen1   | Allocated | Alloc Ratio |
 |---------------- |------ |--------------:|-----------:|-----------:|---------:|--------:|-------:|-------:|----------:|------------:|
