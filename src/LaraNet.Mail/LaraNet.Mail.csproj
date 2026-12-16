@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    M18 · Mail and notifications (Laravel's Illuminate\Mail and Illuminate\Notifications). A separate package because
+    Markdown mail needs a CommonMark parser: Markdig, the only dependency (see docs/decisions/2026-12-15-m18-mail.md).
+    SMTP, MIME, the CSS inliner and the HTML serializer are written here, with no other package.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>true</IsPackable>
+    <PackageId>LaraNet.Mail</PackageId>
+    <Version>$(LaraNetPackageVersion)</Version>
+    <Authors>LaraNet contributors</Authors>
+    <Description>Laravel-style mail and notifications for LaraNet: mailables, Markdown mail, SMTP/log/array/failover/roundrobin mailers, and the mail, database and broadcast notification channels.</Description>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <IsTrimmable>true</IsTrimmable>
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\LaraNet.Core\LaraNet.Core.csproj" />
+    <!-- CommonMark for Markdown mail (Laravel uses league/commonmark). Pure managed, trimmable; checked by the AOT proof. -->
+    <PackageReference Include="Markdig" Version="1.6.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Laravel's default mail theme (Illuminate/Mail/resources/views/html/themes/default.css). -->
+    <EmbeddedResource Include="Resources\themes\*.css" LogicalName="laranet/mail/themes/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The default mail views and the build file that compiles them into the app (see buildTransitive/LaraNet.Mail.targets). -->
+    <None Include="laranet-defaults\**\*.blade.html" Pack="true" PackagePath="laranet-defaults/%(RecursiveDir)" />
+    <None Include="buildTransitive\LaraNet.Mail.targets" Pack="true" PackagePath="buildTransitive/" />
+    <None Include="buildTransitive\LaraNet.Mail.targets" Pack="true" PackagePath="build/" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="LaraNet.Tests" />
+    <!-- M19 phase 2b: the Mail and Notification fakes plug into the mail manager and notification dispatcher (FakeSeams.cs). -->
+    <InternalsVisibleTo Include="LaraNet.Testing" />
+  </ItemGroup>
+</Project>

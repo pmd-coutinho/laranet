@@ -1,0 +1,19 @@
+@model(EditablePost)
+@use(Publishing.Data)
+@extends('layouts.app')
+@section('title', __("messages.posts.edit.title"))
+@section('content')
+<form method="post" action="{{ route("posts.update", ("post", Model.Slug)) }}">
+@csrf
+@method('PUT')
+<x-field name="title" :label='__("messages.fields.title")' :value="Model.Title" />
+<x-textarea name="body" :label='__("messages.fields.body")' :value="Model.Body" />
+<button type="submit">@lang('messages.posts.edit.submit')</button>
+</form>
+@can(PostAbilities.EditDraft, Model)
+<form method="post" action="{{ route("posts.publish", ("post", Model.Slug)) }}">
+@csrf
+<button type="submit">@lang('messages.posts.edit.publish')</button>
+</form>
+@endcan
+@endsection

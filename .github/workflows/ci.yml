@@ -1,0 +1,96 @@
+# Release build, the full test suite, the Native AOT proofs and a whitespace check, on every push and pull request.
+# The services come from the repository's docker-compose.yml (PostgreSQL 55432, Redis 16379, Mailpit 19490/19491).
+# The browser suites run on a schedule instead (browser.yml).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  # GitHub's runners need no CPU pinning (the scripts pin by default for a development machine with a faulty core).
+  CPU_PIN: ""
+  LARANET_TEST_CONNECTION_STRING: "Host=127.0.0.1;Port=55432;Database=laranet_test;Username=postgres"
+  LARANET_TEST_REDIS: "127.0.0.1:16379"
+  LARANET_REDIS: "127.0.0.1:16379"
+  LARANET_TEST_MAILPIT_SMTP_PORT: "19490"
+  LARANET_TEST_MAILPIT_API_PORT: "19491"
+
+jobs:
+  test:
+    name: Build and test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: samples/Publishing/Publishing.App/package-lock.json
+      - name: Start PostgreSQL, Redis and Mailpit
+        run: docker compose up -d --wait
+      - name: Install the sample app's Node packages (the official Echo and Pusher clients, vue-tsc)
+        working-directory: samples/Publishing/Publishing.App
+        run: npm ci --no-audit --no-fund
+      - name: Build
+        run: dotnet build LaraNet.slnx -c Release
+      - name: Test
+        run: dotnet test LaraNet.slnx -c Release --no-build
+      - name: Build the projects outside the solution
+        # Not in LaraNet.slnx (benchmarks run on their own, the template package only packs); build them so a move
+        # cannot break them unseen.
+        run: |
+          for project in benchmarks/LaraNet.Backlog.Benchmarks benchmarks/LaraNet.Mail.Benchmarks \
+              benchmarks/LaraNet.BroadcastSoak src/LaraNet.Templates; do
+            dotnet build "$project" -c Release
+          done
+
+  aot:
+    name: AOT proof (${{ matrix.proof }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        proof: [Auth, Broadcasting, Cache, Cache.Redis, Inertia, Mail, Queue, Testing, Validation, Views]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Install the native toolchain
+        run: sudo apt-get update -q && sudo apt-get install -y -q clang zlib1g-dev
+      - name: Start PostgreSQL and Redis
+        run: docker compose up -d --wait postgres redis
+      - name: Publish and run the proof
+        run: scripts/dev/aot-proofs.sh "${{ matrix.proof }}"
+
+  whitespace:
+    name: git diff --check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check the changed lines for whitespace errors
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then BASE=HEAD~1; fi
+          git diff --check "$BASE" HEAD

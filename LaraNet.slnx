@@ -1,0 +1,32 @@
+<Solution>
+  <Configurations>
+    <Platform Name="Any CPU" />
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/LaraNet.Benchmarks/LaraNet.Benchmarks.csproj" />
+    <Project Path="benchmarks/LaraNet.LoadRunner/LaraNet.LoadRunner.csproj" />
+    <Project Path="benchmarks/MinimalApi.Baseline/MinimalApi.Baseline.csproj" />
+    <Project Path="benchmarks/RazorPages.Baseline/RazorPages.Baseline.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="samples/Publishing/Publishing.Data/Publishing.Data.csproj" />
+    <Project Path="src/LaraNet.Broadcasting.PostgreSql/LaraNet.Broadcasting.PostgreSql.csproj" />
+    <Project Path="src/LaraNet.Broadcasting.Redis/LaraNet.Broadcasting.Redis.csproj" />
+    <Project Path="src/LaraNet.Cache.Redis/LaraNet.Cache.Redis.csproj" />
+    <Project Path="src/LaraNet.Data/LaraNet.Data.csproj" />
+    <Project Path="src/LaraNet.Mail/LaraNet.Mail.csproj" />
+    <Project Path="src/LaraNet.Queue.Redis/LaraNet.Queue.Redis.csproj" />
+    <Project Path="src/LaraNet.Testing/LaraNet.Testing.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/hosts/LaraNet.Broadcasting.NodeHost/LaraNet.Broadcasting.NodeHost.csproj" />
+    <Project Path="tests/hosts/LaraNet.Mail.WorkerHost/LaraNet.Mail.WorkerHost.csproj" />
+    <Project Path="tests/hosts/LaraNet.Queue.WorkerHost/LaraNet.Queue.WorkerHost.csproj" />
+    <Project Path="tests/LaraNet.Tests/LaraNet.Tests.csproj" />
+  </Folder>
+  <Project Path="samples/Publishing/Publishing.App/Publishing.App.csproj" />
+  <Project Path="src/LaraNet.Core/LaraNet.Core.csproj" />
+  <Project Path="src/LaraNet.Generators/LaraNet.Generators.csproj" />
+</Solution>

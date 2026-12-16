@@ -1,0 +1,20 @@
+<Project>
+  <!--
+    Settings shared by every project in the repository. Each project still declares its own target framework,
+    language version, nullable context, warnings and trimming/AOT analyzers: those differ between the framework
+    packages, the source generator (netstandard2.0), the samples and the AOT proofs, so they stay in the .csproj.
+    The samples under samples/IssueTracker.* reference LaraNet through packages, not through these settings.
+  -->
+  <PropertyGroup>
+    <!-- The version of every LaraNet package. scripts/dev/pack-local.sh passes its own with -p:LaraNetPackageVersion. -->
+    <LaraNetPackageVersion Condition="'$(LaraNetPackageVersion)' == ''">0.4.0-local</LaraNetPackageVersion>
+  </PropertyGroup>
+
+  <!-- Package metadata (only the packable projects under src/ produce packages). -->
+  <PropertyGroup>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/pmd-coutinho/laranet</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/pmd-coutinho/laranet</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+  </PropertyGroup>
+</Project>

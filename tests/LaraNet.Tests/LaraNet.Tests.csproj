@@ -1,0 +1,63 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Test-only: a standards-based HTML parser for the M10 attribute-insertion matrix (BladeAttributeMatrixM10Tests). -->
+    <PackageReference Include="AngleSharp" Version="1.11.1" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.0.1" />
+    <!-- Runs the route generator in memory to check its diagnostics. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.12.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\samples\IssueTracker.LaraNet\SearchQuery.cs" Link="Samples\SearchQuery.cs" />
+    <!-- M15: the issue tracker's create, update and list forms, to compare their rules with the domain's checks. -->
+    <Compile Include="..\..\samples\IssueTracker.LaraNet\Requests.cs" Link="Samples\Requests.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="LaraNet.Generators">
+      <HintPath>..\..\src\LaraNet.Generators\bin\$(Configuration)\netstandard2.0\LaraNet.Generators.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\LaraNet.Core\LaraNet.Core.csproj" />
+    <ProjectReference Include="..\..\src\LaraNet.Data\LaraNet.Data.csproj" />
+    <!-- Both assemblies generate LaraNet.Generated dispatchers. Keep the sample's names separate. -->
+    <ProjectReference Include="..\..\samples\Publishing\Publishing.App\Publishing.App.csproj" Aliases="Sample" />
+    <ProjectReference Include="..\..\samples\Publishing\Publishing.Data\Publishing.Data.csproj" />
+    <!-- M19: the feature-test helpers, used as an app's test project uses them. -->
+    <ProjectReference Include="..\..\src\LaraNet.Testing\LaraNet.Testing.csproj" />
+    <!-- M13: the Redis cache store, a separate package (StackExchange.Redis). -->
+    <ProjectReference Include="..\..\src\LaraNet.Cache.Redis\LaraNet.Cache.Redis.csproj" />
+    <ProjectReference Include="..\..\src\LaraNet.Queue.Redis\LaraNet.Queue.Redis.csproj" />
+    <!-- M12: the Redis and PostgreSQL scaling of the websocket server, and the node the multi-process tests start. -->
+    <ProjectReference Include="..\..\src\LaraNet.Broadcasting.Redis\LaraNet.Broadcasting.Redis.csproj" />
+    <ProjectReference Include="..\..\src\LaraNet.Broadcasting.PostgreSql\LaraNet.Broadcasting.PostgreSql.csproj" />
+    <ProjectReference Include="..\hosts\LaraNet.Broadcasting.NodeHost\LaraNet.Broadcasting.NodeHost.csproj" ReferenceOutputAssembly="false" />
+    <!-- M16: the queue worker process of the robustness tests. -->
+    <ProjectReference Include="..\hosts\LaraNet.Queue.WorkerHost\LaraNet.Queue.WorkerHost.csproj" ReferenceOutputAssembly="false" />
+    <!-- M18: mail and notifications, and the worker process of the queued-mail crash test. -->
+    <ProjectReference Include="..\..\src\LaraNet.Mail\LaraNet.Mail.csproj" />
+    <ProjectReference Include="..\hosts\LaraNet.Mail.WorkerHost\LaraNet.Mail.WorkerHost.csproj" ReferenceOutputAssembly="false" />
+    <!-- The second strict [FromQuery] consumer: the issue tracker's search query type, compiled here by the
+         in-repo generator instead of the packaged one. -->
+    <ProjectReference Include="..\..\samples\IssueTracker.Domain\IssueTracker.Domain.csproj" />
+    <ProjectReference Include="..\..\src\LaraNet.Generators\LaraNet.Generators.csproj"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <!-- M10: compiles Views/**/*.blade.html with the in-repo generator, as the package's targets do for an app. -->
+  <Import Project="..\..\src\LaraNet.Core\buildTransitive\LaraNet.Core.targets" />
+  <!-- M18: compiles LaraNet.Mail's default mail views, as the package's targets do for an app. -->
+  <Import Project="..\..\src\LaraNet.Mail\buildTransitive\LaraNet.Mail.targets" />
+</Project>

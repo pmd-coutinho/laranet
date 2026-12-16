@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <!-- M12: fans the websocket server out over several processes through PostgreSQL LISTEN/NOTIFY, for apps without
+       Redis, with presence members and counts in tables. See docs/decisions/2026-12-15-m12-broadcasting.md. -->
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageId>LaraNet.Broadcasting.PostgreSql</PackageId>
+    <Version>$(LaraNetPackageVersion)</Version>
+    <Authors>LaraNet contributors</Authors>
+    <Description>PostgreSQL scaling for LaraNet's websocket server: LISTEN/NOTIFY fan-out across nodes and shared presence in tables.</Description>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <IsTrimmable>true</IsTrimmable>
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\LaraNet.Core\LaraNet.Core.csproj" PrivateAssets="none" />
+    <PackageReference Include="Npgsql" Version="10.0.4" />
+  </ItemGroup>
+</Project>

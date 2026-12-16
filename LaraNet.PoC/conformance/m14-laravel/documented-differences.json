@@ -1,7 +1,0 @@
-{
-  "_about": "Cases of cases.json where LaraNet answers differently from Laravel on purpose or where .NET has no equivalent. Each key is a regular expression over case ids; each value is the reason. docs/localization/parity.md has the same rows. LocalizationConformanceM14Tests fails when a listed case matches Laravel again, so remove the entry then.",
-  "replace#4": "A bool replacement prints true or false; PHP's string cast prints 1 and an empty string, which silently drops false (decision 8).",
-  "number#en#35|number#(pt|pt_BR|es|de|it|nl)#36|number#fr#(35|36)": "Number::parse: ICU parses leniently and returns the valid prefix (\"1.234,5\" in en is 1.234). LaraNet's Parse is strict and returns null (false here) for text that is not a number in the locale.",
-  "number#pt#(14|15|16|17)": "forHumans and abbreviate through lang.Number translate their units from laranet::numbers (\"1,5 milhões\", \"1,5 mil\"); Laravel's units are English in every locale. Number.ForHumans without a Lang gives Laravel's English units.",
-  "number#(pt|pt_BR|es|de|fr|it|nl)#(23|24|25|26)": "Number::spell and spellOrdinal use ICU's spell-out rules, which .NET does not expose. LaraNet spells English only; other locales get the formatted number (spell) or the ordinal (spellOrdinal)."
-}

@@ -1,0 +1,60 @@
+# Development services for LaraNet: PostgreSQL, Redis and Mailpit.
+#
+#   docker compose up -d        # start
+#   docker compose down -v      # stop and delete the data
+#
+# The containers are named laranet-dev-* and listen on 127.0.0.1 only, on ports chosen not to clash with the
+# long-lived laranet-pg (5432), laranet-redis (6379) and laranet-mailpit (19390, 19391) containers some machines run.
+# Point the tests at these services with (CONTRIBUTING.md, "Test services"):
+#
+#   export LARANET_TEST_CONNECTION_STRING="Host=127.0.0.1;Port=55432;Database=laranet_test;Username=postgres"
+#   export LARANET_TEST_REDIS=127.0.0.1:16379 LARANET_REDIS=127.0.0.1:16379
+#   export LARANET_TEST_MAILPIT_SMTP_PORT=19490 LARANET_TEST_MAILPIT_API_PORT=19491
+name: laranet-dev
+
+services:
+  postgres:
+    image: postgres:17
+    container_name: laranet-dev-pg
+    # The suite runs many pools and worker processes at once.
+    command: ["postgres", "-c", "max_connections=300"]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: laranet_test
+      # Development only: the tests connect without a password, as they do to laranet-pg.
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - laranet-dev-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d laranet_test"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  redis:
+    image: redis:7
+    container_name: laranet-dev-redis
+    ports:
+      - "127.0.0.1:16379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    container_name: laranet-dev-mailpit
+    environment:
+      # The SMTP tests authenticate over a plain connection; Mailpit accepts any credentials.
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+      MP_MAX_MESSAGES: "5000"
+    ports:
+      - "127.0.0.1:19490:1025"   # SMTP
+      - "127.0.0.1:19491:8025"   # HTTP API and web UI
+
+volumes:
+  laranet-dev-pg:

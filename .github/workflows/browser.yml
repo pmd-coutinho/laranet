@@ -1,0 +1,52 @@
+# The Playwright browser suites (tests/browser), run through scripts/browser/run.sh against the publishing sample.
+# They take longer than the rest and need the Playwright Docker image, so they run nightly and on demand.
+name: Browser suites
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  CPU_PIN: ""
+  # Use the node from setup-node, not a nix shell.
+  NODE_CMD: ""
+  PG_CONTAINER: laranet-dev-pg
+  PG_USER: postgres
+  LARANET_TEST_CONNECTION_STRING: "Host=127.0.0.1;Port=55432;Database=laranet_test;Username=postgres"
+  MAILPIT_SMTP_PORT: "19490"
+  MAILPIT_API: "http://127.0.0.1:19491"
+
+jobs:
+  browser:
+    name: Browser suite ${{ matrix.suite }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [m11, m12, m17]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Start PostgreSQL, Redis and Mailpit
+        run: docker compose up -d --wait
+      - name: Run the suite
+        run: scripts/browser/run.sh "${{ matrix.suite }}"
+      - name: Keep the Playwright results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-${{ matrix.suite }}
+          path: tests/browser/${{ matrix.suite }}/test-results
+          retention-days: 14

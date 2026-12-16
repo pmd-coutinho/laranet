@@ -1,20 +1,45 @@
 # LaraNet
 
-LaraNet is a Laravel-inspired web framework experiment for .NET 10. It combines fluent route groups, middleware, typed form requests and resource policies with a Kestrel host and source-generated controller dispatch.
+LaraNet is a Laravel-inspired web framework for .NET 10. It brings Laravel's way of building an application (routes and controllers, middleware, form requests with Laravel's validation rules, policies and guards, Blade-style views, Inertia, broadcasting, cache, queues, events, mail, notifications, localization and feature tests) to C#. It runs directly on Kestrel, and a source generator turns controllers, views and jobs into reflection-free code at build time, so applications start fast and publish with Native AOT.
 
-The [sample publishing API](LaraNet.PoC/src/PoC.App) takes a post from draft to publication. It validates input, checks who can edit a draft, and commits the published post and its pending notification in one PostgreSQL transaction. A background worker delivers notifications with retries and stable event IDs. That worker and its outbox are app code; LaraNet has no job queue yet.
+```csharp
+// Adapted from the publishing sample: Laravel's validation rules on a typed form request...
+public sealed record CreateDraftRequest(string Slug, string Title, string Body) : IFormRequest
+{
+    public RuleSet Rules() => new()
+    {
+        ["title"] = "bail|required|max:200",
+        ["body"] = "present",
+        ["slug"] = ["bail", "required", "max:160", "regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/D"],
+    };
+}
 
-**Project status** · The feature milestones through M6.2 are complete, and M7 has a pilot decision. [M6](LaraNet.PoC/docs/decisions/2026-12-14-m6-second-application.md) showed that a second application can be built from locally packed LaraNet packages by following only the README. A mismatched route parameter now fails the build or startup with the fix in the message. [M6.1](LaraNet.PoC/docs/decisions/2026-12-14-m6.1-developer-experience.md) removed the user lookup, the policy plumbing and the binder and policy registrations from everyday endpoints. [M6.2](LaraNet.PoC/docs/decisions/2026-12-14-m6.2-developer-experience.md) added typed query-string binding, guaranteed non-null form fields and a `--routes` listing of the generated wiring. A [correction pass](LaraNet.PoC/docs/decisions/2026-12-14-m62-correction.md) tightened query binding and packaging. Strict query binding remains provisional. [M7](LaraNet.PoC/docs/decisions/2026-12-14-m7-pilot.md) chose a limited pilot on LaraNet's own raw Kestrel host. An ASP.NET Core hosting adapter that runs the same kernel and controllers also passed, and remains an opt-in alternative. Nothing has been deployed.
-
-## Try it locally
-
-Install the .NET 10 SDK. From the repository root, start the sample in memory with no database configuration.
-
-```sh
-dotnet run --project LaraNet.PoC/src/PoC.App -c Release -- --port 8080
+// ...an action routed by attribute, with route model binding, the current user and a policy check.
+[Put("/api/v1/posts/{post}")]
+[Can<AuthenticatedAuthor>(PostAbilities.EditDraft, nameof(post))]
+public async Task<Response> UpdateDraft([CurrentUser] AuthenticatedAuthor author, [FromBody] UpdateDraftRequest payload,
+    EditablePost post, PublishingDbContext db, CancellationToken ct)
 ```
 
-In another terminal, create a draft and read it back.
+## Status
+
+LaraNet is a feasibility project, not a released framework: the packages are built locally and nothing runs in production yet. Every milestone so far ends with a [decision record](docs/decisions/) and has benchmarks, run or scheduled, against ASP.NET Core Minimal API under fixed [comparison rules](ROADMAP.md#comparison-rules).
+
+- **Done:** the HTTP runtime and its benchmarks (M0–M7), browser foundations and Blade-style views (M9–M10), full Inertia v3 with Vue (M11), broadcasting with a Reverb-compatible websocket server (M12), and Laravel parity for cache, localization, validation, queues and events, authentication, mail and notifications, and testing helpers (M13–M19).
+- **Pending:** the deferred M12–M18 benchmarks are running as one batch on macOS. M12's are done, with a verdict of revise: latency beats Reverb's, but memory per connection is above it ([results](docs/evidence/m12-bench/macos/README.md)).
+- **Next:** file storage (M20), routing and API resources, Artisan and configuration, database developer experience, the HTTP client and error handling, the request layer, helpers, and a starter kit with a usability test (M21–M27); then the pilot and Laravel's first-party packages.
+
+The [ROADMAP](ROADMAP.md) has the status of every milestone, and the [parity report](docs/parity/overview.md) rates each Laravel area against LaraNet and ranks the biggest gaps.
+
+## Quick start
+
+Install the .NET 10 SDK, then start the publishing sample in memory, with no database:
+
+```sh
+dotnet run --project samples/Publishing/Publishing.App -c Release -- --port 8080
+```
+
+In another terminal, create a draft and read it back:
 
 ```sh
 curl -i http://localhost:8080/health
@@ -26,30 +51,40 @@ curl -i http://localhost:8080/api/v1/posts \
 curl -i http://localhost:8080/api/v1/posts/first-post
 ```
 
-For owner-only edits, publishing and notification delivery, use PostgreSQL. The [setup guide](LaraNet.PoC/README.md#run-poc-app) covers migrations, signing keys and the optional worker. Keep the sample on a trusted network. Publishing and diagnostic endpoints are open, and the test receiver deduplicates events in memory.
+The [sample's README](samples/Publishing/README.md) runs it with PostgreSQL for publishing, the browser pages, the Vue pages and the live page. Keep it on a trusted network: its publishing and diagnostic endpoints are open.
 
-## Build and test
-
-The integration tests need an existing PostgreSQL database and a role that can create schemas. They default to `laranet_test` on localhost, port 5432. Set `LARANET_TEST_CONNECTION_STRING` to use another test database. Each run isolates its data in temporary schemas.
+To run the tests, start the services and run the suite (details in [Contributing](CONTRIBUTING.md)):
 
 ```sh
-dotnet build LaraNet.PoC/LaraNet.PoC.sln -c Release -m:1
-dotnet test LaraNet.PoC/LaraNet.PoC.sln -c Release -m:1 --no-build
+docker compose up -d --wait
+export LARANET_TEST_CONNECTION_STRING="Host=127.0.0.1;Port=55432;Database=laranet_test;Username=postgres"
+export LARANET_TEST_REDIS=127.0.0.1:16379 LARANET_TEST_MAILPIT_SMTP_PORT=19490 LARANET_TEST_MAILPIT_API_PORT=19491
+(cd samples/Publishing/Publishing.App && npm ci)       # Node 22, for the tests that drive the JavaScript clients;
+                                                      # the tests start `node` from PATH (or LARANET_NODE), so keep Node 22 there
+dotnet build LaraNet.slnx -c Release
+dotnet test LaraNet.slnx -c Release --no-build
 ```
 
-## Explore the code
+To start your own application, pack the packages and use the `laranet-api` template: see [Getting started](docs/guide/getting-started.md).
 
-| Area | Start here |
-| --- | --- |
-| HTTP runtime | [LaraNet.Core](LaraNet.PoC/src/LaraNet.Core) handles routing, middleware, request scopes and worker lifecycle. |
-| Compile-time dispatch | [LaraNet.Generators](LaraNet.PoC/src/LaraNet.Generators) generates controller invocation and parameter binding. |
-| Data access | [LaraNet.Data](LaraNet.PoC/src/LaraNet.Data) offers optional EF Core helpers for query scopes, pagination and transactions. |
-| Publishing example | [Routes](LaraNet.PoC/src/PoC.App/Routes/ApiRoutes.cs) connect the controllers to [shared persistence and delivery code](LaraNet.PoC/src/PoC.Data). |
-| Second application | The [issue tracker](LaraNet.PoC/samples) is built from the local packages, with a [Minimal API twin](LaraNet.PoC/samples/IssueTracker.MinimalApi) and a shared [HTTP contract](LaraNet.PoC/samples/SPEC.md). Start a new project with the [`laranet-api` template](LaraNet.PoC/src/LaraNet.Core/README.md). |
-| Performance | [Minimal API baseline](LaraNet.PoC/benchmarks/MinimalApi.Baseline) and [load runner](LaraNet.PoC/benchmarks/LaraNet.LoadRunner) compare equivalent workloads. |
+## Documentation
 
-## Performance and decisions
+- [Guide](docs/guide/README.md): how to use each feature, in the order of Laravel's documentation.
+- [Parity tables](docs/parity/overview.md): Laravel's API mapped to LaraNet's, area by area.
+- [Contributing](CONTRIBUTING.md): building, the test services, the test, AOT, browser and conformance suites, packing, and the benchmarks.
+- [ROADMAP](ROADMAP.md): milestone status and the plans ahead.
+- [Decision records](docs/decisions/) and their [evidence](docs/evidence/README.md); the [benchmark report](docs/benchmarks/report.md) of the first proof of concept.
+- [History](docs/history/): the finished milestone plans and the [original plan](docs/history/original-plan.md).
 
-The benchmarks compare LaraNet with ASP.NET Core Minimal API using the same database and notification worker. The [M5 backlog investigation](LaraNet.PoC/docs/evidence/m5-backlog/summary.md) measures HTTP responses and delivery separately. In a 30-second local run, LaraNet published 211,492 posts. The receiver had 35 events left when HTTP load stopped, and the runner confirmed full delivery 98 ms later.
+## Repository
 
-See the [benchmark commands](LaraNet.PoC/README.md#run-benchmarks), [decision records](LaraNet.PoC/docs/decisions) and [roadmap](LaraNet.PoC/ROADMAP.md) for the comparison criteria, raw results and remaining experiments.
+| Folder | What it holds |
+|---|---|
+| [`src/`](src) | The framework packages: `LaraNet.Core` (with the source generator), `LaraNet.Data`, `LaraNet.Mail`, `LaraNet.Testing`, the Redis and PostgreSQL drivers, and the project template. |
+| [`samples/`](samples) | The [publishing sample](samples/Publishing/README.md), and an [issue tracker](samples/SPEC.md) built from the packed packages with a Minimal API twin. |
+| [`tests/`](tests) | The xUnit suite, the Native AOT proofs and the Playwright browser suites. |
+| [`conformance/`](conformance) | Differential tests against real Laravel, Inertia and Reverb apps. |
+| [`benchmarks/`](benchmarks) | The load runner, the Minimal API and Razor Pages baselines, and microbenchmarks. |
+| [`scripts/`](scripts) | Benchmark, browser-suite and development scripts. |
+
+LaraNet is released under the [MIT license](LICENSE).

@@ -1,0 +1,1242 @@
+{
+  "app": "Laravel",
+  "recordedAt": "2026-12-16",
+  "base": "http://127.0.0.1:19150",
+  "scenarios": [
+    {
+      "name": "first-visit",
+      "steps": [
+        {
+          "status": 200,
+          "headers": {
+            "vary": "X-Inertia",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n<head>\n<title>root</title>\n</head>\n<body>\n<script data-page=\"app\" type=\"application/json\">{\"component\":\"Basic\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\",\"title\":\"\\u003C\\/script\\u003E\\u003Cscript\\u003Ealert(1)\\u003C\\/script\\u003E\",\"path\":\"a\\/b\"},\"url\":\"\\/m11\\/basic\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"]}</script><div id=\"app\"></div></body>\n</html>\n"
+        },
+        {
+          "status": 200,
+          "headers": {
+            "vary": "X-Inertia",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n<head>\n<title>From view data</title>\n</head>\n<body>\n<script data-page=\"app\" type=\"application/json\">{\"component\":\"Basic\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\"},\"url\":\"\\/m11\\/view-data\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"]}</script><div id=\"app\"></div></body>\n</html>\n"
+        }
+      ]
+    },
+    {
+      "name": "inertia-visit",
+      "steps": [
+        {
+          "status": 200,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"Basic\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\",\"title\":\"<\\/script><script>alert(1)<\\/script>\",\"path\":\"a\\/b\"},\"url\":\"\\/m11\\/basic\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"]}"
+        },
+        {
+          "status": 200,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"Basic\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\",\"title\":\"<\\/script><script>alert(1)<\\/script>\",\"path\":\"a\\/b\"},\"url\":\"\\/m11\\/basic?a=1&b=hello%20world\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"]}"
+        },
+        {
+          "status": 200,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"Basic\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\",\"title\":\"<\\/script><script>alert(1)<\\/script>\",\"path\":\"a\\/b\"},\"url\":\"\\/m11\\/basic\\/\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"]}"
+        }
+      ]
+    },
+    {
+      "name": "version",
+      "steps": [
+        {
+          "status": 200,
+          "headers": {
+            "vary": "X-Inertia",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n<head>\n<title>root</title>\n</head>\n<body>\n<script data-page=\"app\" type=\"application/json\">{\"component\":\"Basic\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\",\"title\":\"\\u003C\\/script\\u003E\\u003Cscript\\u003Ealert(1)\\u003C\\/script\\u003E\",\"path\":\"a\\/b\"},\"url\":\"\\/m11\\/basic\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"]}</script><div id=\"app\"></div></body>\n</html>\n"
+        },
+        {
+          "status": 302,
+          "headers": {
+            "vary": "X-Inertia",
+            "location": "http://127.0.0.1:19150/m11/basic",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n    <head>\n        <meta charset=\"UTF-8\" />\n        <meta http-equiv=\"refresh\" content=\"0;url='http://127.0.0.1:19150/m11/basic'\" />\n\n        <title>Redirecting to http://127.0.0.1:19150/m11/basic</title>\n    </head>\n    <body>\n        Redirecting to <a href=\"http://127.0.0.1:19150/m11/basic\">http://127.0.0.1:19150/m11/basic</a>.\n    </body>\n</html>"
+        },
+        {
+          "status": 409,
+          "headers": {
+            "x-inertia-version": "v1",
+            "x-inertia-location": "http://127.0.0.1:19150/m11/basic",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": ""
+        },
+        {
+          "status": 200,
+          "headers": {
+            "vary": "X-Inertia",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n<head>\n<title>root</title>\n</head>\n<body>\n<script data-page=\"app\" type=\"application/json\">{\"component\":\"Basic\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\",\"title\":\"\\u003C\\/script\\u003E\\u003Cscript\\u003Ealert(1)\\u003C\\/script\\u003E\",\"path\":\"a\\/b\"},\"url\":\"\\/m11\\/basic\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"],\"flash\":{\"status\":\"Flashed.\"}}</script><div id=\"app\"></div></body>\n</html>\n"
+        },
+        {
+          "status": 200,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"Basic\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\",\"title\":\"<\\/script><script>alert(1)<\\/script>\",\"path\":\"a\\/b\"},\"url\":\"\\/m11\\/basic\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"]}"
+        },
+        {
+          "status": 302,
+          "headers": {
+            "vary": "X-Inertia",
+            "location": "http://127.0.0.1:19150/m11/basic",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n    <head>\n        <meta charset=\"UTF-8\" />\n        <meta http-equiv=\"refresh\" content=\"0;url='http://127.0.0.1:19150/m11/basic'\" />\n\n        <title>Redirecting to http://127.0.0.1:19150/m11/basic</title>\n    </head>\n    <body>\n        Redirecting to <a href=\"http://127.0.0.1:19150/m11/basic\">http://127.0.0.1:19150/m11/basic</a>.\n    </body>\n</html>"
+        }
+      ]
+    },
+    {
+      "name": "partial",
+      "steps": [
+        {
+          "status": 200,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"Partial\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\",\"a\":\"A\",\"b\":\"B\",\"nested\":{\"x\":1,\"y\":2},\"always\":\"kept\"},\"url\":\"\\/m11\\/partial\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"]}"
+        },
+        {
+          "status": 200,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"Partial\",\"props\":{\"errors\":{},\"a\":\"A\",\"nested\":{\"y\":2},\"always\":\"kept\"},\"url\":\"\\/m11\\/partial\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"]}"
+        },
+        {
+          "status": 200,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"Partial\",\"props\":{\"errors\":{},\"b\":\"B\",\"nested\":{\"x\":1,\"y\":2},\"always\":\"kept\",\"optional\":\"O\"},\"url\":\"\\/m11\\/partial\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"]}"
+        },
+        {
+          "status": 200,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"Partial\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\",\"a\":\"A\",\"b\":\"B\",\"nested\":{\"x\":1,\"y\":2},\"always\":\"kept\"},\"url\":\"\\/m11\\/partial\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"]}"
+        },
+        {
+          "status": 200,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"Partial\",\"props\":{\"errors\":{},\"always\":\"kept\",\"optional\":\"O\"},\"url\":\"\\/m11\\/partial\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"]}"
+        },
+        {
+          "status": 200,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"Partial\",\"props\":{\"errors\":{},\"nested\":{\"y\":2},\"always\":\"kept\"},\"url\":\"\\/m11\\/partial\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"]}"
+        }
+      ]
+    },
+    {
+      "name": "deferred",
+      "steps": [
+        {
+          "status": 200,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"Deferred\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\",\"plain\":1},\"url\":\"\\/m11\\/deferred\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"],\"deferredProps\":{\"default\":[\"d1\",\"d3\"],\"sidebar\":[\"d2\"]}}"
+        },
+        {
+          "status": 200,
+          "headers": {
+            "vary": "X-Inertia",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n<head>\n<title>root</title>\n</head>\n<body>\n<script data-page=\"app\" type=\"application/json\">{\"component\":\"Deferred\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\",\"plain\":1},\"url\":\"\\/m11\\/deferred\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"],\"deferredProps\":{\"default\":[\"d1\",\"d3\"],\"sidebar\":[\"d2\"]}}</script><div id=\"app\"></div></body>\n</html>\n"
+        },
+        {
+          "status": 200,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"Deferred\",\"props\":{\"errors\":{},\"d1\":\"one\"},\"url\":\"\\/m11\\/deferred\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"],\"rescuedProps\":[\"d3\"]}"
+        },
+        {
+          "status": 200,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"Deferred\",\"props\":{\"errors\":{},\"d2\":\"two\"},\"url\":\"\\/m11\\/deferred\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"]}"
+        }
+      ]
+    },
+    {
+      "name": "merge",
+      "steps": [
+        {
+          "status": 200,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"Merge\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\",\"m\":[{\"id\":1,\"name\":\"a\"}],\"p\":[1,2],\"dm\":{\"k\":1}},\"url\":\"\\/m11\\/merge\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"],\"mergeProps\":[\"m\"],\"prependProps\":[\"p\"],\"deepMergeProps\":[\"dm\"],\"matchPropsOn\":[\"m.id\"]}"
+        },
+        {
+          "status": 200,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"Merge\",\"props\":{\"errors\":{},\"m\":[{\"id\":1,\"name\":\"a\"}],\"p\":[1,2]},\"url\":\"\\/m11\\/merge\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"],\"prependProps\":[\"p\"]}"
+        },
+        {
+          "status": 200,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"Merge\",\"props\":{\"errors\":{},\"dm\":{\"k\":1}},\"url\":\"\\/m11\\/merge\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"],\"deepMergeProps\":[\"dm\"]}"
+        }
+      ]
+    },
+    {
+      "name": "once",
+      "steps": [
+        {
+          "status": 200,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"Once\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\",\"plans\":[1,2,3],\"rates\":42,\"shared\":7},\"url\":\"\\/m11\\/once\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"],\"onceProps\":{\"plans\":{\"prop\":\"plans\",\"expiresAt\":null},\"rates\":{\"prop\":\"rates\",\"expiresAt\":1797339600000},\"shared-key\":{\"prop\":\"shared\",\"expiresAt\":null}}}"
+        },
+        {
+          "status": 200,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"Once\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\",\"rates\":42},\"url\":\"\\/m11\\/once\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"],\"onceProps\":{\"plans\":{\"prop\":\"plans\",\"expiresAt\":null},\"rates\":{\"prop\":\"rates\",\"expiresAt\":1797339600000},\"shared-key\":{\"prop\":\"shared\",\"expiresAt\":null}}}"
+        },
+        {
+          "status": 200,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"Once\",\"props\":{\"errors\":{},\"plans\":[1,2,3]},\"url\":\"\\/m11\\/once\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"],\"onceProps\":{\"plans\":{\"prop\":\"plans\",\"expiresAt\":null}}}"
+        }
+      ]
+    },
+    {
+      "name": "scroll",
+      "steps": [
+        {
+          "status": 200,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"Scroll\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\",\"items\":{\"data\":[{\"id\":2,\"name\":\"item 2\"}]}},\"url\":\"\\/m11\\/scroll?page=2\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"],\"mergeProps\":[\"items.data\"],\"scrollProps\":{\"items\":{\"pageName\":\"page\",\"previousPage\":1,\"nextPage\":3,\"currentPage\":2,\"reset\":false}}}"
+        },
+        {
+          "status": 200,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"Scroll\",\"props\":{\"errors\":{},\"items\":{\"data\":[{\"id\":1,\"name\":\"item 1\"}]}},\"url\":\"\\/m11\\/scroll?page=1\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"],\"prependProps\":[\"items.data\"],\"scrollProps\":{\"items\":{\"pageName\":\"page\",\"previousPage\":null,\"nextPage\":2,\"currentPage\":1,\"reset\":false}}}"
+        },
+        {
+          "status": 200,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"Scroll\",\"props\":{\"errors\":{},\"items\":{\"data\":[{\"id\":3,\"name\":\"item 3\"}]}},\"url\":\"\\/m11\\/scroll?page=3\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"],\"mergeProps\":[\"items.data\"],\"scrollProps\":{\"items\":{\"pageName\":\"page\",\"previousPage\":2,\"nextPage\":null,\"currentPage\":3,\"reset\":false}}}"
+        },
+        {
+          "status": 200,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"Scroll\",\"props\":{\"errors\":{},\"items\":{\"data\":[{\"id\":3,\"name\":\"item 3\"}]}},\"url\":\"\\/m11\\/scroll?page=3\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"],\"scrollProps\":{\"items\":{\"pageName\":\"page\",\"previousPage\":2,\"nextPage\":null,\"currentPage\":3,\"reset\":true}}}"
+        }
+      ]
+    },
+    {
+      "name": "history",
+      "steps": [
+        {
+          "status": 200,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"History\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\"},\"url\":\"\\/m11\\/history\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"],\"encryptHistory\":true}"
+        },
+        {
+          "status": 200,
+          "headers": {
+            "vary": "X-Inertia",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n<head>\n<title>root</title>\n</head>\n<body>\n<script data-page=\"app\" type=\"application/json\">{\"component\":\"Basic\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\",\"title\":\"\\u003C\\/script\\u003E\\u003Cscript\\u003Ealert(1)\\u003C\\/script\\u003E\",\"path\":\"a\\/b\"},\"url\":\"\\/m11\\/basic\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"]}</script><div id=\"app\"></div></body>\n</html>\n"
+        },
+        {
+          "status": 302,
+          "headers": {
+            "vary": "X-Inertia",
+            "location": "http://127.0.0.1:19150/m11/basic",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n    <head>\n        <meta charset=\"UTF-8\" />\n        <meta http-equiv=\"refresh\" content=\"0;url='http://127.0.0.1:19150/m11/basic'\" />\n\n        <title>Redirecting to http://127.0.0.1:19150/m11/basic</title>\n    </head>\n    <body>\n        Redirecting to <a href=\"http://127.0.0.1:19150/m11/basic\">http://127.0.0.1:19150/m11/basic</a>.\n    </body>\n</html>"
+        },
+        {
+          "status": 200,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"Basic\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\",\"title\":\"<\\/script><script>alert(1)<\\/script>\",\"path\":\"a\\/b\"},\"url\":\"\\/m11\\/basic\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"],\"clearHistory\":true}"
+        },
+        {
+          "status": 200,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"Basic\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\",\"title\":\"<\\/script><script>alert(1)<\\/script>\",\"path\":\"a\\/b\"},\"url\":\"\\/m11\\/basic\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"]}"
+        },
+        {
+          "status": 302,
+          "headers": {
+            "vary": "X-Inertia",
+            "location": "http://127.0.0.1:19150/m11/basic",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n    <head>\n        <meta charset=\"UTF-8\" />\n        <meta http-equiv=\"refresh\" content=\"0;url='http://127.0.0.1:19150/m11/basic'\" />\n\n        <title>Redirecting to http://127.0.0.1:19150/m11/basic</title>\n    </head>\n    <body>\n        Redirecting to <a href=\"http://127.0.0.1:19150/m11/basic\">http://127.0.0.1:19150/m11/basic</a>.\n    </body>\n</html>"
+        },
+        {
+          "status": 200,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"Basic\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\",\"title\":\"<\\/script><script>alert(1)<\\/script>\",\"path\":\"a\\/b\"},\"url\":\"\\/m11\\/basic\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"],\"preserveFragment\":true}"
+        }
+      ]
+    },
+    {
+      "name": "redirects",
+      "steps": [
+        {
+          "status": 200,
+          "headers": {
+            "vary": "X-Inertia",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n<head>\n<title>root</title>\n</head>\n<body>\n<script data-page=\"app\" type=\"application/json\">{\"component\":\"Basic\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\",\"title\":\"\\u003C\\/script\\u003E\\u003Cscript\\u003Ealert(1)\\u003C\\/script\\u003E\",\"path\":\"a\\/b\"},\"url\":\"\\/m11\\/basic\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"]}</script><div id=\"app\"></div></body>\n</html>\n"
+        },
+        {
+          "status": 303,
+          "headers": {
+            "vary": "X-Inertia",
+            "location": "http://127.0.0.1:19150/m11/basic",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n    <head>\n        <meta charset=\"UTF-8\" />\n        <meta http-equiv=\"refresh\" content=\"0;url='http://127.0.0.1:19150/m11/basic'\" />\n\n        <title>Redirecting to http://127.0.0.1:19150/m11/basic</title>\n    </head>\n    <body>\n        Redirecting to <a href=\"http://127.0.0.1:19150/m11/basic\">http://127.0.0.1:19150/m11/basic</a>.\n    </body>\n</html>"
+        },
+        {
+          "status": 303,
+          "headers": {
+            "vary": "X-Inertia",
+            "location": "http://127.0.0.1:19150/m11/basic",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n    <head>\n        <meta charset=\"UTF-8\" />\n        <meta http-equiv=\"refresh\" content=\"0;url='http://127.0.0.1:19150/m11/basic'\" />\n\n        <title>Redirecting to http://127.0.0.1:19150/m11/basic</title>\n    </head>\n    <body>\n        Redirecting to <a href=\"http://127.0.0.1:19150/m11/basic\">http://127.0.0.1:19150/m11/basic</a>.\n    </body>\n</html>"
+        },
+        {
+          "status": 303,
+          "headers": {
+            "vary": "X-Inertia",
+            "location": "http://127.0.0.1:19150/m11/basic",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n    <head>\n        <meta charset=\"UTF-8\" />\n        <meta http-equiv=\"refresh\" content=\"0;url='http://127.0.0.1:19150/m11/basic'\" />\n\n        <title>Redirecting to http://127.0.0.1:19150/m11/basic</title>\n    </head>\n    <body>\n        Redirecting to <a href=\"http://127.0.0.1:19150/m11/basic\">http://127.0.0.1:19150/m11/basic</a>.\n    </body>\n</html>"
+        },
+        {
+          "status": 302,
+          "headers": {
+            "vary": "X-Inertia",
+            "location": "http://127.0.0.1:19150/m11/basic",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n    <head>\n        <meta charset=\"UTF-8\" />\n        <meta http-equiv=\"refresh\" content=\"0;url='http://127.0.0.1:19150/m11/basic'\" />\n\n        <title>Redirecting to http://127.0.0.1:19150/m11/basic</title>\n    </head>\n    <body>\n        Redirecting to <a href=\"http://127.0.0.1:19150/m11/basic\">http://127.0.0.1:19150/m11/basic</a>.\n    </body>\n</html>"
+        },
+        {
+          "status": 302,
+          "headers": {
+            "vary": "X-Inertia",
+            "location": "http://127.0.0.1:19150/m11/basic",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n    <head>\n        <meta charset=\"UTF-8\" />\n        <meta http-equiv=\"refresh\" content=\"0;url='http://127.0.0.1:19150/m11/basic'\" />\n\n        <title>Redirecting to http://127.0.0.1:19150/m11/basic</title>\n    </head>\n    <body>\n        Redirecting to <a href=\"http://127.0.0.1:19150/m11/basic\">http://127.0.0.1:19150/m11/basic</a>.\n    </body>\n</html>"
+        },
+        {
+          "status": 409,
+          "headers": {
+            "x-inertia-redirect": "http://127.0.0.1:19150/m11/basic#section",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": ""
+        },
+        {
+          "status": 302,
+          "headers": {
+            "vary": "X-Inertia",
+            "location": "http://127.0.0.1:19150/m11/basic#section",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n    <head>\n        <meta charset=\"UTF-8\" />\n        <meta http-equiv=\"refresh\" content=\"0;url='http://127.0.0.1:19150/m11/basic#section'\" />\n\n        <title>Redirecting to http://127.0.0.1:19150/m11/basic#section</title>\n    </head>\n    <body>\n        Redirecting to <a href=\"http://127.0.0.1:19150/m11/basic#section\">http://127.0.0.1:19150/m11/basic#section</a>.\n    </body>\n</html>"
+        },
+        {
+          "status": 302,
+          "headers": {
+            "vary": "X-Inertia",
+            "location": "http://127.0.0.1:19150/m11/basic#section",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n    <head>\n        <meta charset=\"UTF-8\" />\n        <meta http-equiv=\"refresh\" content=\"0;url='http://127.0.0.1:19150/m11/basic#section'\" />\n\n        <title>Redirecting to http://127.0.0.1:19150/m11/basic#section</title>\n    </head>\n    <body>\n        Redirecting to <a href=\"http://127.0.0.1:19150/m11/basic#section\">http://127.0.0.1:19150/m11/basic#section</a>.\n    </body>\n</html>"
+        },
+        {
+          "status": 302,
+          "headers": {
+            "location": "http://127.0.0.1:19150/m11/status",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n    <head>\n        <meta charset=\"UTF-8\" />\n        <meta http-equiv=\"refresh\" content=\"0;url='http://127.0.0.1:19150/m11/status'\" />\n\n        <title>Redirecting to http://127.0.0.1:19150/m11/status</title>\n    </head>\n    <body>\n        Redirecting to <a href=\"http://127.0.0.1:19150/m11/status\">http://127.0.0.1:19150/m11/status</a>.\n    </body>\n</html>"
+        },
+        {
+          "status": 409,
+          "headers": {
+            "vary": "X-Inertia",
+            "x-inertia-location": "https://example.com/away",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": ""
+        },
+        {
+          "status": 302,
+          "headers": {
+            "vary": "X-Inertia",
+            "location": "https://example.com/away",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n    <head>\n        <meta charset=\"UTF-8\" />\n        <meta http-equiv=\"refresh\" content=\"0;url='https://example.com/away'\" />\n\n        <title>Redirecting to https://example.com/away</title>\n    </head>\n    <body>\n        Redirecting to <a href=\"https://example.com/away\">https://example.com/away</a>.\n    </body>\n</html>"
+        },
+        {
+          "status": 302,
+          "headers": {
+            "vary": "X-Inertia",
+            "location": "http://127.0.0.1:19150/m11/login",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n    <head>\n        <meta charset=\"UTF-8\" />\n        <meta http-equiv=\"refresh\" content=\"0;url='http://127.0.0.1:19150/m11/login'\" />\n\n        <title>Redirecting to http://127.0.0.1:19150/m11/login</title>\n    </head>\n    <body>\n        Redirecting to <a href=\"http://127.0.0.1:19150/m11/login\">http://127.0.0.1:19150/m11/login</a>.\n    </body>\n</html>"
+        }
+      ]
+    },
+    {
+      "name": "validation",
+      "steps": [
+        {
+          "status": 200,
+          "headers": {
+            "vary": "X-Inertia",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n<head>\n<title>root</title>\n</head>\n<body>\n<script data-page=\"app\" type=\"application/json\">{\"component\":\"Status\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\"},\"url\":\"\\/m11\\/status\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"]}</script><div id=\"app\"></div></body>\n</html>\n"
+        },
+        {
+          "status": 303,
+          "headers": {
+            "vary": "X-Inertia",
+            "location": "http://127.0.0.1:19150/m11/status",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n    <head>\n        <meta charset=\"UTF-8\" />\n        <meta http-equiv=\"refresh\" content=\"0;url='http://127.0.0.1:19150/m11/status'\" />\n\n        <title>Redirecting to http://127.0.0.1:19150/m11/status</title>\n    </head>\n    <body>\n        Redirecting to <a href=\"http://127.0.0.1:19150/m11/status\">http://127.0.0.1:19150/m11/status</a>.\n    </body>\n</html>"
+        },
+        {
+          "status": 200,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"Status\",\"props\":{\"errors\":{\"name\":\"The name field is required.\",\"age\":\"The age must be between 13 and 120.\"},\"appName\":\"LaraNet\"},\"url\":\"\\/m11\\/status\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"]}"
+        },
+        {
+          "status": 200,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"Status\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\"},\"url\":\"\\/m11\\/status\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"]}"
+        },
+        {
+          "status": 303,
+          "headers": {
+            "vary": "X-Inertia",
+            "location": "http://127.0.0.1:19150/m11/status",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n    <head>\n        <meta charset=\"UTF-8\" />\n        <meta http-equiv=\"refresh\" content=\"0;url='http://127.0.0.1:19150/m11/status'\" />\n\n        <title>Redirecting to http://127.0.0.1:19150/m11/status</title>\n    </head>\n    <body>\n        Redirecting to <a href=\"http://127.0.0.1:19150/m11/status\">http://127.0.0.1:19150/m11/status</a>.\n    </body>\n</html>"
+        },
+        {
+          "status": 200,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"Status\",\"props\":{\"errors\":{\"signup\":{\"name\":\"The name field is required.\"}},\"appName\":\"LaraNet\"},\"url\":\"\\/m11\\/status\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"]}"
+        },
+        {
+          "status": 303,
+          "headers": {
+            "vary": "X-Inertia",
+            "location": "http://127.0.0.1:19150/m11/basic",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n    <head>\n        <meta charset=\"UTF-8\" />\n        <meta http-equiv=\"refresh\" content=\"0;url='http://127.0.0.1:19150/m11/basic'\" />\n\n        <title>Redirecting to http://127.0.0.1:19150/m11/basic</title>\n    </head>\n    <body>\n        Redirecting to <a href=\"http://127.0.0.1:19150/m11/basic\">http://127.0.0.1:19150/m11/basic</a>.\n    </body>\n</html>"
+        },
+        {
+          "status": 200,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"Basic\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\",\"title\":\"<\\/script><script>alert(1)<\\/script>\",\"path\":\"a\\/b\"},\"url\":\"\\/m11\\/basic\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"],\"flash\":{\"status\":\"Saved Ada.\"}}"
+        },
+        {
+          "status": 200,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"Basic\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\",\"title\":\"<\\/script><script>alert(1)<\\/script>\",\"path\":\"a\\/b\"},\"url\":\"\\/m11\\/basic\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"]}"
+        }
+      ]
+    },
+    {
+      "name": "errors",
+      "steps": [
+        {
+          "status": 403,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"Error\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\",\"status\":403,\"message\":\"Not yours.\"},\"url\":\"\\/m11\\/forbidden\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"]}"
+        },
+        {
+          "status": 403,
+          "headers": {
+            "vary": "X-Inertia",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n<head>\n<title>root</title>\n</head>\n<body>\n<script data-page=\"app\" type=\"application/json\">{\"component\":\"Error\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\",\"status\":403,\"message\":\"Not yours.\"},\"url\":\"\\/m11\\/forbidden\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"]}</script><div id=\"app\"></div></body>\n</html>\n"
+        },
+        {
+          "status": 418,
+          "headers": {
+            "vary": "X-Inertia",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"robots\" content=\"noindex,nofollow,noarchive\" />\n    <title>An Error Occurred: I'm a teapot</title>\n    <link rel=\"icon\" href=\"data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 128 128%22><text y=%221.2em%22 font-size=%2296%22>❌</text></svg>\" />\n    <style>body { background-color: #fff; color: #222; font: 16px/1.5 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif; margin: 0; }\n.container { margin: 30px; max-width: 600px; }\nh1 { color: #dc3545; font-size: 24px; }\nh2 { font-size: 18px; }</style>\n</head>\n<body>\n<div class=\"container\">\n    <h1>Oops! An Error Occurred</h1>\n    <h2>The server returned a \"418 I'm a teapot\".</h2>\n\n    <p>\n        Something is broken. Please let us know what you were doing when this error occurred.\n        We will fix it as soon as possible. Sorry for any inconvenience caused.\n    </p>\n</div>\n</body>\n</html>"
+        }
+      ]
+    },
+    {
+      "name": "precognition",
+      "steps": [
+        {
+          "status": 200,
+          "headers": {
+            "vary": "X-Inertia",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n<head>\n<title>root</title>\n</head>\n<body>\n<script data-page=\"app\" type=\"application/json\">{\"component\":\"Status\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\"},\"url\":\"\\/m11\\/status\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"]}</script><div id=\"app\"></div></body>\n</html>\n"
+        },
+        {
+          "status": 204,
+          "headers": {
+            "vary": "X-Inertia, Precognition",
+            "precognition": "true",
+            "precognition-success": "true",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": ""
+        },
+        {
+          "status": 422,
+          "headers": {
+            "vary": "X-Inertia, Precognition",
+            "precognition": "true",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"message\":\"The name field is required. (and 1 more error)\",\"errors\":{\"name\":[\"The name field is required.\"],\"age\":[\"The age must be between 13 and 120.\"]}}"
+        },
+        {
+          "status": 422,
+          "headers": {
+            "vary": "X-Inertia, Precognition",
+            "precognition": "true",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"message\":\"The age must be between 13 and 120.\",\"errors\":{\"age\":[\"The age must be between 13 and 120.\"]}}"
+        },
+        {
+          "status": 204,
+          "headers": {
+            "vary": "X-Inertia, Precognition",
+            "precognition": "true",
+            "precognition-success": "true",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": ""
+        },
+        {
+          "status": 422,
+          "headers": {
+            "vary": "X-Inertia, Precognition",
+            "precognition": "true",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"message\":\"The age must be between 13 and 120.\",\"errors\":{\"age\":[\"The age must be between 13 and 120.\"]}}"
+        },
+        {
+          "status": 204,
+          "headers": {
+            "vary": "X-Inertia, Precognition",
+            "precognition": "true",
+            "precognition-success": "true",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": ""
+        },
+        {
+          "status": 403,
+          "headers": {
+            "vary": "X-Inertia, Precognition",
+            "precognition": "true",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n<head>\n<title>root</title>\n</head>\n<body>\n<script data-page=\"app\" type=\"application/json\">{\"component\":\"Error\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\",\"status\":403,\"message\":\"This action is unauthorized.\"},\"url\":\"\\/m11\\/precognitive-denied\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"]}</script><div id=\"app\"></div></body>\n</html>\n"
+        },
+        {
+          "status": 204,
+          "headers": {
+            "vary": "X-Inertia, Precognition",
+            "precognition": "true",
+            "precognition-success": "true",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": ""
+        },
+        {
+          "status": 200,
+          "headers": {
+            "vary": "X-Inertia, Precognition",
+            "content-type": "text/plain; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "stored"
+        }
+      ]
+    },
+    {
+      "name": "render-status",
+      "steps": [
+        {
+          "status": 403,
+          "headers": {
+            "vary": "X-Inertia",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n<head>\n<title>root</title>\n</head>\n<body>\n<script data-page=\"app\" type=\"application/json\">{\"component\":\"Missing\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\",\"slug\":\"abc\"},\"url\":\"\\/m11\\/render-403\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"]}</script><div id=\"app\"></div></body>\n</html>\n"
+        },
+        {
+          "status": 403,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"Missing\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\",\"slug\":\"abc\"},\"url\":\"\\/m11\\/render-403\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"]}"
+        },
+        {
+          "status": 404,
+          "headers": {
+            "vary": "X-Inertia",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n<head>\n<title>root</title>\n</head>\n<body>\n<script data-page=\"app\" type=\"application/json\">{\"component\":\"Missing\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\",\"slug\":\"abc\"},\"url\":\"\\/m11\\/render-404\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"]}</script><div id=\"app\"></div></body>\n</html>\n"
+        },
+        {
+          "status": 404,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"Missing\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\",\"slug\":\"abc\"},\"url\":\"\\/m11\\/render-404\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"]}"
+        },
+        {
+          "status": 419,
+          "headers": {
+            "vary": "X-Inertia",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n<head>\n<title>root</title>\n</head>\n<body>\n<script data-page=\"app\" type=\"application/json\">{\"component\":\"Missing\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\",\"slug\":\"abc\"},\"url\":\"\\/m11\\/render-419\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"]}</script><div id=\"app\"></div></body>\n</html>\n"
+        },
+        {
+          "status": 419,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"Missing\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\",\"slug\":\"abc\"},\"url\":\"\\/m11\\/render-419\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"]}"
+        },
+        {
+          "status": 422,
+          "headers": {
+            "vary": "X-Inertia",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n<head>\n<title>root</title>\n</head>\n<body>\n<script data-page=\"app\" type=\"application/json\">{\"component\":\"Missing\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\",\"slug\":\"abc\"},\"url\":\"\\/m11\\/render-422\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"]}</script><div id=\"app\"></div></body>\n</html>\n"
+        },
+        {
+          "status": 422,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"Missing\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\",\"slug\":\"abc\"},\"url\":\"\\/m11\\/render-422\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"]}"
+        },
+        {
+          "status": 404,
+          "headers": {
+            "x-inertia": "true",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private"
+          },
+          "body": "{\"component\":\"Error\",\"props\":{\"status\":404,\"message\":\"The route m11\\/no-such-page could not be found.\"},\"url\":\"\\/m11\\/no-such-page\",\"version\":\"\"}"
+        },
+        {
+          "status": 404,
+          "headers": {
+            "content-type": "text/html; charset=UTF-8",
+            "cache-control": "no-cache, private"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n<head>\n<title>root</title>\n</head>\n<body>\n<script data-page=\"app\" type=\"application/json\">{\"component\":\"Error\",\"props\":{\"status\":404,\"message\":\"The route m11\\/no-such-page could not be found.\"},\"url\":\"\\/m11\\/no-such-page\",\"version\":\"\"}</script><div id=\"app\"></div></body>\n</html>\n"
+        }
+      ]
+    },
+    {
+      "name": "csrf",
+      "steps": [
+        {
+          "status": 419,
+          "headers": {
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html lang=\"en\">\n    <head>\n        <meta charset=\"utf-8\">\n        <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\n        <title>Page Expired</title>\n\n        <style>\n            /*! normalize.css v8.0.1 | MIT License | github.com/necolas/normalize.css */html{line-height:1.15;-webkit-text-size-adjust:100%}body{margin:0}a{background-color:transparent}code{font-family:monospace,monospace;font-size:1em}[hidden]{display:none}html{font-family:system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica Neue,Arial,Noto Sans,sans-serif,Apple Color Emoji,Segoe UI Emoji,Segoe UI Symbol,Noto Color Emoji;line-height:1.5}*,:after,:before{box-sizing:border-box;border:0 solid #e2e8f0}a{color:inherit;text-decoration:inherit}code{font-family:Menlo,Monaco,Consolas,Liberation Mono,Courier New,monospace}svg,video{display:block;vertical-align:middle}video{max-width:100%;height:auto}.bg-white{--bg-opacity:1;background-color:#fff;background-color:rgba(255,255,255,var(--bg-opacity))}.bg-gray-100{--bg-opacity:1;background-color:#f7fafc;background-color:rgba(247,250,252,var(--bg-opacity))}.border-gray-200{--border-opacity:1;border-color:#edf2f7;border-color:rgba(237,242,247,var(--border-opacity))}.border-gray-400{--border-opacity:1;border-color:#cbd5e0;border-color:rgba(203,213,224,var(--border-opacity))}.border-t{border-top-width:1px}.border-r{border-right-width:1px}.flex{display:flex}.grid{display:grid}.hidden{display:none}.items-center{align-items:center}.justify-center{justify-content:center}.font-semibold{font-weight:600}.h-5{height:1.25rem}.h-8{height:2rem}.h-16{height:4rem}.text-sm{font-size:.875rem}.text-lg{font-size:1.125rem}.leading-7{line-height:1.75rem}.mx-auto{margin-left:auto;margin-right:auto}.ml-1{margin-left:.25rem}.mt-2{margin-top:.5rem}.mr-2{margin-right:.5rem}.ml-2{margin-left:.5rem}.mt-4{margin-top:1rem}.ml-4{margin-left:1rem}.mt-8{margin-top:2rem}.ml-12{margin-left:3rem}.-mt-px{margin-top:-1px}.max-w-xl{max-width:36rem}.max-w-6xl{max-width:72rem}.min-h-screen{min-height:100vh}.overflow-hidden{overflow:hidden}.p-6{padding:1.5rem}.py-4{padding-top:1rem;padding-bottom:1rem}.px-4{padding-left:1rem;padding-right:1rem}.px-6{padding-left:1.5rem;padding-right:1.5rem}.pt-8{padding-top:2rem}.fixed{position:fixed}.relative{position:relative}.top-0{top:0}.right-0{right:0}.shadow{box-shadow:0 1px 3px 0 rgba(0,0,0,.1),0 1px 2px 0 rgba(0,0,0,.06)}.text-center{text-align:center}.text-gray-200{--text-opacity:1;color:#edf2f7;color:rgba(237,242,247,var(--text-opacity))}.text-gray-300{--text-opacity:1;color:#e2e8f0;color:rgba(226,232,240,var(--text-opacity))}.text-gray-400{--text-opacity:1;color:#cbd5e0;color:rgba(203,213,224,var(--text-opacity))}.text-gray-500{--text-opacity:1;color:#a0aec0;color:rgba(160,174,192,var(--text-opacity))}.text-gray-600{--text-opacity:1;color:#718096;color:rgba(113,128,150,var(--text-opacity))}.text-gray-700{--text-opacity:1;color:#4a5568;color:rgba(74,85,104,var(--text-opacity))}.text-gray-900{--text-opacity:1;color:#1a202c;color:rgba(26,32,44,var(--text-opacity))}.uppercase{text-transform:uppercase}.underline{text-decoration:underline}.antialiased{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}.tracking-wider{letter-spacing:.05em}.w-5{width:1.25rem}.w-8{width:2rem}.w-auto{width:auto}.grid-cols-1{grid-template-columns:repeat(1,minmax(0,1fr))}@-webkit-keyframes spin{0%{transform:rotate(0deg)}to{transform:rotate(1turn)}}@keyframes spin{0%{transform:rotate(0deg)}to{transform:rotate(1turn)}}@-webkit-keyframes ping{0%{transform:scale(1);opacity:1}75%,to{transform:scale(2);opacity:0}}@keyframes ping{0%{transform:scale(1);opacity:1}75%,to{transform:scale(2);opacity:0}}@-webkit-keyframes pulse{0%,to{opacity:1}50%{opacity:.5}}@keyframes pulse{0%,to{opacity:1}50%{opacity:.5}}@-webkit-keyframes bounce{0%,to{transform:translateY(-25%);-webkit-animation-timing-function:cubic-bezier(.8,0,1,1);animation-timing-function:cubic-bezier(.8,0,1,1)}50%{transform:translateY(0);-webkit-animation-timing-function:cubic-bezier(0,0,.2,1);animation-timing-function:cubic-bezier(0,0,.2,1)}}@keyframes bounce{0%,to{transform:translateY(-25%);-webkit-animation-timing-function:cubic-bezier(.8,0,1,1);animation-timing-function:cubic-bezier(.8,0,1,1)}50%{transform:translateY(0);-webkit-animation-timing-function:cubic-bezier(0,0,.2,1);animation-timing-function:cubic-bezier(0,0,.2,1)}}@media (min-width:640px){.sm\\:rounded-lg{border-radius:.5rem}.sm\\:block{display:block}.sm\\:items-center{align-items:center}.sm\\:justify-start{justify-content:flex-start}.sm\\:justify-between{justify-content:space-between}.sm\\:h-20{height:5rem}.sm\\:ml-0{margin-left:0}.sm\\:px-6{padding-left:1.5rem;padding-right:1.5rem}.sm\\:pt-0{padding-top:0}.sm\\:text-left{text-align:left}.sm\\:text-right{text-align:right}}@media (min-width:768px){.md\\:border-t-0{border-top-width:0}.md\\:border-l{border-left-width:1px}.md\\:grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}}@media (min-width:1024px){.lg\\:px-8{padding-left:2rem;padding-right:2rem}}@media (prefers-color-scheme:dark){.dark\\:bg-gray-800{--bg-opacity:1;background-color:#2d3748;background-color:rgba(45,55,72,var(--bg-opacity))}.dark\\:bg-gray-900{--bg-opacity:1;background-color:#1a202c;background-color:rgba(26,32,44,var(--bg-opacity))}.dark\\:border-gray-700{--border-opacity:1;border-color:#4a5568;border-color:rgba(74,85,104,var(--border-opacity))}.dark\\:text-white{--text-opacity:1;color:#fff;color:rgba(255,255,255,var(--text-opacity))}.dark\\:text-gray-300 { --text-opacity: 1; color: #e2e8f0; color: rgba(226,232,240,var(--text-opacity)) }}\n        </style>\n\n        <style>\n            body {\n                font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, \"Noto Sans\", sans-serif, \"Apple Color Emoji\", \"Segoe UI Emoji\", \"Segoe UI Symbol\", \"Noto Color Emoji\";\n            }\n        </style>\n    </head>\n    <body class=\"antialiased bg-white text-black\">\n        <div class=\"relative flex items-top justify-center min-h-screen bg-white text-black sm:items-center sm:pt-0\" role=\"main\">\n            <div class=\"max-w-xl mx-auto sm:px-6 lg:px-8\">\n                <div class=\"flex items-center pt-8 sm:justify-start sm:pt-0\">\n                    <h1 class=\"px-4 text-lg text-black border-r border-gray-400\">\n                        419                    </h1>\n\n                    <div class=\"ml-4 text-lg text-black\">\n                        Page Expired                    </div>\n                </div>\n            </div>\n        </div>\n    </body>\n</html>\n"
+        },
+        {
+          "status": 200,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"Basic\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\",\"title\":\"<\\/script><script>alert(1)<\\/script>\",\"path\":\"a\\/b\"},\"url\":\"\\/m11\\/basic\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"]}"
+        },
+        {
+          "status": 302,
+          "headers": {
+            "vary": "X-Inertia",
+            "location": "http://127.0.0.1:19150/m11/basic",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n    <head>\n        <meta charset=\"UTF-8\" />\n        <meta http-equiv=\"refresh\" content=\"0;url='http://127.0.0.1:19150/m11/basic'\" />\n\n        <title>Redirecting to http://127.0.0.1:19150/m11/basic</title>\n    </head>\n    <body>\n        Redirecting to <a href=\"http://127.0.0.1:19150/m11/basic\">http://127.0.0.1:19150/m11/basic</a>.\n    </body>\n</html>"
+        }
+      ]
+    },
+    {
+      "name": "query-and-early-redirects",
+      "steps": [
+        {
+          "status": 200,
+          "headers": {
+            "vary": "X-Inertia",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n<head>\n<title>root</title>\n</head>\n<body>\n<script data-page=\"app\" type=\"application/json\">{\"component\":\"Basic\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\",\"title\":\"\\u003C\\/script\\u003E\\u003Cscript\\u003Ealert(1)\\u003C\\/script\\u003E\",\"path\":\"a\\/b\"},\"url\":\"\\/m11\\/basic\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"]}</script><div id=\"app\"></div></body>\n</html>\n"
+        },
+        {
+          "status": 303,
+          "headers": {
+            "vary": "X-Inertia",
+            "location": "http://127.0.0.1:19150/m11/basic",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n    <head>\n        <meta charset=\"UTF-8\" />\n        <meta http-equiv=\"refresh\" content=\"0;url='http://127.0.0.1:19150/m11/basic'\" />\n\n        <title>Redirecting to http://127.0.0.1:19150/m11/basic</title>\n    </head>\n    <body>\n        Redirecting to <a href=\"http://127.0.0.1:19150/m11/basic\">http://127.0.0.1:19150/m11/basic</a>.\n    </body>\n</html>"
+        },
+        {
+          "status": 302,
+          "headers": {
+            "vary": "X-Inertia",
+            "location": "http://127.0.0.1:19150/m11/basic",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n    <head>\n        <meta charset=\"UTF-8\" />\n        <meta http-equiv=\"refresh\" content=\"0;url='http://127.0.0.1:19150/m11/basic'\" />\n\n        <title>Redirecting to http://127.0.0.1:19150/m11/basic</title>\n    </head>\n    <body>\n        Redirecting to <a href=\"http://127.0.0.1:19150/m11/basic\">http://127.0.0.1:19150/m11/basic</a>.\n    </body>\n</html>"
+        },
+        {
+          "status": 302,
+          "headers": {
+            "location": "http://127.0.0.1:19150/m11/basic",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n    <head>\n        <meta charset=\"UTF-8\" />\n        <meta http-equiv=\"refresh\" content=\"0;url='http://127.0.0.1:19150/m11/basic'\" />\n\n        <title>Redirecting to http://127.0.0.1:19150/m11/basic</title>\n    </head>\n    <body>\n        Redirecting to <a href=\"http://127.0.0.1:19150/m11/basic\">http://127.0.0.1:19150/m11/basic</a>.\n    </body>\n</html>"
+        },
+        {
+          "status": 303,
+          "headers": {
+            "location": "http://127.0.0.1:19150/m11/basic",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n    <head>\n        <meta charset=\"UTF-8\" />\n        <meta http-equiv=\"refresh\" content=\"0;url='http://127.0.0.1:19150/m11/basic'\" />\n\n        <title>Redirecting to http://127.0.0.1:19150/m11/basic</title>\n    </head>\n    <body>\n        Redirecting to <a href=\"http://127.0.0.1:19150/m11/basic\">http://127.0.0.1:19150/m11/basic</a>.\n    </body>\n</html>"
+        },
+        {
+          "status": 302,
+          "headers": {
+            "location": "http://127.0.0.1:19150/m11/basic",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n    <head>\n        <meta charset=\"UTF-8\" />\n        <meta http-equiv=\"refresh\" content=\"0;url='http://127.0.0.1:19150/m11/basic'\" />\n\n        <title>Redirecting to http://127.0.0.1:19150/m11/basic</title>\n    </head>\n    <body>\n        Redirecting to <a href=\"http://127.0.0.1:19150/m11/basic\">http://127.0.0.1:19150/m11/basic</a>.\n    </body>\n</html>"
+        }
+      ]
+    },
+    {
+      "name": "big-integers",
+      "steps": [
+        {
+          "status": 200,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"Big\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\",\"big\":{\"$bigint\":\"9007199254740993\"},\"small\":42,\"list\":[1,{\"$bigint\":\"9223372036854775807\"}]},\"url\":\"\\/m11\\/big-integers\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"],\"preserveBigIntegers\":true}"
+        },
+        {
+          "status": 200,
+          "headers": {
+            "vary": "X-Inertia",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n<head>\n<title>root</title>\n</head>\n<body>\n<script data-page=\"app\" type=\"application/json\">{\"component\":\"Big\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\",\"big\":{\"$bigint\":\"9007199254740993\"},\"small\":42,\"list\":[1,{\"$bigint\":\"9223372036854775807\"}]},\"url\":\"\\/m11\\/big-integers\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"],\"preserveBigIntegers\":true}</script><div id=\"app\"></div></body>\n</html>\n"
+        }
+      ]
+    },
+    {
+      "name": "dot-keys",
+      "steps": [
+        {
+          "status": 200,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"Dots\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\",\"plain\":1,\"auth\":{\"user\":{\"name\":\"Ada\"},\"role\":\"admin\"}},\"url\":\"\\/m11\\/dots\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"]}"
+        },
+        {
+          "status": 200,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"Dots\",\"props\":{\"errors\":{},\"auth\":{\"user\":{\"name\":\"Ada\"}}},\"url\":\"\\/m11\\/dots\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"]}"
+        },
+        {
+          "status": 200,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"Dots\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\",\"plain\":1,\"auth\":{\"user\":{\"name\":\"Ada\"}}},\"url\":\"\\/m11\\/dots\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"]}"
+        }
+      ]
+    },
+    {
+      "name": "shared-once",
+      "steps": [
+        {
+          "status": 200,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"SharedOnce\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\",\"countries\":[\"PT\",\"UK\"],\"plain\":1},\"url\":\"\\/m11\\/shared-once\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\",\"countries\"],\"onceProps\":{\"countries\":{\"prop\":\"countries\",\"expiresAt\":null}}}"
+        },
+        {
+          "status": 200,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"SharedOnce\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\",\"plain\":1},\"url\":\"\\/m11\\/shared-once\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\",\"countries\"],\"onceProps\":{\"countries\":{\"prop\":\"countries\",\"expiresAt\":null}}}"
+        },
+        {
+          "status": 200,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"SharedOnce\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\",\"flags\":{\"beta\":true},\"plain\":1},\"url\":\"\\/m11\\/shared-once-inline\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\",\"flags\"],\"onceProps\":{\"flags\":{\"prop\":\"flags\",\"expiresAt\":null}}}"
+        },
+        {
+          "status": 200,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"SharedOnce\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\",\"plain\":1},\"url\":\"\\/m11\\/shared-once-inline\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\",\"flags\"],\"onceProps\":{\"flags\":{\"prop\":\"flags\",\"expiresAt\":null}}}"
+        }
+      ]
+    },
+    {
+      "name": "all-errors",
+      "steps": [
+        {
+          "status": 200,
+          "headers": {
+            "vary": "X-Inertia",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n<head>\n<title>root</title>\n</head>\n<body>\n<script data-page=\"app\" type=\"application/json\">{\"component\":\"Status\",\"props\":{\"errors\":{},\"appName\":\"LaraNet\"},\"url\":\"\\/m11\\/all-errors\\/status\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"]}</script><div id=\"app\"></div></body>\n</html>\n"
+        },
+        {
+          "status": 303,
+          "headers": {
+            "vary": "X-Inertia",
+            "location": "http://127.0.0.1:19150/m11/all-errors/status",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n    <head>\n        <meta charset=\"UTF-8\" />\n        <meta http-equiv=\"refresh\" content=\"0;url='http://127.0.0.1:19150/m11/all-errors/status'\" />\n\n        <title>Redirecting to http://127.0.0.1:19150/m11/all-errors/status</title>\n    </head>\n    <body>\n        Redirecting to <a href=\"http://127.0.0.1:19150/m11/all-errors/status\">http://127.0.0.1:19150/m11/all-errors/status</a>.\n    </body>\n</html>"
+        },
+        {
+          "status": 200,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"Status\",\"props\":{\"errors\":{\"name\":[\"The name field is required.\"],\"age\":[\"The age must be between 13 and 120.\"]},\"appName\":\"LaraNet\"},\"url\":\"\\/m11\\/all-errors\\/status\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"]}"
+        },
+        {
+          "status": 303,
+          "headers": {
+            "vary": "X-Inertia",
+            "location": "http://127.0.0.1:19150/m11/all-errors/status",
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "<!DOCTYPE html>\n<html>\n    <head>\n        <meta charset=\"UTF-8\" />\n        <meta http-equiv=\"refresh\" content=\"0;url='http://127.0.0.1:19150/m11/all-errors/status'\" />\n\n        <title>Redirecting to http://127.0.0.1:19150/m11/all-errors/status</title>\n    </head>\n    <body>\n        Redirecting to <a href=\"http://127.0.0.1:19150/m11/all-errors/status\">http://127.0.0.1:19150/m11/all-errors/status</a>.\n    </body>\n</html>"
+        },
+        {
+          "status": 200,
+          "headers": {
+            "x-inertia": "true",
+            "vary": "X-Inertia",
+            "content-type": "application/json",
+            "cache-control": "no-cache, private",
+            "set-cookie": "XSRF-TOKEN, laravel-session"
+          },
+          "body": "{\"component\":\"Status\",\"props\":{\"errors\":{\"signup\":{\"name\":[\"The name field is required.\"]}},\"appName\":\"LaraNet\"},\"url\":\"\\/m11\\/all-errors\\/status\",\"version\":\"v1\",\"sharedProps\":[\"errors\",\"appName\"]}"
+        }
+      ]
+    }
+  ]
+}
