@@ -1,0 +1,11 @@
+# pre-run 2026-12-16T15:46:47Z
+15:46  up 5 days,  1:44, 1 user, load averages: 3.96 10.45 12.51
+ %CPU COMM
+ 82.8 /System/Library/PrivateFrameworks/MediaAnalysis.framework/Versions/A/mediaanalysisd
+ 44.8 /Applications/Orca.app/Contents/Frameworks/Orca Helper.app/Contents/MacOS/Orca Helper
+ 28.5 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer
+ 15.1 /Applications/Orca.app/Contents/Frameworks/Orca Helper (Renderer).app/Contents/MacOS/Orca Helper (Renderer)
+  1.6 /Users/pedrocoutinho/.local/share/mise/installs/claude/latest/claude
+  0.8 /bin/zsh
+  0.2 /usr/libexec/clocksyncd
+Now drawing from 'AC Power'

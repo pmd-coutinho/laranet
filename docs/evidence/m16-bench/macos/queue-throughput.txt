@@ -1,0 +1,18 @@
+# m16 throughput database run 1 | 2026-12-16T15:46:48Z load 3.96 10.45 12.51 rev 2e422b3
+RESULT throughput driver=database jobs=5000 workers=8 dispatch_per_s=4539 drain_per_s=5466 drain_s=0.91
+# m16 throughput redis run 1 | 2026-12-16T15:47:20Z load 3.65 9.69 12.15 rev 2e422b3
+RESULT throughput driver=redis jobs=5000 workers=8 dispatch_per_s=8187 drain_per_s=10438 drain_s=0.48
+# m16 throughput hangfire run 1 | 2026-12-16T15:47:22Z load 3.65 9.69 12.15 rev 2e422b3
+RESULT throughput driver=hangfire jobs=5000 workers=8 dispatch_per_s=1006 drain_per_s=1192 drain_s=4.19
+# m16 throughput redis run 2 | 2026-12-16T15:49:20Z load 3.13 7.62 11.02 rev 2e422b3
+RESULT throughput driver=redis jobs=5000 workers=8 dispatch_per_s=8713 drain_per_s=10202 drain_s=0.49
+# m16 throughput hangfire run 2 | 2026-12-16T15:49:21Z load 3.13 7.62 11.02 rev 2e422b3
+RESULT throughput driver=hangfire jobs=5000 workers=8 dispatch_per_s=1054 drain_per_s=1268 drain_s=3.94
+# m16 throughput database run 2 | 2026-12-16T15:49:40Z load 3.77 7.48 10.89 rev 2e422b3
+RESULT throughput driver=database jobs=5000 workers=8 dispatch_per_s=4864 drain_per_s=4112 drain_s=1.22
+# m16 throughput hangfire run 3 | 2026-12-16T15:51:11Z load 3.68 6.57 10.19 rev 2e422b3
+RESULT throughput driver=hangfire jobs=5000 workers=8 dispatch_per_s=1053 drain_per_s=1236 drain_s=4.05
+# m16 throughput database run 3 | 2026-12-16T15:52:00Z load 3.54 6.17 9.84 rev 2e422b3
+RESULT throughput driver=database jobs=5000 workers=8 dispatch_per_s=4744 drain_per_s=6087 drain_s=0.82
+# m16 throughput redis run 3 | 2026-12-16T15:52:03Z load 3.54 6.17 9.84 rev 2e422b3
+RESULT throughput driver=redis jobs=5000 workers=8 dispatch_per_s=8827 drain_per_s=10061 drain_s=0.50
