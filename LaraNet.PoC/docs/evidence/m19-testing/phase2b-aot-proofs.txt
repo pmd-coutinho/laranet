@@ -38,12 +38,12 @@ LaraNet.Validation.AotProof publish rc=0 warnings/errors=0 run rc=0 seam symbols
 LaraNet.Mail.AotProof publish rc=0 warnings/errors=0 run rc=0 seam symbols in map=0 binary-strings=0 :: OK: Markdown mailable, queued mailable and mail notification through the array mailer
 # Seam symbols per map:
 LaraNet.Testing.AotProof: 55 :: __DelegateCtor_S_P_CoreLib_System_Delegate__InitializeClosedInstance__LaraNet_Testing_LaraNet_Testing_Fakes_EventFake___c__DisplayClass41_0___LaraNet_Core_Testing_IEventFakeSeam_MayFake_b__0 __DelegateCtor_S_P_CoreLib_System_Delegate__InitializeClosedInstance__LaraNet
-LaraNet.Views.AotProof: 0 :: 
-LaraNet.Inertia.AotProof: 0 :: 
-LaraNet.Cache.AotProof: 0 :: 
-LaraNet.Cache.RedisAotProof: 0 :: 
-LaraNet.Broadcasting.AotProof: 0 :: 
-LaraNet.Auth.AotProof: 0 :: 
-LaraNet.Queue.AotProof: 0 :: 
-LaraNet.Validation.AotProof: 0 :: 
-LaraNet.Mail.AotProof: 0 :: 
+LaraNet.Views.AotProof: 0 ::
+LaraNet.Inertia.AotProof: 0 ::
+LaraNet.Cache.AotProof: 0 ::
+LaraNet.Cache.RedisAotProof: 0 ::
+LaraNet.Broadcasting.AotProof: 0 ::
+LaraNet.Auth.AotProof: 0 ::
+LaraNet.Queue.AotProof: 0 ::
+LaraNet.Validation.AotProof: 0 ::
+LaraNet.Mail.AotProof: 0 ::
