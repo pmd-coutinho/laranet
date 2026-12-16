@@ -83,7 +83,7 @@ var s3Get = storage.Disk("s3").TemporaryUrl("reports/q1.pdf", DateTimeOffset.Utc
 var s3Put = storage.Disk("s3").TemporaryUploadUrl("uploads/video.mp4", DateTimeOffset.UtcNow.AddMinutes(10));
 ```
 
-A local temporary URL looks like `/storage/report.pdf?disk=local&expires=…&signature=…`. Only that disk serves it, only until it expires, and never for longer than `MaxTemporaryUrlLifetime` (7 days by default). Signed responses are sandboxed with a CSP, `no-store` and `nosniff`. HTML, SVG and script files download instead of rendering. S3 presigned URLs last 1 second to 7 days. Upload URLs return the headers the client must send, and the signature binds them.
+A local temporary URL looks like `/storage/report.pdf?expires=…&signature=…`. Each served disk owns a unique prefix, so only that disk serves it, only until it expires, and never for longer than `MaxTemporaryUrlLifetime` (7 days by default). Signed responses are sandboxed with a CSP, `no-store` and `nosniff`. HTML, SVG and script files download instead of rendering. S3 presigned URLs last 1 second to 7 days. Upload URLs return the headers the client must send, and the signature binds them.
 
 S3 objects are private unless a bucket policy makes them public. Canned ACLs are sent only when `UseAcls = true`, because buckets with "bucket owner enforced" reject them.
 
@@ -97,7 +97,7 @@ Local ETags are weak.
 
 ## Uploads and form requests
 
-`IFormFile` and `ValidationFile` can be members of an `IFormRequest` and validated with M15's file rules:
+`IFormFile`, `ValidationFile`, `IFormFileCollection`, and arrays/lists of `IFormFile` or `ValidationFile` can be members of an `IFormRequest` and validated with M15's file and wildcard rules (both `photos` and `photos[]` field names are bound):
 
 ```csharp
 public sealed record UploadCoverRequest(ValidationFile Cover) : IFormRequest
@@ -123,7 +123,7 @@ public async Task<Response> Store([CurrentUser] AuthenticatedAuthor author, [Fro
 }
 ```
 
-`HashName()` and `StoreAsync` use 40 random characters plus the extension guessed from the content (`.bin` for unknown bytes), cached per file as in Laravel. Arrays and collections of files are not bound: the generator reports LN300. See the Publishing sample's `PostCoverController` for the full version, which also removes the stale variant when a cover changes format.
+`HashName()` and `StoreAsync` use 40 random characters plus the extension guessed from the content (`.bin` for unknown bytes), cached per file as in Laravel. Unsupported file collection types (such as dictionaries or sets of files) report LN300. See the Publishing sample's `PostCoverController` for the full version, which also removes the stale variant when a cover changes format.
 
 ## Mail attachments and `storage:link`
 

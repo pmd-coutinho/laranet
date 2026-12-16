@@ -152,16 +152,15 @@ public sealed class StorageConformanceM20Tests : IDisposable
                 var path = item.GetProperty("path").GetString()!;
                 var expires = DateTimeOffset.FromUnixTimeSeconds(item.GetProperty("expires").GetInt64());
                 var expectedUrl = item.GetProperty("url").GetString()!;
-                // Documented difference (docs/parity/storage.md, review finding 5): LaraNet binds the disk into the
-                // signed query and signs the host-independent path and query, where Laravel signs the absolute URL
-                // without a disk. The address, the encoding of the path and the expiry are Laravel's.
+                // LaraNet signs the host-independent relative path and query (matching Laravel's
+                // temporarySignedRoute(..., absolute: false)), with the same path encoding and expires query.
                 var laravel = new Uri(expectedUrl);
                 var actual = new Uri(local.TemporaryUrl(path, expires));
                 Assert.Equal(laravel.GetLeftPart(UriPartial.Path), actual.GetLeftPart(UriPartial.Path));
                 var query = actual.Query.TrimStart('?');
                 var signatureAt = query.IndexOf("&signature=", StringComparison.Ordinal);
                 var unsigned = query[..signatureAt];
-                Assert.Equal($"disk=local&expires={expires.ToUnixTimeSeconds()}", unsigned);
+                Assert.Equal($"expires={expires.ToUnixTimeSeconds()}", unsigned);
                 var canonical = "/" + actual.AbsolutePath.Trim('/') + "?" + unsigned;
                 var expectedSignature = Convert.ToHexStringLower(System.Security.Cryptography.HMACSHA256.HashData(
                     System.Text.Encoding.UTF8.GetBytes(appKey), System.Text.Encoding.UTF8.GetBytes(canonical)));

@@ -96,18 +96,37 @@ public sealed class StorageServingM20Tests : IDisposable
         Assert.Equal("two-nested", (await app.GetAsync(Relative(two.TemporaryUrl("nested/file", exp)))).AssertOk().Content);
         Assert.Equal("local-wrong", (await app.GetAsync(Relative(local.TemporaryUrl("two/path", exp)))).AssertOk().Content);
 
-        // The disk identity is signed: moving a two URL under local's prefix, or relabelling it, fails.
-        var query = twoPath[twoPath.IndexOf('?')..];
-        (await app.GetAsync("/storage/path" + query)).AssertStatus(403);
-        (await app.GetAsync(twoPath.Replace("disk=two", "disk=local"))).AssertStatus(403);
+        // The disk prefix is signed: moving a URL under another disk's prefix fails in both directions, and no disk= leaks into the URL.
+        Assert.DoesNotContain("disk=", twoPath, StringComparison.Ordinal);
+        var twoQuery = twoPath[twoPath.IndexOf('?')..];
+        (await app.GetAsync("/storage/path" + twoQuery)).AssertStatus(403);
+        var localPath = Relative(local.TemporaryUrl("two/path", exp));
+        var localQuery = localPath[localPath.IndexOf('?')..];
+        (await app.GetAsync("/files-two/two/path" + localQuery)).AssertStatus(403);
+
+        // Passing a custom "disk" option does not redirect to another disk: the signed prefix owns the disk.
+        var withDiskOpt = Relative(local.TemporaryUrl("two/path", exp, new Dictionary<string, string> { ["disk"] = "two" }));
+        Assert.Equal("local-wrong", (await app.GetAsync(withDiskOpt)).AssertOk().Content);
+
+        // On-demand Build() cannot set Serve = true (would otherwise sign URLs under a registered disk's prefix).
+        Assert.Throws<InvalidOperationException>(() =>
+            storage.Build(new LocalDiskOptions { Root = Path.Combine(_dir, "ondemand"), Serve = true }));
+
+        // ServeRoutePrefix rejects dot and empty segments so normalized paths cannot collide with another disk.
+        foreach (var badPrefix in new[] { "/other/../storage", "/storage/./x", "/storage//sub" })
+        {
+            var services = new ServiceCollection();
+            Assert.Throws<InvalidOperationException>(() => services.AddStorage(s =>
+                s.AddLocal("bad", o => { o.Root = Path.Combine(_dir, "bad"); o.Serve = true; o.ServeRoutePrefix = badPrefix; })));
+        }
     }
 
     // Finding 6: options cannot replace the reserved route variables, on any disk or scope.
     [Theory]
     [InlineData("path")]
-    [InlineData("disk")]
     [InlineData("expires")]
     [InlineData("signature")]
+    [InlineData("upload")]
     public async Task Finding06_ReservedOptions_AreRefused(string reserved)
     {
         await using var app = TestApplication.Create(Builder());
@@ -201,7 +220,7 @@ public sealed class StorageServingM20Tests : IDisposable
         var storage = app.Services.GetRequiredService<IStorageManager>();
         await storage.Disk("hidden").PutAsync("test", "disabled");
         var expires = app.Clock.GetUtcNow().AddMinutes(5).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
-        foreach (var unsigned in new[] { $"/hidden/test?disk=hidden&expires={expires}", $"/hidden/test?expires={expires}", $"/storage/hidden/test?expires={expires}" })
+        foreach (var unsigned in new[] { $"/hidden/test?expires={expires}", $"/storage/hidden/test?expires={expires}" })
         {
             var resp = await app.GetAsync(HandSign(unsigned));
             Assert.NotEqual(200, resp.StatusCode);
@@ -221,15 +240,13 @@ public sealed class StorageServingM20Tests : IDisposable
         Assert.Throws<ArgumentOutOfRangeException>(() => local.TemporaryUrl("nested/private", app.Clock.GetUtcNow().AddSeconds(-1)));
 
         foreach (var expires in new[] { "0", "", "1e20", "99999999999999999999", "-5", "12.5", "0x10" })
-            (await app.GetAsync(HandSign($"/storage/nested/private?disk=local&expires={expires}"))).AssertStatus(403);
-        (await app.GetAsync(HandSign("/storage/nested/private?disk=local"))).AssertStatus(403);
+            (await app.GetAsync(HandSign($"/storage/nested/private?expires={expires}"))).AssertStatus(403);
+        (await app.GetAsync(HandSign("/storage/nested/private"))).AssertStatus(403);
         var future = app.Clock.GetUtcNow().AddMinutes(5).ToUnixTimeSeconds();
-        (await app.GetAsync(HandSign($"/storage/nested/private?disk=local&expires={future}&expires={future}"))).AssertStatus(403);
-        // Correctly signed, but for another disk, for no disk twice, or as an upload: never served as a read.
-        (await app.GetAsync(HandSign($"/storage/nested/private?disk=public&expires={future}"))).AssertStatus(403);
-        (await app.GetAsync(HandSign($"/storage/nested/private?disk=local&disk=local&expires={future}"))).AssertStatus(403);
-        (await app.GetAsync(HandSign($"/storage/nested/private?disk=local&expires={future}&upload=1"))).AssertStatus(403);
-        (await app.GetAsync(HandSign($"/storage/nested/private?disk=local&expires={future}"))).AssertOk();
+        (await app.GetAsync(HandSign($"/storage/nested/private?expires={future}&expires={future}"))).AssertStatus(403);
+        // Correctly signed, but flagged as an upload: never served as a read.
+        (await app.GetAsync(HandSign($"/storage/nested/private?expires={future}&upload=1"))).AssertStatus(403);
+        (await app.GetAsync(HandSign($"/storage/nested/private?expires={future}"))).AssertOk();
     }
 
     // Finding 9: a valid signature still expires.

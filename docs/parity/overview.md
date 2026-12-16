@@ -446,11 +446,11 @@ source-generator approach well, and could give build-time checking that Laravel 
 - Full file API: `Put`/`Get`/`GetString`/`Json` (source-generated `JsonTypeInfo<T>`), `Exists`/`Missing`/`FileExists`/`DirectoryExists`, `Delete`, `Copy`, `Move`, `Prepend`, `Append`, `Size`, `LastModified`, `MimeType`, `Checksum`, `Files`/`AllFiles`/`Directories`/`AllDirectories`, `MakeDirectory`/`DeleteDirectory`, `PutFile`/`PutFileAs` with Laravel's 40-char `hashName`, `GetVisibility`/`SetVisibility` (Unix modes on local; ACLs on S3 only with `UseAcls`).
 - Containment through one handle-relative primitive (`openat2` or an `O_NOFOLLOW` walk): links inside a disk are never followed.
 - Streaming `ReadStream`/`WriteStream` (adaptive S3 multipart), atomic local writes, `Response`/`Download`/`Serve` with a single RFC 9110 range, `416`, `If-Range`, weak local and strong S3 validators, `304`, and byte-identical `Content-Disposition` encoding.
-- `Url`, `TemporaryUrl` (relative HMAC-SHA256 signed URLs on local, bound to one disk with `disk=`; SigV4 presigned GET on S3), `TemporaryUploadUrl` (presigned PUT on S3 binding length and type), and `storage:link`/`storage:unlink`.
-- `IFormFile` and `ValidationFile` member binding in `IFormRequest` (closing M9's gap), M18 `AttachFromStorage*`/`Attachment.FromStorage*`, M19 `Storage.Fake`/`PersistentFake`/`UploadedFileFake`, and cover image upload/serve in `samples/Publishing/`.
+- `Url`, `TemporaryUrl` (relative HMAC-SHA256 signed URLs on local, bound to each disk's unique prefix; SigV4 presigned GET on S3), `TemporaryUploadUrl` (presigned PUT on S3 binding length and type), and `storage:link`/`storage:unlink`.
+- `IFormFile`, `ValidationFile`, `IFormFileCollection`, and file array/list member binding in `IFormRequest` (closing M9's gap), M18 `AttachFromStorage*`/`Attachment.FromStorage*`, M19 `Storage.Fake`/`PersistentFake`/`UploadedFileFake`, and cover image upload/serve in `samples/Publishing/`.
 - Conformance recording (`conformance/m20-laravel/recorded/laravel.json`), security tests (traversal, symlinks, NUL, Windows roots, Unicode, signed URL tampering/expiry, header injection), streaming tests, and Native AOT proof (`tests/aot/LaraNet.Storage.AotProof`).
 
-**Gaps:** no FTP/SFTP adapters (register via `Extend`); no local temporary upload URLs; file arrays in form requests are LN300; benchmarks pending. The documented differences are in the [parity table](storage.md#documented-differences). See [2026-12-16-m20-storage.md](../decisions/2026-12-16-m20-storage.md).
+**Gaps:** no FTP/SFTP adapters (register via `Extend`); no local temporary upload URLs; benchmarks pending. The documented differences are in the [parity table](storage.md#documented-differences). See [2026-12-16-m20-storage.md](../decisions/2026-12-16-m20-storage.md).
 
 ### 24. Logging — Partial (S)
 **Exists:** `ILogger<T>` (Microsoft.Extensions.Logging), correlation IDs on 500s, and the broadcast log driver.

@@ -180,7 +180,7 @@ try
         }
 
         var signed = local.TemporaryUrl("hello.txt", DateTimeOffset.UtcNow.AddMinutes(5));
-        Check(signed.Contains("disk=local", StringComparison.Ordinal) && signed.Contains("signature=", StringComparison.Ordinal), "local temporary URL binds the disk");
+        Check(signed.Contains("expires=", StringComparison.Ordinal) && signed.Contains("signature=", StringComparison.Ordinal) && !signed.Contains("disk=", StringComparison.Ordinal), "local temporary URL carries expires and signature without disk=");
         using (var full = await http.GetAsync(signed))
         {
             Check(full.StatusCode == HttpStatusCode.OK && await full.Content.ReadAsStringAsync() == "Hello from Native AOT local!", "signed local URL serves");

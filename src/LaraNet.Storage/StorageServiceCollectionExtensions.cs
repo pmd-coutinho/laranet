@@ -65,9 +65,15 @@ internal static class StorageServing
                 : options.Url;
         if (string.IsNullOrEmpty(prefix))
             prefix = "/storage";
-        prefix = "/" + prefix.Trim('/');
-        if (prefix == "/")
+        var trimmed = prefix.Trim('/');
+        if (trimmed.Length == 0)
             throw new InvalidOperationException($"Storage disk [{disk}] cannot be served at the site root; set ServeRoutePrefix.");
+        foreach (var segment in trimmed.Split('/'))
+        {
+            if (segment.Length == 0 || segment is "." or "..")
+                throw new InvalidOperationException($"Storage disk [{disk}] serve prefix '{prefix}' may not contain empty, '.' or '..' segments.");
+        }
+        prefix = "/" + trimmed;
         foreach (var c in prefix)
         {
             if (!(char.IsAsciiLetterOrDigit(c) || c is '/' or '-' or '_' or '.' or '~'))
@@ -154,12 +160,13 @@ internal static class StorageServing
 }
 
 /// <summary>
-/// Laravel's <c>ServeFile</c> for every served local disk, on GET and HEAD. A request under a served prefix that
-/// carries a <c>signature</c> must name that disk (<c>disk=</c>, signed), carry exactly one future <c>expires</c>
-/// within the disk's maximum lifetime, no <c>upload</c> flag, and a valid relative signature over the URL as sent;
-/// otherwise 403. The key is decoded exactly once from the raw request target. Responses carry Laravel's sandbox CSP
-/// and no-store headers plus nosniff, and active formats (HTML, SVG, XML, script) are sent as attachments. A request
-/// without a signature is left to the next handler (static files, then 404), like Laravel in production.
+/// Laravel's <c>ServeFile</c> for every served local disk, on GET and HEAD. Each served disk owns a unique,
+/// non-overlapping URL prefix, so the signed prefix identifies the disk. A request under a served prefix that
+/// carries a <c>signature</c> must carry exactly one future <c>expires</c> within the disk's maximum lifetime,
+/// no <c>upload</c> flag, and a valid relative signature over the URL as sent; otherwise 403. The key is decoded
+/// exactly once from the raw request target. Responses carry Laravel's sandbox CSP and no-store headers plus
+/// nosniff, and active formats (HTML, SVG, XML, script) are sent as attachments. A request without a signature
+/// is left to the next handler (static files, then 404), like Laravel in production.
 /// </summary>
 internal sealed class StorageServeHandler(IReadOnlyList<(string Prefix, string Disk, LocalDiskOptions Options)> served, TimeProvider time)
     : IUnmatchedRequestHandler
@@ -191,9 +198,6 @@ internal sealed class StorageServeHandler(IReadOnlyList<(string Prefix, string D
         if (signer is null || !signer.HasCorrectSignature(request, absolute: false))
             return InvalidSignature;
 
-        var disks = request.QueryValues("disk");
-        if (disks.Count != 1 || disks[0] != servedDisk.Disk)
-            return InvalidSignature;
         if (!ExpiresIsValid(request.QueryValues("expires"), servedDisk.Options.MaxTemporaryUrlLifetime))
             return InvalidSignature;
         if (request.QueryValues("upload").Count > 0)

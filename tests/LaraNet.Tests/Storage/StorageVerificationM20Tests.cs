@@ -533,9 +533,9 @@ public sealed class StorageVerificationM20Tests : IDisposable
         var now = app.Clock.GetUtcNow();
         string At(TimeSpan ahead) => (now + ahead).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
 
-        Assert.Equal(403, (await app.GetAsync(StorageServingM20Tests.HandSign($"/storage/x?disk=local&expires={At(TimeSpan.FromDays(30))}"))).StatusCode);
-        Assert.Equal(403, (await app.GetAsync(StorageServingM20Tests.HandSign($"/storage/x?disk=local&expires={At(TimeSpan.FromDays(7) + TimeSpan.FromMinutes(5))}"))).StatusCode);
-        Assert.Equal(200, (await app.GetAsync(StorageServingM20Tests.HandSign($"/storage/x?disk=local&expires={At(TimeSpan.FromDays(7))}"))).StatusCode);
+        Assert.Equal(403, (await app.GetAsync(StorageServingM20Tests.HandSign($"/storage/x?expires={At(TimeSpan.FromDays(30))}"))).StatusCode);
+        Assert.Equal(403, (await app.GetAsync(StorageServingM20Tests.HandSign($"/storage/x?expires={At(TimeSpan.FromDays(7) + TimeSpan.FromMinutes(5))}"))).StatusCode);
+        Assert.Equal(200, (await app.GetAsync(StorageServingM20Tests.HandSign($"/storage/x?expires={At(TimeSpan.FromDays(7))}"))).StatusCode);
     }
 
     [DllImport("libc", EntryPoint = "mkfifo", SetLastError = true)]
@@ -615,7 +615,7 @@ public sealed class StorageVerificationM20Tests : IDisposable
         await using var app = TestApplication.Create(Signed(o => o.AddLocal("local", v => { v.Root = Path.Combine(_dir, "root"); v.Serve = true; })));
         var local = app.Services.GetRequiredService<IStorageManager>().Disk("local");
         var exp = app.Clock.GetUtcNow().AddMinutes(5);
-        foreach (var name in new[] { "Disk", "EXPIRES", "Upload", "Signature", "Path", "disk" })
+        foreach (var name in new[] { "EXPIRES", "Upload", "Signature", "Path", "expires" })
             Assert.Throws<ArgumentException>(() => local.TemporaryUrl("x", exp, new Dictionary<string, string> { [name] = "two" }));
         Assert.Contains("ResponseContentType=text", local.TemporaryUrl("x", exp, new Dictionary<string, string> { ["ResponseContentType"] = "text" }), StringComparison.Ordinal);
     }

@@ -71,14 +71,15 @@ public sealed class LocalDiskOptions : DiskOptions
     public string Root { get; set; } = "storage/app/private";
 
     /// <summary>
-    /// When true, signed temporary URLs for this disk are served (Laravel's <c>serve</c>). Every served disk shares
-    /// one handler; the signature covers the disk name and the exact key. A disk with <c>Serve = false</c> is never
-    /// served and cannot create temporary URLs (unless a callback is registered with BuildTemporaryUrlsUsing).
+    /// When true, signed temporary URLs for this disk are served (Laravel's <c>serve</c>). Every served disk has
+    /// a unique, non-overlapping prefix, and the signature covers that prefix and the exact key. A disk with
+    /// <c>Serve = false</c> is never served and cannot create temporary URLs (unless a callback is registered with
+    /// BuildTemporaryUrlsUsing).
     /// </summary>
     public bool Serve { get; set; }
 
     /// <summary>Kept for source compatibility; serving no longer uses named routes, so the value is ignored.</summary>
-    [Obsolete("Signed storage URLs are served by one handler keyed by disk name; the route name is not used.")]
+    [Obsolete("Signed storage URLs are served by one handler keyed by each disk's unique URL prefix; the route name is not used.")]
     public string? ServeRouteName { get; set; }
 
     /// <summary>

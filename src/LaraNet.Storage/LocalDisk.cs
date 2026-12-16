@@ -786,12 +786,13 @@ public sealed class LocalDisk : IStorageDisk, IDisposable
     }
 
     /// <summary>Query names a temporary URL reserves for itself; options may not use them.</summary>
-    internal static readonly string[] ReservedQueryNames = ["path", "disk", "expires", "signature", "upload"];
+    internal static readonly string[] ReservedQueryNames = ["path", "expires", "signature", "upload"];
 
     /// <summary>
-    /// A signed URL served by the storage handler: <c>{prefix}/{key}?disk={disk}&amp;expires={unix}[&amp;options]&amp;signature=…</c>.
-    /// The signature covers the disk name and the exact key; options cannot replace either. The expiration must be
-    /// in the future and no further away than <see cref="LocalDiskOptions.MaxTemporaryUrlLifetime"/>.
+    /// A signed URL served by the storage handler: <c>{prefix}/{key}?expires={unix}[&amp;options]&amp;signature=…</c>.
+    /// Each served disk has a unique, non-overlapping prefix, and the signature covers the prefix, the exact key,
+    /// and the expiry; options cannot replace reserved parameters. The expiration must be in the future and no
+    /// further away than <see cref="LocalDiskOptions.MaxTemporaryUrlLifetime"/>.
     /// </summary>
     public string TemporaryUrl(string path, DateTimeOffset expiration, IReadOnlyDictionary<string, string>? options = null)
     {
@@ -822,7 +823,6 @@ public sealed class LocalDisk : IStorageDisk, IDisposable
         if (expiration - now > _serve.Options.MaxTemporaryUrlLifetime)
             throw new ArgumentOutOfRangeException(nameof(expiration), expiration, $"A temporary URL may not live longer than {_serve.Options.MaxTemporaryUrlLifetime}.");
 
-        parameters.Add(("disk", _serve.Disk));
         parameters.Add(("expires", expiration.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture)));
         parameters.Sort(static (a, b) => string.CompareOrdinal(a.Name, b.Name));
 

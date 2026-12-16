@@ -68,7 +68,18 @@ public sealed partial class RouteDispatcherGenerator
     /// <summary>How a member is assigned: a constructor argument, in the object initializer, or after construction.</summary>
     private enum QueryAssign : byte { Constructor, Init, Set }
 
-    private enum QueryKind : byte { String, Boolean, Int32, Int64, Decimal, Double, Guid, DateOnly, DateTimeOffset, Enum, FormFile, ValidationFile }
+    private enum QueryKind : byte
+    {
+        String, Boolean, Int32, Int64, Decimal, Double, Guid, DateOnly, DateTimeOffset, Enum,
+        FormFile, ValidationFile,
+        FormFileArray, FormFileList, FormFileCollection,
+        ValidationFileArray, ValidationFileList
+    }
+
+    private static bool IsFileKind(QueryKind kind) => kind is
+        QueryKind.FormFile or QueryKind.ValidationFile or
+        QueryKind.FormFileArray or QueryKind.FormFileList or QueryKind.FormFileCollection or
+        QueryKind.ValidationFileArray or QueryKind.ValidationFileList;
 
     /// <summary>One bound member: a constructor parameter or a settable property.</summary>
     private readonly record struct QueryMember(
@@ -293,9 +304,9 @@ public sealed partial class RouteDispatcherGenerator
                 symbol is IParameterSymbol { HasExplicitDefaultValue: true } optional
                     ? DefaultValueExpression(optional.ExplicitDefaultValue, underlying, kind.Value)
                     : "default",
-                kind is QueryKind.String or QueryKind.FormFile or QueryKind.ValidationFile && memberType.NullableAnnotation != NullableAnnotation.Annotated,
+                (kind == QueryKind.String || IsFileKind(kind.Value)) && memberType.NullableAnnotation != NullableAnnotation.Annotated,
                 propertyToCheck is { NullableAnnotation: NullableAnnotation.NotAnnotated, GetMethod.DeclaredAccessibility: Accessibility.Public } &&
-                    kind is QueryKind.String or QueryKind.FormFile or QueryKind.ValidationFile ? propertyToCheck.Name : null,
+                    (kind == QueryKind.String || IsFileKind(kind.Value)) ? propertyToCheck.Name : null,
                 invalidMessage ?? DefaultInvalidMessage(kind.Value, key, enumNames),
                 invalidMessage ?? $"The {key} field may only be given once.",
                 enumNames));
@@ -329,7 +340,7 @@ public sealed partial class RouteDispatcherGenerator
             return null;
 
         var isForm = formRequest is not null && type.AllInterfaces.Contains(formRequest, SymbolEqualityComparer.Default);
-        var hasFile = members.Any(static m => m.Kind is QueryKind.FormFile or QueryKind.ValidationFile);
+        var hasFile = members.Any(static m => IsFileKind(m.Kind));
         return new QueryObject(typeFqn, isForm, new EquatableArray<QueryMember>(members.ToArray()), hasFile);
     }
 
@@ -391,6 +402,41 @@ public sealed partial class RouteDispatcherGenerator
                 return QueryKind.FormFile;
             if (fqn == "global::LaraNet.Core.Validation.ValidationFile")
                 return QueryKind.ValidationFile;
+            if (fqn == "global::Microsoft.AspNetCore.Http.IFormFileCollection")
+                return QueryKind.FormFileCollection;
+            if (underlying is IArrayTypeSymbol { IsSZArray: true } array &&
+                array.ElementType.NullableAnnotation != NullableAnnotation.Annotated)
+            {
+                var elemFqn = array.ElementType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+                if (elemFqn == "global::Microsoft.AspNetCore.Http.IFormFile")
+                    return QueryKind.FormFileArray;
+                if (elemFqn == "global::LaraNet.Core.Validation.ValidationFile")
+                    return QueryKind.ValidationFileArray;
+            }
+            if (underlying is INamedTypeSymbol { IsGenericType: true, TypeArguments.Length: 1 } generic &&
+                generic.TypeArguments[0].NullableAnnotation != NullableAnnotation.Annotated)
+            {
+                var defFqn = generic.OriginalDefinition.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+                var elemFqn = generic.TypeArguments[0].ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+                if (defFqn is "global::System.Collections.Generic.IReadOnlyList<T>"
+                    or "global::System.Collections.Generic.IReadOnlyCollection<T>"
+                    or "global::System.Collections.Generic.IEnumerable<T>")
+                {
+                    if (elemFqn == "global::Microsoft.AspNetCore.Http.IFormFile")
+                        return QueryKind.FormFileArray;
+                    if (elemFqn == "global::LaraNet.Core.Validation.ValidationFile")
+                        return QueryKind.ValidationFileArray;
+                }
+                else if (defFqn is "global::System.Collections.Generic.List<T>"
+                    or "global::System.Collections.Generic.IList<T>"
+                    or "global::System.Collections.Generic.ICollection<T>")
+                {
+                    if (elemFqn == "global::Microsoft.AspNetCore.Http.IFormFile")
+                        return QueryKind.FormFileList;
+                    if (elemFqn == "global::LaraNet.Core.Validation.ValidationFile")
+                        return QueryKind.ValidationFileList;
+                }
+            }
         }
 
         return fqn switch
@@ -492,6 +538,11 @@ public sealed partial class RouteDispatcherGenerator
                 QueryKind.String => "string?",
                 QueryKind.FormFile => "global::Microsoft.AspNetCore.Http.IFormFile?",
                 QueryKind.ValidationFile => "global::LaraNet.Core.Validation.ValidationFile?",
+                QueryKind.FormFileArray => "global::Microsoft.AspNetCore.Http.IFormFile[]?",
+                QueryKind.FormFileList => "global::System.Collections.Generic.List<global::Microsoft.AspNetCore.Http.IFormFile>?",
+                QueryKind.FormFileCollection => "global::Microsoft.AspNetCore.Http.IFormFileCollection?",
+                QueryKind.ValidationFileArray => "global::LaraNet.Core.Validation.ValidationFile[]?",
+                QueryKind.ValidationFileList => "global::System.Collections.Generic.List<global::LaraNet.Core.Validation.ValidationFile>?",
                 _ => m.IsNullableValue ? m.TypeFqn + "?" : m.TypeFqn
             };
             sb.AppendLine($"        {localType} {localVar}m{j} = {m.DefaultValue};");
@@ -571,6 +622,21 @@ public sealed partial class RouteDispatcherGenerator
         {
             var fileMethod = m.Kind == QueryKind.FormFile ? "TryGetFile" : "TryGetValidationFile";
             sb.AppendLine($"        if (global::LaraNet.Core.Web.FormBinding.{fileMethod}({form}, {key}, {SymbolDisplay.FormatLiteral(m.RepeatedMessage, true)}, ref {errors}, out var {raw}))");
+            sb.AppendLine($"            {target} = {raw};");
+            return;
+        }
+        if (IsFileKind(m.Kind))
+        {
+            var filesMethod = m.Kind switch
+            {
+                QueryKind.FormFileArray => "TryGetFiles",
+                QueryKind.FormFileList => "TryGetFileList",
+                QueryKind.FormFileCollection => "TryGetFileCollection",
+                QueryKind.ValidationFileArray => "TryGetValidationFiles",
+                QueryKind.ValidationFileList => "TryGetValidationFileList",
+                _ => throw new InvalidOperationException()
+            };
+            sb.AppendLine($"        if (global::LaraNet.Core.Web.FormBinding.{filesMethod}({form}, {key}, out var {raw}))");
             sb.AppendLine($"            {target} = {raw};");
             return;
         }

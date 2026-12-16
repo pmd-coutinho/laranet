@@ -62,6 +62,12 @@ public sealed class StorageManager : IStorageManager, IDisposable
     public IStorageDisk Build(DiskOptions config)
     {
         ArgumentNullException.ThrowIfNull(config);
+        if (config is LocalDiskOptions { Serve: true })
+        {
+            throw new InvalidOperationException(
+                "On-demand disks created with Build() cannot be served by the built-in storage handler (Serve = true). " +
+                "Register the disk in AddStorage(...) or use BuildTemporaryUrlsUsing(...).");
+        }
         return CreateDisk("ondemand", config);
     }
 

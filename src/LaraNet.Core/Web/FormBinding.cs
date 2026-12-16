@@ -201,6 +201,123 @@ public static class FormBinding
         return true;
     }
 
+    /// <summary>
+    /// Reads zero or more uploaded files for a generated form-request binder, matching <paramref name="key"/> and
+    /// <c>{key}[]</c> (HTML / Laravel array syntax) in upload order. Missing returns false (leaving the member null).
+    /// </summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static bool TryGetFiles(
+        IFormCollection form,
+        string key,
+        [NotNullWhen(true)] out IFormFile[]? files)
+    {
+        var list = CollectFiles(form, key);
+        if (list is null)
+        {
+            files = null;
+            return false;
+        }
+        files = list.ToArray();
+        return true;
+    }
+
+    /// <summary>Reads uploaded files as a <see cref="List{T}"/> for a generated form-request binder.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static bool TryGetFileList(
+        IFormCollection form,
+        string key,
+        [NotNullWhen(true)] out List<IFormFile>? files)
+    {
+        files = CollectFiles(form, key);
+        return files is not null;
+    }
+
+    /// <summary>Reads uploaded files as an <see cref="IFormFileCollection"/> for a generated form-request binder.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static bool TryGetFileCollection(
+        IFormCollection form,
+        string key,
+        [NotNullWhen(true)] out IFormFileCollection? files)
+    {
+        var list = CollectFiles(form, key);
+        if (list is null)
+        {
+            files = null;
+            return false;
+        }
+        var collection = new FormFileCollection();
+        collection.AddRange(list);
+        files = collection;
+        return true;
+    }
+
+    /// <summary>Reads uploaded files as a <see cref="Validation.ValidationFile"/> array for a generated form-request binder.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static bool TryGetValidationFiles(
+        IFormCollection form,
+        string key,
+        [NotNullWhen(true)] out Validation.ValidationFile[]? files)
+    {
+        var list = CollectFiles(form, key);
+        if (list is null)
+        {
+            files = null;
+            return false;
+        }
+        var result = new Validation.ValidationFile[list.Count];
+        for (var i = 0; i < list.Count; i++)
+            result[i] = Validation.ValidationFile.FromFormFile(list[i]);
+        files = result;
+        return true;
+    }
+
+    /// <summary>Reads uploaded files as a <see cref="List{T}"/> of <see cref="Validation.ValidationFile"/> for a generated form-request binder.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static bool TryGetValidationFileList(
+        IFormCollection form,
+        string key,
+        [NotNullWhen(true)] out List<Validation.ValidationFile>? files)
+    {
+        var list = CollectFiles(form, key);
+        if (list is null)
+        {
+            files = null;
+            return false;
+        }
+        var result = new List<Validation.ValidationFile>(list.Count);
+        for (var i = 0; i < list.Count; i++)
+            result.Add(Validation.ValidationFile.FromFormFile(list[i]));
+        files = result;
+        return true;
+    }
+
+    private static List<IFormFile>? CollectFiles(IFormCollection form, string key)
+    {
+        List<IFormFile>? matched = null;
+        var allowBrackets = !key.EndsWith("[]", StringComparison.Ordinal);
+        foreach (var file in form.Files)
+        {
+            if (MatchesFileArrayKey(file.Name, key, allowBrackets))
+            {
+                matched ??= new List<IFormFile>();
+                matched.Add(file);
+            }
+        }
+        return matched;
+    }
+
+    private static bool MatchesFileArrayKey(string? name, string key, bool allowBrackets)
+    {
+        if (name is null)
+            return false;
+        if (string.Equals(name, key, StringComparison.OrdinalIgnoreCase))
+            return true;
+        return allowBrackets &&
+               name.Length == key.Length + 2 &&
+               name.EndsWith("[]", StringComparison.Ordinal) &&
+               name.AsSpan(0, key.Length).Equals(key.AsSpan(), StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>The fields to flash as old input: single values, without the token, the method or any password.</summary>
     internal static Dictionary<string, string> OldInput(IFormCollection form, WebOptions options)
     {
