@@ -202,3 +202,32 @@ Sample code: `samples/IssueTracker.LaraNet/Requests.cs`, `SearchQuery.cs`, the p
 - Run the benchmarks in the roadmap (validation cost per request against the hand-written checks, FluentValidation
   and DataAnnotations) on a quiet machine.
 - `Rule.Can` after M17. Named error bags if a redirect needs more than one.
+
+## 2026-12-16 · Benchmarks (macOS)
+
+Evidence: [`docs/evidence/m15-bench/macos/`](../evidence/m15-bench/macos/README.md). Run on an Apple M1 Pro (8P+2E cores,
+16 GB, macOS 27.2.1, .NET SDK 10.0.405, runtime 10.0.16, Release; workstation GC for BenchmarkDotNet, Server GC for
+the hosts), with native Homebrew PostgreSQL 17.12 ([setup](../evidence/backlog-macos/environment.md)). Not comparable
+in absolute terms with the Linux results for M9–M11; only the ratios are. macOS cannot pin threads; the runs were
+unpinned, as the only busy processes.
+
+**Setup.** `CreateIssueRequest` validated by LaraNet's rules, the hand-written check, FluentValidation and
+DataAnnotations (BenchmarkDotNet). The publishing API's policy routes, which `PUT` an `UpdateDraftRequest`, for
+`bd4aee7` (M15) against `6babbfb` (before M15), 3 interleaved runs.
+
+| Check | Result |
+|---|---|
+| Passing request | LaraNet 2,555 ns / 7,568 B; hand-written 2.2 ns / 0 B; FluentValidation 139 ns / 600 B; DataAnnotations 818 ns / 1,840 B |
+| Failing request | LaraNet 11,659 ns / 21,408 B; hand-written 43 ns / 280 B; FluentValidation 596 ns / 2,384 B; DataAnnotations 908 ns / 2,544 B |
+| HTTP throughput, M15/before | 96.6–99.3% |
+| HTTP P99 | 1.137× (owner edit), 1.103× (404), 1.091× (403), 1.054× (401) |
+| HTTP allocation | **+6.25 KB per validated request** (200, 403 and 404; the 401 stops before the form) |
+
+**Misses and likely cause.** Allocation is 12× the 512 B threshold, and two P99 medians exceed 1.10×. Each validation
+run rebuilds its structures, as review finding n1 described: the rule table snapshot, a clone of the input, the parsed
+rules and a `MessageBag` even when nothing fails. A failing request also formats every message through the
+translator. The rules are known at build time, so a generated validator per request type with the parsed rules cached
+is the likely fix.
+
+**Verdict: revise.** Validation does not stay within the comparison rules against the hand-written checks: +6.25 KB
+and up to 1.14× P99 per request, and 18× FluentValidation's time on the same rules.
