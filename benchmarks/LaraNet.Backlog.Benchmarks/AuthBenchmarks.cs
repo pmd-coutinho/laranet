@@ -61,13 +61,14 @@ public sealed partial class BenchUser
 public class GuardBenchmarks
 {
     private Application _app = null!;
-    private Request _none = null!, _hand = null!, _token = null!, _sanctum = null!;
     private Dictionary<string, string> _handHeaders = null!, _tokenHeaders = null!, _sanctumHeaders = null!;
     private const string ApiToken = "ada-api-token-0123456789";
 
     [GlobalSetup]
     public void Setup()
     {
+        // Outside a local environment Application.Build requires APP_KEY (M17); a fixed benchmark key.
+        Environment.SetEnvironmentVariable("APP_KEY", "base64:" + Convert.ToBase64String(Enumerable.Repeat((byte)7, 32).ToArray()));
         var hasher = new HashManager(new HashingOptions { BcryptRounds = 4 });
         var users = new InMemoryUserProvider<BenchUser>(hasher,
         [
@@ -83,7 +84,14 @@ public class GuardBenchmarks
             .WithServices(s =>
             {
                 s.AddSingleton(authenticator);
-                s.AddAuth(o => o.Provider("users", _ => users).TokenGuard("api", hash: true).SanctumGuard());
+                s.AddAuth(o =>
+                {
+                    // No session guard here (the guards under test read a bearer token), so the default guard is the
+                    // token guard and Sanctum checks no stateful guard first.
+                    o.Provider("users", _ => users).TokenGuard("api", hash: true).SanctumGuard();
+                    o.DefaultGuard = "api";
+                    o.Sanctum.Guards.Clear();
+                });
                 s.AddSanctum();
             })
             .WithRoutes(r => r.Map(router =>

@@ -1,0 +1,546 @@
+// Validating benchmarks:
+// ***** BenchmarkRunner: Start   *****
+// ***** Found 8 benchmark(s) in total *****
+// ***** Building 1 exe(s) in Parallel: Start   *****
+// start dotnet  restore /p:UseSharedCompilation=false /p:BuildInParallel=false /m:1 /p:Deterministic=true /p:Optimize=true /p:IntermediateOutputPath="/Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Backlog.Benchmarks/bin/Release/net10.0/e891104a-7d21-4022-a128-850e3c79fcfe/obj/Release/net10.0/" /p:OutDir="/Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Backlog.Benchmarks/bin/Release/net10.0/e891104a-7d21-4022-a128-850e3c79fcfe/bin/Release/net10.0/" /p:OutputPath="/Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Backlog.Benchmarks/bin/Release/net10.0/e891104a-7d21-4022-a128-850e3c79fcfe/bin/Release/net10.0/" in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Backlog.Benchmarks/bin/Release/net10.0/e891104a-7d21-4022-a128-850e3c79fcfe
+// command took 0.99 sec and exited with 0
+// start dotnet  build -c Release --no-restore /p:UseSharedCompilation=false /p:BuildInParallel=false /m:1 /p:Deterministic=true /p:Optimize=true /p:IntermediateOutputPath="/Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Backlog.Benchmarks/bin/Release/net10.0/e891104a-7d21-4022-a128-850e3c79fcfe/obj/Release/net10.0/" /p:OutDir="/Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Backlog.Benchmarks/bin/Release/net10.0/e891104a-7d21-4022-a128-850e3c79fcfe/bin/Release/net10.0/" /p:OutputPath="/Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Backlog.Benchmarks/bin/Release/net10.0/e891104a-7d21-4022-a128-850e3c79fcfe/bin/Release/net10.0/" --output "/Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Backlog.Benchmarks/bin/Release/net10.0/e891104a-7d21-4022-a128-850e3c79fcfe/bin/Release/net10.0/" in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Backlog.Benchmarks/bin/Release/net10.0/e891104a-7d21-4022-a128-850e3c79fcfe
+// command took 13.73 sec and exited with 0
+// ***** Done, took 00:00:14 (14.86 sec)   *****
+// Found 4 benchmarks:
+//   GuardBenchmarks.NoAuth: Job-XMMIOX(IterationCount=10, LaunchCount=1, WarmupCount=3)
+//   GuardBenchmarks.HandWrittenBearer: Job-XMMIOX(IterationCount=10, LaunchCount=1, WarmupCount=3)
+//   GuardBenchmarks.TokenGuard: Job-XMMIOX(IterationCount=10, LaunchCount=1, WarmupCount=3)
+//   GuardBenchmarks.SanctumGuard: Job-XMMIOX(IterationCount=10, LaunchCount=1, WarmupCount=3)
+
+// **************************
+// Benchmark: GuardBenchmarks.NoAuth: Job-XMMIOX(IterationCount=10, LaunchCount=1, WarmupCount=3)
+// *** Execute ***
+// Launch: 1 / 1
+// Execute: dotnet e891104a-7d21-4022-a128-850e3c79fcfe.dll --anonymousPipes 175 176 --benchmarkName Backlog.M17.GuardBenchmarks.NoAuth --job "IterationCount=10, LaunchCount=1, WarmupCount=3" --benchmarkId 0 in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Backlog.Benchmarks/bin/Release/net10.0/e891104a-7d21-4022-a128-850e3c79fcfe/bin/Release/net10.0
+// Failed to set up high priority (Permission denied). In order to run benchmarks with high priority, make sure you have the right permissions.
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.14.0
+// Runtime=.NET 10.0.16 (10.0.1626.57010), Arm64 RyuJIT AdvSIMD
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AdvSIMD,AES,CRC32,DP,RDM,SHA1,SHA256 VectorSize=128
+// Job: Job-PHHLGI(IterationCount=10, LaunchCount=1, WarmupCount=3)
+
+
+System.Reflection.TargetInvocationException: Exception has been thrown by the target of an invocation.
+ ---> System.InvalidOperationException: The authentication configuration is invalid:
+  - Auth guard [web] is not defined. Set AuthOptions.DefaultGuard to one of: api, sanctum.
+  - Sanctum guard [web] (AuthOptions.Sanctum.Guards) is not defined.
+   at LaraNet.Core.Auth.AuthenticationServiceCollectionExtensions.AddAuth(IServiceCollection services, Action`1 configure) in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/src/LaraNet.Core/Auth/AuthServiceCollectionExtensions.cs:line 32
+   at Backlog.M17.GuardBenchmarks.<>c__DisplayClass9_0.<Setup>b__2(IServiceCollection s) in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Backlog.Benchmarks/AuthBenchmarks.cs:line 86
+   at LaraNet.Core.Hosting.ApplicationBuilder.Build(Boolean deferValidation, Boolean listing) in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/src/LaraNet.Core/Hosting/Application.cs:line 298
+   at LaraNet.Core.Hosting.ApplicationBuilder.Build() in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/src/LaraNet.Core/Hosting/Application.cs:line 261
+   at Backlog.M17.GuardBenchmarks.Setup() in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Backlog.Benchmarks/AuthBenchmarks.cs:line 82
+   at BenchmarkDotNet.Engines.EngineFactory.CreateReadyToRun(EngineParameters engineParameters)
+   at BenchmarkDotNet.Autogenerated.Runnable_0.Run(IHost host, String benchmarkName) in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Backlog.Benchmarks/bin/Release/net10.0/e891104a-7d21-4022-a128-850e3c79fcfe/e891104a-7d21-4022-a128-850e3c79fcfe.notcs:line 178
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+   --- End of inner exception stack trace ---
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+   at BenchmarkDotNet.Autogenerated.UniqueProgramName.AfterAssemblyLoadingAttached(String[] args) in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Backlog.Benchmarks/bin/Release/net10.0/e891104a-7d21-4022-a128-850e3c79fcfe/e891104a-7d21-4022-a128-850e3c79fcfe.notcs:line 57
+// AfterAll
+No Workload Results were obtained from the run.
+// Benchmark Process 99709 has exited with code 255.
+
+// ** Remained 7 (87.5%) benchmark(s) to run. Estimated finish 2026-12-16 15:55 (0h 0m from now) **
+// **************************
+// Benchmark: GuardBenchmarks.HandWrittenBearer: Job-XMMIOX(IterationCount=10, LaunchCount=1, WarmupCount=3)
+// *** Execute ***
+// Launch: 1 / 1
+// Execute: dotnet e891104a-7d21-4022-a128-850e3c79fcfe.dll --anonymousPipes 175 176 --benchmarkName Backlog.M17.GuardBenchmarks.HandWrittenBearer --job "IterationCount=10, LaunchCount=1, WarmupCount=3" --benchmarkId 1 in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Backlog.Benchmarks/bin/Release/net10.0/e891104a-7d21-4022-a128-850e3c79fcfe/bin/Release/net10.0
+// Failed to set up high priority (Permission denied). In order to run benchmarks with high priority, make sure you have the right permissions.
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.14.0
+// Runtime=.NET 10.0.16 (10.0.1626.57010), Arm64 RyuJIT AdvSIMD
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AdvSIMD,AES,CRC32,DP,RDM,SHA1,SHA256 VectorSize=128
+// Job: Job-EBZOOE(IterationCount=10, LaunchCount=1, WarmupCount=3)
+
+
+System.Reflection.TargetInvocationException: Exception has been thrown by the target of an invocation.
+ ---> System.InvalidOperationException: The authentication configuration is invalid:
+  - Auth guard [web] is not defined. Set AuthOptions.DefaultGuard to one of: api, sanctum.
+  - Sanctum guard [web] (AuthOptions.Sanctum.Guards) is not defined.
+   at LaraNet.Core.Auth.AuthenticationServiceCollectionExtensions.AddAuth(IServiceCollection services, Action`1 configure) in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/src/LaraNet.Core/Auth/AuthServiceCollectionExtensions.cs:line 32
+   at Backlog.M17.GuardBenchmarks.<>c__DisplayClass9_0.<Setup>b__2(IServiceCollection s) in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Backlog.Benchmarks/AuthBenchmarks.cs:line 86
+   at LaraNet.Core.Hosting.ApplicationBuilder.Build(Boolean deferValidation, Boolean listing) in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/src/LaraNet.Core/Hosting/Application.cs:line 298
+   at LaraNet.Core.Hosting.ApplicationBuilder.Build() in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/src/LaraNet.Core/Hosting/Application.cs:line 261
+   at Backlog.M17.GuardBenchmarks.Setup() in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Backlog.Benchmarks/AuthBenchmarks.cs:line 82
+   at BenchmarkDotNet.Engines.EngineFactory.CreateReadyToRun(EngineParameters engineParameters)
+   at BenchmarkDotNet.Autogenerated.Runnable_1.Run(IHost host, String benchmarkName) in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Backlog.Benchmarks/bin/Release/net10.0/e891104a-7d21-4022-a128-850e3c79fcfe/e891104a-7d21-4022-a128-850e3c79fcfe.notcs:line 377
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+   --- End of inner exception stack trace ---
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+   at BenchmarkDotNet.Autogenerated.UniqueProgramName.AfterAssemblyLoadingAttached(String[] args) in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Backlog.Benchmarks/bin/Release/net10.0/e891104a-7d21-4022-a128-850e3c79fcfe/e891104a-7d21-4022-a128-850e3c79fcfe.notcs:line 57
+// AfterAll
+No Workload Results were obtained from the run.
+// Benchmark Process 99710 has exited with code 255.
+
+// ** Remained 6 (75.0%) benchmark(s) to run. Estimated finish 2026-12-16 15:55 (0h 0m from now) **
+// **************************
+// Benchmark: GuardBenchmarks.TokenGuard: Job-XMMIOX(IterationCount=10, LaunchCount=1, WarmupCount=3)
+// *** Execute ***
+// Launch: 1 / 1
+// Execute: dotnet e891104a-7d21-4022-a128-850e3c79fcfe.dll --anonymousPipes 175 176 --benchmarkName Backlog.M17.GuardBenchmarks.TokenGuard --job "IterationCount=10, LaunchCount=1, WarmupCount=3" --benchmarkId 2 in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Backlog.Benchmarks/bin/Release/net10.0/e891104a-7d21-4022-a128-850e3c79fcfe/bin/Release/net10.0
+// Failed to set up high priority (Permission denied). In order to run benchmarks with high priority, make sure you have the right permissions.
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.14.0
+// Runtime=.NET 10.0.16 (10.0.1626.57010), Arm64 RyuJIT AdvSIMD
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AdvSIMD,AES,CRC32,DP,RDM,SHA1,SHA256 VectorSize=128
+// Job: Job-ZBDCWF(IterationCount=10, LaunchCount=1, WarmupCount=3)
+
+
+System.Reflection.TargetInvocationException: Exception has been thrown by the target of an invocation.
+ ---> System.InvalidOperationException: The authentication configuration is invalid:
+  - Auth guard [web] is not defined. Set AuthOptions.DefaultGuard to one of: api, sanctum.
+  - Sanctum guard [web] (AuthOptions.Sanctum.Guards) is not defined.
+   at LaraNet.Core.Auth.AuthenticationServiceCollectionExtensions.AddAuth(IServiceCollection services, Action`1 configure) in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/src/LaraNet.Core/Auth/AuthServiceCollectionExtensions.cs:line 32
+   at Backlog.M17.GuardBenchmarks.<>c__DisplayClass9_0.<Setup>b__2(IServiceCollection s) in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Backlog.Benchmarks/AuthBenchmarks.cs:line 86
+   at LaraNet.Core.Hosting.ApplicationBuilder.Build(Boolean deferValidation, Boolean listing) in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/src/LaraNet.Core/Hosting/Application.cs:line 298
+   at LaraNet.Core.Hosting.ApplicationBuilder.Build() in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/src/LaraNet.Core/Hosting/Application.cs:line 261
+   at Backlog.M17.GuardBenchmarks.Setup() in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Backlog.Benchmarks/AuthBenchmarks.cs:line 82
+   at BenchmarkDotNet.Engines.EngineFactory.CreateReadyToRun(EngineParameters engineParameters)
+   at BenchmarkDotNet.Autogenerated.Runnable_2.Run(IHost host, String benchmarkName) in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Backlog.Benchmarks/bin/Release/net10.0/e891104a-7d21-4022-a128-850e3c79fcfe/e891104a-7d21-4022-a128-850e3c79fcfe.notcs:line 576
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+   --- End of inner exception stack trace ---
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+   at BenchmarkDotNet.Autogenerated.UniqueProgramName.AfterAssemblyLoadingAttached(String[] args) in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Backlog.Benchmarks/bin/Release/net10.0/e891104a-7d21-4022-a128-850e3c79fcfe/e891104a-7d21-4022-a128-850e3c79fcfe.notcs:line 57
+// AfterAll
+No Workload Results were obtained from the run.
+// Benchmark Process 99711 has exited with code 255.
+
+// ** Remained 5 (62.5%) benchmark(s) to run. Estimated finish 2026-12-16 15:55 (0h 0m from now) **
+// **************************
+// Benchmark: GuardBenchmarks.SanctumGuard: Job-XMMIOX(IterationCount=10, LaunchCount=1, WarmupCount=3)
+// *** Execute ***
+// Launch: 1 / 1
+// Execute: dotnet e891104a-7d21-4022-a128-850e3c79fcfe.dll --anonymousPipes 175 176 --benchmarkName Backlog.M17.GuardBenchmarks.SanctumGuard --job "IterationCount=10, LaunchCount=1, WarmupCount=3" --benchmarkId 3 in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Backlog.Benchmarks/bin/Release/net10.0/e891104a-7d21-4022-a128-850e3c79fcfe/bin/Release/net10.0
+// Failed to set up high priority (Permission denied). In order to run benchmarks with high priority, make sure you have the right permissions.
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.14.0
+// Runtime=.NET 10.0.16 (10.0.1626.57010), Arm64 RyuJIT AdvSIMD
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AdvSIMD,AES,CRC32,DP,RDM,SHA1,SHA256 VectorSize=128
+// Job: Job-FZJFDB(IterationCount=10, LaunchCount=1, WarmupCount=3)
+
+
+System.Reflection.TargetInvocationException: Exception has been thrown by the target of an invocation.
+ ---> System.InvalidOperationException: The authentication configuration is invalid:
+  - Auth guard [web] is not defined. Set AuthOptions.DefaultGuard to one of: api, sanctum.
+  - Sanctum guard [web] (AuthOptions.Sanctum.Guards) is not defined.
+   at LaraNet.Core.Auth.AuthenticationServiceCollectionExtensions.AddAuth(IServiceCollection services, Action`1 configure) in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/src/LaraNet.Core/Auth/AuthServiceCollectionExtensions.cs:line 32
+   at Backlog.M17.GuardBenchmarks.<>c__DisplayClass9_0.<Setup>b__2(IServiceCollection s) in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Backlog.Benchmarks/AuthBenchmarks.cs:line 86
+   at LaraNet.Core.Hosting.ApplicationBuilder.Build(Boolean deferValidation, Boolean listing) in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/src/LaraNet.Core/Hosting/Application.cs:line 298
+   at LaraNet.Core.Hosting.ApplicationBuilder.Build() in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/src/LaraNet.Core/Hosting/Application.cs:line 261
+   at Backlog.M17.GuardBenchmarks.Setup() in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Backlog.Benchmarks/AuthBenchmarks.cs:line 82
+   at BenchmarkDotNet.Engines.EngineFactory.CreateReadyToRun(EngineParameters engineParameters)
+   at BenchmarkDotNet.Autogenerated.Runnable_3.Run(IHost host, String benchmarkName) in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Backlog.Benchmarks/bin/Release/net10.0/e891104a-7d21-4022-a128-850e3c79fcfe/e891104a-7d21-4022-a128-850e3c79fcfe.notcs:line 775
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+   --- End of inner exception stack trace ---
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+   at BenchmarkDotNet.Autogenerated.UniqueProgramName.AfterAssemblyLoadingAttached(String[] args) in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Backlog.Benchmarks/bin/Release/net10.0/e891104a-7d21-4022-a128-850e3c79fcfe/e891104a-7d21-4022-a128-850e3c79fcfe.notcs:line 57
+// AfterAll
+No Workload Results were obtained from the run.
+// Benchmark Process 99712 has exited with code 255.
+
+// ** Remained 4 (50.0%) benchmark(s) to run. Estimated finish 2026-12-16 15:55 (0h 0m from now) **
+Run time: 00:00:00 (0.44 sec), executed benchmarks: 4
+
+// Found 4 benchmarks:
+//   HashingBenchmarks.BcryptMake: Job-XMMIOX(IterationCount=10, LaunchCount=1, WarmupCount=3)
+//   HashingBenchmarks.BcryptCheck: Job-XMMIOX(IterationCount=10, LaunchCount=1, WarmupCount=3)
+//   HashingBenchmarks.Argon2idMake: Job-XMMIOX(IterationCount=10, LaunchCount=1, WarmupCount=3)
+//   HashingBenchmarks.Argon2idCheck: Job-XMMIOX(IterationCount=10, LaunchCount=1, WarmupCount=3)
+
+// **************************
+// Benchmark: HashingBenchmarks.BcryptMake: Job-XMMIOX(IterationCount=10, LaunchCount=1, WarmupCount=3)
+// *** Execute ***
+// Launch: 1 / 1
+// Execute: dotnet e891104a-7d21-4022-a128-850e3c79fcfe.dll --anonymousPipes 168 175 --benchmarkName Backlog.M17.HashingBenchmarks.BcryptMake --job "IterationCount=10, LaunchCount=1, WarmupCount=3" --benchmarkId 4 in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Backlog.Benchmarks/bin/Release/net10.0/e891104a-7d21-4022-a128-850e3c79fcfe/bin/Release/net10.0
+// Failed to set up high priority (Permission denied). In order to run benchmarks with high priority, make sure you have the right permissions.
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.14.0
+// Runtime=.NET 10.0.16 (10.0.1626.57010), Arm64 RyuJIT AdvSIMD
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AdvSIMD,AES,CRC32,DP,RDM,SHA1,SHA256 VectorSize=128
+// Job: Job-DEIYHC(IterationCount=10, LaunchCount=1, WarmupCount=3)
+
+OverheadJitting  1: 1 op, 162250.00 ns, 162.2500 us/op
+WorkloadJitting  1: 1 op, 259490291.00 ns, 259.4903 ms/op
+
+WorkloadPilot    1: 2 op, 517958667.00 ns, 258.9793 ms/op
+
+WorkloadWarmup   1: 2 op, 518632583.00 ns, 259.3163 ms/op
+WorkloadWarmup   2: 2 op, 522164541.00 ns, 261.0823 ms/op
+WorkloadWarmup   3: 2 op, 522474833.00 ns, 261.2374 ms/op
+
+// BeforeActualRun
+WorkloadActual   1: 2 op, 523149875.00 ns, 261.5749 ms/op
+WorkloadActual   2: 2 op, 522592250.00 ns, 261.2961 ms/op
+WorkloadActual   3: 2 op, 523083291.00 ns, 261.5416 ms/op
+WorkloadActual   4: 2 op, 522043083.00 ns, 261.0215 ms/op
+WorkloadActual   5: 2 op, 522864125.00 ns, 261.4321 ms/op
+WorkloadActual   6: 2 op, 522414833.00 ns, 261.2074 ms/op
+WorkloadActual   7: 2 op, 523870625.00 ns, 261.9353 ms/op
+WorkloadActual   8: 2 op, 522806000.00 ns, 261.4030 ms/op
+WorkloadActual   9: 2 op, 520720708.00 ns, 260.3604 ms/op
+WorkloadActual  10: 2 op, 522038167.00 ns, 261.0191 ms/op
+
+// AfterActualRun
+WorkloadResult   1: 2 op, 523149875.00 ns, 261.5749 ms/op
+WorkloadResult   2: 2 op, 522592250.00 ns, 261.2961 ms/op
+WorkloadResult   3: 2 op, 523083291.00 ns, 261.5416 ms/op
+WorkloadResult   4: 2 op, 522043083.00 ns, 261.0215 ms/op
+WorkloadResult   5: 2 op, 522864125.00 ns, 261.4321 ms/op
+WorkloadResult   6: 2 op, 522414833.00 ns, 261.2074 ms/op
+WorkloadResult   7: 2 op, 523870625.00 ns, 261.9353 ms/op
+WorkloadResult   8: 2 op, 522806000.00 ns, 261.4030 ms/op
+WorkloadResult   9: 2 op, 520720708.00 ns, 260.3604 ms/op
+WorkloadResult  10: 2 op, 522038167.00 ns, 261.0191 ms/op
+// GC:  0 0 0 11280 2
+// Threading:  0 0 2
+
+// AfterAll
+// Benchmark Process 99713 has exited with code 0.
+
+Mean = 261.279 ms, StdErr = 0.134 ms (0.05%), N = 10, StdDev = 0.423 ms
+Min = 260.360 ms, Q1 = 261.068 ms, Median = 261.350 ms, Q3 = 261.514 ms, Max = 261.935 ms
+IQR = 0.446 ms, LowerFence = 260.399 ms, UpperFence = 262.184 ms
+ConfidenceInterval = [260.640 ms; 261.918 ms] (CI 99.9%), Margin = 0.639 ms (0.24% of Mean)
+Skewness = -0.63, Kurtosis = 2.88, MValue = 2
+
+// ** Remained 3 (37.5%) benchmark(s) to run. Estimated finish 2026-12-16 15:55 (0h 0m from now) **
+// **************************
+// Benchmark: HashingBenchmarks.BcryptCheck: Job-XMMIOX(IterationCount=10, LaunchCount=1, WarmupCount=3)
+// *** Execute ***
+// Launch: 1 / 1
+// Execute: dotnet e891104a-7d21-4022-a128-850e3c79fcfe.dll --anonymousPipes 168 175 --benchmarkName Backlog.M17.HashingBenchmarks.BcryptCheck --job "IterationCount=10, LaunchCount=1, WarmupCount=3" --benchmarkId 5 in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Backlog.Benchmarks/bin/Release/net10.0/e891104a-7d21-4022-a128-850e3c79fcfe/bin/Release/net10.0
+// Failed to set up high priority (Permission denied). In order to run benchmarks with high priority, make sure you have the right permissions.
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.14.0
+// Runtime=.NET 10.0.16 (10.0.1626.57010), Arm64 RyuJIT AdvSIMD
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AdvSIMD,AES,CRC32,DP,RDM,SHA1,SHA256 VectorSize=128
+// Job: Job-AQHKGQ(IterationCount=10, LaunchCount=1, WarmupCount=3)
+
+OverheadJitting  1: 1 op, 152166.00 ns, 152.1660 us/op
+WorkloadJitting  1: 1 op, 262791959.00 ns, 262.7920 ms/op
+
+WorkloadPilot    1: 2 op, 527067666.00 ns, 263.5338 ms/op
+
+WorkloadWarmup   1: 2 op, 523968417.00 ns, 261.9842 ms/op
+WorkloadWarmup   2: 2 op, 522585250.00 ns, 261.2926 ms/op
+WorkloadWarmup   3: 2 op, 522987750.00 ns, 261.4939 ms/op
+
+// BeforeActualRun
+WorkloadActual   1: 2 op, 521760042.00 ns, 260.8800 ms/op
+WorkloadActual   2: 2 op, 523944042.00 ns, 261.9720 ms/op
+WorkloadActual   3: 2 op, 522842083.00 ns, 261.4210 ms/op
+WorkloadActual   4: 2 op, 522483625.00 ns, 261.2418 ms/op
+WorkloadActual   5: 2 op, 524022042.00 ns, 262.0110 ms/op
+WorkloadActual   6: 2 op, 522234459.00 ns, 261.1172 ms/op
+WorkloadActual   7: 2 op, 523142500.00 ns, 261.5713 ms/op
+WorkloadActual   8: 2 op, 521231292.00 ns, 260.6156 ms/op
+WorkloadActual   9: 2 op, 522524000.00 ns, 261.2620 ms/op
+WorkloadActual  10: 2 op, 522741666.00 ns, 261.3708 ms/op
+
+// AfterActualRun
+WorkloadResult   1: 2 op, 521760042.00 ns, 260.8800 ms/op
+WorkloadResult   2: 2 op, 523944042.00 ns, 261.9720 ms/op
+WorkloadResult   3: 2 op, 522842083.00 ns, 261.4210 ms/op
+WorkloadResult   4: 2 op, 522483625.00 ns, 261.2418 ms/op
+WorkloadResult   5: 2 op, 524022042.00 ns, 262.0110 ms/op
+WorkloadResult   6: 2 op, 522234459.00 ns, 261.1172 ms/op
+WorkloadResult   7: 2 op, 523142500.00 ns, 261.5713 ms/op
+WorkloadResult   8: 2 op, 521231292.00 ns, 260.6156 ms/op
+WorkloadResult   9: 2 op, 522524000.00 ns, 261.2620 ms/op
+WorkloadResult  10: 2 op, 522741666.00 ns, 261.3708 ms/op
+// GC:  0 0 0 11264 2
+// Threading:  0 0 2
+
+// AfterAll
+// Benchmark Process 99715 has exited with code 0.
+
+Mean = 261.346 ms, StdErr = 0.138 ms (0.05%), N = 10, StdDev = 0.436 ms
+Min = 260.616 ms, Q1 = 261.148 ms, Median = 261.316 ms, Q3 = 261.534 ms, Max = 262.011 ms
+IQR = 0.385 ms, LowerFence = 260.570 ms, UpperFence = 262.112 ms
+ConfidenceInterval = [260.687 ms; 262.006 ms] (CI 99.9%), Margin = 0.659 ms (0.25% of Mean)
+Skewness = 0.05, Kurtosis = 1.9, MValue = 2
+
+// ** Remained 2 (25.0%) benchmark(s) to run. Estimated finish 2026-12-16 15:56 (0h 0m from now) **
+// **************************
+// Benchmark: HashingBenchmarks.Argon2idMake: Job-XMMIOX(IterationCount=10, LaunchCount=1, WarmupCount=3)
+// *** Execute ***
+// Launch: 1 / 1
+// Execute: dotnet e891104a-7d21-4022-a128-850e3c79fcfe.dll --anonymousPipes 168 175 --benchmarkName Backlog.M17.HashingBenchmarks.Argon2idMake --job "IterationCount=10, LaunchCount=1, WarmupCount=3" --benchmarkId 6 in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Backlog.Benchmarks/bin/Release/net10.0/e891104a-7d21-4022-a128-850e3c79fcfe/bin/Release/net10.0
+// Failed to set up high priority (Permission denied). In order to run benchmarks with high priority, make sure you have the right permissions.
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.14.0
+// Runtime=.NET 10.0.16 (10.0.1626.57010), Arm64 RyuJIT AdvSIMD
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AdvSIMD,AES,CRC32,DP,RDM,SHA1,SHA256 VectorSize=128
+// Job: Job-HNQTGX(IterationCount=10, LaunchCount=1, WarmupCount=3)
+
+OverheadJitting  1: 1 op, 214833.00 ns, 214.8330 us/op
+WorkloadJitting  1: 1 op, 263462959.00 ns, 263.4630 ms/op
+
+WorkloadPilot    1: 2 op, 523515333.00 ns, 261.7577 ms/op
+
+WorkloadWarmup   1: 2 op, 510656250.00 ns, 255.3281 ms/op
+WorkloadWarmup   2: 2 op, 513533792.00 ns, 256.7669 ms/op
+WorkloadWarmup   3: 2 op, 508513083.00 ns, 254.2565 ms/op
+
+// BeforeActualRun
+WorkloadActual   1: 2 op, 515457375.00 ns, 257.7287 ms/op
+WorkloadActual   2: 2 op, 512426625.00 ns, 256.2133 ms/op
+WorkloadActual   3: 2 op, 516898166.00 ns, 258.4491 ms/op
+WorkloadActual   4: 2 op, 511724792.00 ns, 255.8624 ms/op
+WorkloadActual   5: 2 op, 507894458.00 ns, 253.9472 ms/op
+WorkloadActual   6: 2 op, 501893083.00 ns, 250.9465 ms/op
+WorkloadActual   7: 2 op, 521684917.00 ns, 260.8425 ms/op
+WorkloadActual   8: 2 op, 514434250.00 ns, 257.2171 ms/op
+WorkloadActual   9: 2 op, 521969208.00 ns, 260.9846 ms/op
+WorkloadActual  10: 2 op, 515139041.00 ns, 257.5695 ms/op
+
+// AfterActualRun
+WorkloadResult   1: 2 op, 515457375.00 ns, 257.7287 ms/op
+WorkloadResult   2: 2 op, 512426625.00 ns, 256.2133 ms/op
+WorkloadResult   3: 2 op, 516898166.00 ns, 258.4491 ms/op
+WorkloadResult   4: 2 op, 511724792.00 ns, 255.8624 ms/op
+WorkloadResult   5: 2 op, 507894458.00 ns, 253.9472 ms/op
+WorkloadResult   6: 2 op, 501893083.00 ns, 250.9465 ms/op
+WorkloadResult   7: 2 op, 521684917.00 ns, 260.8425 ms/op
+WorkloadResult   8: 2 op, 514434250.00 ns, 257.2171 ms/op
+WorkloadResult   9: 2 op, 521969208.00 ns, 260.9846 ms/op
+WorkloadResult  10: 2 op, 515139041.00 ns, 257.5695 ms/op
+// GC:  1 1 1 134251296 2
+// Threading:  0 0 2
+
+// AfterAll
+// Benchmark Process 99717 has exited with code 0.
+
+Mean = 256.976 ms, StdErr = 0.952 ms (0.37%), N = 10, StdDev = 3.010 ms
+Min = 250.947 ms, Q1 = 255.950 ms, Median = 257.393 ms, Q3 = 258.269 ms, Max = 260.985 ms
+IQR = 2.319 ms, LowerFence = 252.472 ms, UpperFence = 261.747 ms
+ConfidenceInterval = [252.426 ms; 261.526 ms] (CI 99.9%), Margin = 4.550 ms (1.77% of Mean)
+Skewness = -0.45, Kurtosis = 2.31, MValue = 2
+
+// ** Remained 1 (12.5%) benchmark(s) to run. Estimated finish 2026-12-16 15:56 (0h 0m from now) **
+// **************************
+// Benchmark: HashingBenchmarks.Argon2idCheck: Job-XMMIOX(IterationCount=10, LaunchCount=1, WarmupCount=3)
+// *** Execute ***
+// Launch: 1 / 1
+// Execute: dotnet e891104a-7d21-4022-a128-850e3c79fcfe.dll --anonymousPipes 168 175 --benchmarkName Backlog.M17.HashingBenchmarks.Argon2idCheck --job "IterationCount=10, LaunchCount=1, WarmupCount=3" --benchmarkId 7 in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Backlog.Benchmarks/bin/Release/net10.0/e891104a-7d21-4022-a128-850e3c79fcfe/bin/Release/net10.0
+// Failed to set up high priority (Permission denied). In order to run benchmarks with high priority, make sure you have the right permissions.
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.14.0
+// Runtime=.NET 10.0.16 (10.0.1626.57010), Arm64 RyuJIT AdvSIMD
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AdvSIMD,AES,CRC32,DP,RDM,SHA1,SHA256 VectorSize=128
+// Job: Job-TCKHVE(IterationCount=10, LaunchCount=1, WarmupCount=3)
+
+OverheadJitting  1: 1 op, 182584.00 ns, 182.5840 us/op
+WorkloadJitting  1: 1 op, 258558291.00 ns, 258.5583 ms/op
+
+WorkloadPilot    1: 2 op, 512793750.00 ns, 256.3969 ms/op
+
+WorkloadWarmup   1: 2 op, 509900292.00 ns, 254.9501 ms/op
+WorkloadWarmup   2: 2 op, 522971500.00 ns, 261.4858 ms/op
+WorkloadWarmup   3: 2 op, 528172750.00 ns, 264.0864 ms/op
+
+// BeforeActualRun
+WorkloadActual   1: 2 op, 506942625.00 ns, 253.4713 ms/op
+WorkloadActual   2: 2 op, 509659791.00 ns, 254.8299 ms/op
+WorkloadActual   3: 2 op, 519201791.00 ns, 259.6009 ms/op
+WorkloadActual   4: 2 op, 518231833.00 ns, 259.1159 ms/op
+WorkloadActual   5: 2 op, 538604208.00 ns, 269.3021 ms/op
+WorkloadActual   6: 2 op, 519924875.00 ns, 259.9624 ms/op
+WorkloadActual   7: 2 op, 508746167.00 ns, 254.3731 ms/op
+WorkloadActual   8: 2 op, 508315333.00 ns, 254.1577 ms/op
+WorkloadActual   9: 2 op, 516850375.00 ns, 258.4252 ms/op
+WorkloadActual  10: 2 op, 521058750.00 ns, 260.5294 ms/op
+
+// AfterActualRun
+WorkloadResult   1: 2 op, 506942625.00 ns, 253.4713 ms/op
+WorkloadResult   2: 2 op, 509659791.00 ns, 254.8299 ms/op
+WorkloadResult   3: 2 op, 519201791.00 ns, 259.6009 ms/op
+WorkloadResult   4: 2 op, 518231833.00 ns, 259.1159 ms/op
+WorkloadResult   5: 2 op, 519924875.00 ns, 259.9624 ms/op
+WorkloadResult   6: 2 op, 508746167.00 ns, 254.3731 ms/op
+WorkloadResult   7: 2 op, 508315333.00 ns, 254.1577 ms/op
+WorkloadResult   8: 2 op, 516850375.00 ns, 258.4252 ms/op
+WorkloadResult   9: 2 op, 521058750.00 ns, 260.5294 ms/op
+// GC:  1 1 1 134252368 2
+// Threading:  0 0 2
+
+// AfterAll
+// Benchmark Process 99721 has exited with code 0.
+
+Mean = 257.163 ms, StdErr = 0.960 ms (0.37%), N = 9, StdDev = 2.881 ms
+Min = 253.471 ms, Q1 = 254.373 ms, Median = 258.425 ms, Q3 = 259.601 ms, Max = 260.529 ms
+IQR = 5.228 ms, LowerFence = 246.531 ms, UpperFence = 267.443 ms
+ConfidenceInterval = [252.321 ms; 262.004 ms] (CI 99.9%), Margin = 4.842 ms (1.88% of Mean)
+Skewness = -0.13, Kurtosis = 0.97, MValue = 2
+
+// ** Remained 0 (0.0%) benchmark(s) to run. Estimated finish 2026-12-16 15:56 (0h 0m from now) **
+Run time: 00:00:38 (38.13 sec), executed benchmarks: 4
+
+// ***** BenchmarkRunner: Finish  *****
+
+// * Export *
+  Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/docs/evidence/m17-bench/macos/bdn/results/BenchmarkRun-joined-2026-12-16-15-56-12-report.csv
+  Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/docs/evidence/m17-bench/macos/bdn/results/BenchmarkRun-joined-2026-12-16-15-56-12-report-github.md
+  Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/docs/evidence/m17-bench/macos/bdn/results/BenchmarkRun-joined-2026-12-16-15-56-12-report.html
+
+// * Detailed results *
+GuardBenchmarks.NoAuth: Job-XMMIOX(IterationCount=10, LaunchCount=1, WarmupCount=3)
+Runtime = .NET 10.0.16 (10.0.1626.57010), Arm64 RyuJIT AdvSIMD; GC = Concurrent Workstation
+There are not any results runs
+
+HashingBenchmarks.BcryptMake: Job-XMMIOX(IterationCount=10, LaunchCount=1, WarmupCount=3)
+Runtime = .NET 10.0.16 (10.0.1626.57010), Arm64 RyuJIT AdvSIMD; GC = Concurrent Workstation
+Mean = 261.279 ms, StdErr = 0.134 ms (0.05%), N = 10, StdDev = 0.423 ms
+Min = 260.360 ms, Q1 = 261.068 ms, Median = 261.350 ms, Q3 = 261.514 ms, Max = 261.935 ms
+IQR = 0.446 ms, LowerFence = 260.399 ms, UpperFence = 262.184 ms
+ConfidenceInterval = [260.640 ms; 261.918 ms] (CI 99.9%), Margin = 0.639 ms (0.24% of Mean)
+Skewness = -0.63, Kurtosis = 2.88, MValue = 2
+-------------------- Histogram --------------------
+[260.103 ms ; 262.193 ms) | @@@@@@@@@@
+---------------------------------------------------
+
+GuardBenchmarks.HandWrittenBearer: Job-XMMIOX(IterationCount=10, LaunchCount=1, WarmupCount=3)
+Runtime = .NET 10.0.16 (10.0.1626.57010), Arm64 RyuJIT AdvSIMD; GC = Concurrent Workstation
+There are not any results runs
+
+HashingBenchmarks.BcryptCheck: Job-XMMIOX(IterationCount=10, LaunchCount=1, WarmupCount=3)
+Runtime = .NET 10.0.16 (10.0.1626.57010), Arm64 RyuJIT AdvSIMD; GC = Concurrent Workstation
+Mean = 261.346 ms, StdErr = 0.138 ms (0.05%), N = 10, StdDev = 0.436 ms
+Min = 260.616 ms, Q1 = 261.148 ms, Median = 261.316 ms, Q3 = 261.534 ms, Max = 262.011 ms
+IQR = 0.385 ms, LowerFence = 260.570 ms, UpperFence = 262.112 ms
+ConfidenceInterval = [260.687 ms; 262.006 ms] (CI 99.9%), Margin = 0.659 ms (0.25% of Mean)
+Skewness = 0.05, Kurtosis = 1.9, MValue = 2
+-------------------- Histogram --------------------
+[260.350 ms ; 262.277 ms) | @@@@@@@@@@
+---------------------------------------------------
+
+GuardBenchmarks.TokenGuard: Job-XMMIOX(IterationCount=10, LaunchCount=1, WarmupCount=3)
+Runtime = .NET 10.0.16 (10.0.1626.57010), Arm64 RyuJIT AdvSIMD; GC = Concurrent Workstation
+There are not any results runs
+
+HashingBenchmarks.Argon2idMake: Job-XMMIOX(IterationCount=10, LaunchCount=1, WarmupCount=3)
+Runtime = .NET 10.0.16 (10.0.1626.57010), Arm64 RyuJIT AdvSIMD; GC = Concurrent Workstation
+Mean = 256.976 ms, StdErr = 0.952 ms (0.37%), N = 10, StdDev = 3.010 ms
+Min = 250.947 ms, Q1 = 255.950 ms, Median = 257.393 ms, Q3 = 258.269 ms, Max = 260.985 ms
+IQR = 2.319 ms, LowerFence = 252.472 ms, UpperFence = 261.747 ms
+ConfidenceInterval = [252.426 ms; 261.526 ms] (CI 99.9%), Margin = 4.550 ms (1.77% of Mean)
+Skewness = -0.45, Kurtosis = 2.31, MValue = 2
+-------------------- Histogram --------------------
+[249.922 ms ; 262.818 ms) | @@@@@@@@@@
+---------------------------------------------------
+
+GuardBenchmarks.SanctumGuard: Job-XMMIOX(IterationCount=10, LaunchCount=1, WarmupCount=3)
+Runtime = .NET 10.0.16 (10.0.1626.57010), Arm64 RyuJIT AdvSIMD; GC = Concurrent Workstation
+There are not any results runs
+
+HashingBenchmarks.Argon2idCheck: Job-XMMIOX(IterationCount=10, LaunchCount=1, WarmupCount=3)
+Runtime = .NET 10.0.16 (10.0.1626.57010), Arm64 RyuJIT AdvSIMD; GC = Concurrent Workstation
+Mean = 257.163 ms, StdErr = 0.960 ms (0.37%), N = 9, StdDev = 2.881 ms
+Min = 253.471 ms, Q1 = 254.373 ms, Median = 258.425 ms, Q3 = 259.601 ms, Max = 260.529 ms
+IQR = 5.228 ms, LowerFence = 246.531 ms, UpperFence = 267.443 ms
+ConfidenceInterval = [252.321 ms; 262.004 ms] (CI 99.9%), Margin = 4.842 ms (1.88% of Mean)
+Skewness = -0.13, Kurtosis = 0.97, MValue = 2
+-------------------- Histogram --------------------
+[251.653 ms ; 256.883 ms) | @@@@
+[256.883 ms ; 262.347 ms) | @@@@@
+---------------------------------------------------
+
+// * Summary *
+
+BenchmarkDotNet v0.14.0, macOS 27.2.1 (26B131) [Darwin 27.2.0]
+Apple M1 Pro, 1 CPU, 10 logical and 10 physical cores
+.NET SDK 10.0.405
+  [Host]     : .NET 10.0.16 (10.0.1626.57010), Arm64 RyuJIT AdvSIMD
+  Job-XMMIOX : .NET 10.0.16 (10.0.1626.57010), Arm64 RyuJIT AdvSIMD
+
+IterationCount=10  LaunchCount=1  WarmupCount=3  
+
+| Type              | Method            | Mean     | Error   | StdDev  | Ratio | RatioSD | Gen0     | Gen1     | Gen2     | Allocated   | Alloc Ratio |
+|------------------ |------------------ |---------:|--------:|--------:|------:|--------:|---------:|---------:|---------:|------------:|------------:|
+| GuardBenchmarks   | NoAuth            |       NA |      NA |      NA |     ? |       ? |       NA |       NA |       NA |          NA |           ? |
+| HashingBenchmarks | BcryptMake        | 261.3 ms | 0.64 ms | 0.42 ms |     ? |       ? |        - |        - |        - |     5.51 KB |           ? |
+| GuardBenchmarks   | HandWrittenBearer |       NA |      NA |      NA |     ? |       ? |       NA |       NA |       NA |          NA |           ? |
+| HashingBenchmarks | BcryptCheck       | 261.3 ms | 0.66 ms | 0.44 ms |     ? |       ? |        - |        - |        - |      5.5 KB |           ? |
+| GuardBenchmarks   | TokenGuard        |       NA |      NA |      NA |     ? |       ? |       NA |       NA |       NA |          NA |           ? |
+| HashingBenchmarks | Argon2idMake      | 257.0 ms | 4.55 ms | 3.01 ms |     ? |       ? | 500.0000 | 500.0000 | 500.0000 | 65552.39 KB |           ? |
+| GuardBenchmarks   | SanctumGuard      |       NA |      NA |      NA |     ? |       ? |       NA |       NA |       NA |          NA |           ? |
+| HashingBenchmarks | Argon2idCheck     | 257.2 ms | 4.84 ms | 2.88 ms |     ? |       ? | 500.0000 | 500.0000 | 500.0000 | 65552.91 KB |           ? |
+
+Benchmarks with issues:
+  GuardBenchmarks.NoAuth: Job-XMMIOX(IterationCount=10, LaunchCount=1, WarmupCount=3)
+  GuardBenchmarks.HandWrittenBearer: Job-XMMIOX(IterationCount=10, LaunchCount=1, WarmupCount=3)
+  GuardBenchmarks.TokenGuard: Job-XMMIOX(IterationCount=10, LaunchCount=1, WarmupCount=3)
+  GuardBenchmarks.SanctumGuard: Job-XMMIOX(IterationCount=10, LaunchCount=1, WarmupCount=3)
+
+// * Warnings *
+BaselineCustomAnalyzer
+  Summary -> A question mark '?' symbol indicates that it was not possible to compute the (Ratio, RatioSD, Alloc Ratio) column(s) because the baseline value is too close to zero.
+
+// * Hints *
+Outliers
+  HashingBenchmarks.BcryptMake: IterationCount=10, LaunchCount=1, WarmupCount=3    -> 1 outlier  was  detected (260.36 ms)
+  HashingBenchmarks.Argon2idMake: IterationCount=10, LaunchCount=1, WarmupCount=3  -> 1 outlier  was  detected (250.95 ms)
+  HashingBenchmarks.Argon2idCheck: IterationCount=10, LaunchCount=1, WarmupCount=3 -> 1 outlier  was  removed (269.30 ms)
+
+// * Legends *
+  Mean        : Arithmetic mean of all measurements
+  Error       : Half of 99.9% confidence interval
+  StdDev      : Standard deviation of all measurements
+  Ratio       : Mean of the ratio distribution ([Current]/[Baseline])
+  RatioSD     : Standard deviation of the ratio distribution ([Current]/[Baseline])
+  Gen0        : GC Generation 0 collects per 1000 operations
+  Gen1        : GC Generation 1 collects per 1000 operations
+  Gen2        : GC Generation 2 collects per 1000 operations
+  Allocated   : Allocated memory per single operation (managed only, inclusive, 1KB = 1024B)
+  Alloc Ratio : Allocated memory ratio distribution ([Current]/[Baseline])
+  1 ms        : 1 Millisecond (0.001 sec)
+
+// * Diagnostic Output - MemoryDiagnoser *
+
+
+// ***** BenchmarkRunner: End *****
+Global total time: 00:00:53 (53.71 sec), executed benchmarks: 8
+// * Artifacts cleanup *
+Artifacts cleanup is finished

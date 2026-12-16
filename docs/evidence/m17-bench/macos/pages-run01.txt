@@ -1,0 +1,85 @@
+# backlog-suite pages | started 2026-12-16T16:02:25Z runner-rev 47c12e9 current 6babbfb base 7dbf0c8 load 2.65 4.16 6.86 runner-cpus unpinned server-cpus unpinned
+=== LaraNet PoC Sustained Load Benchmark ===
+Suite: pages | Order: LaraNet PoC (current build) -> LaraNet PoC (base build) | DB Pool: 32
+Concurrency: 32 | Warmup: 5s | Duration: 10s per scenario
+
+--- Starting LaraNet PoC (current build) on port 18080 ---
+WARNING: APP_KEY is not set. A random key is used for this process (local environment): signed URLs and remember-me cookies stop working when it restarts. Set APP_KEY before deploying.
+LaraNet listening on all interfaces, port 18080: http://localhost:18080 (Press Ctrl+C to stop)
+  LaraNet PoC (current build) passed all response checks.
+  Running M10 1 (post list, 10 posts) (warmup 5s + load 10s)... 20,747 req/s | P99=4.74ms | 68,514 B/req | GC=188/61/0 | GC pause=454.30ms | err=0 | cmd=0.57ms (1.04 cmd/req) | wait=0.00ms
+  Running M10 2 (post list, 100 posts) (warmup 5s + load 10s)... 19,376 req/s | P99=4.87ms | 76,490 B/req | GC=195/65/0 | GC pause=449.01ms | err=0 | cmd=0.61ms (1.04 cmd/req) | wait=0.00ms
+  Running M10 3 (encoding-heavy list, 100 posts) (warmup 5s + load 10s)... 14,094 req/s | P99=5.82ms | 102,296 B/req | GC=189/71/0 | GC pause=409.25ms | err=0 | cmd=0.80ms (1.04 cmd/req) | wait=0.00ms
+  Running M10 4 (edit form) (warmup 5s + load 10s)... 30,433 req/s | P99=3.46ms | 35,211 B/req | GC=142/25/0 | GC pause=315.13ms | err=0 | cmd=0.46ms (1.00 cmd/req) | wait=0.00ms
+  Running M10 5 (edit form, errors + old input) (warmup 5s + load 10s)... 29,959 req/s | P99=3.67ms | 38,793 B/req | GC=154/28/0 | GC pause=341.90ms | err=0 | cmd=0.46ms (1.00 cmd/req) | wait=0.00ms
+  Running M10 6 (home page) (warmup 5s + load 10s)... 67,745 req/s | P99=1.71ms | 19,768 B/req | GC=176/10/0 | GC pause=402.67ms | err=0 | cmd=0.00ms (0.00 cmd/req) | wait=0.00ms
+  Running M10 7 (404 error page, missing draft) (warmup 5s + load 10s)... 32,168 req/s | P99=3.36ms | 31,685 B/req | GC=135/23/0 | GC pause=297.57ms | err=0 | cmd=0.45ms (1.00 cmd/req) | wait=0.00ms
+  Running M10 8 (form cycle: GET + PUT + redirect GET) (warmup 5s + load 10s)... 7,222 req/s | P99=8.39ms | 127,190 B/req | GC=121/22/0 | GC pause=262.75ms | err=0 | cmd=2.18ms (4.00 cmd/req) | wait=0.00ms
+  web: 216,747 HTTP requests (3 per cycle) | request P50=1.30ms P95=2.57ms P99=4.45ms
+--- Starting LaraNet PoC (base build) on port 18081 ---
+LaraNet listening on all interfaces, port 18081: http://localhost:18081 (Press Ctrl+C to stop)
+  LaraNet PoC (base build) passed all response checks.
+  Running M10 1 (post list, 10 posts) (warmup 5s + load 10s)... 21,295 req/s | P99=4.63ms | 64,570 B/req | GC=183/56/0 | GC pause=424.38ms | err=0 | cmd=0.56ms (1.04 cmd/req) | wait=0.00ms
+  Running M10 2 (post list, 100 posts) (warmup 5s + load 10s)... 19,884 req/s | P99=4.84ms | 72,626 B/req | GC=190/62/0 | GC pause=433.54ms | err=0 | cmd=0.59ms (1.04 cmd/req) | wait=0.00ms
+  Running M10 3 (encoding-heavy list, 100 posts) (warmup 5s + load 10s)... 13,771 req/s | P99=6.22ms | 98,352 B/req | GC=179/67/0 | GC pause=405.33ms | err=0 | cmd=0.83ms (1.04 cmd/req) | wait=0.00ms
+  Running M10 4 (edit form) (warmup 5s + load 10s)... 31,465 req/s | P99=3.38ms | 31,214 B/req | GC=129/20/0 | GC pause=279.27ms | err=0 | cmd=0.46ms (1.00 cmd/req) | wait=0.00ms
+  Running M10 5 (edit form, errors + old input) (warmup 5s + load 10s)... 30,652 req/s | P99=3.52ms | 35,248 B/req | GC=143/26/0 | GC pause=313.03ms | err=0 | cmd=0.46ms (1.00 cmd/req) | wait=0.00ms
+  Running M10 6 (home page) (warmup 5s + load 10s)... 69,347 req/s | P99=1.63ms | 15,776 B/req | GC=144/7/0 | GC pause=328.89ms | err=0 | cmd=0.00ms (0.00 cmd/req) | wait=0.00ms
+  Running M10 7 (404 error page, missing draft) (warmup 5s + load 10s)... 32,142 req/s | P99=3.11ms | 27,599 B/req | GC=117/17/0 | GC pause=260.28ms | err=0 | cmd=0.42ms (1.00 cmd/req) | wait=0.00ms
+  Running M10 8 (form cycle: GET + PUT + redirect GET) (warmup 5s + load 10s)... 7,395 req/s | P99=8.13ms | 115,003 B/req | GC=113/20/0 | GC pause=254.73ms | err=0 | cmd=2.16ms (4.00 cmd/req) | wait=0.00ms
+  web: 221,946 HTTP requests (3 per cycle) | request P50=1.26ms P95=2.51ms P99=4.38ms
+
+=== PAGE HTML (normalized comparison) ===
+
+| Page | LaraNet PoC (base build) (B) | LaraNet PoC (current build) (B) | Normalized HTML |
+|---|---:|---:|---|
+| M10 1 (post list, 10 posts) | 1,517 | 1,517 | identical |
+| M10 2 (post list, 100 posts) | 5,298 | 5,298 | identical |
+| M10 3 (encoding-heavy list, 100 posts) | 18,590 | 18,590 | identical |
+| M10 4 (edit form) | 1,526 | 1,526 | identical |
+| M10 5 (edit form, errors + old input) | 1,575 | 1,575 | identical |
+| M10 6 (home page) | 1,099 | 1,099 | identical |
+| M10 7 (404 error page, missing draft) | 307 | 307 | identical |
+
+=== SIDE-BY-SIDE COMPARISON ===
+
+| Scenario | Engine | Req/sec | Current/Base | P50 (ms) | P95 (ms) | P99 (ms) | P99 Ratio | Alloc/Req (B) | Alloc Delta | GC (G0/G1/G2) | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|
+| M10 1 (post list, 10 posts) | Base build | 21,295 | baseline | 1.41 | 2.05 | 4.63 | baseline | 64,570 | baseline | 183/56/0 | 0 |
+| M10 1 (post list, 10 posts) | **Current build** | **20,747** | **97.4%** | 1.43 | 2.20 | 4.74 | 1.023x | 68,514 | +3943 B (+6.1%) | 188/61/0 | 0 |
+| M10 2 (post list, 100 posts) | Base build | 19,884 | baseline | 1.51 | 2.32 | 4.84 | baseline | 72,626 | baseline | 190/62/0 | 0 |
+| M10 2 (post list, 100 posts) | **Current build** | **19,376** | **97.4%** | 1.54 | 2.43 | 4.87 | 1.006x | 76,490 | +3864 B (+5.3%) | 195/65/0 | 0 |
+| M10 3 (encoding-heavy list, 100 posts) | Base build | 13,771 | baseline | 2.08 | 4.34 | 6.22 | baseline | 98,352 | baseline | 179/67/0 | 0 |
+| M10 3 (encoding-heavy list, 100 posts) | **Current build** | **14,094** | **102.3%** | 2.07 | 3.93 | 5.82 | 0.935x | 102,296 | +3944 B (+4.0%) | 189/71/0 | 0 |
+| M10 4 (edit form) | Base build | 31,465 | baseline | 0.95 | 1.52 | 3.38 | baseline | 31,214 | baseline | 129/20/0 | 0 |
+| M10 4 (edit form) | **Current build** | **30,433** | **96.7%** | 0.99 | 1.54 | 3.46 | 1.026x | 35,211 | +3997 B (+12.8%) | 142/25/0 | 0 |
+| M10 5 (edit form, errors + old input) | Base build | 30,652 | baseline | 0.98 | 1.56 | 3.52 | baseline | 35,248 | baseline | 143/26/0 | 0 |
+| M10 5 (edit form, errors + old input) | **Current build** | **29,959** | **97.7%** | 0.99 | 1.60 | 3.67 | 1.043x | 38,793 | +3546 B (+10.1%) | 154/28/0 | 0 |
+| M10 6 (home page) | Base build | 69,347 | baseline | 0.42 | 0.83 | 1.63 | baseline | 15,776 | baseline | 144/7/0 | 0 |
+| M10 6 (home page) | **Current build** | **67,745** | **97.7%** | 0.42 | 1.02 | 1.71 | 1.050x | 19,768 | +3992 B (+25.3%) | 176/10/0 | 0 |
+| M10 7 (404 error page, missing draft) | Base build | 32,142 | baseline | 0.94 | 1.38 | 3.11 | baseline | 27,599 | baseline | 117/17/0 | 0 |
+| M10 7 (404 error page, missing draft) | **Current build** | **32,168** | **100.1%** | 0.93 | 1.46 | 3.36 | 1.080x | 31,685 | +4086 B (+14.8%) | 135/23/0 | 0 |
+| M10 8 (form cycle: GET + PUT + redirect GET) | Base build | 7,395 | baseline | 4.13 | 6.27 | 8.13 | baseline | 115,003 | baseline | 113/20/0 | 0 |
+| M10 8 (form cycle: GET + PUT + redirect GET) | **Current build** | **7,222** | **97.7%** | 4.21 | 6.48 | 8.39 | 1.032x | 127,190 | +12188 B (+10.6%) | 121/22/0 | 0 |
+
+=== DATABASE TIMING & POOL BREAKDOWN ===
+
+| Scenario | Engine | Cmds/Req | Mean Req (ms) | Command/Req (ms) | Queue/Req (ms) | Other/Req (ms) | Pool Waits | Timeouts |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| M10 1 (post list, 10 posts) | Base build | 1.04 | 1.502 | 0.563 | 0.000 | 0.939 | 0 | 0 |
+| M10 1 (post list, 10 posts) | **Current build** | 1.04 | 1.542 | 0.571 | 0.000 | 0.970 | 0 | 0 |
+| M10 2 (post list, 100 posts) | Base build | 1.04 | 1.609 | 0.590 | 0.000 | 1.019 | 0 | 0 |
+| M10 2 (post list, 100 posts) | **Current build** | 1.04 | 1.651 | 0.607 | 0.000 | 1.044 | 0 | 0 |
+| M10 3 (encoding-heavy list, 100 posts) | Base build | 1.04 | 2.324 | 0.831 | 0.000 | 1.493 | 0 | 0 |
+| M10 3 (encoding-heavy list, 100 posts) | **Current build** | 1.04 | 2.270 | 0.802 | 0.000 | 1.468 | 0 | 0 |
+| M10 4 (edit form) | Base build | 1.00 | 1.017 | 0.460 | 0.000 | 0.557 | 0 | 0 |
+| M10 4 (edit form) | **Current build** | 1.00 | 1.051 | 0.457 | 0.000 | 0.594 | 0 | 0 |
+| M10 5 (edit form, errors + old input) | Base build | 1.00 | 1.044 | 0.465 | 0.000 | 0.579 | 0 | 0 |
+| M10 5 (edit form, errors + old input) | **Current build** | 1.00 | 1.068 | 0.463 | 0.000 | 0.604 | 0 | 0 |
+| M10 6 (home page) | Base build | 0.00 | 0.461 | 0.000 | 0.000 | 0.461 | 0 | 0 |
+| M10 6 (home page) | **Current build** | 0.00 | 0.472 | 0.000 | 0.000 | 0.472 | 0 | 0 |
+| M10 7 (404 error page, missing draft) | Base build | 1.00 | 0.995 | 0.415 | 0.000 | 0.580 | 0 | 0 |
+| M10 7 (404 error page, missing draft) | **Current build** | 1.00 | 0.994 | 0.454 | 0.000 | 0.541 | 0 | 0 |
+| M10 8 (form cycle: GET + PUT + redirect GET) | Base build | 4.00 | 4.326 | 2.157 | 0.000 | 2.169 | 0 | 0 |
+| M10 8 (form cycle: GET + PUT + redirect GET) | **Current build** | 4.00 | 4.430 | 2.181 | 0.000 | 2.249 | 0 | 0 |
+# exit 0 finished 2026-12-16T16:06:48Z

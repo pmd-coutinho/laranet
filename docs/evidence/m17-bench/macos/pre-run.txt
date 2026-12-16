@@ -1,0 +1,7 @@
+pre Wed Dec 16 16:02:25 WET 2026 load 2.65 4.16 6.86
+ %CPU COMM
+ 47.5 /Applications/Orca.app/Contents/Frameworks/Orca Helper.app/Contents/MacOS/Orca Helper
+ 23.5 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer
+ 14.4 /Applications/Orca.app/Contents/Frameworks/Orca Helper (Renderer).app/Contents/MacOS/Orca Helper (Renderer)
+  7.8 /Users/pedrocoutinho/.local/share/mise/installs/claude/latest/claude
+  4.1 /Applications/Orca.app/Contents/MacOS/Orca
