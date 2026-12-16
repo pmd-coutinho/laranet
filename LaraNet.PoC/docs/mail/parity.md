@@ -83,7 +83,7 @@ services.AddMail(mail =>
 | `getSymfonyTransport`, `setSymfonyTransport` | `IMailer.Transport { get; set; }` | Different | LaraNet's `ITransport` |
 | `getViewFactory`, `setQueue`, `getApplication`, `setApplication` | — | Left out | Views are compiled; the queue and the container come from DI |
 | `macro`, `mixin`, `hasMacro`, `flushMacros` | — | Left out | Use C# extension methods |
-| `Mail::fake()`, its assertions, `sent`, `queued` | — | Later | M19's `Mail.Fake`, which waited for M18. `IMailManager` is an interface, so a fake can replace it |
+| `Mail::fake()`, its assertions, `sent`, `queued` | `Mail.Fake(app)` in LaraNet.Testing | Yes | M19 phase 2b, through a test-only seam on `MailManager`; see the [testing parity table](../testing/parity.md#mail) |
 | Events `MessageSending` (cancellable), `MessageSent` | `MessageSending`, `MessageSent` records through `IEventDispatcher` | Same | A `MessageSending` listener that returns `false` stops the send |
 | `SentMessage` (`getMessageId`, `getOriginalMessage`, `getDebug`, `getEnvelope`) | `SentMessage.MessageId`, `Original`, `Debug`, `Envelope`, `Raw` | Same | `Debug` is the SMTP conversation, with credentials hidden |
 
@@ -120,7 +120,7 @@ A mailable is a class that derives from `LaraNet.Mail.Mailable`. Only a queued m
 | `theme` property | `Theme` | Same | |
 | `withSymfonyMessage($callback)` | `WithMessage(Action<MimeMessage>)` | Different | LaraNet's MIME message, not Symfony's |
 | `__call` (`withFoo`) | — | Left out | Dynamic methods |
-| `assertFrom` … `assertHasMetadata`, `assertSeeInHtml` and the others | — | Later | They belong with M19's `Mail.Fake` |
+| `assertFrom` … `assertHasMetadata`, `assertSeeInHtml` and the others | Extension methods on `Mailable` in LaraNet.Testing | Yes | M19 phase 2b, except the storage-disk attachment assertions; see the [testing parity table](../testing/parity.md#mailable-assertions) |
 | `ShouldQueue` mailable | `: Mailable, IShouldQueue` | Different | `OnConnection`, `OnQueue`, `Delay`, `AfterCommit`, `Tries`, `Timeout`, `MaxExceptions`, `Backoff`, `RetryUntil`, `Failed`. Laravel serializes the whole object; LaraNet writes its public properties and the fluent state. Content set fluently with `Html(...)` travels. `View`, `Markdown`, `Text` and `WithMessage` called outside `Build()` hold a compiled view or a callback, which cannot be serialized, so dispatching such a mailable throws rather than losing them; set them in `Content()` or `Build()`, which run in the worker |
 | `Envelope(from, to, cc, bcc, replyTo, subject, tags, metadata, using)` | `new Envelope { From, To, Cc, Bcc, ReplyTo, Subject, Tags, Metadata, Using }` | Same | `Using` takes `Action<MimeMessage>` |
 | `Content(view, html, text, markdown, with, htmlString)` | `new Content { View/Html, Text, Markdown, HtmlString }` | Same | |
@@ -210,7 +210,7 @@ The generator checks a `Via` that returns channel constants: a channel without i
 | `extend($driver, $callback)` | `NotificationOptions.Extend(name, factory)` | Different | At configuration time |
 | `getDefaultDriver`, `deliversVia`, `deliverVia` | — | Left out | A channel is always named in `Via` |
 | `getDrivers`, `forgetDrivers`, `getContainer`, `setContainer`, `macro` | — | Left out | DI container and extension methods |
-| `Notification::fake()` and its assertions | — | Later | M19's `Notification.Fake`, which waited for M18. `INotificationDispatcher` is an interface, so a fake can replace it |
+| `Notification::fake()` and its assertions | `Notification.Fake(app)` in LaraNet.Testing | Yes | M19 phase 2b, through a test-only seam on `NotificationDispatcher`; see the [testing parity table](../testing/parity.md#notifications) |
 
 ## Notifiable users (`RoutesNotifications`, `HasDatabaseNotifications`)
 

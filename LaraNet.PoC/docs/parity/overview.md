@@ -42,8 +42,8 @@ benchmarks were run. Paths are relative to `LaraNet.PoC/`. Test counts come from
 | 17 | Events & listeners (M16) | High | S | Class listeners with DI discovered by the generator, subscribers, wildcards, string events, halting, queued listeners, after-commit dispatch, EF model events and observers. `Event::fake` is in M19's testing helpers |
 | 18 | Queues & jobs (M16) | High | S–M | `sync`, `database` (PostgreSQL `SKIP LOCKED`), `redis`, `null`; Laravel's payload, worker, retries, `failed_jobs`, unique jobs, middleware, chains, batches and `queue:*` commands; real-process crash tests. No SQS/Beanstalkd, `queue:listen` or Horizon (`Queue::fake` and `Bus::fake` are in M19's testing helpers); benchmarks pending |
 | 19 | Task scheduling | None | S–M | Cache locks needed for `withoutOverlapping` already exist |
-| 20 | Mail (M18) | High | S–M | Mailables with Blade and Markdown views (Laravel's components and theme, byte-identical for the shared corpus), own SMTP client, `log`/`array`/`failover`/`roundrobin`, attachments and embeds, queued mail, localized mail, preview. No SES/Postmark/Mailgun/sendmail, no storage attachments, no `Mail::fake` (M19, after M18); benchmarks pending |
-| 21 | Notifications (M18) | High | S | `Notifiable`, `Via`, the mail, database (`notifications` table, read/unread) and broadcast channels, queued, on-demand and localized notifications, custom channels. No Slack/SMS channels, no `Notification::fake` (M19, after M18); benchmarks pending |
+| 20 | Mail (M18) | High | S–M | Mailables with Blade and Markdown views (Laravel's components and theme, byte-identical for the shared corpus), own SMTP client, `log`/`array`/`failover`/`roundrobin`, attachments and embeds, queued mail, localized mail, preview. No SES/Postmark/Mailgun/sendmail, no storage attachments; `Mail::fake` is in M19's testing helpers; benchmarks pending |
+| 21 | Notifications (M18) | High | S | `Notifiable`, `Via`, the mail, database (`notifications` table, read/unread) and broadcast channels, queued, on-demand and localized notifications, custom channels. No Slack/SMS channels; `Notification::fake` is in M19's testing helpers; benchmarks pending |
 | 22 | Database (Eloquent, builder, migrations, seeders, factories, pagination) | Partial (via EF Core) | M for DX; L+ and unwise for an Eloquent clone | Deliberate: EF Core is the ORM (M3) |
 | 23 | File storage | None | M | Streamed uploads and static files only |
 | 24 | Logging | Partial | S | `Microsoft.Extensions.Logging`, correlation IDs |
@@ -411,7 +411,7 @@ source-generator approach well, and could give build-time checking that Laravel 
 - Mailers `smtp` (our own client: STARTTLS, implicit TLS, AUTH PLAIN/LOGIN, connection reuse), `log`, `array`, `failover` and `roundrobin`; `Extend` for others.
 - Tests: Laravel conformance, Mailpit (container `laranet-mailpit`) for SMTP, and worker processes killed with SIGKILL during a send; a Native AOT proof.
 
-**Gaps:** no SES, Postmark, Resend, Mailgun or sendmail transports; no attachments from storage disks or URLs; no `Mail::fake` yet (M19's remaining fakes, which waited for M18); Laravel's PHP mail views must be rewritten in the LaraNet Blade dialect. See [docs/mail/parity.md](../mail/parity.md).
+**Gaps:** no SES, Postmark, Resend, Mailgun or sendmail transports; no attachments from storage disks or URLs; `Mail::fake` and the mailable assertions are in M19's testing helpers ([parity](../testing/parity.md#mail)); Laravel's PHP mail views must be rewritten in the LaraNet Blade dialect. See [docs/mail/parity.md](../mail/parity.md).
 
 ### 21. Notifications — High (S), M18 implemented, benchmarks pending
 **Exists** (`LaraNet.Mail`, namespace `LaraNet.Notifications`):
@@ -421,7 +421,7 @@ source-generator approach well, and could give build-time checking that Laravel 
 - Queued notifications: one job per notifiable and channel, `viaQueues`, `viaConnections`, `withDelay`, notifiables stored by key.
 - The publishing app notifies a post's author by mail and in the database when the post is published, with an inbox API.
 
-**Gaps:** no Slack, SMS or other vendor channels; no `Notification::fake` yet (M19, which waited for M18); no `deleteWhenMissingModels`; the database channel's queries are methods, not Eloquent scopes. See [docs/mail/parity.md](../mail/parity.md).
+**Gaps:** no Slack, SMS or other vendor channels; `Notification::fake` is in M19's testing helpers ([parity](../testing/parity.md#notifications)); no `deleteWhenMissingModels`; the database channel's queries are methods, not Eloquent scopes. See [docs/mail/parity.md](../mail/parity.md).
 
 ### 22. Database layer — Partial, via EF Core (M for developer experience; L+ and unwise for an Eloquent clone)
 **Exists:**

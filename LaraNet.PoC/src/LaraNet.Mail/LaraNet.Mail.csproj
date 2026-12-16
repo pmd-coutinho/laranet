@@ -43,5 +43,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="LaraNet.Tests" />
+    <!-- M19 phase 2b: the Mail and Notification fakes plug into the mail manager and notification dispatcher (FakeSeams.cs). -->
+    <InternalsVisibleTo Include="LaraNet.Testing" />
   </ItemGroup>
 </Project>

@@ -17,7 +17,7 @@ public static class Event
     /// (the exact class, the event name, or a predicate) and the others are dispatched as usual.
     /// </summary>
     public static EventFake Fake(TestApplication app, params FakeFilter[] eventsToFake)
-        => (app ?? throw new ArgumentNullException(nameof(app))).Track(Fake(app.Services, eventsToFake));
+        => (app ?? throw new ArgumentNullException(nameof(app))).Track(() => Fake(app.Services, eventsToFake));
 
     /// <inheritdoc cref="Fake(TestApplication, FakeFilter[])"/>
     public static EventFake Fake(IServiceProvider services, params FakeFilter[] eventsToFake)
@@ -25,7 +25,7 @@ public static class Event
 
     /// <summary><c>Event::fakeExcept($eventsToAllow)</c>: every event but these is faked.</summary>
     public static EventFake FakeExcept(TestApplication app, params FakeFilter[] eventsToAllow)
-        => (app ?? throw new ArgumentNullException(nameof(app))).Track(FakeExcept(app.Services, eventsToAllow));
+        => (app ?? throw new ArgumentNullException(nameof(app))).Track(() => FakeExcept(app.Services, eventsToAllow));
 
     /// <inheritdoc cref="FakeExcept(TestApplication, FakeFilter[])"/>
     public static EventFake FakeExcept(IServiceProvider services, params FakeFilter[] eventsToAllow)
@@ -93,8 +93,12 @@ public sealed class EventFake : IEventFakeSeam, IDisposable, IOwnedFake
         _eventsToFake = [.. eventsToFake];
         _eventsToDispatch = [.. eventsToDispatch];
         Seams.SwitchOn("Event.Fake");
-        _previous = dispatcher.Fake;
-        dispatcher.Fake = this;
+        // Read and install under the fakes' gate, so TestApplication.Track's check sees every fake installed before it.
+        lock (FakeSlots.Gate)
+        {
+            _previous = dispatcher.Fake;
+            dispatcher.Fake = this;
+        }
     }
 
     private sealed record Recorded(object Event, object?[] Payload);
@@ -213,8 +217,11 @@ public sealed class EventFake : IEventFakeSeam, IDisposable, IOwnedFake
         if (_disposed)
             return;
         _disposed = true;
-        if (ReferenceEquals(_dispatcher.Fake, this))
-            _dispatcher.Fake = LivePrevious();
+        lock (FakeSlots.Gate)
+        {
+            if (ReferenceEquals(_dispatcher.Fake, this))
+                _dispatcher.Fake = LivePrevious();
+        }
     }
 
     // The fake below this one that is still live: a fake disposed out of order is skipped, never reinstalled.

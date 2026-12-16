@@ -1,13 +1,15 @@
   Determining projects to restore...
-  Restored /home/pedrocoutinho/orca/workspaces/laranet/m19-testing/LaraNet.PoC/src/LaraNet.Data/LaraNet.Data.csproj (in 244 ms).
-  Restored /home/pedrocoutinho/orca/workspaces/laranet/m19-testing/LaraNet.PoC/src/LaraNet.Generators/LaraNet.Generators.csproj (in 249 ms).
-  Restored /home/pedrocoutinho/orca/workspaces/laranet/m19-testing/LaraNet.PoC/src/LaraNet.Testing/LaraNet.Testing.csproj (in 242 ms).
-  Restored /home/pedrocoutinho/orca/workspaces/laranet/m19-testing/LaraNet.PoC/src/LaraNet.Core/LaraNet.Core.csproj (in 242 ms).
-  1 of 5 projects are up-to-date for restore.
+  Restored /home/pedrocoutinho/orca/workspaces/laranet/m19-testing/LaraNet.PoC/src/LaraNet.Data/LaraNet.Data.csproj (in 224 ms).
+  Restored /home/pedrocoutinho/orca/workspaces/laranet/m19-testing/LaraNet.PoC/src/LaraNet.Generators/LaraNet.Generators.csproj (in 231 ms).
+  Restored /home/pedrocoutinho/orca/workspaces/laranet/m19-testing/LaraNet.PoC/src/LaraNet.Core/LaraNet.Core.csproj (in 224 ms).
+  Restored /home/pedrocoutinho/orca/workspaces/laranet/m19-testing/LaraNet.PoC/src/LaraNet.Mail/LaraNet.Mail.csproj (in 224 ms).
+  Restored /home/pedrocoutinho/orca/workspaces/laranet/m19-testing/LaraNet.PoC/src/LaraNet.Testing/LaraNet.Testing.csproj (in 224 ms).
+  1 of 6 projects are up-to-date for restore.
   LaraNet.Generators -> /home/pedrocoutinho/orca/workspaces/laranet/m19-testing/LaraNet.PoC/src/LaraNet.Generators/bin/Release/netstandard2.0/LaraNet.Generators.dll
   LaraNet.Core -> /home/pedrocoutinho/orca/workspaces/laranet/m19-testing/LaraNet.PoC/src/LaraNet.Core/bin/Release/net10.0/LaraNet.Core.dll
-  LaraNet.Testing -> /home/pedrocoutinho/orca/workspaces/laranet/m19-testing/LaraNet.PoC/src/LaraNet.Testing/bin/Release/net10.0/LaraNet.Testing.dll
   LaraNet.Data -> /home/pedrocoutinho/orca/workspaces/laranet/m19-testing/LaraNet.PoC/src/LaraNet.Data/bin/Release/net10.0/LaraNet.Data.dll
+  LaraNet.Mail -> /home/pedrocoutinho/orca/workspaces/laranet/m19-testing/LaraNet.PoC/src/LaraNet.Mail/bin/Release/net10.0/LaraNet.Mail.dll
+  LaraNet.Testing -> /home/pedrocoutinho/orca/workspaces/laranet/m19-testing/LaraNet.PoC/src/LaraNet.Testing/bin/Release/net10.0/LaraNet.Testing.dll
   LaraNet.Testing.AotProof -> /home/pedrocoutinho/orca/workspaces/laranet/m19-testing/LaraNet.PoC/tests/LaraNet.Testing.AotProof/bin/Release/net10.0/linux-x64/LaraNet.Testing.AotProof.dll
   Generating native code
   LaraNet.Testing.AotProof -> /tmp/claude-1000/-home-pedrocoutinho-orca-workspaces-laranet-m19-testing/c4a3b577-e715-4a7d-aa38-c2df70145dcd/scratchpad/aot/LaraNet.Testing.AotProof/

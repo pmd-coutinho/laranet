@@ -305,15 +305,18 @@ public abstract partial class Mailable
 
     public IReadOnlyList<Attachment> AttachmentList => _attachments;
 
-    public bool HasFrom(string address, string? name = null) => HasRecipient(_from, address, name);
+    // M19 phase 2b: as Laravel's hasRecipient, the envelope's addresses count too, so a mailable that a test's mail
+    // fake recorded (and so never prepared) is matched by the recipients its Envelope() names.
+    public bool HasFrom(string address, string? name = null)
+        => HasRecipient(_from, address, name) || (Envelope()?.From is { } from && HasRecipient([from], address, name));
 
-    public bool HasTo(string address, string? name = null) => HasRecipient(_to, address, name);
+    public bool HasTo(string address, string? name = null) => HasRecipient(_to, address, name) || HasRecipient(Envelope()?.To, address, name);
 
-    public bool HasCc(string address, string? name = null) => HasRecipient(_cc, address, name);
+    public bool HasCc(string address, string? name = null) => HasRecipient(_cc, address, name) || HasRecipient(Envelope()?.Cc, address, name);
 
-    public bool HasBcc(string address, string? name = null) => HasRecipient(_bcc, address, name);
+    public bool HasBcc(string address, string? name = null) => HasRecipient(_bcc, address, name) || HasRecipient(Envelope()?.Bcc, address, name);
 
-    public bool HasReplyTo(string address, string? name = null) => HasRecipient(_replyTo, address, name);
+    public bool HasReplyTo(string address, string? name = null) => HasRecipient(_replyTo, address, name) || HasRecipient(Envelope()?.ReplyTo, address, name);
 
     public bool HasSubject(string subject) => _subject == subject || Envelope()?.Subject == subject;
 
@@ -327,8 +330,8 @@ public abstract partial class Mailable
     public bool HasAttachedData(byte[] data, string name)
         => _attachments.Any(a => a.Data is not null && a.Name == name && a.Data().Span.SequenceEqual(data));
 
-    private static bool HasRecipient(List<Address> list, string address, string? name)
-        => list.Any(a => string.Equals(a.Email, address, StringComparison.OrdinalIgnoreCase) && (name is null || a.Name == name));
+    private static bool HasRecipient(IReadOnlyList<Address>? list, string address, string? name)
+        => list is not null && list.Any(a => string.Equals(a.Email, address, StringComparison.OrdinalIgnoreCase) && (name is null || a.Name == name));
 
     // ---------------------------------------------------------------------------------------- sending
 

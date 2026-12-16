@@ -19,7 +19,7 @@ public static class Queue
     /// and the others go to their real connection.
     /// </summary>
     public static QueueFake Fake(TestApplication app, params FakeFilter[] jobsToFake)
-        => (app ?? throw new ArgumentNullException(nameof(app))).Track(Fake(app.Services, jobsToFake));
+        => (app ?? throw new ArgumentNullException(nameof(app))).Track(() => Fake(app.Services, jobsToFake));
 
     /// <inheritdoc cref="Fake(TestApplication, FakeFilter[])"/>
     public static QueueFake Fake(IServiceProvider services, params FakeFilter[] jobsToFake)
@@ -27,7 +27,7 @@ public static class Queue
 
     /// <summary><c>Queue::fakeExcept($jobsToAllow)</c>: every job but these is faked.</summary>
     public static QueueFake FakeExcept(TestApplication app, params FakeFilter[] jobsToAllow)
-        => (app ?? throw new ArgumentNullException(nameof(app))).Track(FakeExcept(app.Services, jobsToAllow));
+        => (app ?? throw new ArgumentNullException(nameof(app))).Track(() => FakeExcept(app.Services, jobsToAllow));
 
     /// <inheritdoc cref="FakeExcept(TestApplication, FakeFilter[])"/>
     public static QueueFake FakeExcept(IServiceProvider services, params FakeFilter[] jobsToAllow)
@@ -106,8 +106,12 @@ public sealed class QueueFake : IQueueFakeSeam, IDisposable, IOwnedFake
         _jobsToFake = [.. jobsToFake];
         _jobsToBeQueued = [.. jobsToBeQueued];
         Seams.SwitchOn("Queue.Fake");
-        _previous = manager.QueueFake;
-        manager.QueueFake = this;
+        // Read and install under the fakes' gate, so TestApplication.Track's check sees every fake installed before it.
+        lock (FakeSlots.Gate)
+        {
+            _previous = manager.QueueFake;
+            manager.QueueFake = this;
+        }
     }
 
     /// <summary><c>Queue::fake()-&gt;except($jobsToBeQueued)</c>: these jobs go to their real connection.</summary>
@@ -267,8 +271,11 @@ public sealed class QueueFake : IQueueFakeSeam, IDisposable, IOwnedFake
         if (_disposed)
             return;
         _disposed = true;
-        if (ReferenceEquals(_manager.QueueFake, this))
-            _manager.QueueFake = LivePrevious();
+        lock (FakeSlots.Gate)
+        {
+            if (ReferenceEquals(_manager.QueueFake, this))
+                _manager.QueueFake = LivePrevious();
+        }
     }
 
     // The fake below this one that is still live: a fake disposed out of order is skipped, never reinstalled.

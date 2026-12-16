@@ -20,16 +20,33 @@ public sealed class MailChannel(IServiceProvider services) : INotificationChanne
             var mailable = mailableNotification.ToMail(notifiable);
             if (mailable.LocaleName is null && locale is not null)
                 mailable.Locale(locale);
+            if (MailFaked(manager))
+            {
+                // Laravel's Mailable::send prepares the mailable (build, envelope) before the fake drops its view.
+                mailable.Prepare();
+                return null;
+            }
             return await manager.Mailer(mailable.MailerName).SendNowAsync(mailable.Mailer(null), cancellationToken).ConfigureAwait(false);
         }
         if (notification is not IMailNotification mailNotification)
             throw new InvalidOperationException($"{notification.GetType().Name} is sent on the mail channel but implements neither IMailNotification nor IMailableNotification.");
         var message = mailNotification.ToMail(notifiable);
+        if (MailFaked(manager))
+            return null;
         var recipients = NotifiableExtensions.MailRecipients(route);
         if (recipients.Count == 0)
             return null;
         var mailer = (Mailer)manager.Mailer(message.MailerName);
         return await mailer.SendNotificationAsync(message, notification, recipients, locale, cancellationToken).ConfigureAwait(false);
+    }
+
+    // M19: under Mail.Fake the channel's mail is dropped once built, as Laravel's channel builds it (toMail) and then
+    // hands MailFake a view, which it drops. TestingHooks.On is tested first and alone, so the trimmer removes the rest.
+    private static bool MailFaked(IMailManager manager)
+    {
+        if (!LaraNet.Core.Http.TestingHooks.On)
+            return false;
+        return manager is MailManager { Fake: not null };
     }
 }
 

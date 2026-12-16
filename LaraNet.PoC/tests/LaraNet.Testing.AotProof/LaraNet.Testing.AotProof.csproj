@@ -2,7 +2,7 @@
   <!-- M19 proof: a Native AOT publish of a program that tests a LaraNet app with LaraNet.Testing: in-process requests
        through the real pipeline, status, header, JSON (fluent), session, CSRF, Blade view and Inertia assertions,
        WithoutMiddleware, time travel, a source-generated model factory (Make, states, sequences, Count), and the
-       Event, Queue and Bus fakes (phase 2a).
+       Event, Queue and Bus fakes (phase 2a), and the Mail and Notification fakes with the mailable assertions (phase 2b).
        Not part of the solution, so the normal build and test need no native toolchain. See
        docs/decisions/2026-12-15-m19-testing.md for the command. -->
   <Import Project="..\..\src\LaraNet.Core\buildTransitive\LaraNet.Core.props" />

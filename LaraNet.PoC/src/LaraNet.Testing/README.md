@@ -3,7 +3,7 @@
 Laravel-style feature tests for LaraNet apps. The package sends requests into the app in process, through the app's
 real kernel, routes and middleware, with no socket. It provides fluent assertions for responses, JSON, sessions, Blade
 views and Inertia pages. It also provides `ActingAs` (with `Sanctum.ActingAs`), `WithoutMiddleware`, time travel, the
-`Event`, `Queue` and `Bus` fakes, and a fresh PostgreSQL schema per test class. Model factories and seeders are in [LaraNet.Data](../LaraNet.Data/README.md#factories).
+`Event`, `Queue`, `Bus`, `Mail` and `Notification` fakes, and a fresh PostgreSQL schema per test class. Model factories and seeders are in [LaraNet.Data](../LaraNet.Data/README.md#factories).
 
 The package does not need a particular test framework. A failed assertion throws `AssertionFailedException`, which
 xunit, NUnit, MSTest and TUnit all report as a failure. The [parity table](../../docs/testing/parity.md) maps Laravel's
@@ -120,7 +120,8 @@ assertions and failure messages. Each fakes one application, so parallel tests a
 restores the application, and so does disposing the `TestApplication` it was made from, even one made with
 `TestApplication.For` on a shared application: a bare `Event.Fake(app);` ends with its test, as in Laravel. A fake is
 one slot per application, so tests that fake on a shared application must not run in parallel: faking while another
-`TestApplication`'s fake of the same kind is live on that application throws. Keep such tests in one xUnit collection,
+`TestApplication`'s fake of the same kind is live on that application throws (the check and the install are one atomic
+step, so two tests faking at once cannot both win). Keep such tests in one xUnit collection,
 or give each its own application.
 
 ```csharp
@@ -152,6 +153,58 @@ The fakes reach M16's dispatchers through internal seams in LaraNet.Core. In a t
 removed unless the app sets `<RuntimeHostConfigurationOption Include="LaraNet.Testing.Hooks" Value="true" Trim="true" />`,
 as a test program published with Native AOT must.
 
+### Mail and notifications
+
+`Mail.Fake(app)` and `Notification.Fake(app)` fake M18's mail manager and notification dispatcher, with Laravel's
+assertions and messages. They follow the same rules as the other fakes: one application each, disposed with the
+`TestApplication`, and refused while another `TestApplication`'s fake of the same kind is live on a shared
+application. LaraNet.Testing references LaraNet.Mail for them.
+
+The names clash with the `LaraNet.Mail` namespace and the `LaraNet.Notifications.Notification` class, so alias them,
+and put the aliases inside your namespace, or a namespace such as `MyApp.Tests.Mail` wins over them:
+
+```csharp
+namespace MyApp.Tests;
+
+using Mail = LaraNet.Testing.Fakes.Mail;
+using Notification = LaraNet.Testing.Fakes.Notification;
+
+var mail = Mail.Fake(app);
+var notifications = Notification.Fake(app);
+
+(await app.PostAsync("/orders/7/ship")).AssertOk();
+
+mail.AssertQueued<OrderShipped>(m => m.HasTo("ana@example.com"));
+mail.AssertSent<Receipt>("ana@example.com");
+mail.AssertOutgoingCount(2);
+mail.Queued<OrderShipped>()[0].AssertHasSubject("Order #7 shipped").AssertSeeInHtml(app, "Ana & Bob");
+
+notifications.AssertSentTo<OrderShippedNotice>(ana, (notice, channels) => channels.Contains("mail"));
+notifications.AssertSentOnDemand<OrderShippedNotice>(1);
+notifications.AssertCount(2);
+```
+
+- `Mail.Fake` records every mailable sent or queued through any mailer of the application, and sends nothing:
+  `AssertSent` (a callback, a count, or addresses), `AssertSentTimes`, `AssertNotSent`, `AssertNothingSent`,
+  `AssertQueued`, `AssertQueuedTimes`, `AssertNotQueued`, `AssertNothingQueued`, `AssertNotOutgoing`,
+  `AssertNothingOutgoing`, `AssertSentCount`, `AssertQueuedCount` and `AssertOutgoingCount`; `Sent<T>` and
+  `Queued<T>` to inspect. A subclass of the asked mailable counts, as Laravel's `instanceof`. As in Laravel, `RawAsync`,
+  a view sent with `SendAsync`, and a notification's mail channel (after its `ToMail` runs) are dropped, while
+  `HtmlAsync` and `PlainAsync` are sent by the real mailer, as Laravel's `MailFake` forwards `html` and `plain`. Laravel 12's
+  `Mail::fake()` takes no list of mailables, so neither does `Mail.Fake`.
+- On a mailable (`using LaraNet.Testing.Fakes;`): `AssertFrom`, `AssertTo`, `AssertHasCc`, `AssertHasBcc`,
+  `AssertHasReplyTo`, `AssertHasSubject`, `AssertHasTag`, `AssertHasMetadata`, `AssertHasAttachment`,
+  `AssertHasAttachedData`, and the body assertions `AssertSeeInHtml`, `AssertDontSeeInHtml`, `AssertSeeInOrderInHtml`,
+  `AssertSeeInText`, `AssertDontSeeInText` and `AssertSeeInOrderInText`, which take the app (or its services) to
+  render with. Each prepares the mailable first, as Laravel's `renderForAssertions`.
+- `Notification.Fake` records notifications per notifiable (its class and `NotifiableKey`) by exact class, with the
+  channels and the locale: `AssertSentTo` (a callback with the notification, channels, notifiable and locale, or a
+  count; one notifiable or several), `AssertSentToTimes`, `AssertNotSentTo`, `AssertNothingSent`,
+  `AssertNothingSentTo`, `AssertSentOnDemand`, `AssertSentOnDemandTimes`, `AssertSentTimes` and `AssertCount`;
+  `Sent<T>(notifiable)` and `SentNotifications()` to inspect. Every callback may take one to four of the notification,
+  channels, notifiable and locale. Queued and after-commit notifications are recorded at
+  once, as in Laravel. `fake.Locale("es")` is Laravel's `Notification::locale` under the fake.
+
 ## Coming later
 
-`Mail.Fake` and `Notification.Fake` will follow M18.
+`Http::fake`, `Storage::fake` and cache spies are not planned in M19.

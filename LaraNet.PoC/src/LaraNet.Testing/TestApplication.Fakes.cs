@@ -12,7 +12,16 @@ public sealed partial class TestApplication
     /// so a fake under which another <see cref="TestApplication"/>'s fake is still live is refused: two tests faking at
     /// once on a shared application would record each other's events (review finding V4).
     /// </summary>
-    internal T Track<T>(T fake) where T : IDisposable, IOwnedFake
+    internal T Track<T>(Func<T> create) where T : IDisposable, IOwnedFake
+    {
+        // Phase 2b review (finding 2): the fake is made, checked and owned under the fakes' gate, which every fake also
+        // takes to install itself and to restore on dispose. Two TestApplications faking at the same moment therefore
+        // see each other: the second one's check finds the first below it and is refused.
+        lock (FakeSlots.Gate)
+            return TrackLocked(create());
+    }
+
+    private T TrackLocked<T>(T fake) where T : IDisposable, IOwnedFake
     {
         for (var below = fake.Previous; below is not null; below = below.Previous)
         {
@@ -44,6 +53,16 @@ public sealed partial class TestApplication
         for (var i = fakes.Length - 1; i >= 0; i--)
             fakes[i].Dispose();
     }
+}
+
+/// <summary>
+/// The lock every fake takes to read and replace the slot it installs into, and to restore it on dispose, and that
+/// <see cref="TestApplication"/> holds while it makes and checks a fake. One lock for all slots: faking is rare and short.
+/// It is a <see cref="Monitor"/> lock, so a fake made inside <c>Track</c> takes it again on the same thread.
+/// </summary>
+internal static class FakeSlots
+{
+    public static readonly object Gate = new();
 }
 
 /// <summary>What <see cref="TestApplication"/> needs to know about a fake it tracks.</summary>

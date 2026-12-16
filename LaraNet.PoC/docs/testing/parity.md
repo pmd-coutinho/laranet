@@ -3,11 +3,12 @@
 This table maps Laravel 12's feature-test API ([HTTP tests](https://laravel.com/docs/12.x/http-tests),
 [database testing](https://laravel.com/docs/12.x/database-testing), [factories](https://laravel.com/docs/12.x/eloquent-factories),
 [seeding](https://laravel.com/docs/12.x/seeding) and [mocking time](https://laravel.com/docs/12.x/mocking#interacting-with-time))
-to M19 phases 1 and 2a. A "Yes" is backed by a test in [tests/LaraNet.Tests/Testing](../../tests/LaraNet.Tests/Testing/). The
+to M19 phases 1, 2a and 2b. A "Yes" is backed by a test in [tests/LaraNet.Tests/Testing](../../tests/LaraNet.Tests/Testing/). The
 design is in the [decision record](../decisions/2026-12-15-m19-testing.md).
 
-**Status:** phase 1 and phase 2a are implemented. Phase 2a added the `Event`, `Queue` and `Bus` fakes over M16, and
-`ActingAs` on M17's guards with `Sanctum.ActingAs`. The `Mail` and `Notification` fakes wait for M18, which is in progress.
+**Status:** phases 1, 2a and 2b are implemented. Phase 2a added the `Event`, `Queue` and `Bus` fakes over M16, and
+`ActingAs` on M17's guards with `Sanctum.ActingAs`. Phase 2b added the `Mail` and `Notification` fakes over M18, and
+Laravel's assertions on a mailable.
 
 ## Making requests
 
@@ -168,7 +169,7 @@ shared application, so a bare `Event.Fake(app);` never outlives its test, as Lar
 ensures. Nested fakes may be disposed in any order: a disposed fake is never reinstalled. A fake is one slot per
 application, so two tests that fake at the same time on one shared application would record each other's events
 (Laravel boots an application per test). `Event.Fake(app)`, `Queue.Fake(app)` and `Bus.Fake(app)` therefore throw when
-another `TestApplication`'s fake of the same kind is still live on that application: tests that fake on a shared
+another `TestApplication`'s fake of the same kind is still live on that application. The check and the install happen under one lock, so two tests faking at the same moment cannot both get a live fake: tests that fake on a shared
 application must not run in parallel (xUnit runs one class, or one collection, at a time). A fake made from
 `IServiceProvider` is not checked. Failure
 messages are Laravel 12's, with the class's full .NET name where Laravel prints the PHP class. Every assertion is
@@ -232,11 +233,69 @@ A queued event listener and a queued broadcast are pushed onto the queue in Lara
 so `Bus.Fake` lets them through and `Queue.Fake` records them. On the `sync` connection, the queue then runs the
 listener through the bus's `dispatchNow`, which `Bus.Fake` records, as Laravel's `CallQueuedHandler` does.
 
+## Fakes (phase 2b): mail and notifications
+
+`Mail.Fake(app)` and `Notification.Fake(app)` follow the phase 2a rules above: an internal seam on the application's
+`MailManager` and `NotificationDispatcher` singletons (in LaraNet.Mail, behind the same `TestingHooks.On`, so trimmed
+from AOT output), disposal with the `TestApplication`, out-of-order disposal, and the refusal on a shared application.
+Laravel swaps the facade; the seam on the manager also catches a mailer or dispatcher that app code resolved before the
+fake. Every assertion is tested passing and failing in [MailFakesM19Tests](../../tests/LaraNet.Tests/Testing/MailFakesM19Tests.cs)
+and [NotificationFakesM19Tests](../../tests/LaraNet.Tests/Testing/NotificationFakesM19Tests.cs), and each test was
+checked to fail when an assertion is made lenient. The names clash with the `LaraNet.Mail` namespace and the
+`Notification` class: alias them inside the test's namespace.
+
+### Mail
+
+| Laravel | LaraNet | Parity |
+|---|---|---|
+| `Mail::fake()` | `Mail.Fake(app)` | Yes. Every mailer of the application records instead of sending or queuing. Laravel 12's `Mail::fake()` takes no list of mailables to fake, so there is no partial mail fake |
+| `send`, `sendNow`, `queue`, `later`, `Mail::to(...)->send/queue`, `Mail::mailer('x')->send` | Recorded | Yes. A `ShouldQueue` mailable sent with `send` is recorded as queued; `sendNow` records it as sent. `later` is recorded as queued, with no delay, as in Laravel. A queued after-commit mailable is recorded at once, as Laravel's `queue()` records it |
+| `Mail::raw`, `Mail::send($view, ...)` | Dropped | Yes. Laravel's `MailFake` records only mailables; its own `raw` and `send` with a view return without sending |
+| `Mail::html`, `Mail::plain` | Sent by the real mailer | Yes. `MailFake` has no `html` or `plain`, so its `__call` hands them to the real mailer, which sends them; LaraNet's `HtmlAsync` and `PlainAsync` send too |
+| A notification's mail channel | `ToMail` called, then dropped | Yes. Laravel's channel builds the message (`toMail`, and a mailable is prepared by `Mailable::send`) and hands `MailFake` a view, which it drops. So a `ToMail` that throws still fails the test |
+| The mailer a recorded mailable names (`$mail->mailer`) | The mailable's own mailer, else the one it was sent through | Different. Laravel's fake stamps the mailer named by the last `Mail::mailer()` call, which is the default for the first send and null after it; LaraNet stamps the one actually used |
+| `$mailable->send($mailer)` under the fake; a `SendQueuedMailable` job a test runs itself | Recorded as sent | Different. Laravel's `Mailable::send` hands the fake a view, which it drops. The fake keeps queued mailables off the queue, so the job only runs when a test pushes it itself |
+| `assertSent($m)`, with a callback, with `$times`, with an address or a list of addresses, `assertSentTimes`, `assertNotSent` (callback or addresses), `assertNothingSent`, `assertSentCount` | Same names, generic on the mailable type | Yes. "The expected [X] mailable was not sent." with " Did you mean to use assertQueued() instead?" when something was queued, "... was not sent to address [a].", "... was sent N times instead of M times." ("1 time" in the singular), "The unexpected [X] mailable was sent (to address [a]).", "The following mailables were sent unexpectedly:\n\n- X\n", "The total number of mailables sent was N instead of M." |
+| `assertQueued` (callback, `$times`, addresses), `assertQueuedTimes`, `assertNotQueued`, `assertNothingQueued`, `assertQueuedCount` | Same names | Yes, with the queued wording. `AssertQueuedTimes` is public; in Laravel it is protected and reached through `assertQueued($m, $times)` |
+| `assertNotOutgoing` (callback, address or addresses), `assertNothingOutgoing`, `assertOutgoingCount` | Same names | Yes. "The total number of outgoing mailables was N instead of M." |
+| `sent`, `hasSent`, `queued`, `hasQueued` | `Sent<T>`, `HasSent<T>`, `Queued<T>`, `HasQueued<T>` | Yes. Matched with `instanceof`, as Laravel's `mailablesOf`: a subclass counts |
+| `assertSent(fn (OrderShipped $mail) => ...)` (type from the closure) | The generic type argument | Different. C# names the type in the generic argument |
+| `hasTo`, `hasCc`, `hasBcc`, `hasReplyTo`, `hasFrom` read the envelope's recipients | The same, on M18's `Mailable` | Yes. M18's `HasTo` and the others now also read `Envelope()`, as Laravel's `hasEnvelopeRecipient`, so a recorded mailable that was never prepared matches. The address comparison ignores case (M18); Laravel's `==` does not |
+
+### Mailable assertions
+
+| Laravel | LaraNet | Parity |
+|---|---|---|
+| `assertFrom`, `assertTo`, `assertHasTo`, `assertHasCc`, `assertHasBcc`, `assertHasReplyTo` | Same names, extension methods on `Mailable` | Yes. "Email was not from expected address.\nExpected: [a (Name)]\nActual: [b (Name), c]", "Did not see expected recipient in email 'to' recipients. ...", the 'cc', 'bcc' and "Did not see expected address as email 'reply to' recipient." forms; "none" for no recipient |
+| `assertHasSubject`, `assertHasTag`, `assertHasMetadata` | Same names | Yes, with Laravel's messages. The tag message lists the prepared tags and then the envelope's, so an envelope tag appears twice, as in Laravel |
+| `assertHasAttachment($path, ['as' => ..., 'mime' => ...])`, `assertHasAttachment(Attachment)`, `assertHasAttachedData($data, $name, ['mime' => ...])` | `AssertHasAttachment(path, name, mime)`, `AssertHasAttachment(Attachment)`, `AssertHasAttachedData(bytes or text, name, mime)` | Yes. The options are compared exactly, as Laravel compares them: a file attached with a name is not found without it. "Did not find the expected attachment." |
+| `assertHasAttachmentFromStorage`, `assertHasAttachmentFromStorageDisk` | — | No. LaraNet has no storage disks |
+| `assertSeeInHtml`, `assertDontSeeInHtml`, `assertSeeInOrderInHtml` (with `$escape`), `assertSeeInText`, `assertDontSeeInText`, `assertSeeInOrderInText` | Same names, taking the app or its services | Yes. Rendered once per mailable, in its locale, with its mailer; HTML-encoded with Blade's `e()` unless `escape: false`. "Did not see expected text [x] within email body.", "Saw unexpected text [x] within email body.", the "text email body" forms. The in-order assertions decode entities on both sides and skip the values PHP's `empty()` is true for (`""` and `"0"`), as Laravel's `SeeInOrder`. A text-only mailable's text stands in for its HTML, as Laravel renders `$view ?: $plain` |
+| Rendering through the global container | The app's services, passed in | Different. LaraNet has no global container; the body assertions take the `TestApplication` or an `IServiceProvider` |
+| The in-order failure message | `Failed asserting that '<body>' contains "x" in specified order.` | Yes, the constraint's text. PHPUnit adds its own "Failed asserting that" prefix in front of it; LaraNet does not |
+
+### Notifications
+
+| Laravel | LaraNet | Parity |
+|---|---|---|
+| `Notification::fake()` | `Notification.Fake(app)` | Yes. `send`, `sendNow`, `notify`, `notifyNow` and on-demand `Notification::route(...)->notify(...)` are recorded and nothing is sent or queued. Also the dispatchers that `Locale(...)` returns |
+| What is recorded | `SentNotification(Notification, Channels, Notifiable, Locale)` | Yes. As Laravel's `sendNow`: the id is set once if null or empty (PHP's `empty()`, so an empty string is replaced), the channels are the given ones or `Via`, less those `ShouldSend` refuses, and a notifiable left with none is not recorded. Queued and after-commit notifications are recorded at once, without waiting for a commit, as Laravel's `send` calls `sendNow`. The database channel is kept for an on-demand notifiable, as in Laravel's fake |
+| Keys | The notifiable's class and `NotifiableKey`, the notification's exact class | Yes. As Laravel's `$notifications[get_class($notifiable)][$key][get_class($notification)]`: a subclass of the asked notification does not count, and every on-demand notifiable shares the empty key |
+| The locale: `$notification->locale ?? $fake->locale ?? $notifiable->preferredLocale()` | The notification's, the dispatcher's `Locale(...)`, the fake's `Locale(...)`, the notifiable's preference | Yes. M18's `Locale(...)` returns a dispatcher for that send, where Laravel's `Notification::locale` sets it on the manager for good; the fake records the dispatcher's, and `fake.Locale(...)` is the lasting one |
+| `assertSentTo($n, $class)`, with a callback `($notification, $channels, $notifiable, $locale)`, with `$times`, with an array of notifiables | `AssertSentTo<T>(notifiable or notifiables, callback or count)` | Yes. The callback may take one to four arguments, for one notifiable or a list, as PHP passes any closure the four. "The expected [X] notification was not sent." An empty list throws "No notifiable given." (Laravel's `Exception`; LaraNet's `InvalidOperationException`) |
+| `assertSentToTimes`, `assertSentOnDemandTimes` | Same names | Yes. "Expected [X] to be sent N times, but was sent M times.", "times" whatever the number, as in Laravel |
+| `assertNotSentTo` (callback of one to four arguments, array), `assertNothingSentTo` (array) | Same names | Yes. "The unexpected [X] notification was sent.", "Notifications were sent unexpectedly." |
+| `assertSentOnDemand` (callback of one to four arguments, `$times`) | Same name | Yes. The callback gets the `AnonymousNotifiable` with its routes |
+| `assertNothingSent` | Same name | Yes. "The following notifications were sent unexpectedly:\n\n- X\n", each class once per notifiable, as Laravel lists the keys |
+| `assertSentTimes($class, $n)`, `assertCount($n)` | Same names | Yes. "Expected [X] to be sent N time(s), but was sent M time(s).", "Expected N notifications to be sent, but M were sent." |
+| `sent` (callback of one to four arguments), `hasSent`, `sentNotifications` | `Sent<T>`, `HasSent<T>`, `SentNotifications()` | Yes. `SentNotifications()` is a flat list in send order, where Laravel's is the nested array |
+| `serializeAndRestore()` | — | No. Notifications are recorded as sent, not round-tripped through the queue payload |
+| `Notification::channel($name)` under the fake | The real channel | Different. Laravel's fake returns null |
+
 ### Not yet
 
 | Laravel | Status |
 |---|---|
-| `Mail::fake`, `Notification::fake` | After M18, which is in progress |
 | `Http::fake`, `Storage::fake`, `Cache` spies | Not planned in M19 |
 
 ## Adoption

@@ -30,6 +30,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\LaraNet.Core\LaraNet.Core.csproj" PrivateAssets="none" />
+    <!-- M19 phase 2b: Mail.Fake and Notification.Fake (see docs/decisions/2026-12-15-m19-testing.md). -->
+    <ProjectReference Include="..\LaraNet.Mail\LaraNet.Mail.csproj" PrivateAssets="none" />
   </ItemGroup>
 
   <ItemGroup>

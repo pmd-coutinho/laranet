@@ -18,7 +18,7 @@ public static class Bus
     /// predicate) are faked and the others are dispatched as usual. A unique job still takes its lock, as in Laravel.
     /// </summary>
     public static BusFake Fake(TestApplication app, params FakeFilter[] jobsToFake)
-        => (app ?? throw new ArgumentNullException(nameof(app))).Track(Fake(app.Services, jobsToFake));
+        => (app ?? throw new ArgumentNullException(nameof(app))).Track(() => Fake(app.Services, jobsToFake));
 
     /// <inheritdoc cref="Fake(TestApplication, FakeFilter[])"/>
     public static BusFake Fake(IServiceProvider services, params FakeFilter[] jobsToFake)
@@ -26,7 +26,7 @@ public static class Bus
 
     /// <summary><c>Bus::fakeExcept($jobsToDispatch)</c>: every job but these is faked.</summary>
     public static BusFake FakeExcept(TestApplication app, params FakeFilter[] jobsToDispatch)
-        => (app ?? throw new ArgumentNullException(nameof(app))).Track(FakeExcept(app.Services, jobsToDispatch));
+        => (app ?? throw new ArgumentNullException(nameof(app))).Track(() => FakeExcept(app.Services, jobsToDispatch));
 
     /// <inheritdoc cref="FakeExcept(TestApplication, FakeFilter[])"/>
     public static BusFake FakeExcept(IServiceProvider services, params FakeFilter[] jobsToDispatch)
@@ -73,8 +73,12 @@ public sealed class BusFake : IBusFakeSeam, IDisposable, IOwnedFake
         _jobsToDispatch = [.. jobsToDispatch];
         _batchRepository = new InMemoryBatchRepository(services.GetService<TimeProvider>());
         Seams.SwitchOn("Bus.Fake");
-        _previous = manager.BusFake;
-        manager.BusFake = this;
+        // Read and install under the fakes' gate, so TestApplication.Track's check sees every fake installed before it.
+        lock (FakeSlots.Gate)
+        {
+            _previous = manager.BusFake;
+            manager.BusFake = this;
+        }
     }
 
     /// <summary><c>Bus::fake()-&gt;except($jobsToDispatch)</c>: these jobs are dispatched as usual.</summary>
@@ -292,8 +296,11 @@ public sealed class BusFake : IBusFakeSeam, IDisposable, IOwnedFake
         if (_disposed)
             return;
         _disposed = true;
-        if (ReferenceEquals(_manager.BusFake, this))
-            _manager.BusFake = LivePrevious();
+        lock (FakeSlots.Gate)
+        {
+            if (ReferenceEquals(_manager.BusFake, this))
+                _manager.BusFake = LivePrevious();
+        }
     }
 
     // The fake below this one that is still live: a fake disposed out of order is skipped, never reinstalled.

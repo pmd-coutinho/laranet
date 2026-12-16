@@ -339,18 +339,23 @@ public sealed class MailReviewM18Tests
     public void The_dsn_sets_the_restart_threshold_as_symfony_does()
         => Assert.Equal(5, new SmtpOptions { Url = "smtp://127.0.0.1:2525?restart_threshold=5" }.Resolve().RestartThreshold);
 
-    // N6: the mail package does not use Core's test seam.
+    // N6: the mail package does not use Core's test seam. M19 phase 2b: except TestingHooks.On, which guards the
+    // Mail and Notification fakes' seams (FakeSeams.cs) and is trimmed to false in an app's AOT output; any other
+    // hook is still refused.
 
     [Fact]
-    public void N6_the_mail_assembly_does_not_reference_the_core_test_hooks()
+    public void N6_the_mail_assembly_references_no_core_test_hook_but_the_fakes_guard()
     {
         using var stream = File.OpenRead(typeof(Mailable).Assembly.Location);
         using var pe = new PEReader(stream);
         var reader = pe.GetMetadataReader();
         var types = reader.TypeReferences.Select(h => reader.GetTypeReference(h)).Select(t => reader.GetString(t.Namespace) + "." + reader.GetString(t.Name)).ToList();
         Assert.Contains(types, static t => t.StartsWith("LaraNet.Core.", StringComparison.Ordinal));
-        Assert.DoesNotContain(types, static t => t.Contains("TestingHooks", StringComparison.Ordinal));
-        var members = reader.MemberReferences.Select(h => reader.GetMemberReference(h)).Select(m => reader.GetString(m.Name)).ToList();
-        Assert.DoesNotContain(members, static m => m.Contains("TestingHooks", StringComparison.Ordinal));
+        Assert.Single(types, static t => t == "LaraNet.Core.Http.TestingHooks");
+        var hooks = reader.MemberReferences.Select(h => reader.GetMemberReference(h))
+            .Where(m => m.Parent.Kind == HandleKind.TypeReference
+                && reader.GetString(reader.GetTypeReference((TypeReferenceHandle)m.Parent).Name) == "TestingHooks")
+            .Select(m => reader.GetString(m.Name)).Distinct().ToList();
+        Assert.Equal(["get_On"], hooks);
     }
 }

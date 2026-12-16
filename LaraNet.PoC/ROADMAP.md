@@ -61,7 +61,7 @@ The [M7 pilot decision](docs/decisions/2026-12-14-m7-pilot.md) compared raw Kest
 | M16 · Queues, jobs and events | Can LaraNet offer Laravel's durable queues, jobs, batches and events? | Implemented, benchmarks pending ([decision](docs/decisions/2026-12-15-m16-queues.md), [parity table](docs/queue/parity.md)) |
 | M17 · Authentication | Can LaraNet match Laravel's guards, hashing, remember-me and API tokens? | Implemented (phases 1 and 2), benchmarks pending. Phase 2 (password reset, email verification, Breeze-style pages) reviewed and fixed ([decision](docs/decisions/2026-12-15-m17-auth.md), [parity table](docs/auth/parity.md)) |
 | M18 · Mail and notifications | Can LaraNet send Laravel-style mail and notifications? | Implemented, benchmarks pending ([decision](docs/decisions/2026-12-15-m18-mail.md), [parity table](docs/mail/parity.md)) |
-| M19 · Testing helpers and factories | Can app tests read like Laravel feature tests? | Phase 1 and phase 2a (Event/Queue/Bus fakes) implemented; Mail/Notification fakes after M18; benchmarks pending ([decision](docs/decisions/2026-12-15-m19-testing.md), [plan](#m19--testing-helpers-and-factories)) |
+| M19 · Testing helpers and factories | Can app tests read like Laravel feature tests? | Phase 1, phase 2a (Event/Queue/Bus fakes) and phase 2b (Mail/Notification fakes) implemented; benchmarks pending ([decision](docs/decisions/2026-12-15-m19-testing.md), [plan](#m19--testing-helpers-and-factories)) |
 | R1 · Repository layout and documentation | Is the repository laid out and documented like a framework someone else could pick up? | Planned, after the benchmark backlog and before M20 ([plan](#r1--repository-layout-and-documentation)) |
 | M20 · File storage | Can LaraNet match Laravel's `Storage` disks (local, public, S3), uploads, URLs and fakes? | Planned, after R1 ([plan](#m20--file-storage-with-laravel-parity)) |
 | M21 · Routing, controllers and API resources | Does LaraNet route like Laravel: resource routes, 405/HEAD/OPTIONS, fallback, API Resources? | Planned, after M20 ([plan](#m21--routing-controllers-and-api-resources)) |
@@ -574,9 +574,9 @@ Add Laravel's [testing](https://laravel.com/docs/12.x/testing) helpers, so that 
   - `RefreshDatabase` (built as a schema per test class, emptied before each test instead of rolled back: [why](docs/decisions/2026-12-15-m19-testing.md#decisions)), and `AssertDatabaseHas`, `Missing` and `Count`.
   - Model factories: source-generated, with states, sequences, relations and `Has`/`For`.
   - Seeders.
-- [ ] **Fakes and time.**
+- [x] **Fakes and time.**
   - [x] `Event.Fake`, `Queue.Fake` and `Bus.Fake`, with Laravel's assertions and messages, through test-only seams in M16's dispatchers (phase 2a: [parity](docs/testing/parity.md#fakes-phase-2a)).
-  - [ ] `Mail.Fake` and `Notification.Fake`: wait for M18, which is in progress.
+  - [x] `Mail.Fake` and `Notification.Fake`, with Laravel's assertions and messages and the assertions on a mailable, through test-only seams in M18's mail manager and notification dispatcher (phase 2b: [parity](docs/testing/parity.md#fakes-phase-2b-mail-and-notifications)).
   - [x] Time travel via `TimeProvider` (`TravelTo`, `FreezeTime`).
 - [x] **Adoption.** Rewrite a representative set of the PoC's existing tests with the helpers, and record lines saved and anything that became harder.
 

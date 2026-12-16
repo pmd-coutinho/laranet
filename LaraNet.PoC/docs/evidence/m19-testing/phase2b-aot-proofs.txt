@@ -1,0 +1,49 @@
+# M19 phase 2b: the ten Native AOT proofs, published with -p:IlcGenerateMapFile=true, then run.
+# 'seam symbols in map' counts map lines matching the phase 2a seam pattern plus the phase 2b names (MailFakes, FakeSlot,
+# Mailer__Faked, Mailer__get_Dropped, NotificationDispatcher__Faked, MailManager__get_Fake, NotificationDispatcher__get_Fake).
+# The Testing proof was republished alone after its mailable got an envelope From (its first run failed its own AssertFrom check).
+LaraNet.Testing.AotProof publish rc=0 warnings/errors=0 run rc=0 seam symbols in map=55 binary-strings=3 :: OK: M19 testing helpers under Native AOT (in-process requests, JSON, session, CSRF, Blade view, Inertia, WithoutMiddleware, time travel, factories, Event/Queue/Bus/Mail/Notification fakes).
+LaraNet.Views.AotProof publish rc=0 warnings/errors=0 run rc=0 seam symbols in map=0 binary-strings=0 :: OK: layout, component, loop, stack and @json rendered, a web view with @csrf, @method, route(), old(), @error and @auth (419 without a token), and @lang/@choice/__()/__html() in pt and en from embedded JSON lines, with invariant globalization, under Native AOT (single native binary)
+LaraNet.Inertia.AotProof publish rc=0 warnings/errors=0 run rc=0 seam symbols in map=0 binary-strings=0 :: OK: Inertia first visit (root view), X-Inertia JSON visit, deferred partial reload and once-prop skip, with a typed page's deferred, merge and once props, and the shared InertiaTranslations prop in en and pt with the translations endpoint, under Native AOT (single native binary)
+LaraNet.Cache.AotProof publish rc=0 warnings/errors=0 run rc=0 seam symbols in map=0 binary-strings=0 :: OK: array, file and database stores with source-generated JSON, locks, tags, flexible, rate limiter and events
+LaraNet.Cache.RedisAotProof publish rc=0 warnings/errors=0 run rc=0 seam symbols in map=0 binary-strings=0 :: OK: redis store with source-generated JSON, increment, lock, tags, flexible and the rate limiter
+LaraNet.Broadcasting.AotProof publish rc=0 warnings/errors=0 run rc=0 seam symbols in map=0 binary-strings=0 :: M12 AOT proof passed: server, socket, public/private/presence/encrypted channels, manager and Pusher driver.
+LaraNet.Auth.AotProof publish rc=0 warnings/errors=0 run rc=0 seam symbols in map=0 binary-strings=0 :: OK
+LaraNet.Queue.AotProof publish rc=0 warnings/errors=0 run rc=0 seam symbols in map=0 binary-strings=0 :: OK: database queue with generated payloads, unique job, chain, batch, queued listener and failed job
+LaraNet.Validation.AotProof publish rc=0 warnings/errors=0 run rc=0 seam symbols in map=0 binary-strings=0 :: OK: a form request with nested wildcard rules (JSON), a multipart upload with a file rule, and the ported rule engines validate with Laravel's messages under Native AOT
+LaraNet.Mail.AotProof publish rc=0 warnings/errors=0 run rc=0 seam symbols in map=0 binary-strings=0 :: OK: Markdown mailable, queued mailable and mail notification through the array mailer
+
+# Seam symbols per map
+LaraNet.Testing.AotProof: 55 :: __DelegateCtor_S_P_CoreLib_System_Delegate__InitializeClosedInstance__LaraNet_Testing_LaraNet_Testing_Fakes_EventFake___c__DisplayClass41_0___LaraNet_Core_Testing_IEventFakeSeam_MayFake_b__0 __DelegateCtor_S_P_CoreLib_System_Delegate__InitializeClosedInstance__LaraNet_Testing_LaraNet_Testing_Fakes_EventFake___c__DisplayClass41_0___LaraNet_Core_Testing_IEventFakeSeam_MayFake_b__1 __DelegateCtor_S_P_CoreLib_System_Delegate__InitializeClosedInstance__LaraNet_Testing_LaraNet_Testing_Fakes_NotificationFake___c__DisplayClass42_1___LaraNet_Mail_INotificationFakeSeam_Record_b__0 __ehinfo_LaraNet_Testing_LaraNet_Testing_Fakes_EventFake__LaraNet_Core_Testing_IEventFakeSeam_MayFake __ehinfo_LaraNet_Testing_LaraNet_Testing_Fakes_EventFake__LaraNet_Core_Testing_IEventFakeSeam_Record __ehinfo_LaraNet_Testing_LaraNet_Testing_Fakes_EventFake__LaraNet_Core_Testing_IEventFakeSeam_ShouldFake __ehinfo_LaraNet_Testing_LaraNet_Testing_Fakes_MailFake__LaraNet_Mail_IMailFakeSeam_Record __ehinfo_LaraNet_Testing_LaraNet_Testing_Fakes_NotificationFake__LaraNet_Mail_INotificationFakeSeam_Record __GetNonGCStaticBase_LaraNet_Core_LaraNet_Core_Http_TestingHooks __InterfaceDispatchMap_LaraNet_Core_LaraNet_Core_Auth_ActingAsHook LaraNet_Core_LaraNet_Core_Auth_ActingAsHook LaraNet_Core_LaraNet_Core_Auth_ActingAsHook__Equals LaraNet_Core_LaraNet_Core_Auth_ActingAsHook__Equals_0 LaraNet_Core_LaraNet_Core_Auth_ActingAsHook__GetHashCode LaraNet_Core_LaraNet_Core_Auth_ActingAsHook__PrintMembers LaraNet_Core_LaraNet_Core_Auth_ActingAsHook__ToString LaraNet_Core_LaraNet_Core_Http_TestingHooks___cctor LaraNet_Core_LaraNet_Core_Http_TestingHooks__get_On LaraNet_Core_LaraNet_Core_Http_TestingHooks__Skips LaraNet_Mail_LaraNet_Mail_Mailer__Faked
+LaraNet.Views.AotProof: 0 ::
+LaraNet.Inertia.AotProof: 0 ::
+LaraNet.Cache.AotProof: 0 ::
+LaraNet.Cache.RedisAotProof: 0 ::
+LaraNet.Broadcasting.AotProof: 0 ::
+LaraNet.Auth.AotProof: 0 ::
+LaraNet.Queue.AotProof: 0 ::
+LaraNet.Validation.AotProof: 0 ::
+LaraNet.Mail.AotProof: 0 ::
+
+# After the phase 2b review fixes (2026-12-16): all ten proofs republished and run with the same counts.
+LaraNet.Testing.AotProof publish rc=0 warnings/errors=0 run rc=0 seam symbols in map=55 binary-strings=3 :: OK: M19 testing helpers under Native AOT (in-process requests, JSON, session, CSRF, Blade view, Inertia, WithoutMiddleware, time travel, factories, Event/Queue/Bus/Mail/Notification fakes).
+LaraNet.Views.AotProof publish rc=0 warnings/errors=0 run rc=0 seam symbols in map=0 binary-strings=0 :: OK: layout, component, loop, stack and @json rendered, a web view with @csrf, @method, route(), old(), @error and @auth (419 without a token), and @lang/@choice/__()/__html() in pt and en from embedded JSON lines, with invariant globalization, under Native AOT (single native binary)
+LaraNet.Inertia.AotProof publish rc=0 warnings/errors=0 run rc=0 seam symbols in map=0 binary-strings=0 :: OK: Inertia first visit (root view), X-Inertia JSON visit, deferred partial reload and once-prop skip, with a typed page's deferred, merge and once props, and the shared InertiaTranslations prop in en and pt with the translations endpoint, under Native AOT (single native binary)
+LaraNet.Cache.AotProof publish rc=0 warnings/errors=0 run rc=0 seam symbols in map=0 binary-strings=0 :: OK: array, file and database stores with source-generated JSON, locks, tags, flexible, rate limiter and events
+LaraNet.Cache.RedisAotProof publish rc=0 warnings/errors=0 run rc=0 seam symbols in map=0 binary-strings=0 :: OK: redis store with source-generated JSON, increment, lock, tags, flexible and the rate limiter
+LaraNet.Broadcasting.AotProof publish rc=0 warnings/errors=0 run rc=0 seam symbols in map=0 binary-strings=0 :: M12 AOT proof passed: server, socket, public/private/presence/encrypted channels, manager and Pusher driver.
+LaraNet.Auth.AotProof publish rc=0 warnings/errors=0 run rc=0 seam symbols in map=0 binary-strings=0 :: OK
+LaraNet.Queue.AotProof publish rc=0 warnings/errors=0 run rc=0 seam symbols in map=0 binary-strings=0 :: OK: database queue with generated payloads, unique job, chain, batch, queued listener and failed job
+LaraNet.Validation.AotProof publish rc=0 warnings/errors=0 run rc=0 seam symbols in map=0 binary-strings=0 :: OK: a form request with nested wildcard rules (JSON), a multipart upload with a file rule, and the ported rule engines validate with Laravel's messages under Native AOT
+LaraNet.Mail.AotProof publish rc=0 warnings/errors=0 run rc=0 seam symbols in map=0 binary-strings=0 :: OK: Markdown mailable, queued mailable and mail notification through the array mailer
+# Seam symbols per map:
+LaraNet.Testing.AotProof: 55 :: __DelegateCtor_S_P_CoreLib_System_Delegate__InitializeClosedInstance__LaraNet_Testing_LaraNet_Testing_Fakes_EventFake___c__DisplayClass41_0___LaraNet_Core_Testing_IEventFakeSeam_MayFake_b__0 __DelegateCtor_S_P_CoreLib_System_Delegate__InitializeClosedInstance__LaraNet
+LaraNet.Views.AotProof: 0 :: 
+LaraNet.Inertia.AotProof: 0 :: 
+LaraNet.Cache.AotProof: 0 :: 
+LaraNet.Cache.RedisAotProof: 0 :: 
+LaraNet.Broadcasting.AotProof: 0 :: 
+LaraNet.Auth.AotProof: 0 :: 
+LaraNet.Queue.AotProof: 0 :: 
+LaraNet.Validation.AotProof: 0 :: 
+LaraNet.Mail.AotProof: 0 :: 

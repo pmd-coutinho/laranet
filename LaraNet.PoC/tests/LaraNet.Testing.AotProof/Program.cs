@@ -7,6 +7,8 @@ using LaraNet.Core.Inertia;
 using LaraNet.Core.Queue;
 using LaraNet.Core.Web;
 using LaraNet.Data.Factories;
+using LaraNet.Mail;
+using LaraNet.Notifications;
 using LaraNet.Testing;
 using LaraNet.Testing.AotProof;
 using LaraNet.Testing.Fakes;
@@ -16,7 +18,8 @@ using Microsoft.Extensions.DependencyInjection;
 // custom middleware and a clock route) is tested in-process through its real pipeline: status, header, fluent JSON,
 // session, view and Inertia assertions, the automatic CSRF token and a 419 without it, WithoutMiddleware, time travel,
 // a source-generated model factory (Make, a state, a sequence, Count, Raw), and (phase 2a) the Event, Queue and Bus
-// fakes on M16's dispatchers, which need the LaraNet.Testing.Hooks feature switch the project file sets. A failed
+// fakes on M16's dispatchers, and (phase 2b) the Mail and Notification fakes on M18's mail manager and notification
+// dispatcher with the mailable assertions, all of which need the LaraNet.Testing.Hooks feature switch the project file sets. A failed
 // assertion must throw AssertionFailedException. Exits 0 only when every check holds.
 var builder = Application.Configure()
     .WithServices(services =>
@@ -31,6 +34,13 @@ var builder = Application.Configure()
         services.AddInertiaMiddleware<ProofInertia>();
         services.AddEvents();
         services.AddQueue(static q => q.AddSync());
+        services.AddMail(static mail =>
+        {
+            mail.Default = "array";
+            mail.AddArray("array");
+            mail.From = new Address("shop@example.com", "Shop");
+        });
+        services.AddNotifications(static n => n.Extend("proof", static _ => new ProofChannel()));
     })
     .WithRoutes(routes => routes.Map(router =>
     {
@@ -44,6 +54,13 @@ var builder = Application.Configure()
                 await ((EventDispatcher)services.GetService(typeof(EventDispatcher))!).DispatchAsync(new OrderPlaced(id), services);
                 await request.Dispatch(new ShipOrder(id)).OnQueue("shipping");
                 return Response.Text("placed");
+            });
+            api.Post("/ship/{id:int}", static async (services, request) =>
+            {
+                var id = request.RouteInt("id");
+                await ((IMailManager)services.GetService(typeof(IMailManager))!).To("ana@example.com").SendAsync(new ShippedMail { OrderId = id });
+                await ((INotificationDispatcher)services.GetService(typeof(INotificationDispatcher))!).SendAsync(new Customer(id), new ShippedNotice());
+                return Response.Text("shipped");
             });
             api.Get("/time", static (services, _) => ValueTask.FromResult(
                 Response.Text(((TimeProvider)services.GetService(typeof(TimeProvider))!).GetUtcNow().ToString("O"))));
@@ -136,6 +153,24 @@ ShipOrder.Shipped = 0;
 (await app.PostAsync("/orders/7")).AssertOk();
 Require(ShipOrder.Shipped == 7, "the fakes restore the dispatchers");
 
+// Phase 2b: the Mail and Notification fakes on M18's mail manager and notification dispatcher.
+var array = (LaraNet.Mail.Transport.ArrayTransport)((IMailManager)app.Services.GetService(typeof(IMailManager))!).Mailer().Transport;
+using (var mail = LaraNet.Testing.Fakes.Mail.Fake(app))
+using (var notifications = LaraNet.Testing.Fakes.Notification.Fake(app))
+{
+    (await app.PostAsync("/ship/8")).AssertOk().AssertContent("shipped");
+    mail.AssertSent<ShippedMail>("ana@example.com");
+    mail.AssertSent<ShippedMail>(static m => m.OrderId == 8);
+    mail.AssertNothingQueued();
+    Require(Message(() => mail.AssertNotSent<ShippedMail>()) == "The unexpected [LaraNet.Testing.AotProof.ShippedMail] mailable was sent.", "the mail fake's message");
+    mail.Sent<ShippedMail>()[0].AssertHasSubject("Order 8 shipped").AssertFrom("shop@example.com").AssertSeeInHtml(app, "Order <b>8</b>", escape: false);
+    notifications.AssertSentTo<ShippedNotice>(new Customer(8), static (n, channels) => channels.Count == 1 && channels[0] == "proof");
+    Require(Message(() => notifications.AssertCount(2)) == "Expected 2 notifications to be sent, but 1 were sent.", "the notification fake's message");
+    Require(array.Messages.Count == 0, "nothing reaches the transport under the fakes");
+}
+(await app.PostAsync("/ship/9")).AssertOk();
+Require(array.Messages.Count == 1 && ProofChannel.Sent == 1, "the fakes restore the mail manager and the notification dispatcher");
+
 // A failed assertion throws the single exception type.
 var threw = false;
 try
@@ -156,7 +191,7 @@ var notes = NoteFactory.New().Sequence(static n => n.Title = "a", static n => n.
 Require(notes.Count == 3 && notes[0].Title == "a" && notes[1].Title == "b" && notes[2].Title == "a", "a sequence cycles");
 Require(NoteFactory.New().Raw(static n => n.Title = "raw")["Title"] as string == "raw", "Raw gives the attributes");
 
-Console.WriteLine("OK: M19 testing helpers under Native AOT (in-process requests, JSON, session, CSRF, Blade view, Inertia, WithoutMiddleware, time travel, factories, Event/Queue/Bus fakes).");
+Console.WriteLine("OK: M19 testing helpers under Native AOT (in-process requests, JSON, session, CSRF, Blade view, Inertia, WithoutMiddleware, time travel, factories, Event/Queue/Bus/Mail/Notification fakes).");
 return 0;
 
 static string? Message(Action assertion)
@@ -196,6 +231,40 @@ namespace LaraNet.Testing.AotProof
         public int OrderId { get; } = orderId;
 
         public void Handle() => Shipped = OrderId;
+    }
+
+    public sealed class ShippedMail : Mailable
+    {
+        public int OrderId { get; set; }
+
+        public override Envelope? Envelope() => new() { From = new Address("shop@example.com", "Shop"), Subject = $"Order {OrderId} shipped" };
+
+        public override Content? Content() => new() { HtmlString = $"<p>Order <b>{OrderId}</b> is on its way.</p>" };
+    }
+
+    public sealed class Customer(int id) : INotifiable, IMailRecipient
+    {
+        public string? NotifiableKey { get; } = id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        public string Email => "customer@example.com";
+
+        public string? Name => null;
+    }
+
+    public sealed class ShippedNotice : LaraNet.Notifications.Notification
+    {
+        public override IReadOnlyList<string> Via(INotifiable notifiable) => ["proof"];
+    }
+
+    public sealed class ProofChannel : INotificationChannel
+    {
+        public static int Sent;
+
+        public Task<object?> SendAsync(INotifiable notifiable, LaraNet.Notifications.Notification notification, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref Sent);
+            return Task.FromResult<object?>(null);
+        }
     }
 
     public sealed class Note

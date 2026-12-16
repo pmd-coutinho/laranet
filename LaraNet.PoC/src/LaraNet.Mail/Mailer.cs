@@ -169,6 +169,30 @@ public sealed partial class Mailer : IMailer
 
     public ITransport Transport { get; set; }
 
+    /// <summary>The manager that built this mailer: where a test's mail fake is installed (M19).</summary>
+    internal MailManager? Manager { get; init; }
+
+    /// <summary>
+    /// M19: under <c>Mail.Fake</c>, records <paramref name="mailable"/> instead of sending or queuing it, as Laravel's
+    /// <c>MailFake</c> does, with the mailer it went through. False outside tests.
+    /// </summary>
+    private bool Faked(Mailable mailable, bool queued)
+    {
+        // TestingHooks.On first and alone: the trimmer folds it to false and removes the rest (see FakeSeams.cs).
+        if (!LaraNet.Core.Http.TestingHooks.On)
+            return false;
+        if (Manager?.Fake is not { } fake)
+            return false;
+        fake.Record(mailable, mailable.MailerName ?? Name, queued);
+        return true;
+    }
+
+    /// <summary>
+    /// M19: under <c>Mail.Fake</c>, <c>RawAsync</c> and a view sent with <c>SendAsync</c> are dropped, as Laravel's
+    /// <c>MailFake::raw</c> and <c>send</c> drop them (<c>HtmlAsync</c> and <c>PlainAsync</c> are sent, see SendViewAsync).
+    /// </summary>
+    private bool Dropped => LaraNet.Core.Http.TestingHooks.On && Manager?.Fake is not null;
+
     public void AlwaysFrom(string address, string? name = null) => _from = new Address(address, name);
 
     public void AlwaysReplyTo(string address, string? name = null) => _replyTo = new Address(address, name);
@@ -188,6 +212,8 @@ public sealed partial class Mailer : IMailer
     public async Task<SentMessage?> SendAsync(Mailable mailable, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(mailable);
+        if (Faked(mailable, queued: mailable is IShouldQueue))
+            return null;
         if (mailable is IShouldQueue)
         {
             await QueueAsync(mailable, cancellationToken: cancellationToken).ConfigureAwait(false);
@@ -199,6 +225,8 @@ public sealed partial class Mailer : IMailer
     public Task<SentMessage?> SendNowAsync(Mailable mailable, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(mailable);
+        if (Faked(mailable, queued: false))
+            return Task.FromResult<SentMessage?>(null);
         // Laravel's Mailable::send: a mailable names its own mailer.
         if (mailable.MailerName is { } name && name != Name)
             return _services.GetRequiredService<IMailManager>().Mailer(name).SendNowAsync(mailable.Mailer(null), cancellationToken);
@@ -213,6 +241,13 @@ public sealed partial class Mailer : IMailer
     {
         if (html is null && text is null)
             throw new ArgumentException("Invalid view: give an HTML view, a text view, or both.");
+        return Dropped ? Task.FromResult<SentMessage?>(null) : SendViewAsync(html, text, callback, cancellationToken);
+    }
+
+    // M19: Laravel's MailFake has no html() or plain(), so its __call hands them to the real mailer, which sends them;
+    // send($view) and raw() are the fake's own and drop the message. HtmlAsync and PlainAsync therefore skip Dropped.
+    private Task<SentMessage?> SendViewAsync(Template? html, Template? text, Action<Message> callback, CancellationToken cancellationToken)
+    {
         var message = CreateMessage();
         callback?.Invoke(message);
         using (message.MakeCurrent())
@@ -232,19 +267,23 @@ public sealed partial class Mailer : IMailer
 
     public Task<SentMessage?> RawAsync(string text, Action<Message> callback, CancellationToken cancellationToken = default)
     {
+        if (Dropped)
+            return Task.FromResult<SentMessage?>(null);
         var message = CreateMessage();
         callback?.Invoke(message);
         return DeliverAsync(message, null, text, null, cancellationToken);
     }
 
     public Task<SentMessage?> PlainAsync(Template text, Action<Message> callback, CancellationToken cancellationToken = default)
-        => SendAsync(null, text, callback, cancellationToken);
+        => SendViewAsync(null, text ?? throw new ArgumentNullException(nameof(text)), callback, cancellationToken);
 
     public string Render(Template view) => RenderView(view, null);
 
     public async Task QueueAsync(Mailable mailable, string? queue = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(mailable);
+        if (Faked(mailable, queued: true))
+            return;
         if (mailable.QueueDelay is { } delay)
         {
             await LaterAsync(delay, mailable, queue, cancellationToken).ConfigureAwait(false);
@@ -254,7 +293,10 @@ public sealed partial class Mailer : IMailer
     }
 
     public Task LaterAsync(TimeSpan delay, Mailable mailable, string? queue = null, CancellationToken cancellationToken = default)
-        => PushAsync(mailable, queue, delay, cancellationToken);
+    {
+        ArgumentNullException.ThrowIfNull(mailable);
+        return Faked(mailable, queued: true) ? Task.CompletedTask : PushAsync(mailable, queue, delay, cancellationToken);
+    }
 
     private async Task PushAsync(Mailable mailable, string? queue, TimeSpan? delay, CancellationToken cancellationToken)
     {
@@ -365,10 +407,13 @@ public sealed class MailManager(MailOptions options, IServiceProvider services) 
 
     public void ForgetMailers() => _mailers.Clear();
 
+    /// <summary>M19: the test's mail fake (<c>Mail.Fake</c>), read only behind <c>TestingHooks.On</c>.</summary>
+    internal IMailFakeSeam? Fake { get; set; }
+
     private Mailer Build(string name)
     {
         var factory = options.Find(name) ?? throw new InvalidOperationException($"Mailer [{name}] is not defined.");
-        return new Mailer(name, factory(services, options), options, services);
+        return new Mailer(name, factory(services, options), options, services) { Manager = this };
     }
 
     private IMailer Default => Mailer();

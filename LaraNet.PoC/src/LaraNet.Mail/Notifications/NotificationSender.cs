@@ -99,21 +99,46 @@ public sealed class NotificationDispatcher : INotificationDispatcher
     private readonly NotificationOptions _options;
     private readonly string? _locale;
     private readonly Dictionary<string, INotificationChannel> _channels;
+    private readonly NotificationDispatcher _root;
+    private volatile INotificationFakeSeam? _fake;
 
     public NotificationDispatcher(IServiceProvider services, NotificationOptions options)
-        : this(services, options, null, new Dictionary<string, INotificationChannel>(StringComparer.Ordinal))
+        : this(services, options, null, new Dictionary<string, INotificationChannel>(StringComparer.Ordinal), null)
     {
     }
 
-    private NotificationDispatcher(IServiceProvider services, NotificationOptions options, string? locale, Dictionary<string, INotificationChannel> channels)
+    private NotificationDispatcher(IServiceProvider services, NotificationOptions options, string? locale, Dictionary<string, INotificationChannel> channels, NotificationDispatcher? root)
     {
         _services = services;
         _options = options;
         _locale = locale;
         _channels = channels;
+        _root = root ?? this;
     }
 
-    public INotificationDispatcher Locale(string? locale) => new NotificationDispatcher(_services, _options, locale, _channels);
+    public INotificationDispatcher Locale(string? locale) => new NotificationDispatcher(_services, _options, locale, _channels, _root);
+
+    /// <summary>
+    /// M19: the test's notification fake (<c>Notification.Fake</c>). It is kept on the root dispatcher, so the
+    /// dispatchers <see cref="Locale"/> returns share it; read only behind <c>TestingHooks.On</c>.
+    /// </summary>
+    internal INotificationFakeSeam? Fake
+    {
+        get => _root._fake;
+        set => _root._fake = value;
+    }
+
+    /// <summary>M19: under <c>Notification.Fake</c>, records the notification instead of sending or queuing it. False outside tests.</summary>
+    private bool Faked(IEnumerable<INotifiable> notifiables, Notification notification, IReadOnlyList<string>? channels)
+    {
+        // TestingHooks.On first and alone: the trimmer folds it to false and removes the rest.
+        if (!LaraNet.Core.Http.TestingHooks.On)
+            return false;
+        if (_root._fake is not { } fake)
+            return false;
+        fake.Record(notifiables as IReadOnlyList<INotifiable> ?? [.. notifiables], notification, channels, _locale);
+        return true;
+    }
 
     public AnonymousNotifiable Route(string channel, object route) => new AnonymousNotifiable(this).Route(channel, route);
 
@@ -144,6 +169,8 @@ public sealed class NotificationDispatcher : INotificationDispatcher
     {
         ArgumentNullException.ThrowIfNull(notifiables);
         ArgumentNullException.ThrowIfNull(notification);
+        if (Faked(notifiables, notification, null))
+            return Task.CompletedTask;
         return notification is IShouldQueue
             ? QueueAsync([.. notifiables], notification, cancellationToken)
             : SendNowAsync(notifiables, notification, null, cancellationToken);
@@ -153,6 +180,8 @@ public sealed class NotificationDispatcher : INotificationDispatcher
     {
         ArgumentNullException.ThrowIfNull(notifiables);
         ArgumentNullException.ThrowIfNull(notification);
+        if (Faked(notifiables, notification, channels))
+            return;
         var original = notification.Clone();
         var translator = _services.GetService<Translator>();
         var list = notifiables as IReadOnlyList<INotifiable> ?? [.. notifiables];
