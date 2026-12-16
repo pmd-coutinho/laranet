@@ -1,0 +1,6 @@
+{"phase":"start","label":"reverb","sockets":900,"channels":10,"rate":10,"minutes":1,"utc":"2026-12-16T13:13:52.7378058\u002B00:00","cpus":16}
+{"phase":"idle","rss_kb":66816,"cpu_s":0.07}
+{"phase":"connected","sockets":900,"seconds":0.2836955}
+{"phase":"settled","rss_kb":86048,"cpu_s":0.31,"rss_per_connection_b":21881.742222222223}
+{"phase":"sample","n":1,"minute":1,"rss_kb":86464,"rss_per_connection_b":22355.057777777776,"cpu_pct":1.8,"delivered":54000,"p50_ms":1.961,"p99_ms":6.544,"max_ms":12.78,"received_total":54090,"expected_total":54090,"trigger_errors":0,"closed":0,"pings":0,"parse_errors":0}
+{"phase":"summary","label":"reverb","sockets":900,"minutes":1,"idle_rss_kb":66816,"settled_rss_kb":86048,"end_rss_kb":86464,"rss_per_connection_settled_b":21881.742222222223,"rss_per_connection_end_b":22355.057777777776,"delivered":54090,"received_total":54090,"expected_total":54090,"p50_ms":1.961,"p90_ms":2.303,"p99_ms":6.544,"p999_ms":12.53,"max_ms":12.7801,"trigger_errors":0,"closed":0,"server_cpu_s":1.0699999999999998}

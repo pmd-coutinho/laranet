@@ -1,0 +1,8 @@
+# m12-soak laranet-wks | started 2026-12-16T13:15:30Z load 1.58 4.31 9.34 rev 55875b5 server pid 806586 cpus 0-7,10-15 client cpus 16-31
+{"phase":"start","label":"laranet-wks","sockets":900,"channels":10,"rate":10,"minutes":1,"utc":"2026-12-16T13:15:30.3473899\u002B00:00","cpus":16}
+{"phase":"idle","rss_kb":44064,"cpu_s":0.05}
+{"phase":"connected","sockets":900,"seconds":0.2119794}
+{"phase":"settled","rss_kb":83960,"cpu_s":0.72,"rss_per_connection_b":45392.782222222224}
+{"phase":"sample","n":1,"minute":1,"rss_kb":103576,"rss_per_connection_b":67711.43111111112,"cpu_pct":2.3,"delivered":54000,"p50_ms":1.086,"p99_ms":1.715,"max_ms":23.701,"received_total":54090,"expected_total":54090,"trigger_errors":0,"closed":0,"pings":0,"parse_errors":0}
+{"phase":"summary","label":"laranet-wks","sockets":900,"minutes":1,"idle_rss_kb":44064,"settled_rss_kb":83960,"end_rss_kb":103908,"rss_per_connection_settled_b":45392.782222222224,"rss_per_connection_end_b":68089.17333333334,"delivered":54090,"received_total":54090,"expected_total":54090,"p50_ms":1.086,"p90_ms":1.319,"p99_ms":1.715,"p999_ms":23.436,"max_ms":23.7006,"trigger_errors":0,"closed":0,"server_cpu_s":1.3800000000000001}
+# exit 0 finished 2026-12-16T13:17:07Z

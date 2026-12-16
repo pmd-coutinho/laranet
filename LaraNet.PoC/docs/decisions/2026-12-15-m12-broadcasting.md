@@ -273,7 +273,7 @@ All commands run from `LaraNet.PoC/`.
   - the same load against Reverb;
   - the JSON API benchmark, to confirm it is unchanged.
 
-  None were run: the owner runs benchmarks at the end, one at a time.
+  Partly run on 2026-12-16; see [Benchmarks (partial)](#2026-12-16--benchmarks-partial). The rest is deferred to one batch before the M8 pilot.
 - **Review:** done; the [table](#review-findings) lists each finding with its fix and test.
 - **Possible follow-ups:**
   - ~~a durable `IBroadcastQueue`, on the database or Redis~~: done in M16 (`QueueBroadcastQueue`);
@@ -300,3 +300,33 @@ M16 ([decision](2026-12-15-m16-queues.md)) removes two of the limits above:
 
 Still left out: `ShouldBeUnique` and `afterCommit` broadcast events, and a broadcast's `failed()` callback (the job
 carries the computed payload, not the event).
+
+## 2026-12-16 · Benchmarks (partial)
+
+Evidence: [`docs/evidence/m12-bench/`](../evidence/m12-bench/README.md) ([summary](../evidence/m12-bench/summary.md)).
+
+**Partial.** The benchmark backlog was cut short so that implementation can resume. The rest of M12's benchmarks is deferred to one batch before the M8 pilot.
+
+**JSON API.**
+- Revisions: `7dbf0c8` (before M12) against `2d22374` (M12 with the send-queue fix), compared directly.
+- Setup: i9-14900HX, NixOS, Linux 7.3.7-zen1, .NET SDK 10.0.404, Release, Server GC. Hosts on CPUs 0-7,10-15 and the load runner on 16-31.
+- Workers 64/32/16 as for M9–M11; 5 s warmup and 10 s of load; load gate 4.
+- Only **2 paired runs per set** were made (one forward, one reverse). This is below the comparison rules' minimum of three.
+- Results: throughput medians 94.0%–124.2% and P99 medians 0.623×–1.074× across the 11 workloads. Allocations differ by at most 122 B/request on database workloads and by 8 B on the user read. SQL per request was exact.
+- This is consistent with an unchanged JSON API, but it does not meet the run count.
+
+**Soak.** The 30-minute soak and the Reverb comparison at soak length were not run. Two 1-minute smoke runs checked the harness ([`benchmarks/LaraNet.BroadcastSoak`](../../benchmarks/LaraNet.BroadcastSoak/), [`scripts/run-m12-soak.sh`](../../scripts/run-m12-soak.sh)) against LaraNet's standalone server and Laravel Reverb 1.15.0. Each had 900 sockets on 10 channels and 10 events per second, on `55875b5`:
+
+| Server | RSS per connection, settled | After 1 minute | P50 | P99 | Delivered |
+|---|---:|---:|---:|---:|---:|
+| LaraNet (workstation GC) | 45.4 KB | 68.1 KB | 1.09 ms | 1.72 ms | 54,090 / 54,090 |
+| Reverb (`stream_select` loop) | 21.9 KB | 22.4 KB | 1.96 ms | 6.54 ms | 54,090 / 54,090 |
+
+**Memory per connection, so far.**
+- Settled, LaraNet uses about 2× Reverb's RSS per connection, so the 1.5× target is likely missed.
+- LaraNet's RSS grew over the minute of broadcasting while Reverb's stayed flat. Every event was delivered, and no socket closed.
+- The 900-socket run had no GC counters. In the 100-socket smoke run, `dotnet-counters` recorded no garbage collection of any generation while RSS grew by 13 MB. So at least part of the growth is Gen0 allocation that has not been collected yet, not retained memory.
+- The settled cost has not been split between Kestrel's per-connection pipes, the WebSocket state and the subscription objects.
+- The next step is a heap dump (`dotnet-gcdump`) at 900 settled sockets, and the 30-minute run to see whether RSS levels off. The investigation stopped at that point, at the coordinator's request.
+
+**Verdict: none yet.** Benchmarks partly run; the keep rule's memory and latency comparisons with Reverb still need the soak.

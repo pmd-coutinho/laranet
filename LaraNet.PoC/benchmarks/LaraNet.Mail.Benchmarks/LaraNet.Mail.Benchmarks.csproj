@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- M18 benchmark: rendering a Markdown mailable (the M18 AOT proof's order-shipped mail, with the button, table and
+       panel components and the inlined theme), sending it to the array mailer, and queueing it on the request path
+       (database and redis connections). Not part of the solution. See docs/evidence/m18-bench/README.md. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <UseAppHost>false</UseAppHost>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="BenchmarkDotNet" Version="0.14.0" />
+    <PackageReference Include="Npgsql" Version="10.0.4" />
+    <PackageReference Include="StackExchange.Redis" Version="2.10.1" />
+    <ProjectReference Include="..\..\src\LaraNet.Core\LaraNet.Core.csproj" />
+    <ProjectReference Include="..\..\src\LaraNet.Mail\LaraNet.Mail.csproj" />
+    <ProjectReference Include="..\..\src\LaraNet.Queue.Redis\LaraNet.Queue.Redis.csproj" />
+    <ProjectReference Include="..\..\src\LaraNet.Generators\LaraNet.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <Import Project="..\..\src\LaraNet.Core\buildTransitive\LaraNet.Core.targets" />
+  <Import Project="..\..\src\LaraNet.Mail\buildTransitive\LaraNet.Mail.targets" />
+</Project>

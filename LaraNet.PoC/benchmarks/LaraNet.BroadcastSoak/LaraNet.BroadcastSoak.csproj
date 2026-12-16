@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- M12 benchmark: the 30-minute broadcast soak (docs/evidence/m12-bench/README.md). "host <port>" runs LaraNet's
+       standalone websocket server with the Reverb differential's app 1001; "soak ..." is the scripted Pusher client
+       that runs unchanged against LaraNet and Laravel Reverb. Not part of the solution. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <UseAppHost>false</UseAppHost>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\LaraNet.Core\LaraNet.Core.csproj" />
+  </ItemGroup>
+</Project>

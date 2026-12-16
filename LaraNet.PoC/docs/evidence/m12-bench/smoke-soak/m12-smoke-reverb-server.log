@@ -1,0 +1,20 @@
+
+   Illuminate\Database\QueryException
+
+  Database file at path [/home/pedrocoutinho/orca/workspaces/laranet/bench-backlog/LaraNet.PoC/conformance/laravel-reverb/database/database.sqlite] does not exist. Ensure this is an absolute path to the database. (Connection: sqlite, Database: /home/pedrocoutinho/orca/workspaces/laranet/bench-backlog/LaraNet.PoC/conformance/laravel-reverb/database/database.sqlite, SQL: select * from "cache" where "key" in (laravel-cache-laravel:reverb:restart))
+
+  at vendor/laravel/framework/src/Illuminate/Database/Connection.php:856
+    852▕             $exceptionType = ($isUniqueConstraintError = $this->isUniqueConstraintError($e))
+    853▕                 ? UniqueConstraintViolationException::class
+    854▕                 : QueryException::class;
+    855▕
+  ➜ 856▕             $exception = new $exceptionType(
+    857▕                 $this->getNameWithReadWriteType(),
+    858▕                 $query,
+    859▕                 $this->prepareBindings($bindings),
+    860▕                 $e,
+
+      [2m+33 vendor frames [22m
+
+  34  artisan:16
+      Illuminate\Foundation\Application::handleCommand(Object(Symfony\Component\Console\Input\ArgvInput))
