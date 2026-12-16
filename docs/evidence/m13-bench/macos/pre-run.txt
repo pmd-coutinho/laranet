@@ -1,0 +1,11 @@
+# pre-run 2026-12-16T14:24:59Z
+14:24  up 5 days, 22 mins, 1 user, load averages: 2.79 2.81 3.31
+ %CPU COMM
+ 43.1 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer
+ 40.4 /Applications/Orca.app/Contents/Frameworks/Orca Helper.app/Contents/MacOS/Orca Helper
+ 16.7 /sbin/launchd
+ 13.8 /Applications/Orca.app/Contents/Frameworks/Orca Helper (Renderer).app/Contents/MacOS/Orca Helper (Renderer)
+  8.8 /Users/pedrocoutinho/.local/share/mise/installs/claude/latest/claude
+  6.5 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/FSEvents.framework/Versions/A/Support/fseventsd
+  3.2 /Applications/Orca.app/Contents/MacOS/Orca
+Now drawing from 'AC Power'

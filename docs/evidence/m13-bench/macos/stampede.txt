@@ -1,0 +1,10 @@
+# stampede | trials 20 | callers per node 64 | factory 50 ms | 2026-12-16T14:36:13.9322590+00:00
+| Store | Implementation | Nodes | Callers | Factory runs per trial (min/median/max) | Trials over 1 per node | Time to all values, median (ms) |
+|---|---|---:|---:|---|---:|---:|
+| array | LaraNet remember | 1 | 64 | 1/1/1 | 0 | 52.7 |
+| array | HybridCache GetOrCreate | 1 | 64 | 1/1/1 | 0 | 52.2 |
+| file | LaraNet remember | 2 | 128 | 2/2/2 | 0 | 57.0 |
+| database | LaraNet remember | 2 | 128 | 2/2/2 | 0 | 86.7 |
+| database | HybridCache GetOrCreate | 2 | 128 | 2/2/2 | 0 | 57.2 |
+| redis | LaraNet remember | 2 | 128 | 2/2/2 | 0 | 59.7 |
+| redis | HybridCache GetOrCreate | 2 | 128 | 2/2/2 | 0 | 56.1 |

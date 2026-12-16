@@ -1,0 +1,43 @@
+# backlog-suite cache | started 2026-12-16T14:42:08Z runner-rev a607993 current a607993 base - load 3.67 5.80 5.14 runner-cpus unpinned server-cpus unpinned
+=== LaraNet PoC Sustained Load Benchmark ===
+Suite: cache | Order: LaraNet PoC (array cache store) -> LaraNet PoC (null cache store) | DB Pool: 32
+Concurrency: 32 | Warmup: 5s | Duration: 10s per scenario
+
+--- Starting LaraNet PoC (array cache store) on port 18080 ---
+WARNING: APP_KEY is not set. A random key is used for this process (local environment): signed URLs and remember-me cookies stop working when it restarts. Set APP_KEY before deploying.
+LaraNet listening on all interfaces, port 18080: http://localhost:18080 (Press Ctrl+C to stop)
+  LaraNet PoC (array cache store) passed all response checks.
+  Running M13 1 (post list, 10 posts) (warmup 5s + load 10s)... 18,508 req/s | P99=5.35ms | 69,485 B/req | GC=172/0/0 | GC pause=427.78ms | err=0 | cmd=0.98ms (2.00 cmd/req) | wait=0.00ms
+  Running M13 2 (post list, 100 posts) (warmup 5s + load 10s)... 16,615 req/s | P99=5.67ms | 77,437 B/req | GC=171/0/0 | GC pause=434.04ms | err=0 | cmd=1.00ms (2.00 cmd/req) | wait=0.00ms
+--- Starting LaraNet PoC (null cache store) on port 18081 ---
+WARNING: APP_KEY is not set. A random key is used for this process (local environment): signed URLs and remember-me cookies stop working when it restarts. Set APP_KEY before deploying.
+LaraNet listening on all interfaces, port 18081: http://localhost:18081 (Press Ctrl+C to stop)
+  LaraNet PoC (null cache store) passed all response checks.
+  Running M13 1 (post list, 10 posts) (warmup 5s + load 10s)... 16,624 req/s | P99=5.41ms | 73,245 B/req | GC=163/0/0 | GC pause=403.68ms | err=0 | cmd=0.85ms (2.07 cmd/req) | wait=0.00ms
+  Running M13 2 (post list, 100 posts) (warmup 5s + load 10s)... 15,477 req/s | P99=5.46ms | 81,157 B/req | GC=167/0/0 | GC pause=401.61ms | err=0 | cmd=0.88ms (2.06 cmd/req) | wait=0.00ms
+
+=== PAGE HTML (normalized comparison) ===
+
+| Page | LaraNet PoC (null cache store) (B) | LaraNet PoC (array cache store) (B) | Normalized HTML |
+|---|---:|---:|---|
+| M13 1 (post list, 10 posts) | 1,583 | 1,583 | identical |
+| M13 2 (post list, 100 posts) | 5,364 | 5,364 | identical |
+
+=== SIDE-BY-SIDE COMPARISON ===
+
+| Scenario | Engine | Req/sec | Cached/Uncached | P50 (ms) | P95 (ms) | P99 (ms) | P99 Ratio | Alloc/Req (B) | Alloc Delta | GC (G0/G1/G2) | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|
+| M13 1 (post list, 10 posts) | Uncached | 16,624 | baseline | 1.82 | 2.74 | 5.41 | baseline | 73,245 | baseline | 163/0/0 | 0 |
+| M13 1 (post list, 10 posts) | **Cached** | **18,508** | **111.3%** | 1.59 | 2.88 | 5.35 | 0.989x | 69,485 | -3760 B (-5.1%) | 172/0/0 | 0 |
+| M13 2 (post list, 100 posts) | Uncached | 15,477 | baseline | 1.96 | 2.91 | 5.46 | baseline | 81,157 | baseline | 167/0/0 | 0 |
+| M13 2 (post list, 100 posts) | **Cached** | **16,615** | **107.4%** | 1.73 | 3.05 | 5.67 | 1.038x | 77,437 | -3720 B (-4.6%) | 171/0/0 | 0 |
+
+=== DATABASE TIMING & POOL BREAKDOWN ===
+
+| Scenario | Engine | Cmds/Req | Mean Req (ms) | Command/Req (ms) | Queue/Req (ms) | Other/Req (ms) | Pool Waits | Timeouts |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| M13 1 (post list, 10 posts) | Uncached | 2.07 | 1.924 | 0.846 | 0.000 | 1.078 | 0 | 0 |
+| M13 1 (post list, 10 posts) | **Cached** | 2.00 | 1.728 | 0.980 | 0.000 | 0.748 | 3 | 0 |
+| M13 2 (post list, 100 posts) | Uncached | 2.06 | 2.067 | 0.879 | 0.000 | 1.188 | 0 | 0 |
+| M13 2 (post list, 100 posts) | **Cached** | 2.00 | 1.926 | 0.996 | 0.000 | 0.929 | 3 | 0 |
+# exit 0 finished 2026-12-16T14:43:17Z
