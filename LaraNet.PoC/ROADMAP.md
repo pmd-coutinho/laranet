@@ -590,7 +590,7 @@ Add Laravel's [testing](https://laravel.com/docs/12.x/testing) helpers, so that 
 The code lives under a nested `LaraNet.PoC/` folder, the sample app sits beside the framework packages, and the documentation is spread across package READMEs, per-area folders, a long ROADMAP and decision records. Fix that before M20 adds more files (owner decision, 15 December 2026). Run it while no other worker is in flight, because moving every file conflicts with every open worktree. Use `git mv` throughout, so file history survives.
 
 - [ ] **Flatten and split.**
-  - Move everything out of `LaraNet.PoC/` to the repository root, and rename the solution `LaraNet.sln`. "PoC" disappears from paths and project names.
+  - Move everything out of `LaraNet.PoC/` to the repository root, and convert the solution to the XML format as `LaraNet.slnx` (`dotnet sln migrate`), deleting the old `.sln`. Every script, doc and CI step uses the `.slnx`. "PoC" disappears from paths and project names.
   - `src/` keeps the framework packages only (`LaraNet.*`).
   - The publishing sample moves to `samples/Publishing/`, renamed from `PoC.App` and `PoC.Data` to `Publishing.App` and `Publishing.Data`, namespaces included. IssueTracker stays in `samples/`.
   - `tests/` holds `LaraNet.Tests`, plus `tests/aot/` for the AOT proofs and `tests/browser/` for the Playwright suites and their hosts.
