@@ -65,15 +65,16 @@ internal static class StorageServing
                 : options.Url;
         if (string.IsNullOrEmpty(prefix))
             prefix = "/storage";
-        var trimmed = prefix.Trim('/');
+        var trimmed = prefix.AsSpan().Trim('/');
         if (trimmed.Length == 0)
             throw new InvalidOperationException($"Storage disk [{disk}] cannot be served at the site root; set ServeRoutePrefix.");
-        foreach (var segment in trimmed.Split('/'))
+        foreach (var range in trimmed.Split('/'))
         {
+            var segment = trimmed[range];
             if (segment.Length == 0 || segment is "." or "..")
                 throw new InvalidOperationException($"Storage disk [{disk}] serve prefix '{prefix}' may not contain empty, '.' or '..' segments.");
         }
-        prefix = "/" + trimmed;
+        prefix = prefix.Length == trimmed.Length + 1 && prefix[0] == '/' ? prefix : string.Concat("/", trimmed);
         foreach (var c in prefix)
         {
             if (!(char.IsAsciiLetterOrDigit(c) || c is '/' or '-' or '_' or '.' or '~'))
