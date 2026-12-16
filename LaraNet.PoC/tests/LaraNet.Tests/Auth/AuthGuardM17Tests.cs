@@ -12,8 +12,8 @@ namespace LaraNet.Tests.Auth;
 /// <summary>
 /// M17 guards over live HTTP, as Laravel's <c>AuthenticationTest</c>, <c>SessionGuardTest</c>,
 /// <c>RememberMeTest</c> and Breeze's login tests exercise them, plus the security cases: session fixation,
-/// remember-cookie theft after logout, a password change, login throttling and the timebox. Ports 19340 to 19349, shared
-/// in turn with <see cref="EmailVerificationM17Tests"/> (one collection).
+/// remember-cookie theft after logout, a password change, login throttling and the timebox. Each host takes a free port;
+/// the class runs in one collection with <see cref="EmailVerificationM17Tests"/>.
 /// </summary>
 [Collection(AuthM17PortsCollection.Name)]
 public sealed class AuthGuardM17Tests
@@ -40,7 +40,7 @@ public sealed class AuthGuardM17Tests
     {
         var fixture = new AuthTestApp();
         await using var app = fixture.Build();
-        await using var host = await BrowserHost.StartAsync(app, 19340);
+        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
         using var client = Browser.CreateClient(host.BaseAddress);
         var victim = new Browser(client);
 
@@ -86,7 +86,7 @@ public sealed class AuthGuardM17Tests
     {
         var fixture = new AuthTestApp();
         await using var app = fixture.Build();
-        await using var host = await BrowserHost.StartAsync(app, 19341);
+        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
         using var client = Browser.CreateClient(host.BaseAddress);
         var browser = new Browser(client);
         await browser.GetAsync("/login");
@@ -117,7 +117,7 @@ public sealed class AuthGuardM17Tests
     {
         var fixture = new AuthTestApp();
         await using var app = fixture.Build();
-        await using var host = await BrowserHost.StartAsync(app, 19342);
+        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
         using var client = Browser.CreateClient(host.BaseAddress);
         var browser = new Browser(client);
 
@@ -156,7 +156,7 @@ public sealed class AuthGuardM17Tests
     {
         var fixture = new AuthTestApp();
         await using var app = fixture.Build();
-        await using var host = await BrowserHost.StartAsync(app, 19343);
+        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
         using var client = Browser.CreateClient(host.BaseAddress);
         var browser = new Browser(client);
 
@@ -204,7 +204,7 @@ public sealed class AuthGuardM17Tests
     {
         var fixture = new AuthTestApp();
         await using var app = fixture.Build();
-        await using var host = await BrowserHost.StartAsync(app, 19344);
+        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
         using var client = Browser.CreateClient(host.BaseAddress);
         var browser = new Browser(client);
         await LoginAsync(browser, remember: true);
@@ -237,7 +237,7 @@ public sealed class AuthGuardM17Tests
     {
         var fixture = new AuthTestApp();
         await using var app = fixture.Build(auth: o => o.TimeboxDuration = TimeSpan.Zero);
-        await using var host = await BrowserHost.StartAsync(app, 19345);
+        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
         using var client = Browser.CreateClient(host.BaseAddress);
         var browser = new Browser(client);
 
@@ -274,7 +274,7 @@ public sealed class AuthGuardM17Tests
         var fixture = new AuthTestApp();
         // auth.password_timeout is 10800 s by default, longer than the 2-hour session; a shorter one shows the expiry.
         await using var app = fixture.Build(auth: o => { o.TimeboxDuration = TimeSpan.Zero; o.PasswordTimeout = TimeSpan.FromSeconds(600); });
-        await using var host = await BrowserHost.StartAsync(app, 19346);
+        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
         using var client = Browser.CreateClient(host.BaseAddress);
         var browser = new Browser(client);
         await LoginAsync(browser);
@@ -309,7 +309,7 @@ public sealed class AuthGuardM17Tests
     {
         var fixture = new AuthTestApp();
         await using var app = fixture.Build(auth: o => o.TimeboxDuration = TimeSpan.Zero);
-        await using var host = await BrowserHost.StartAsync(app, 19347);
+        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
         using var client = Browser.CreateClient(host.BaseAddress);
         var laptop = new Browser(client);
         var phone = new Browser(client);
@@ -362,7 +362,7 @@ public sealed class AuthGuardM17Tests
             web.Get("/m17/password-only", static async (_, request) =>
                 LaraNet.Core.Http.Response.Text((await request.Auth().AttemptAsync(Credentials.Of(("password", AuthTestApp.Password)))).ToString()));
         }));
-        await using var host = await BrowserHost.StartAsync(app, 19348);
+        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
         using var client = Browser.CreateClient(host.BaseAddress);
 
         var browser = new Browser(client);

@@ -16,7 +16,7 @@ namespace LaraNet.Tests.Auth;
 /// M17 against Laravel 12 in both directions, without PHP at test time. <c>recorded/laravel.json</c> holds what
 /// Laravel produced (signed URLs, the remember-cookie password MAC, Sanctum's token checksum) and, in its
 /// <c>laranet</c> section, Laravel's verdict on what LaraNet produced (<c>recorded/laranet.json</c>, written by
-/// <see cref="RecordLaraNetSide"/> with <c>LARANET_RECORD_M17=1</c>; see <c>run-laravel.sh</c>). Port 19355.
+/// <see cref="RecordLaraNetSide"/> with <c>LARANET_RECORD_M17=1</c>; see <c>run-laravel.sh</c>). The host takes a free port.
 /// </summary>
 public sealed class LaravelConformanceM17Tests
 {
@@ -52,7 +52,7 @@ public sealed class LaravelConformanceM17Tests
     {
         await using var app = BuildApp();
         var signer = app.Services.GetRequiredService<UrlSigner>();
-        await using var host = await BrowserHost.StartAsync(app, 19355);
+        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
         using var client = Browser.CreateClient(host.BaseAddress);
         var browser = new Browser(client);
 

@@ -491,7 +491,7 @@ public sealed class BladeWebDirectivesM10Tests
             web.Get("/big", (_, request) => ValueTask.FromResult(request.View(Page(big))));
             web.Post("/echo", static (_, _) => ValueTask.FromResult(Response.Text("accepted")));
         }));
-        await using var host = await BrowserHost.StartAsync(app, 18991);
+        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
         using var client = Browser.CreateClient(host.BaseAddress);
         var browser = new Browser(client);
 
@@ -525,7 +525,7 @@ public sealed class BladeWebDirectivesM10Tests
         var post = new PoC.Data.EditablePost(7, "s", "T", "B", PoC.Data.PostStatus.Draft, AuthorId: 1);
         await using var app = BrowserM9Tests.BuildSampleApp(routes: router => router.Web().Group(web =>
             web.Get("/page", (_, request) => ValueTask.FromResult(request.View(Page(assembly, post))))));
-        await using var host = await BrowserHost.StartAsync(app, 18992);
+        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
         using var client = Browser.CreateClient(host.BaseAddress);
 
         var guest = new Browser(client);
@@ -547,7 +547,7 @@ public sealed class BladeWebDirectivesM10Tests
         var assembly = Compile(("page", "<p>before</p>{{ ((string?)null)!.Length }}<p>after</p>"));
         await using var app = BrowserM9Tests.BuildSampleApp(routes: router => router.Web().Group(web =>
             web.Get("/page", (_, request) => ValueTask.FromResult(request.View(Page(assembly))))));
-        await using var host = await BrowserHost.StartAsync(app, 18993);
+        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
         using var client = Browser.CreateClient(host.BaseAddress);
         var browser = new Browser(client);
         using var response = await browser.GetAsync("/page");
@@ -578,7 +578,7 @@ public sealed class BladeWebDirectivesM10Tests
                 services: s => s.AddVite(new ViteOptions { PublicPath = publicDir }),
                 routes: router => router.Web().Group(web =>
                     web.Get("/page", (_, request) => ValueTask.FromResult(request.View(Page(assembly))))));
-            await using var host = await BrowserHost.StartAsync(app, 18994);
+            await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
             using var client = Browser.CreateClient(host.BaseAddress);
             var browser = new Browser(client);
 

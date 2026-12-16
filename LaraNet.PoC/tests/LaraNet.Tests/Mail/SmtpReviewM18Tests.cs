@@ -9,15 +9,13 @@ using Xunit;
 namespace LaraNet.Tests.Mail;
 
 /// <summary>
-/// M18 review fixes in the SMTP client, against a scripted SMTP server on 127.0.0.1:19394:
+/// M18 review fixes in the SMTP client, against a scripted SMTP server on a free loopback port (bound to port 0, so overlapping runs never collide):
 /// M1 (no bare CR or LF in DATA: no SMTP smuggling), M3 (the timeout is per read and write, not for the whole send),
 /// M4 (after a cancellation the connection is dropped, so the next send gets its own replies) and N4 (Symfony's
 /// AUTH order and fallback).
 /// </summary>
 public sealed class SmtpReviewM18Tests
 {
-    private const int Port = 19394;
-
     private static MimeMessage Message(string text = "Hello")
     {
         var message = new MimeMessage { Subject = "Review", TextBody = text };
@@ -26,10 +24,10 @@ public sealed class SmtpReviewM18Tests
         return message;
     }
 
-    private static SmtpTransport Transport(int? timeout = null, string? username = null, string? password = null) => new(new SmtpOptions
+    private static SmtpTransport Transport(FakeSmtp server, int? timeout = null, string? username = null, string? password = null) => new(new SmtpOptions
     {
         Host = "127.0.0.1",
-        Port = Port,
+        Port = server.Port,
         Timeout = timeout,
         Username = username,
         Password = password,
@@ -47,7 +45,7 @@ public sealed class SmtpReviewM18Tests
     public async Task M1_a_body_with_a_bare_lf_dot_crlf_cannot_end_the_data_early()
     {
         await using var server = FakeSmtp.Start();
-        await using var transport = Transport(timeout: 5);
+        await using var transport = Transport(server, timeout: 5);
         // The smuggling payload of CVE-2023-51766 / -51764: <LF>.<CR><LF> then a second transaction. The MIME writer
         // would quoted-printable encode it, so it is handed to the transport as raw text: only DataBody stands between
         // it and the wire.
@@ -72,7 +70,7 @@ public sealed class SmtpReviewM18Tests
     {
         // One "250-" line every 300 ms: each line comes within the 1 s timeout, the reply never ends.
         await using var server = FakeSmtp.Start(ehloDrip: TimeSpan.FromMilliseconds(300));
-        await using var transport = Transport(timeout: 1);
+        await using var transport = Transport(server, timeout: 1);
         var started = DateTime.UtcNow;
         var error = await Assert.ThrowsAsync<TransportException>(() => transport.SendAsync(Message()));
         Assert.Contains("timed out", error.Message, StringComparison.Ordinal);
@@ -83,7 +81,7 @@ public sealed class SmtpReviewM18Tests
     public async Task V5_a_reply_with_too_many_lines_is_refused()
     {
         await using var server = FakeSmtp.Start(ehloFlood: 5000);
-        await using var transport = Transport(timeout: 5);
+        await using var transport = Transport(server, timeout: 5);
         var error = await Assert.ThrowsAsync<TransportException>(() => transport.SendAsync(Message()));
         Assert.Contains("more than 1000 lines", error.Message, StringComparison.Ordinal);
     }
@@ -102,9 +100,9 @@ public sealed class SmtpReviewM18Tests
     public async Task V3_a_host_name_or_literal_local_domain_is_sent_in_ehlo()
     {
         await using var server = FakeSmtp.Start();
-        await using (var transport = new SmtpTransport(new SmtpOptions { Host = "127.0.0.1", Port = Port, AutoTls = false, Url = $"smtp://127.0.0.1:{Port}?local_domain=mail.example.com" }))
+        await using (var transport = new SmtpTransport(new SmtpOptions { Host = "127.0.0.1", Port = server.Port, AutoTls = false, Url = $"smtp://127.0.0.1:{server.Port}?local_domain=mail.example.com" }))
             await transport.SendAsync(Message());
-        await using (var transport = new SmtpTransport(new SmtpOptions { Host = "127.0.0.1", Port = Port, AutoTls = false, LocalDomain = "[127.0.0.1]" }))
+        await using (var transport = new SmtpTransport(new SmtpOptions { Host = "127.0.0.1", Port = server.Port, AutoTls = false, LocalDomain = "[127.0.0.1]" }))
             await transport.SendAsync(Message());
         Assert.Contains("EHLO mail.example.com", server.Commands);
         Assert.Contains("EHLO [127.0.0.1]", server.Commands);
@@ -133,7 +131,7 @@ public sealed class SmtpReviewM18Tests
     {
         // Every reply comes after 700 ms: the send takes several seconds, longer than the 1 second timeout.
         await using var server = FakeSmtp.Start(replyDelay: TimeSpan.FromMilliseconds(700));
-        await using var transport = Transport(timeout: 1);
+        await using var transport = Transport(server, timeout: 1);
         var started = DateTime.UtcNow;
         await transport.SendAsync(Message());
         Assert.True(DateTime.UtcNow - started > TimeSpan.FromSeconds(2));
@@ -144,7 +142,7 @@ public sealed class SmtpReviewM18Tests
     public async Task M3_a_server_that_stalls_past_the_timeout_fails_with_a_timeout()
     {
         await using var server = FakeSmtp.Start(dataEndDelay: _ => TimeSpan.FromSeconds(4));
-        await using var transport = Transport(timeout: 1);
+        await using var transport = Transport(server, timeout: 1);
         var error = await Assert.ThrowsAsync<TransportException>(() => transport.SendAsync(Message()));
         Assert.Contains("timed out", error.Message, StringComparison.Ordinal);
     }
@@ -154,7 +152,7 @@ public sealed class SmtpReviewM18Tests
     {
         // On the first connection the reply to the end of DATA comes late; the caller cancels before it.
         await using var server = FakeSmtp.Start(dataEndDelay: connection => connection == 1 ? TimeSpan.FromSeconds(2) : TimeSpan.Zero);
-        await using var transport = Transport(timeout: 10);
+        await using var transport = Transport(server, timeout: 10);
         using (var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(500)))
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => transport.SendAsync(Message("one"), cancellationToken: cts.Token));
 
@@ -170,7 +168,7 @@ public sealed class SmtpReviewM18Tests
     {
         // CRAM-MD5 and LOGIN are refused, PLAIN works.
         await using var server = FakeSmtp.Start(auth: "PLAIN LOGIN CRAM-MD5", accept: "PLAIN");
-        await using var transport = Transport(timeout: 5, username: "user", password: "secret");
+        await using var transport = Transport(server, timeout: 5, username: "user", password: "secret");
         await transport.SendAsync(Message());
         var auth = server.Commands.Where(static c => c.StartsWith("AUTH", StringComparison.Ordinal) || c == "RSET").Select(static c => c.Split(' ')[0] + (c.StartsWith("AUTH", StringComparison.Ordinal) ? " " + c.Split(' ')[1] : string.Empty)).ToArray();
         Assert.Equal(["AUTH CRAM-MD5", "RSET", "AUTH LOGIN", "RSET", "AUTH PLAIN"], auth);
@@ -182,7 +180,7 @@ public sealed class SmtpReviewM18Tests
     public async Task N4_when_every_authenticator_fails_the_error_lists_them_as_symfony_does()
     {
         await using var server = FakeSmtp.Start(auth: "LOGIN PLAIN", accept: "");
-        await using var transport = Transport(timeout: 5, username: "user", password: "secret");
+        await using var transport = Transport(server, timeout: 5, username: "user", password: "secret");
         var error = await Assert.ThrowsAsync<TransportException>(() => transport.SendAsync(Message()));
         Assert.StartsWith("Failed to authenticate on SMTP server with username \"user\" using the following authenticators: \"LOGIN\", \"PLAIN\".", error.Message, StringComparison.Ordinal);
         Assert.Contains("Authenticator \"LOGIN\" returned", error.Message, StringComparison.Ordinal);
@@ -191,7 +189,7 @@ public sealed class SmtpReviewM18Tests
     /// <summary>A small SMTP server: replies to the commands, keeps what it got, and can be told to answer slowly.</summary>
     private sealed class FakeSmtp : IAsyncDisposable
     {
-        private readonly TcpListener _listener = new(IPAddress.Loopback, Port);
+        private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
         private readonly CancellationTokenSource _stop = new();
         private readonly List<Task> _sessions = [];
         private readonly TimeSpan _replyDelay;
@@ -212,11 +210,15 @@ public sealed class SmtpReviewM18Tests
             _auth = auth;
             _accept = accept;
             _listener.Start();
+            Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
             _accepting = AcceptAsync();
         }
 
         public static FakeSmtp Start(TimeSpan replyDelay = default, Func<int, TimeSpan>? dataEndDelay = null, string? auth = null, string accept = "", TimeSpan ehloDrip = default, int ehloFlood = 0)
             => new(replyDelay, dataEndDelay, auth, accept, ehloDrip, ehloFlood);
+
+        /// <summary>The port the OS gave the listener.</summary>
+        public int Port { get; }
 
         public List<string> Commands { get; } = [];
 

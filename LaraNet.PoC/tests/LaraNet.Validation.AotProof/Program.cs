@@ -140,23 +140,12 @@ static void Check(bool condition, string what)
     Environment.Exit(1);
 }
 
-// A free port in the range the M15 tests may use (19300-19319).
+// A port the OS picks (bound to port 0, read, released), so a proof run never collides with a test run.
 static int FreePort()
 {
-    for (var port = 19300; port <= 19319; port++)
-    {
-        try
-        {
-            var listener = new TcpListener(IPAddress.Loopback, port);
-            listener.Start();
-            listener.Stop();
-            return port;
-        }
-        catch (SocketException)
-        {
-        }
-    }
-    throw new InvalidOperationException("No free port in 19300-19319.");
+    using var listener = new TcpListener(IPAddress.Any, 0); // the app listens on every interface
+    listener.Start();
+    return ((IPEndPoint)listener.LocalEndpoint).Port;
 }
 
 namespace LaraNet.Validation.AotProof

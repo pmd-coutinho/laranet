@@ -42,7 +42,7 @@ public sealed class M17DbContext(DbContextOptions<M17DbContext> options) : DbCon
 
 /// <summary>
 /// M17 on PostgreSQL: the EF Core user provider (Laravel's <c>eloquent</c> driver) with a generated
-/// <c>[Authenticatable]</c> model, and Sanctum's <c>personal_access_tokens</c> table. Port 19356.
+/// <c>[Authenticatable]</c> model, and Sanctum's <c>personal_access_tokens</c> table. The host takes a free port.
 /// </summary>
 public sealed class EloquentAuthM17Tests : IAsyncLifetime
 {
@@ -141,7 +141,7 @@ public sealed class EloquentAuthM17Tests : IAsyncLifetime
                     $"api:{request.GetUser<M17DbUser>()!.Name}:{request.GetUser<M17DbUser>()!.TokenCan("read")}:{request.GetUser<M17DbUser>()!.TokenCan("write")}")), Requires.Auth("sanctum"));
             }))
             .Build();
-        await using var host = await BrowserHost.StartAsync(app, 19356);
+        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
         using var client = Browser.CreateClient(host.BaseAddress);
         var browser = new Browser(client);
 

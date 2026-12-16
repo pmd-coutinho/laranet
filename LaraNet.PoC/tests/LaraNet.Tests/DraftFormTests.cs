@@ -47,7 +47,7 @@ public sealed class DraftFormTests
             .WithRoutes(routes => routes.Load<ApiRoutes>())
             .Build();
 
-        const int port = 18933;
+        var port = TestPorts.Free();
         using var cts = new CancellationTokenSource();
         var server = app.RunAsync(port, cts.Token);
         using var client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}") };

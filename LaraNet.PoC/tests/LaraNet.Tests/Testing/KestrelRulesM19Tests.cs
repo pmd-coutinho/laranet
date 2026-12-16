@@ -22,10 +22,10 @@ namespace LaraNet.Tests.Testing;
 /// </summary>
 public sealed class KestrelRulesM19Tests
 {
-    public static TheoryData<BrowserHostKind, int> Hosts => new()
+    public static TheoryData<BrowserHostKind> Hosts => new()
     {
-        { BrowserHostKind.RawKestrel, 19362 },
-        { BrowserHostKind.AspNetCore, 19363 },
+        BrowserHostKind.RawKestrel,
+        BrowserHostKind.AspNetCore,
     };
 
     /// <summary>What the routes that cannot answer with it saw; xunit runs a class's tests one at a time.</summary>
@@ -129,8 +129,9 @@ public sealed class KestrelRulesM19Tests
 
     [Theory]
     [MemberData(nameof(Hosts))]
-    public async Task InProcess_RefusesWhatKestrelRefuses(BrowserHostKind kind, int port)
+    public async Task InProcess_RefusesWhatKestrelRefuses(BrowserHostKind kind)
     {
+        var port = TestPorts.Free();
         await using var app = M19Apps.InMemory(routes: Routes);
         await using var host = await BrowserHost.StartAsync(app.Application, port, kind);
 
@@ -351,16 +352,17 @@ public sealed class KestrelRulesM19Tests
         // The same application on Kestrel, in the same process, while the test client skips the middleware: a request
         // from the network still goes through it. The skip is a request item that only the in-process client sets, and
         // a client cannot set a request item, not even with a header of the same name.
-        await using var host = await BrowserHost.StartAsync(app.Application, 19364);
+        var port = TestPorts.Free();
+        await using var host = await BrowserHost.StartAsync(app.Application, port);
         var json = "{\"title\":\"LaraNet\"}"u8.ToArray();
         List<KeyValuePair<string, string>> headers =
         [
             new("Host", "localhost"), new("Content-Type", "application/json"), new("X-Api-Key", "deny"),
             new("laranet.testing.middleware-filter", "skip"),
         ];
-        var denied = await RawHttp.SendAsync(19364, "POST", "/items", headers, json);
+        var denied = await RawHttp.SendAsync(port, "POST", "/items", headers, json);
         Assert.StartsWith("HTTP/1.1 401", denied.StatusLine);
-        var allowed = await RawHttp.SendAsync(19364, "POST", "/items", [new("Host", "localhost"), new("Content-Type", "application/json")], json);
+        var allowed = await RawHttp.SendAsync(port, "POST", "/items", [new("Host", "localhost"), new("Content-Type", "application/json")], json);
         Assert.StartsWith("HTTP/1.1 201", allowed.StatusLine);
         Assert.Contains(allowed.Headers, h => h.Key == "X-Auth" && h.Value == "ok");
 

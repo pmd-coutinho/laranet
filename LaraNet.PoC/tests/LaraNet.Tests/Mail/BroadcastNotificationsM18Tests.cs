@@ -17,27 +17,25 @@ namespace LaraNet.Tests.Mail;
 /// </summary>
 public sealed class BroadcastNotificationsM18Tests
 {
-    private const int Port = 19392;
-
     private static async Task<BroadcastServerHost> StartServerAsync()
     {
         var options = new BroadcastServerOptions();
         options.Apps.Add(new BroadcastApplication { Id = TestBroadcastServer.AppId, Key = TestBroadcastServer.Key, Secret = TestBroadcastServer.Secret });
         var host = new BroadcastServerHost(new BroadcastServer(options));
-        await host.StartAsync(Port, IPAddress.Loopback);
+        await host.StartAsync(0, IPAddress.Loopback); // port 0: the OS picks a free one, so overlapping runs never collide
         return host;
     }
 
-    private static ServiceProvider Services() => MailTestServices.Build(more: s =>
+    private static ServiceProvider Services(int port) => MailTestServices.Build(more: s =>
     {
         s.AddBroadcasting(o =>
         {
-            o.Extend("reverb", static _ => new PusherBroadcaster(new PusherConnectionOptions
+            o.Extend("reverb", _ => new PusherBroadcaster(new PusherConnectionOptions
             {
                 AppId = TestBroadcastServer.AppId,
                 Key = TestBroadcastServer.Key,
                 Secret = TestBroadcastServer.Secret,
-                Port = Port,
+                Port = port,
             }, new HttpClient()), new BroadcastCredentials(TestBroadcastServer.Key, TestBroadcastServer.Secret));
             o.Default = "reverb";
         });
@@ -49,13 +47,13 @@ public sealed class BroadcastNotificationsM18Tests
     public async Task A_broadcast_notification_reaches_the_users_private_channel_over_websocket()
     {
         await using var server = await StartServerAsync();
-        await using var client = await PusherTestClient.ConnectAsync(new Uri($"ws://127.0.0.1:{Port}/app/{TestBroadcastServer.Key}?protocol=7&client=js&version=8.6.0&flash=false"));
+        await using var client = await PusherTestClient.ConnectAsync(new Uri($"ws://127.0.0.1:{server.Port}/app/{TestBroadcastServer.Key}?protocol=7&client=js&version=8.6.0&flash=false"));
         const string channel = "private-LaraNet.Tests.Mail.TestUser.5";
         await client.SubscribeAsync(channel, BroadcastSignatures.ChannelAuth(TestBroadcastServer.Key, TestBroadcastServer.Secret, client.SocketId, channel, null));
         var subscribed = await client.ReceiveAsync();
         Assert.Equal("pusher_internal:subscription_succeeded", (string)subscribed["event"]!);
 
-        await using var services = Services();
+        await using var services = Services(server.Port);
         var user = new TestUser(5, "Ana", "ana@example.com");
         await services.GetRequiredService<INotificationDispatcher>()
             .SendAsync(user, new PostPublishedNotice("Live", "https://example.com/p/5") { Channels = ["broadcast"] });
@@ -86,11 +84,11 @@ public sealed class BroadcastNotificationsM18Tests
     public async Task M7_an_on_demand_broadcast_goes_to_its_route_over_websocket()
     {
         await using var server = await StartServerAsync();
-        await using var client = await PusherTestClient.ConnectAsync(new Uri($"ws://127.0.0.1:{Port}/app/{TestBroadcastServer.Key}?protocol=7&client=js&version=8.6.0&flash=false"));
+        await using var client = await PusherTestClient.ConnectAsync(new Uri($"ws://127.0.0.1:{server.Port}/app/{TestBroadcastServer.Key}?protocol=7&client=js&version=8.6.0&flash=false"));
         await client.SubscribeAsync("orders.42");
         Assert.Equal("pusher_internal:subscription_succeeded", (string)(await client.ReceiveAsync())["event"]!);
 
-        await using var services = Services();
+        await using var services = Services(server.Port);
         await services.GetRequiredService<INotificationDispatcher>()
             .Route("broadcast", "orders.42")
             .NotifyAsync(new PostPublishedNotice("Guest", "u") { Channels = ["broadcast"] });
@@ -103,7 +101,7 @@ public sealed class BroadcastNotificationsM18Tests
     [Fact]
     public void M7_an_on_demand_route_wins_as_laravel_arr_wrap_does()
     {
-        using var services = Services();
+        using var services = Services(port: 1); // nothing is broadcast here, so no server is needed
         var dispatcher = services.GetRequiredService<INotificationDispatcher>();
         var message = new BroadcastMessage(new JsonObject());
         string[] Names(object route, Notification notification)

@@ -73,7 +73,7 @@ public sealed class OfficialClientM12Tests
                 router.Post("/broadcasting/auth", (_, request) => BroadcastingAuthRoutes.AuthenticateAsync(request), MiddlewareFactory.For<HeaderUser>());
             }))
             .Build();
-        const int port = 19212;
+        var port = TestPorts.Free();
         await using var host = await BrowserHost.StartAsync(application, port);
         var manager = application.Services.GetRequiredService<IBroadcastManager>();
 

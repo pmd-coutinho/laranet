@@ -31,16 +31,17 @@ public sealed partial class InProcessParityM19Tests
 {
     private const string Html = "text/html,application/xhtml+xml";
 
-    public static TheoryData<BrowserHostKind, int> Hosts => new()
+    public static TheoryData<BrowserHostKind> Hosts => new()
     {
-        { BrowserHostKind.RawKestrel, 19360 },
-        { BrowserHostKind.AspNetCore, 19361 },
+        BrowserHostKind.RawKestrel,
+        BrowserHostKind.AspNetCore,
     };
 
     [Theory]
     [MemberData(nameof(Hosts))]
-    public async Task InProcessAndKestrel_GiveTheSameResponses(BrowserHostKind kind, int port)
+    public async Task InProcessAndKestrel_GiveTheSameResponses(BrowserHostKind kind)
     {
+        var port = TestPorts.Free();
         // Vite points at a dev server, so the Inertia root view needs no built manifest (as in InertiaPagesM11Tests).
         await using var app = M19Apps.InMemory(services: s => s.AddVite(new ViteOptions { PublicPath = Path.GetTempPath(), DevServerUrl = "http://127.0.0.1:5173" }));
         app.Clock.TravelTo(new DateTimeOffset(2026, 12, 15, 9, 30, 0, TimeSpan.Zero));
@@ -143,8 +144,9 @@ public sealed partial class InProcessParityM19Tests
     /// </summary>
     [Theory]
     [MemberData(nameof(ClientHosts))]
-    public async Task TheTestClient_GetsWhatKestrelSends(BrowserHostKind kind, int port)
+    public async Task TheTestClient_GetsWhatKestrelSends(BrowserHostKind kind)
     {
+        var port = TestPorts.Free();
         await using var app = M19Apps.InMemory(services: s => s.AddVite(new ViteOptions { PublicPath = Path.GetTempPath(), DevServerUrl = "http://127.0.0.1:5173" }));
         app.Clock.TravelTo(new DateTimeOffset(2026, 12, 15, 9, 30, 0, TimeSpan.Zero));
         await using var host = await BrowserHost.StartAsync(app.Application, port, kind);
@@ -188,10 +190,10 @@ public sealed partial class InProcessParityM19Tests
         Assert.True(failures.Count == 0, string.Join("\n\n", failures));
     }
 
-    public static TheoryData<BrowserHostKind, int> ClientHosts => new()
+    public static TheoryData<BrowserHostKind> ClientHosts => new()
     {
-        { BrowserHostKind.RawKestrel, 19365 },
-        { BrowserHostKind.AspNetCore, 19366 },
+        BrowserHostKind.RawKestrel,
+        BrowserHostKind.AspNetCore,
     };
 
     private static string Describe(string statusLine, IEnumerable<KeyValuePair<string, string>> headers, CookieProtector protector)

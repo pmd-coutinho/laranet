@@ -18,7 +18,9 @@ using Microsoft.Extensions.DependencyInjection;
 // verification link (the listener AddAuth wires), the verified middleware holds the dashboard until the signed link is
 // followed, and the password broker (cache tokens) sends, throttles and redeems a reset token. Exits 0 only when all
 // of it holds.
-const int Port = 19357;
+// A port the OS picks (bound to port 0, read, released), so a proof run never collides with a test run.
+var Port = FreePort();
+ProofUser.Root = $"http://127.0.0.1:{Port}";
 const string Password = "correct horse battery staple";
 var failures = new List<string>();
 void Check(bool condition, string what)
@@ -235,6 +237,13 @@ if (failures.Count > 0)
 Console.WriteLine("OK");
 return 0;
 
+static int FreePort()
+{
+    using var listener = new System.Net.Sockets.TcpListener(IPAddress.Any, 0); // the app listens on every interface
+    listener.Start();
+    return ((IPEndPoint)listener.LocalEndpoint).Port;
+}
+
 [Authenticatable, HasApiTokens]
 public sealed partial class ProofUser : ICanResetPassword, IMustVerifyEmail
 {
@@ -257,11 +266,14 @@ public sealed partial class ProofUser : ICanResetPassword, IMustVerifyEmail
         return ValueTask.CompletedTask;
     }
 
+    /// <summary>The proof app's own URL, set once its port is known.</summary>
+    public static string Root { get; set; } = "";
+
     public ValueTask SendEmailVerificationNotificationAsync(IServiceProvider services, CancellationToken ct = default)
     {
-        var url = services.GetRequiredService<UrlSigner>().WithRoot("http://127.0.0.1:19357")
+        var url = services.GetRequiredService<UrlSigner>().WithRoot(Root)
             .TemporarySignedRoute(null, "verification.verify", DateTimeOffset.UtcNow.AddMinutes(60), [("id", Id.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("hash", EmailVerification.Hash(Email))]);
-        Outbox.Add("verify:" + url["http://127.0.0.1:19357".Length..]);
+        Outbox.Add("verify:" + url[Root.Length..]);
         return ValueTask.CompletedTask;
     }
 

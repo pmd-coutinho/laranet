@@ -34,11 +34,12 @@ public sealed class BrowserContractM13Tests : IAsyncLifetime
     public Task DisposeAsync() => _schema.DisposeAsync().AsTask();
 
     [Theory]
-    [InlineData("array", 19130, false)]
-    [InlineData("database", 19131, false)]
-    [InlineData("array", 19132, true)] // the API publish goes through HelperPublishingController
-    public async Task PostList_IsCached_AndPublishAndEditInvalidateIt(string cacheStore, int port, bool useDataHelpers)
+    [InlineData("array", false)]
+    [InlineData("database", false)]
+    [InlineData("array", true)] // the API publish goes through HelperPublishingController
+    public async Task PostList_IsCached_AndPublishAndEditInvalidateIt(string cacheStore, bool useDataHelpers)
     {
+        var port = TestPorts.Free();
         // The sample app as BrowserM9Tests builds it, with the cache store LARANET_CACHE_STORE would pick.
         await using var app = Application.Configure()
             .WithProviders(p => p.Add(new AppServiceProvider(_schema.ConnectionString, cacheStore: cacheStore)))

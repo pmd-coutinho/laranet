@@ -13,7 +13,7 @@ namespace LaraNet.Tests.Auth;
 /// M17 API authentication over live HTTP, after Sanctum's <c>GuardTest</c>, <c>HasApiTokensTest</c>,
 /// <c>CheckAbilitiesTest</c> and <c>FrontendRequestsAreStatefulTest</c>, Laravel's <c>TokenGuardTest</c> and
 /// <c>UrlSigningTest</c>: token format and storage, abilities (no bypass), expiry, the SPA's session cookie, the
-/// token guard, and signed URL tampering and expiry. Ports 19350 to 19354.
+/// token guard, and signed URL tampering and expiry. Each host takes a free port.
 /// </summary>
 public sealed class AuthTokensM17Tests
 {
@@ -31,7 +31,7 @@ public sealed class AuthTokensM17Tests
     {
         var fixture = new AuthTestApp();
         await using var app = fixture.Build();
-        await using var host = await BrowserHost.StartAsync(app, 19350);
+        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
         using var client = Browser.CreateClient(host.BaseAddress);
         var tokens = app.Services.GetRequiredService<PersonalAccessTokens>();
 
@@ -77,7 +77,7 @@ public sealed class AuthTokensM17Tests
     {
         var fixture = new AuthTestApp();
         await using var app = fixture.Build(auth: o => o.Sanctum.Expiration = 60);
-        await using var host = await BrowserHost.StartAsync(app, 19351);
+        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
         using var client = Browser.CreateClient(host.BaseAddress);
         var tokens = app.Services.GetRequiredService<PersonalAccessTokens>();
         var api = new Browser(client);
@@ -139,7 +139,7 @@ public sealed class AuthTokensM17Tests
     {
         var fixture = new AuthTestApp();
         await using var app = fixture.Build(auth: o => o.TimeboxDuration = TimeSpan.Zero);
-        await using var host = await BrowserHost.StartAsync(app, 19352);
+        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
         using var client = Browser.CreateClient(host.BaseAddress);
         var spa = new Browser(client);
         await spa.GetAsync("/login");
@@ -183,7 +183,7 @@ public sealed class AuthTokensM17Tests
     {
         var fixture = new AuthTestApp();
         await using var app = fixture.Build();
-        await using var host = await BrowserHost.StartAsync(app, 19353);
+        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
         using var client = Browser.CreateClient(host.BaseAddress);
         var api = new Browser(client);
 
@@ -209,7 +209,7 @@ public sealed class AuthTokensM17Tests
     {
         var fixture = new AuthTestApp();
         await using var app = fixture.Build();
-        await using var host = await BrowserHost.StartAsync(app, 19354);
+        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
         using var client = Browser.CreateClient(host.BaseAddress);
         var browser = new Browser(client);
         var signer = new UrlSigner(app.Services.GetRequiredService<UrlGenerator>(), app.Services.GetRequiredService<AppKey>(), fixture.Time)

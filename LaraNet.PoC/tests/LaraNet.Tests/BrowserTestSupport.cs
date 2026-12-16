@@ -11,6 +11,22 @@ using Microsoft.Extensions.Logging;
 
 namespace LaraNet.Tests;
 
+/// <summary>
+/// Ports for test servers. A server that can bind port 0 itself and report the port it got should do that; this is for
+/// the hosts that cannot (the raw Kestrel host binds the port it is given, and some apps must know their URL before
+/// they start). The OS picks the port, so two test runs at the same time never pick the same one.
+/// </summary>
+public static class TestPorts
+{
+    /// <summary>A port that is free now: bound to port 0 on every interface, read, and released.</summary>
+    public static int Free()
+    {
+        using var listener = new System.Net.Sockets.TcpListener(IPAddress.Any, 0);
+        listener.Start();
+        return ((IPEndPoint)listener.LocalEndpoint).Port;
+    }
+}
+
 /// <summary>Which transport serves the app: raw Kestrel (the default host) or the ASP.NET Core adapter (--aspnet-host).</summary>
 public enum BrowserHostKind { RawKestrel, AspNetCore }
 

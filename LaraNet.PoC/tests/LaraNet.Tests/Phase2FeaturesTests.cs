@@ -161,7 +161,7 @@ public sealed class Phase2FeaturesTests
             .WithRoutes(r => r.Map(GeneratedRouteRegistry.MapRoutes))
             .Build();
 
-        const int port = 18924;
+        var port = TestPorts.Free();
         using var cts = new CancellationTokenSource();
         var serverTask = app.RunAsync(port, cts.Token);
         await Task.Delay(200);

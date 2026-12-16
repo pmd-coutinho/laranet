@@ -23,8 +23,6 @@ namespace LaraNet.Tests.Mail;
 /// </summary>
 public sealed class MailCrashM18Tests(ITestOutputHelper output) : IAsyncLifetime, IDisposable
 {
-    private const int ProxyPort = 19393;
-
     private PostTestSchema _schema = null!;
     private NpgsqlDataSource _db = null!;
     private readonly List<Process> _processes = [];
@@ -130,8 +128,8 @@ public sealed class MailCrashM18Tests(ITestOutputHelper output) : IAsyncLifetime
         var marker = Mailpit.Marker();
         Assert.Equal(0, await RunToEndAsync(null, "dispatch", marker, "1"));
 
-        await using var proxy = HoldingSmtpProxy.Start(ProxyPort, Mailpit.SmtpPort);
-        var first = Worker(ProxyPort);
+        await using var proxy = HoldingSmtpProxy.Start(Mailpit.SmtpPort);
+        var first = Worker(proxy.Port);
         // The worker has sent DATA and the server said go ahead: the message is in flight and not accepted.
         await proxy.Holding.WaitAsync(TimeSpan.FromSeconds(30));
         Kill(first);
@@ -210,17 +208,20 @@ public sealed class MailCrashM18Tests(ITestOutputHelper output) : IAsyncLifetime
         private readonly TaskCompletionSource _holding = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly List<TcpClient> _clients = [];
 
-        private HoldingSmtpProxy(int port, int upstream)
+        private HoldingSmtpProxy(int upstream)
         {
-            _listener = new TcpListener(IPAddress.Loopback, port);
+            _listener = new TcpListener(IPAddress.Loopback, 0);
             _upstream = upstream;
         }
 
         public Task Holding => _holding.Task;
 
-        public static HoldingSmtpProxy Start(int port, int upstream)
+        /// <summary>The port the OS gave the proxy (it binds port 0, so overlapping runs never collide).</summary>
+        public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
+
+        public static HoldingSmtpProxy Start(int upstream)
         {
-            var proxy = new HoldingSmtpProxy(port, upstream);
+            var proxy = new HoldingSmtpProxy(upstream);
             proxy._listener.Start();
             _ = proxy.AcceptAsync();
             return proxy;

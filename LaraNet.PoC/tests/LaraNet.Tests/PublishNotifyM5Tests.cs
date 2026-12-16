@@ -56,7 +56,7 @@ public sealed class PublishNotifyM5UnitTests
             .Build();
 
         using var cts = new CancellationTokenSource();
-        var port = 18951;
+        var port = TestPorts.Free();
         var serverTask = app.RunAsync(port, cts.Token);
 
         try
@@ -105,7 +105,7 @@ public sealed class PublishNotifyM5UnitTests
         using var cts = new CancellationTokenSource();
         cts.Cancel();
 
-        await app.RunAsync(18952, cts.Token);
+        await app.RunAsync(TestPorts.Free(), cts.Token);
         Assert.Empty(events);
     }
 
@@ -120,7 +120,7 @@ public sealed class PublishNotifyM5UnitTests
             .WithWorker(_ => new FailingStartWorker("second worker startup failed"))
             .Build();
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => app.RunAsync(18953, CancellationToken.None));
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => app.RunAsync(TestPorts.Free(), CancellationToken.None));
         Assert.Equal("second worker startup failed", ex.Message);
         Assert.Equal(["start:first", "stop:first"], events.ToArray());
     }
@@ -702,7 +702,7 @@ public sealed class PublishNotifyM5Tests : IAsyncLifetime
 
         await using var app = BuildApp(workerOptions: workerOptions, enableHostedWorker: true);
         using var cts = new CancellationTokenSource();
-        const int port = 18955;
+        var port = TestPorts.Free();
         var serverTask = app.RunAsync(port, cts.Token);
 
         try

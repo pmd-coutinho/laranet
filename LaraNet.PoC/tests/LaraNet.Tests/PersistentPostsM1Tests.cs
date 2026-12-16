@@ -209,7 +209,7 @@ public sealed class PersistentPostsM1Tests : IAsyncLifetime
             }))
             .Build();
 
-        const int port = 18931;
+        var port = TestPorts.Free();
         using var cts = new CancellationTokenSource();
         var serverTask = app.RunAsync(port, cts.Token);
         await WaitForServerAsync(port);
@@ -303,7 +303,7 @@ public sealed class PersistentPostsM1Tests : IAsyncLifetime
             }))
             .Build();
 
-        const int port = 18932;
+        var port = TestPorts.Free();
         using var serverCts = new CancellationTokenSource();
         var serverTask = app.RunAsync(port, serverCts.Token);
         await WaitForServerAsync(port);

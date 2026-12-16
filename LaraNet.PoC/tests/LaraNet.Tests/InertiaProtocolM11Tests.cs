@@ -121,7 +121,7 @@ public sealed class M11InertiaHost : IAsyncLifetime
     private Application? _app;
     private BrowserHost? _host;
 
-    public M11InertiaHost() : this(19110) { }
+    public M11InertiaHost() : this(TestPorts.Free()) { }
 
     internal M11InertiaHost(int port, Action<InertiaOptions>? configure = null, Action<IServiceCollection>? services = null)
     {

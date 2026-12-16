@@ -42,7 +42,7 @@ public sealed class InertiaDifferentialM11Tests(ITestOutputHelper output)
             .Select(static d => new DocumentedDifference((string)d!["where"]!, (string)d["why"]!, (string?)d["laravel"], (string?)d["laranet"]))
             .ToList();
 
-        var host = new M11InertiaHost(19143);
+        var host = new M11InertiaHost(TestPorts.Free());
         await host.InitializeAsync();
         var differences = new List<(string Where, string Laravel, string LaraNet)>();
         try

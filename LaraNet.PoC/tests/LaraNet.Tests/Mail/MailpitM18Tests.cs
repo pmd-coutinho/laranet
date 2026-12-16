@@ -171,12 +171,16 @@ public sealed class MailpitM18Tests : IDisposable
     [Fact]
     public async Task A_refused_connection_is_a_transport_exception()
     {
+        // A socket bound to a free port but not listening: the port is ours for the test, and connecting is refused.
+        using var closed = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.InterNetwork, System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Tcp);
+        closed.Bind(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 0));
+        var port = ((System.Net.IPEndPoint)closed.LocalEndPoint!).Port;
         await using var services = MailTestServices.Build(o =>
         {
             o.AddSmtp("smtp", s =>
             {
                 s.Host = "127.0.0.1";
-                s.Port = 19399;
+                s.Port = port;
                 s.Timeout = 2;
             });
             o.Default = "smtp";

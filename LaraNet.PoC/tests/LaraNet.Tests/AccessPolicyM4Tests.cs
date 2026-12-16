@@ -286,7 +286,7 @@ public sealed class AccessPolicyM4Tests : IAsyncLifetime
         var sql = new SqlCaptureInterceptor();
         await using var app = BuildApp(sqlCapture: sql);
 
-        var port = 18441;
+        var port = TestPorts.Free();
         using var cts = new CancellationTokenSource();
         var serverTask = app.RunAsync(port, cts.Token);
         try
@@ -489,7 +489,7 @@ public sealed class AccessPolicyM4Tests : IAsyncLifetime
         await PostDatabaseInitializer.ResetAndSeedAsync(TestConnectionString);
         await using var app = BuildApp();
 
-        var port = 18442;
+        var port = TestPorts.Free();
         using var cts = new CancellationTokenSource();
         var serverTask = app.RunAsync(port, cts.Token);
         try
@@ -630,7 +630,7 @@ public sealed class AccessPolicyM4Tests : IAsyncLifetime
                     });
             });
 
-        var port = 18443;
+        var port = TestPorts.Free();
         using var cts = new CancellationTokenSource();
         var serverTask = app.RunAsync(port, cts.Token);
         try

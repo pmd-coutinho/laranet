@@ -709,10 +709,11 @@ public sealed class DataAccessM3Tests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData(false, 18941)]
-    [InlineData(true, 18942)]
-    public async Task Task3_ConcurrentPublishProducesOneSuccessOneConflictAndOneEvent(bool useDataHelpers, int port)
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Task3_ConcurrentPublishProducesOneSuccessOneConflictAndOneEvent(bool useDataHelpers)
     {
+        var port = TestPorts.Free();
         await PostDatabaseInitializer.ResetAndSeedAsync(TestConnectionString);
 
         await using var app = BuildApp(useDataHelpers);
@@ -757,10 +758,11 @@ public sealed class DataAccessM3Tests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData(false, 18943)]
-    [InlineData(true, 18944)]
-    public async Task Task3_MidTransactionCancellationRollsBackAndReleasesPoolConnection(bool useDataHelpers, int port)
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Task3_MidTransactionCancellationRollsBackAndReleasesPoolConnection(bool useDataHelpers)
     {
+        var port = TestPorts.Free();
         await PostDatabaseInitializer.ResetAndSeedAsync(TestConnectionString);
 
         // MaxPoolSize = 1 ensures any leaked or poisoned connection immediately fails follow-up requests

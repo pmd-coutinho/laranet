@@ -14,8 +14,8 @@ using Xunit;
 namespace LaraNet.Tests.Auth;
 
 /// <summary>
-/// The M17 test classes that take ports from 19340 to 19349 in turn: one collection, so they never run at once
-/// (phase 2 has no ports of its own left in M17's range).
+/// The M17 test classes that must not run at once: <see cref="EmailVerificationM17Tests"/> sets ResetPassword's static
+/// callbacks, which the others need unset. (The collection once also shared ports; every host now takes a free one.)
 /// </summary>
 [CollectionDefinition(Name)]
 public sealed class AuthM17PortsCollection
@@ -29,7 +29,7 @@ public sealed class AuthM17PortsCollection
 /// <c>ResetPassword</c> notifications as Laravel's sources build them (Laravel has no <c>VerifyEmailTest</c>; its
 /// <c>ForgotPasswordTest</c> is ported here), and the Breeze flows over live HTTP: follow the link in the mail to reset
 /// a password or verify an address. The static <c>CreateUrlUsing</c> and <c>ToMailUsing</c> are reset after each test.
-/// Ports 19340 to 19349, shared in turn with <see cref="AuthGuardM17Tests"/>.
+/// Each host takes a free port.
 /// </summary>
 [Collection(AuthM17PortsCollection.Name)]
 public sealed class EmailVerificationM17Tests : IDisposable
@@ -318,9 +318,10 @@ public sealed class EmailVerificationM17Tests : IDisposable
     [Fact]
     public async Task Forgot_password_mails_a_link_that_resets_the_password_once_and_the_new_password_signs_in()
     {
-        var fixture = new AccountTestApp(19340);
+        var port = TestPorts.Free();
+        var fixture = new AccountTestApp(port);
         await using var app = fixture.Build();
-        await using var host = await BrowserHost.StartAsync(app, 19340);
+        await using var host = await BrowserHost.StartAsync(app, port);
         using var client = Browser.CreateClient(host.BaseAddress);
         var browser = new Browser(client);
         var before = fixture.Users.Stored(1)!.RememberToken;
@@ -368,9 +369,10 @@ public sealed class EmailVerificationM17Tests : IDisposable
     [Fact]
     public async Task An_expired_reset_token_is_refused()
     {
-        var fixture = new AccountTestApp(19341);
+        var port = TestPorts.Free();
+        var fixture = new AccountTestApp(port);
         await using var app = fixture.Build();
-        await using var host = await BrowserHost.StartAsync(app, 19341);
+        await using var host = await BrowserHost.StartAsync(app, port);
         using var client = Browser.CreateClient(host.BaseAddress);
         var browser = new Browser(client);
         await PostAsync(browser, "/forgot-password", F("email", "ada@example.com"));
@@ -385,9 +387,10 @@ public sealed class EmailVerificationM17Tests : IDisposable
     [Fact]
     public async Task Registration_mails_a_verification_link_and_following_it_verifies_and_opens_the_dashboard()
     {
-        var fixture = new AccountTestApp(19342);
+        var port = TestPorts.Free();
+        var fixture = new AccountTestApp(port);
         await using var app = fixture.Build();
-        await using var host = await BrowserHost.StartAsync(app, 19342);
+        await using var host = await BrowserHost.StartAsync(app, port);
         using var client = Browser.CreateClient(host.BaseAddress);
         var browser = new Browser(client);
 
@@ -433,9 +436,10 @@ public sealed class EmailVerificationM17Tests : IDisposable
     [Fact]
     public async Task A_verification_link_is_refused_when_tampered_expired_or_someone_elses_and_needs_a_session()
     {
-        var fixture = new AccountTestApp(19343);
+        var port = TestPorts.Free();
+        var fixture = new AccountTestApp(port);
         await using var app = fixture.Build();
-        await using var host = await BrowserHost.StartAsync(app, 19343);
+        await using var host = await BrowserHost.StartAsync(app, port);
         using var client = Browser.CreateClient(host.BaseAddress);
 
         var grace = new Browser(client);
@@ -476,9 +480,10 @@ public sealed class EmailVerificationM17Tests : IDisposable
     [Fact]
     public async Task Resending_the_verification_link_is_throttled_six_a_minute()
     {
-        var fixture = new AccountTestApp(19344);
+        var port = TestPorts.Free();
+        var fixture = new AccountTestApp(port);
         await using var app = fixture.Build();
-        await using var host = await BrowserHost.StartAsync(app, 19344);
+        await using var host = await BrowserHost.StartAsync(app, port);
         using var client = Browser.CreateClient(host.BaseAddress);
         var grace = new Browser(client);
         await PostAsync(grace, "/login", F("email", "grace@example.com"), F("password", AuthTestApp.Password));
@@ -496,9 +501,10 @@ public sealed class EmailVerificationM17Tests : IDisposable
     [Fact]
     public async Task The_current_password_rule_checks_the_signed_in_users_password_on_the_guard()
     {
-        var fixture = new AccountTestApp(19345);
+        var port = TestPorts.Free();
+        var fixture = new AccountTestApp(port);
         await using var app = fixture.Build();
-        await using var host = await BrowserHost.StartAsync(app, 19345);
+        await using var host = await BrowserHost.StartAsync(app, port);
         using var client = Browser.CreateClient(host.BaseAddress);
         var ada = new Browser(client);
         await PostAsync(ada, "/login", F("email", "ada@example.com"), F("password", AuthTestApp.Password));

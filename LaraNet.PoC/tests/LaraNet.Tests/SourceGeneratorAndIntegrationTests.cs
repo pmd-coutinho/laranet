@@ -87,7 +87,7 @@ public sealed class SourceGeneratorAndIntegrationTests
             .WithRoutes(r => r.Map(GeneratedRouteRegistry.MapRoutes))
             .Build();
 
-        const int port = 18923;
+        var port = TestPorts.Free();
         using var cts = new CancellationTokenSource();
         var serverTask = app.RunAsync(port, cts.Token);
 

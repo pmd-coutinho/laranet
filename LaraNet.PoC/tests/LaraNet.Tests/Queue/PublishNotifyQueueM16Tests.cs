@@ -259,7 +259,7 @@ public sealed class PublishNotifyQueueM16Tests : IAsyncLifetime
             w.Options.MaxTries = NotificationDefaults.MaxAttempts;
         }));
         using var cts = new CancellationTokenSource();
-        const int port = 19320;
+        var port = TestPorts.Free();
         var server = app.RunAsync(port, cts.Token);
         try
         {

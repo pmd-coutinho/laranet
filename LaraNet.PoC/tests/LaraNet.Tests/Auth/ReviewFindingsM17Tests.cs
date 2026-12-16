@@ -19,7 +19,7 @@ namespace LaraNet.Tests.Auth;
 
 /// <summary>
 /// One test (or more) per finding of the M17 review (docs/evidence/m17-review/findings.md), each failing without its
-/// fix. Ports 19358 and 19359.
+/// fix. Each host takes a free port.
 /// </summary>
 public sealed class ReviewFindingsM17Tests
 {
@@ -50,7 +50,7 @@ public sealed class ReviewFindingsM17Tests
     {
         var fixture = new AuthTestApp();
         await using var app = fixture.Build(auth: o => o.TimeboxDuration = TimeSpan.Zero, services: TrustLoopbackProxy);
-        await using var host = await BrowserHost.StartAsync(app, 19358);
+        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
         using var client = Browser.CreateClient(host.BaseAddress);
 
         var attacker = new Browser(client);
@@ -108,7 +108,7 @@ public sealed class ReviewFindingsM17Tests
             router.Get("/m17/guest-limited", static (_, _) => ValueTask.FromResult(Response.Text("ok")), Throttle.With(2, 1));
             router.Get("/m17/user-limited", static (_, _) => ValueTask.FromResult(Response.Text("ok")), Requires.Auth("api"), Throttle.With(2, 1));
         });
-        await using var host = await BrowserHost.StartAsync(app, 19359);
+        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
         using var client = Browser.CreateClient(host.BaseAddress);
         var browser = new Browser(client);
         static void Json(HttpRequestMessage m) => m.Headers.TryAddWithoutValidation("Accept", "application/json");
@@ -327,7 +327,7 @@ public sealed class ReviewFindingsM17Tests
         var counting = new CountingHasher(new HashManager(new HashingOptions { BcryptRounds = 4 }));
         await using var app = fixture.Build(auth: o => o.TimeboxDuration = TimeSpan.Zero,
             services: s => s.Replace(ServiceDescriptor.Singleton<IHasher>(counting)));
-        await using var host = await BrowserHost.StartAsync(app, 19358);
+        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
         using var client = Browser.CreateClient(host.BaseAddress);
 
         using (var unknown = await LoginWithAsync(new Browser(client), "nobody@example.com", "whatever", false))
@@ -400,7 +400,7 @@ public sealed class ReviewFindingsM17Tests
                 }
             });
         }));
-        await using var host = await BrowserHost.StartAsync(app, 19358);
+        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
         using var client = Browser.CreateClient(host.BaseAddress);
         var browser = new Browser(client);
 
@@ -449,7 +449,7 @@ public sealed class ReviewFindingsM17Tests
         await using var app = fixture.Build(
             auth: o => { o.TimeboxDuration = TimeSpan.Zero; o.Provider("users", _ => new NoRememberTokens(fixture.Users)); },
             services: s => s.AddSingleton<ILoggerFactory>(logs));
-        await using var host = await BrowserHost.StartAsync(app, 19358);
+        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
         using var client = Browser.CreateClient(host.BaseAddress);
         var browser = new Browser(client);
 

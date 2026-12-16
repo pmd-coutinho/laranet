@@ -88,7 +88,6 @@ public sealed record M15CodeForm(string? Code) : IFormRequest
 [Collection("HeapMeasurement")]
 public sealed class ReviewFixesM15Tests
 {
-    private const int Port = 19310;
     private const string Invalid = """{"email":"not-an-email","role":"admin","amount":999999}""";
     private const string Valid = """{"email":"a@b.co","role":"user","amount":5}""";
 
@@ -195,7 +194,7 @@ public sealed class ReviewFixesM15Tests
     public async Task C1_WebAndInertiaRoutes_NeverRunTheAction_ForAnyPrecognitiveRequest()
     {
         await using var app = BuildPrecognitionApp();
-        await using var host = await BrowserHost.StartAsync(app, Port);
+        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
         using var client = Browser.CreateClient(host.BaseAddress);
         var browser = new Browser(client);
         await browser.GetAsync("/m15/web/page");

@@ -17,6 +17,9 @@ public sealed class FakeSsrServer : IAsyncDisposable
     private readonly HttpListener _listener = new();
     private readonly Task _loop;
 
+    /// <summary>Starts on a free port (<see cref="TestPorts.Free"/>), so overlapping test runs never collide.</summary>
+    public FakeSsrServer() : this(TestPorts.Free()) { }
+
     public FakeSsrServer(int port)
     {
         Port = port;
@@ -98,8 +101,8 @@ public sealed class InertiaSsrM11Tests
     [Fact]
     public async Task FirstVisit_UsesTheRenderedHeadAndBody()
     {
-        await using var ssr = new FakeSsrServer(19133);
-        var html = await WithHostAsync(19120, o => o.Ssr.Url = ssr.Url, async browser =>
+        await using var ssr = new FakeSsrServer();
+        var html = await WithHostAsync(TestPorts.Free(), o => o.Ssr.Url = ssr.Url, async browser =>
         {
             using var response = await browser.GetAsync("/m11/basic");
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -118,8 +121,8 @@ public sealed class InertiaSsrM11Tests
     [Fact]
     public async Task InertiaVisits_DoNotCallTheServer()
     {
-        await using var ssr = new FakeSsrServer(19135);
-        await WithHostAsync(19121, o => o.Ssr.Url = ssr.Url, async browser =>
+        await using var ssr = new FakeSsrServer();
+        await WithHostAsync(TestPorts.Free(), o => o.Ssr.Url = ssr.Url, async browser =>
         {
             using var response = await browser.GetAsync("/m11/basic", m =>
             {
@@ -133,13 +136,13 @@ public sealed class InertiaSsrM11Tests
     }
 
     [Theory]
-    [InlineData("down", 19151)]
-    [InlineData("error", 19152)]
-    [InlineData("timeout", 19153)]
-    [InlineData("empty", 19154)]
-    public async Task AFailedRender_FallsBackToClientRendering(string failure, int ssrPort)
+    [InlineData("down")]
+    [InlineData("error")]
+    [InlineData("timeout")]
+    [InlineData("empty")]
+    public async Task AFailedRender_FallsBackToClientRendering(string failure)
     {
-        await using var ssr = new FakeSsrServer(ssrPort);
+        await using var ssr = new FakeSsrServer();
         ssr.Status = failure == "error" ? 500 : 200;
         ssr.Response = failure switch
         {
@@ -150,7 +153,7 @@ public sealed class InertiaSsrM11Tests
         if (failure == "timeout")
             ssr.Delay = TimeSpan.FromSeconds(3);
         var started = DateTime.UtcNow;
-        var html = await WithHostAsync(19122, o =>
+        var html = await WithHostAsync(TestPorts.Free(), o =>
         {
             o.Ssr.Url = failure == "down" ? "http://127.0.0.1:19139" : ssr.Url;
             o.Ssr.Timeout = TimeSpan.FromMilliseconds(300);
@@ -168,8 +171,8 @@ public sealed class InertiaSsrM11Tests
     [Fact]
     public async Task ThrowOnError_TurnsAFailedRenderInto500()
     {
-        await using var ssr = new FakeSsrServer(19134) { Status = 500, Response = """{"error":"boom","type":"render"}""" };
-        var status = await WithHostAsync(19123, o =>
+        await using var ssr = new FakeSsrServer() { Status = 500, Response = """{"error":"boom","type":"render"}""" };
+        var status = await WithHostAsync(TestPorts.Free(), o =>
         {
             o.Ssr.Url = ssr.Url;
             o.Ssr.ThrowOnError = true;
@@ -182,13 +185,13 @@ public sealed class InertiaSsrM11Tests
     }
 
     [Theory]
-    [InlineData("m11/basic", 19155)]
-    [InlineData("m11/*", 19156)]
-    [InlineData("*/basic", 19157)]
-    public async Task ExceptPaths_AreRenderedOnTheClient(string pattern, int ssrPort)
+    [InlineData("m11/basic")]
+    [InlineData("m11/*")]
+    [InlineData("*/basic")]
+    public async Task ExceptPaths_AreRenderedOnTheClient(string pattern)
     {
-        await using var ssr = new FakeSsrServer(ssrPort);
-        var html = await WithHostAsync(19124, o =>
+        await using var ssr = new FakeSsrServer();
+        var html = await WithHostAsync(TestPorts.Free(), o =>
         {
             o.Ssr.Url = ssr.Url;
             o.Ssr.Except.Add(pattern);
@@ -204,8 +207,8 @@ public sealed class InertiaSsrM11Tests
     [Fact]
     public async Task WithoutTheBundle_TheServerIsNotCalled()
     {
-        await using var ssr = new FakeSsrServer(19136);
-        await WithHostAsync(19125, o =>
+        await using var ssr = new FakeSsrServer();
+        await WithHostAsync(TestPorts.Free(), o =>
         {
             o.Ssr.Url = ssr.Url;
             o.Ssr.EnsureBundleExists = true;
@@ -221,11 +224,11 @@ public sealed class InertiaSsrM11Tests
     [Fact]
     public async Task WhileViteRunsHot_TheDevServerRenders()
     {
-        await using var ssr = new FakeSsrServer(19137);
+        await using var ssr = new FakeSsrServer();
         var publicDir = Directory.CreateTempSubdirectory("laranet-ssr-hot-").FullName;
         try
         {
-            await WithHostAsync(19126, o => o.Ssr.Url = "http://127.0.0.1:19139", async browser =>
+            await WithHostAsync(TestPorts.Free(), o => o.Ssr.Url = "http://127.0.0.1:19139", async browser =>
             {
                 await browser.GetAsync("/m11/basic");
                 return 0;
@@ -242,7 +245,7 @@ public sealed class InertiaSsrM11Tests
     [Fact]
     public async Task Health_AsksTheServer()
     {
-        await using var ssr = new FakeSsrServer(19138);
+        await using var ssr = new FakeSsrServer();
         var options = new InertiaOptions();
         options.Ssr.Url = ssr.Url;
         using var client = new HttpClient();
@@ -255,18 +258,18 @@ public sealed class InertiaSsrM11Tests
     // ------------------------------------------------------------------------------------- review fixes (MIN-1, NIT-3)
 
     [Theory]
-    [InlineData("""{"head":[1],"body":"<div id=\"app\">x</div>"}""", 19158)]
-    [InlineData("""{"head":[],"body":5}""", 19159)]
-    [InlineData("""[1,2]""", 19166)]
-    [InlineData("""{"head":"<title>x</title>","body":"x"}""", 19161)]
-    [InlineData("""{"head":[null],"body":"x"}""", 19162)]
-    [InlineData("""{"head":[],"body":{"html":"x"}}""", 19163)]
-    public async Task AMalformedAnswer_FallsBackToClientRendering(string answer, int ssrPort)
+    [InlineData("""{"head":[1],"body":"<div id=\"app\">x</div>"}""")]
+    [InlineData("""{"head":[],"body":5}""")]
+    [InlineData("""[1,2]""")]
+    [InlineData("""{"head":"<title>x</title>","body":"x"}""")]
+    [InlineData("""{"head":[null],"body":"x"}""")]
+    [InlineData("""{"head":[],"body":{"html":"x"}}""")]
+    public async Task AMalformedAnswer_FallsBackToClientRendering(string answer)
     {
         // Laravel's HttpGateway::dispatch catches every exception while reading the answer and renders on the
         // client; a buggy or upgraded SSR bundle must not turn every first visit into a 500.
-        await using var ssr = new FakeSsrServer(ssrPort) { Response = answer };
-        var (status, html) = await WithHostAsync(19127, o => o.Ssr.Url = ssr.Url, async browser =>
+        await using var ssr = new FakeSsrServer() { Response = answer };
+        var (status, html) = await WithHostAsync(TestPorts.Free(), o => o.Ssr.Url = ssr.Url, async browser =>
         {
             using var response = await browser.GetAsync("/m11/basic");
             return (response.StatusCode, browser.LastBody!);
@@ -279,11 +282,11 @@ public sealed class InertiaSsrM11Tests
     [Fact]
     public async Task AnAnswerOverTheSizeLimit_FallsBackToClientRendering()
     {
-        await using var ssr = new FakeSsrServer(19164)
+        await using var ssr = new FakeSsrServer()
         {
             Response = "{\"head\":[],\"body\":\"<div data-server-rendered=\\\"true\\\" id=\\\"app\\\">" + new string('x', 64 * 1024) + "</div>\"}",
         };
-        var html = await WithHostAsync(19127, o =>
+        var html = await WithHostAsync(TestPorts.Free(), o =>
         {
             o.Ssr.Url = ssr.Url;
             o.Ssr.MaxResponseBytes = 16 * 1024;
@@ -302,8 +305,8 @@ public sealed class InertiaSsrM11Tests
     [Fact]
     public async Task ErrorPages_AndPagesRenderedWithAnErrorStatus_AreServerRendered_OnFirstVisitsOnly()
     {
-        await using var ssr = new FakeSsrServer(19165);
-        await WithHostAsync(19128, o => o.Ssr.Url = ssr.Url, async browser =>
+        await using var ssr = new FakeSsrServer();
+        await WithHostAsync(TestPorts.Free(), o => o.Ssr.Url = ssr.Url, async browser =>
         {
             // The Inertia error page (AddInertiaErrorPages, 403) on a first visit: rendered by the SSR server.
             using (var response = await browser.GetAsync("/m11/forbidden"))

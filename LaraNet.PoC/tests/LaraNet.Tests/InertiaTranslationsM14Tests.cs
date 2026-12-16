@@ -126,7 +126,7 @@ public sealed class InertiaTranslationsM14Tests(ITestOutputHelper output)
     public async Task TheLinesAreSentOncePerLocale_AndTheSwitchBringsTheNewLocalesLines()
     {
         await using var app = InertiaPagesM11Tests.BuildApp();
-        await using var host = await BrowserHost.StartAsync(app, 19170);
+        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
         using var client = Browser.CreateClient(host.BaseAddress);
         var inertia = new InertiaPagesM11Tests.InertiaClient(new Browser(client), client);
 
