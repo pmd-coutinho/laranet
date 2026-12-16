@@ -9,7 +9,10 @@
     "sign_in": "Sign in",
     "sign_out": "Sign out",
     "language": "Language",
-    "switch": "Switch"
+    "switch": "Switch",
+    "register": "Register",
+    "dashboard": "Dashboard",
+    "profile": "Profile"
   },
   "locales": {
     "en": "English",
@@ -26,7 +29,12 @@
     "title": "Title",
     "body": "Body",
     "note": "Note",
-    "file": "File"
+    "file": "File",
+    "name": "Name",
+    "password_confirmation": "Confirm password",
+    "current_password": "Current password",
+    "new_password": "New password",
+    "remember": "Remember me"
   },
   "auth": {
     "title": "Sign in",
@@ -94,5 +102,59 @@
     "loading_drafts": "Loading your drafts…",
     "checking": "Checking…",
     "max_upload": "Files up to :size MB."
+  },
+  "account": {
+    "register": {
+      "title": "Register",
+      "submit": "Register",
+      "already": "Already registered?",
+      "link": "Register"
+    },
+    "forgot": {
+      "title": "Forgot password",
+      "link": "Forgot your password?",
+      "intro": "Forgot your password? No problem. Just let us know your email address and we will email you a password reset link that will allow you to choose a new one.",
+      "submit": "Email password reset link"
+    },
+    "reset": {
+      "title": "Reset password",
+      "submit": "Reset password"
+    },
+    "verify": {
+      "title": "Verify your email",
+      "intro": "Thanks for signing up! Before getting started, could you verify your email address by clicking on the link we just emailed to you? If you didn't receive the email, we will gladly send you another.",
+      "resend": "Resend verification email"
+    },
+    "confirm": {
+      "title": "Confirm password",
+      "intro": "This is a secure area of the application. Please confirm your password before continuing.",
+      "submit": "Confirm"
+    },
+    "dashboard": {
+      "title": "Dashboard",
+      "body": "You're logged in!"
+    },
+    "profile": {
+      "title": "Profile",
+      "info": "Profile information",
+      "info_intro": "Update your account's profile information and email address.",
+      "unverified": "Your email address is unverified.",
+      "resend": "Click here to re-send the verification email.",
+      "save": "Save"
+    },
+    "password": {
+      "title": "Update password",
+      "intro": "Ensure your account is using a long, random password to stay secure.",
+      "save": "Save"
+    },
+    "delete": {
+      "title": "Delete account",
+      "intro": "Once your account is deleted, all of its resources and data will be permanently deleted.",
+      "confirm": "Password to delete the account",
+      "submit": "Delete account"
+    },
+    "verification_link_sent": "A new verification link has been sent to the email address you provided during registration.",
+    "profile_updated": "Profile saved.",
+    "password_updated": "Password saved."
   }
 }

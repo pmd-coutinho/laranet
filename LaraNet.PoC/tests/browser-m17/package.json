@@ -1,0 +1,12 @@
+{
+  "name": "laranet-m17-browser",
+  "private": true,
+  "description": "M17 phase 2 browser suite: the PoC app's account pages (Blade and Vue) in Chromium, with the mail read from Mailpit.",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.56.0",
+    "@types/node": "22.20.8"
+  }
+}

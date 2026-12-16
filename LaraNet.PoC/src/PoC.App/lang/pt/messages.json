@@ -9,7 +9,10 @@
     "sign_in": "Entrar",
     "sign_out": "Sair",
     "language": "Idioma",
-    "switch": "Mudar"
+    "switch": "Mudar",
+    "register": "Registar",
+    "dashboard": "Painel",
+    "profile": "Perfil"
   },
   "locales": {
     "en": "English",
@@ -26,7 +29,12 @@
     "title": "Título",
     "body": "Texto",
     "note": "Nota",
-    "file": "Ficheiro"
+    "file": "Ficheiro",
+    "name": "Nome",
+    "password_confirmation": "Confirmar palavra-passe",
+    "current_password": "Palavra-passe atual",
+    "new_password": "Nova palavra-passe",
+    "remember": "Lembrar-me"
   },
   "auth": {
     "title": "Entrar",
@@ -94,5 +102,59 @@
     "loading_drafts": "A carregar os seus rascunhos…",
     "checking": "A verificar…",
     "max_upload": "Ficheiros até :size MB."
+  },
+  "account": {
+    "register": {
+      "title": "Registar",
+      "submit": "Registar",
+      "already": "Já tem conta?",
+      "link": "Registar"
+    },
+    "forgot": {
+      "title": "Esqueci-me da palavra-passe",
+      "link": "Esqueceu-se da palavra-passe?",
+      "intro": "Esqueceu-se da palavra-passe? Não há problema. Indique o seu endereço de email e enviamos-lhe uma ligação para escolher uma nova.",
+      "submit": "Enviar ligação de reposição"
+    },
+    "reset": {
+      "title": "Repor palavra-passe",
+      "submit": "Repor palavra-passe"
+    },
+    "verify": {
+      "title": "Verifique o seu email",
+      "intro": "Obrigado por se registar! Antes de começar, verifique o seu endereço de email clicando na ligação que lhe acabámos de enviar. Se não recebeu o email, enviamos-lhe outro.",
+      "resend": "Reenviar email de verificação"
+    },
+    "confirm": {
+      "title": "Confirmar palavra-passe",
+      "intro": "Esta é uma área segura da aplicação. Confirme a sua palavra-passe antes de continuar.",
+      "submit": "Confirmar"
+    },
+    "dashboard": {
+      "title": "Painel",
+      "body": "Sessão iniciada!"
+    },
+    "profile": {
+      "title": "Perfil",
+      "info": "Informação do perfil",
+      "info_intro": "Atualize a informação do perfil e o endereço de email da sua conta.",
+      "unverified": "O seu endereço de email não está verificado.",
+      "resend": "Clique aqui para reenviar o email de verificação.",
+      "save": "Guardar"
+    },
+    "password": {
+      "title": "Atualizar palavra-passe",
+      "intro": "Use uma palavra-passe longa e aleatória para manter a conta segura.",
+      "save": "Guardar"
+    },
+    "delete": {
+      "title": "Eliminar conta",
+      "intro": "Quando a conta for eliminada, todos os seus recursos e dados serão eliminados para sempre.",
+      "confirm": "Palavra-passe para eliminar a conta",
+      "submit": "Eliminar conta"
+    },
+    "verification_link_sent": "Foi enviada uma nova ligação de verificação para o endereço de email que indicou no registo.",
+    "profile_updated": "Perfil guardado.",
+    "password_updated": "Palavra-passe guardada."
   }
 }

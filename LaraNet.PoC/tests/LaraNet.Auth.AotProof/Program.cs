@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text.RegularExpressions;
 using LaraNet.Core.Auth;
+using LaraNet.Core.Auth.Events;
+using LaraNet.Core.Events;
 using LaraNet.Core.Cache;
 using LaraNet.Core.Configuration;
 using LaraNet.Core.Hashing;
@@ -12,7 +14,10 @@ using Microsoft.Extensions.DependencyInjection;
 // M17 under Native AOT: a browser signs in through the session guard (CSRF, bcrypt check, session regeneration and a
 // remember cookie), a generated [Authenticatable] user is restored from the session and from the remember cookie, a
 // Sanctum personal access token authenticates an API request (abilities enforced), and a signed URL is accepted
-// while a tampered one is refused. Hashes Laravel made (bcrypt and Argon2id) verify. Exits 0 only when all of it holds.
+// while a tampered one is refused. Hashes Laravel made (bcrypt and Argon2id) verify. Phase 2: Registered sends the
+// verification link (the listener AddAuth wires), the verified middleware holds the dashboard until the signed link is
+// followed, and the password broker (cache tokens) sends, throttles and redeems a reset token. Exits 0 only when all
+// of it holds.
 const int Port = 19357;
 const string Password = "correct horse battery staple";
 var failures = new List<string>();
@@ -28,10 +33,7 @@ Check(PasswordHashing.Verify("password", "$argon2id$v=19$m=65536,t=4,p=1$YjRyT0V
 Check(!PasswordHashing.Verify("Password", "$2y$12$ueqMTtTbmQ3EjF7Yr/ddmeTPLE2MYOZuFV6cwgBcARAWqsQ7fSIp2"), "wrong password is rejected");
 
 var hasher = new HashManager(new HashingOptions { BcryptRounds = 10 });
-var users = new InMemoryUserProvider<ProofUser>(hasher,
-    [new ProofUser { Id = 1, Name = "Ada", Email = "ada@example.com", Password = hasher.Make(Password) }],
-    static u => new ProofUser { Id = u.Id, Name = u.Name, Email = u.Email, Password = u.Password, RememberToken = u.RememberToken },
-    static (u, key) => key == "email" ? u.Email : null);
+var users = new ProofUsers(hasher, new ProofUser { Id = 1, Name = "Ada", Email = "ada@example.com", Password = hasher.Make(Password) });
 
 var app = Application.Configure()
     .WithServices(services =>
@@ -40,7 +42,8 @@ var app = Application.Configure()
         services.AddCache();
         services.AddHashing(o => o.BcryptRounds = 10);
         services.AddAppKey(AppKey.Generate());
-        services.AddAuth(o => o.Provider("users", _ => users).SessionGuard("web").SanctumGuard());
+        services.AddAuth(o => o.Provider("users", _ => users).SessionGuard("web").SanctumGuard()
+            .Passwords("users", configure: static b => b with { Driver = "cache" }));
         services.AddSanctum();
         services.AddSignedUrls();
     })
@@ -59,6 +62,33 @@ var app = Application.Configure()
             });
             web.Get("/me", static (_, request) => ValueTask.FromResult(Response.Text(
                 "me:" + request.GetUser<ProofUser>()!.Name + ":" + request.Auth().ViaRemember)), Requires.Auth()).Name("me");
+            web.Get("/dashboard", static (_, _) => ValueTask.FromResult(Response.Text("dashboard")), Requires.Auth(), Requires.Verified()).Name("dashboard");
+            web.Get("/verify-email", static (_, _) => ValueTask.FromResult(Response.Text("notice")), Requires.Auth()).Name("verification.notice");
+            web.Get("/verify-email/{id}/{hash}", static async (_, request) =>
+            {
+                if (await EmailVerification.AuthorizeAsync(request, request.RouteValues.GetString("id"), request.RouteValues.GetString("hash")) is { } denied)
+                    return denied;
+                await EmailVerification.FulfillAsync(request);
+                return Response.Text("verified");
+            }, Requires.Auth(), Requires.Signed()).Name("verification.verify");
+            web.Post("/forgot-password", static async (_, request) =>
+            {
+                var form = (await FormBinding.ReadAsync(request)).Form!;
+                return Response.Text(await request.Passwords().SendResetLinkAsync(Credentials.Of(("email", form["email"].ToString()))));
+            });
+            web.Get("/reset-password/{token}", static (_, _) => ValueTask.FromResult(Response.Text("reset"))).Name("password.reset");
+            web.Post("/reset-password", static async (services, request) =>
+            {
+                var form = (await FormBinding.ReadAsync(request)).Form!;
+                var provider = request.Auth().Guard().Provider!;
+                return Response.Text(await request.Passwords().ResetAsync(
+                    Credentials.Of(("email", form["email"].ToString()), ("password", form["password"].ToString()), ("token", form["token"].ToString())),
+                    async (user, password) =>
+                    {
+                        provider.SetAuthPassword(user, services.GetRequiredService<IHasher>().Make(password));
+                        await provider.SaveAsync(user);
+                    }));
+            });
             web.Get("/unsubscribe/{user}", static (_, request) => ValueTask.FromResult(Response.Text("unsubscribed:" + request.RouteValues.GetString("user"))),
                 Requires.Signed()).Name("unsubscribe");
         });
@@ -154,6 +184,42 @@ try
     Check(valid.Body == "unsubscribed:1", $"signed URL: {valid.Status} {valid.Body}");
     var tampered = await SendAsync(HttpMethod.Get, signed[$"http://127.0.0.1:{Port}".Length..].Replace("/unsubscribe/1", "/unsubscribe/2"), jar: []);
     Check(tampered.Status == HttpStatusCode.Forbidden, $"tampered signed URL: {tampered.Status}");
+
+    // 5. Email verification: Registered mails the link (AddAuth's listener), the verified middleware holds the
+    // dashboard (a redirect, or 403 for JSON) until the signed link is followed.
+    var held = await SendAsync(HttpMethod.Get, "/dashboard");
+    Check(held.Status == HttpStatusCode.Found && held.Location == "/verify-email", $"unverified dashboard: {held.Status} {held.Location}");
+    await app.Services.GetRequiredService<EventDispatcher>().DispatchAsync(new Registered(users.Stored("1")!), app.Services);
+    Check(ProofUser.Outbox.Count == 1 && ProofUser.Outbox[0].StartsWith("verify:", StringComparison.Ordinal), $"verification link sent: {string.Join(",", ProofUser.Outbox)}");
+    var link = ProofUser.Outbox[0]["verify:".Length..];
+    var other = await SendAsync(HttpMethod.Get, link.Replace("/verify-email/1/", "/verify-email/2/", StringComparison.Ordinal));
+    Check(other.Status == HttpStatusCode.Forbidden, $"tampered verification link: {other.Status}");
+    var verified = await SendAsync(HttpMethod.Get, link);
+    Check(verified.Body == "verified" && users.Stored("1")!.EmailVerifiedAt is not null, $"verification link: {verified.Status} {verified.Body}");
+    var dashboard = await SendAsync(HttpMethod.Get, "/dashboard");
+    Check(dashboard.Body == "dashboard", $"verified dashboard: {dashboard.Status} {dashboard.Body}");
+
+    // 6. Password reset through the broker: sent, throttled, unknown user, wrong token, reset, sign in with the new one.
+    async Task<string> PostFormAsync(string path, Dictionary<string, string> form)
+    {
+        form["_token"] = Regex.Match((await SendAsync(HttpMethod.Get, "/login")).Body, "value=\"([^\"]+)\"").Groups[1].Value;
+        return (await SendAsync(HttpMethod.Post, path, form)).Body;
+    }
+    Check(await PostFormAsync("/forgot-password", new() { ["email"] = "ada@example.com" }) == PasswordBroker.ResetLinkSent, "reset link sent");
+    Check(await PostFormAsync("/forgot-password", new() { ["email"] = "ada@example.com" }) == PasswordBroker.ResetThrottled, "reset link throttled");
+    Check(await PostFormAsync("/forgot-password", new() { ["email"] = "nobody@example.com" }) == PasswordBroker.InvalidUser, "unknown user");
+    var resetToken = ProofUser.Outbox.LastOrDefault(static m => m.StartsWith("reset:", StringComparison.Ordinal))?["reset:".Length..] ?? "";
+    Check(Regex.IsMatch(resetToken, "^[0-9a-f]{64}$"), $"reset token: {resetToken}");
+    Check(await PostFormAsync("/reset-password", new() { ["email"] = "ada@example.com", ["password"] = "new password", ["token"] = (resetToken[0] == '0' ? "1" : "0") + resetToken[1..] }) == PasswordBroker.InvalidToken, "wrong token refused");
+    Check(await PostFormAsync("/reset-password", new() { ["email"] = "ada@example.com", ["password"] = "new password", ["token"] = resetToken }) == PasswordBroker.PasswordReset, "password reset");
+    Check(await PostFormAsync("/reset-password", new() { ["email"] = "ada@example.com", ["password"] = "again", ["token"] = resetToken }) == PasswordBroker.InvalidToken, "token used once");
+    var relogin = await SendAsync(HttpMethod.Post, "/login", new()
+    {
+        ["_token"] = Regex.Match((await SendAsync(HttpMethod.Get, "/login")).Body, "value=\"([^\"]+)\"").Groups[1].Value,
+        ["email"] = "ada@example.com",
+        ["password"] = "new password",
+    });
+    Check(relogin.Status == HttpStatusCode.Found, $"sign in with the new password: {relogin.Status}");
 }
 finally
 {
@@ -170,11 +236,57 @@ Console.WriteLine("OK");
 return 0;
 
 [Authenticatable, HasApiTokens]
-public sealed partial class ProofUser
+public sealed partial class ProofUser : ICanResetPassword, IMustVerifyEmail
 {
+    /// <summary>What the user was sent: <c>verify:{url}</c> and <c>reset:{token}</c> (the proof has no mail).</summary>
+    public static readonly List<string> Outbox = [];
+
     public int Id { get; set; }
     public string Name { get; set; } = "";
     public string Email { get; set; } = "";
     public string? Password { get; set; }
     public string? RememberToken { get; set; }
+    public DateTimeOffset? EmailVerifiedAt { get; set; }
+
+    public string GetEmailForPasswordReset() => Email;
+    public string GetEmailForVerification() => Email;
+
+    public ValueTask SendPasswordResetNotificationAsync(string token, IServiceProvider services, CancellationToken ct = default)
+    {
+        Outbox.Add("reset:" + token);
+        return ValueTask.CompletedTask;
+    }
+
+    public ValueTask SendEmailVerificationNotificationAsync(IServiceProvider services, CancellationToken ct = default)
+    {
+        var url = services.GetRequiredService<UrlSigner>().WithRoot("http://127.0.0.1:19357")
+            .TemporarySignedRoute(null, "verification.verify", DateTimeOffset.UtcNow.AddMinutes(60), [("id", Id.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("hash", EmailVerification.Hash(Email))]);
+        Outbox.Add("verify:" + url["http://127.0.0.1:19357".Length..]);
+        return ValueTask.CompletedTask;
+    }
+
+    public ProofUser Copy() => new() { Id = Id, Name = Name, Email = Email, Password = Password, RememberToken = RememberToken, EmailVerifiedAt = EmailVerifiedAt };
+}
+
+/// <summary>A provider that saves every column (the phase 2 flows save the verification time and the new password).</summary>
+public sealed class ProofUsers(IHasher hasher, params ProofUser[] seed) : UserProvider<ProofUser>(hasher)
+{
+    private readonly Dictionary<string, ProofUser> _users = seed.ToDictionary(static u => u.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+    public ProofUser? Stored(string id) => _users.GetValueOrDefault(id);
+
+    public override ValueTask<ProofUser?> RetrieveByIdAsync(string identifier, CancellationToken ct = default)
+        => ValueTask.FromResult(_users.GetValueOrDefault(identifier)?.Copy());
+
+    public override ValueTask<ProofUser?> RetrieveByCredentialsAsync(IReadOnlyDictionary<string, string?> credentials, CancellationToken ct = default)
+    {
+        var email = LookupCredentials(credentials).FirstOrDefault(static p => p.Key == "email").Value;
+        return ValueTask.FromResult(_users.Values.FirstOrDefault(u => u.Email == email)?.Copy());
+    }
+
+    protected override ValueTask SaveAsync(ProofUser user, CancellationToken ct)
+    {
+        _users[user.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)] = user.Copy();
+        return ValueTask.CompletedTask;
+    }
 }

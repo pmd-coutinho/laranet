@@ -20,8 +20,9 @@ public sealed class UrlGenerator
     /// <summary>The path of the named route, for example <c>/posts/my-draft/edit</c>.</summary>
     public string Route(string name, params (string Name, string? Value)[] values)
     {
+        // Laravel's RouteNotFoundException message ("Route [x] not defined."), then how to fix it.
         if (!Names.TryGetValue(name, out var endpoint))
-            throw new InvalidOperationException($"No route is named '{name}'. Name it with .Name(\"{name}\") where it is mapped.");
+            throw new InvalidOperationException($"Route [{name}] not defined. Name it with .Name(\"{name}\") where it is mapped.");
 
         var used = new bool[values.Length];
         var path = new StringBuilder(endpoint.Template.Length + 16);
@@ -65,7 +66,7 @@ public sealed class UrlGenerator
     /// <summary>The template of the named route (M17: signed URLs build Laravel's exact URL from it).</summary>
     internal string Template(string name)
         => Names.TryGetValue(name, out var endpoint) ? endpoint.Template
-            : throw new InvalidOperationException($"No route is named '{name}'. Name it with .Name(\"{name}\") where it is mapped.");
+            : throw new InvalidOperationException($"Route [{name}] not defined. Name it with .Name(\"{name}\") where it is mapped.");
 
     private Dictionary<string, RouteEndpoint> Names => _byName ??= Build(_router.Endpoints);
 

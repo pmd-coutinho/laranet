@@ -12,6 +12,7 @@ public sealed class AuthOptions
     private readonly Dictionary<string, GuardDefinition> _guards = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Func<IServiceProvider, IUserProvider>> _providers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Func<GuardContext, IGuard>> _drivers = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, PasswordBrokerDefinition> _passwords = new(StringComparer.Ordinal);
 
     /// <summary><c>defaults.guard</c>. <c>web</c>.</summary>
     public string DefaultGuard { get; set; } = "web";
@@ -27,6 +28,29 @@ public sealed class AuthOptions
 
     /// <summary>The guards, by name.</summary>
     public IReadOnlyDictionary<string, GuardDefinition> Guards => _guards;
+
+    /// <summary><c>defaults.passwords</c>: the default password broker. <c>users</c>.</summary>
+    public string DefaultPasswords { get; set; } = "users";
+
+    /// <summary><c>passwords</c>: the password brokers, by name.</summary>
+    public IReadOnlyDictionary<string, PasswordBrokerDefinition> PasswordBrokers => _passwords;
+
+    /// <summary><c>verification.expire</c>: minutes a verification link is valid. 60.</summary>
+    public int VerificationExpire { get; set; } = 60;
+
+    /// <summary>
+    /// Adds a password broker (<c>auth.passwords.users</c>): tokens in the <c>password_reset_tokens</c> table of the
+    /// registered database, valid <paramref name="expire"/> minutes, one per <paramref name="throttle"/> seconds.
+    /// Laravel's skeleton values are 60 and 60. <paramref name="configure"/> sets the rest (the cache driver, another
+    /// table or database).
+    /// </summary>
+    public AuthOptions Passwords(string name = "users", string provider = "users", int expire = 60, int throttle = 60, Func<PasswordBrokerDefinition, PasswordBrokerDefinition>? configure = null)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        var definition = new PasswordBrokerDefinition(name, provider) { Expire = expire, Throttle = throttle };
+        _passwords[name] = configure is null ? definition : configure(definition);
+        return this;
+    }
 
     /// <summary>The user provider names.</summary>
     public IReadOnlyCollection<string> Providers => _providers.Keys;
@@ -116,6 +140,13 @@ public sealed class AuthOptions
                 yield return $"Auth driver [{guard.Driver}] for guard [{guard.Name}] is not defined. Register it with AuthOptions.Extend.";
             if (guard.Driver is GuardDrivers.Session or GuardDrivers.Token or GuardDrivers.Sanctum && (guard.Provider is null || !_providers.ContainsKey(guard.Provider)))
                 yield return $"Authentication user provider [{guard.Provider}] for guard [{guard.Name}] is not defined. Register it with AuthOptions.Provider.";
+        }
+        foreach (var broker in _passwords.Values)
+        {
+            if (!_providers.ContainsKey(broker.Provider))
+                yield return $"Authentication user provider [{broker.Provider}] for password broker [{broker.Name}] is not defined. Register it with AuthOptions.Provider.";
+            if (broker.Driver is not ("database" or "cache"))
+                yield return $"Password broker [{broker.Name}] has the driver [{broker.Driver}]; use database or cache.";
         }
         foreach (var name in _guards.Values.Any(static g => g.Driver == GuardDrivers.Sanctum) ? Sanctum.Guards : [])
         {

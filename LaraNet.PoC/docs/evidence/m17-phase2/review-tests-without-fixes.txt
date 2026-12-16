@@ -1,0 +1,5 @@
+LaraNet.Tests.Auth.TokenRepositoryM17Tests.Concurrent_resets_with_one_token_reset_the_password_once [FAIL]
+LaraNet.Tests.Auth.TokenRepositoryM17Tests.Concurrent_creates_for_one_address_never_fail_on_the_primary_key [FAIL]
+LaraNet.Tests.Auth.AccountsPoCM17Tests.An_account_prints_and_serializes_without_its_password_hash_or_remember_token [FAIL]
+LaraNet.Tests.Auth.AccountsPoCM17Tests.The_reset_mail_is_sent_after_the_response_from_both_forgot_password_pages [FAIL]
+Failed!  - Failed:     4, Passed:     1, Skipped:     0, Total:     5, Duration: 2 s - LaraNet.Tests.dll (net10.0)

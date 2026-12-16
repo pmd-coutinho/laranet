@@ -18,6 +18,14 @@ export interface AuthorRow {
   name: string
 }
 
+/** The props of the 'Auth/ConfirmPassword' page. */
+export interface ConfirmPasswordPage {
+}
+
+/** The props of the 'Dashboard' page. */
+export interface DashboardPage {
+}
+
 export interface DraftRow {
   slug: string
   title: string
@@ -34,6 +42,10 @@ export interface ErrorPageProps {
   status: number
   title: string
   message: string
+}
+
+/** The props of the 'Auth/ForgotPassword' page. */
+export interface ForgotPasswordPage {
 }
 
 /** The props of the 'Home' page. */
@@ -53,6 +65,7 @@ export interface InertiaTranslations {
 /** The props of the 'Auth/Login' page. */
 export interface LoginPage {
   demoPassword: string
+  accountPages: boolean
 }
 
 export interface PostStats {
@@ -86,10 +99,27 @@ export interface PostsLivePage {
   drafts?: DraftRow[] | null
 }
 
+/** The props of the 'Profile/Edit' page. */
+export interface ProfileEditPage {
+  name: string
+  email: string
+  verified: boolean
+}
+
 export interface PublishedPostRow {
   slug: string
   title: string
   author: string
+}
+
+/** The props of the 'Auth/Register' page. */
+export interface RegisterPage {
+}
+
+/** The props of the 'Auth/ResetPassword' page. */
+export interface ResetPasswordPage {
+  token: string
+  email: string
 }
 
 export interface ScrollPageOfPublishedPostRow {
@@ -124,30 +154,80 @@ export interface UploadsShowPage {
   file: UploadedFilePage
 }
 
+/** The props of the 'Auth/VerifyEmail' page. */
+export interface VerifyEmailPage {
+}
+
 /** Each page component and the type of its props. */
 export interface InertiaPages {
+  'Auth/ConfirmPassword': ConfirmPasswordPage
+  'Auth/ForgotPassword': ForgotPasswordPage
   'Auth/Login': LoginPage
+  'Auth/Register': RegisterPage
+  'Auth/ResetPassword': ResetPasswordPage
+  'Auth/VerifyEmail': VerifyEmailPage
+  'Dashboard': DashboardPage
   'Error': ErrorPageProps
   'Home': HomePage
   'Posts/Create': PostsCreatePage
   'Posts/Edit': PostsEditPage
   'Posts/Index': PostsIndexPage
   'Posts/Live': PostsLivePage
+  'Profile/Edit': ProfileEditPage
   'Uploads/Create': UploadsCreatePage
   'Uploads/Show': UploadsShowPage
 }
 
 /** The keys of the lines shared with the pages ([ShareTranslations]: messages), from the fallback locale 'en'. */
 export type TranslationKey =
+  | 'messages.account.confirm.intro'
+  | 'messages.account.confirm.submit'
+  | 'messages.account.confirm.title'
+  | 'messages.account.dashboard.body'
+  | 'messages.account.dashboard.title'
+  | 'messages.account.delete.confirm'
+  | 'messages.account.delete.intro'
+  | 'messages.account.delete.submit'
+  | 'messages.account.delete.title'
+  | 'messages.account.forgot.intro'
+  | 'messages.account.forgot.link'
+  | 'messages.account.forgot.submit'
+  | 'messages.account.forgot.title'
+  | 'messages.account.password.intro'
+  | 'messages.account.password.save'
+  | 'messages.account.password.title'
+  | 'messages.account.password_updated'
+  | 'messages.account.profile.info'
+  | 'messages.account.profile.info_intro'
+  | 'messages.account.profile.resend'
+  | 'messages.account.profile.save'
+  | 'messages.account.profile.title'
+  | 'messages.account.profile.unverified'
+  | 'messages.account.profile_updated'
+  | 'messages.account.register.already'
+  | 'messages.account.register.link'
+  | 'messages.account.register.submit'
+  | 'messages.account.register.title'
+  | 'messages.account.reset.submit'
+  | 'messages.account.reset.title'
+  | 'messages.account.verification_link_sent'
+  | 'messages.account.verify.intro'
+  | 'messages.account.verify.resend'
+  | 'messages.account.verify.title'
   | 'messages.app.name'
   | 'messages.auth.submit'
   | 'messages.auth.title'
   | 'messages.errors.home'
   | 'messages.fields.body'
+  | 'messages.fields.current_password'
   | 'messages.fields.email'
   | 'messages.fields.file'
+  | 'messages.fields.name'
+  | 'messages.fields.new_password'
   | 'messages.fields.note'
   | 'messages.fields.password'
+  | 'messages.fields.password_confirmation'
+  | 'messages.fields.remember'
   | 'messages.fields.slug'
   | 'messages.fields.title'
   | 'messages.home.intro'
@@ -163,10 +243,13 @@ export type TranslationKey =
   | 'messages.inertia.stats'
   | 'messages.locales.en'
   | 'messages.locales.pt'
+  | 'messages.nav.dashboard'
   | 'messages.nav.home'
   | 'messages.nav.language'
   | 'messages.nav.new_draft'
   | 'messages.nav.posts'
+  | 'messages.nav.profile'
+  | 'messages.nav.register'
   | 'messages.nav.sign_in'
   | 'messages.nav.sign_out'
   | 'messages.nav.switch'

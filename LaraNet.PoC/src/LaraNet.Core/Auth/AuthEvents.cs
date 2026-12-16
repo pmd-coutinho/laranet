@@ -39,3 +39,15 @@ public sealed record Lockout(Request Request);
 
 /// <summary>Sanctum's <c>TokenAuthenticated</c>: a personal access token authenticated the request.</summary>
 public sealed record TokenAuthenticated(PersonalAccessToken Token);
+
+/// <summary><c>Registered</c>: a user signed up. The application dispatches it; <c>SendEmailVerificationNotification</c> listens.</summary>
+public sealed record Registered(object User);
+
+/// <summary><c>Verified</c>: the user verified their address (<c>EmailVerificationRequest::fulfill</c>).</summary>
+public sealed record Verified(object User);
+
+/// <summary><c>PasswordReset</c>: the password was reset. The application dispatches it from the reset callback, as Breeze does.</summary>
+public sealed record PasswordReset(object User);
+
+/// <summary><c>PasswordResetLinkSent</c>: the broker mailed a reset link.</summary>
+public sealed record PasswordResetLinkSent(object User);

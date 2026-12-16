@@ -1,0 +1,43 @@
+{{-- M17 phase 2: Breeze's profile page: profile information, password, and deleting the account (behind password.confirm). --}}
+@model(PoC.App.App.Http.Controllers.Web.Auth.ProfileView)
+@extends('layouts.app')
+@section('title', __("messages.account.profile.title"))
+@section('content')
+<section id="profile-information">
+<h2>@lang('messages.account.profile.info')</h2>
+<p>@lang('messages.account.profile.info_intro')</p>
+<form method="post" action="{{ route("profile.update") }}">
+@csrf
+@method('PATCH')
+<x-field name="name" :label='__("messages.fields.name")' :value="Model.Name" />
+<x-field name="email" :label='__("messages.fields.email")' type="email" :value="Model.Email" />
+<button type="submit">@lang('messages.account.profile.save')</button>
+</form>
+@if (!Model.Verified)
+<p class="unverified">@lang('messages.account.profile.unverified')</p>
+<form method="post" action="{{ route("verification.send") }}">@csrf<button type="submit">@lang('messages.account.profile.resend')</button></form>
+@endif
+</section>
+<section id="update-password">
+<h2>@lang('messages.account.password.title')</h2>
+<p>@lang('messages.account.password.intro')</p>
+<form method="post" action="{{ route("password.update") }}">
+@csrf
+@method('PUT')
+<x-field name="current_password" :label='__("messages.fields.current_password")' type="password" />
+<x-field name="password" :label='__("messages.fields.new_password")' type="password" />
+<x-field name="password_confirmation" :label='__("messages.fields.password_confirmation")' type="password" />
+<button type="submit">@lang('messages.account.password.save')</button>
+</form>
+</section>
+<section id="delete-account">
+<h2>@lang('messages.account.delete.title')</h2>
+<p>@lang('messages.account.delete.intro')</p>
+<form method="post" action="{{ route("profile.destroy") }}">
+@csrf
+@method('DELETE')
+<x-field name="password" :label='__("messages.account.delete.confirm")' type="password" />
+<button type="submit" class="danger">@lang('messages.account.delete.submit')</button>
+</form>
+</section>
+@endsection

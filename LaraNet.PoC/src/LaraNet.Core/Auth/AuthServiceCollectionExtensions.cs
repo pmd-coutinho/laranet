@@ -1,5 +1,6 @@
 using LaraNet.Core.Cache;
 using LaraNet.Core.Configuration;
+using LaraNet.Core.Events;
 using LaraNet.Core.Hashing;
 using LaraNet.Core.Web;
 using Microsoft.Extensions.DependencyInjection;
@@ -36,6 +37,12 @@ public static class AuthenticationServiceCollectionExtensions
         services.TryAddSingleton<Authenticate>();
         services.TryAddSingleton<RedirectIfAuthenticated>();
         services.TryAddSingleton(AuthenticateSessionPassword.Instance);
+        // Phase 2: the Password facade, and Laravel's SendEmailVerificationNotification on Registered (registered for
+        // every application, as EventServiceProvider::configureEmailVerification does).
+        services.TryAddScoped(static sp => new PasswordBrokerManager(sp));
+        services.TryAddScoped<GuardCurrentPasswordVerifier>();
+        services.TryAddScoped<Validation.ICurrentPasswordVerifier>(static sp => sp.GetRequiredService<GuardCurrentPasswordVerifier>());
+        services.AddEvents(static events => SendEmailVerificationNotification.Register(events));
         services.TryAddSingleton(static sp => new LoginRateLimiter(sp.GetService<RateLimiter>()
             ?? throw new InvalidOperationException("LoginRateLimiter needs M13's rate limiter: services.AddCache(...).")));
         return services;

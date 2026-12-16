@@ -4,7 +4,11 @@ using System.Text;
 
 namespace PoC.Data;
 
-public sealed record AuthenticatedAuthor(int Id, string Name, string Email)
+/// <summary>
+/// The signed-in author. Not sealed: with a database the session guard's user is the app's <c>AuthorAccount</c>, which
+/// adds the account columns (M17 phase 2).
+/// </summary>
+public record AuthenticatedAuthor(int Id, string Name, string Email)
 {
     public string IdText { get; } = Id.ToString(CultureInfo.InvariantCulture);
 }

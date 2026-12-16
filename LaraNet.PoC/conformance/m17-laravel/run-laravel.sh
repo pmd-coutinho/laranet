@@ -13,3 +13,7 @@ php -r 'echo "PHP ", PHP_VERSION, "\n";' >&2
 php laravel.php > recorded/laravel.json.tmp
 mv recorded/laravel.json.tmp recorded/laravel.json
 echo "recorded/laravel.json written" >&2
+# Phase 2: password reset and email verification (passwords.php).
+php passwords.php > recorded/passwords.json.tmp
+mv recorded/passwords.json.tmp recorded/passwords.json
+echo "recorded/passwords.json written" >&2

@@ -39,6 +39,8 @@ public static class MailServiceCollectionExtensions
         services.TryAddSingleton(options);
         services.TryAddSingleton(databaseOptions);
         services.TryAddSingleton<INotificationDispatcher>(sp => new NotificationDispatcher(sp, sp.GetRequiredService<NotificationOptions>()));
+        // M17 phase 2: the ResetPassword and VerifyEmail mails of the password broker and email verification.
+        services.TryAddSingleton<LaraNet.Core.Auth.IAuthNotificationSender>(static sp => new NotificationAuthSender(sp));
         services.TryAddSingleton(sp => new DatabaseNotifications(
             sp.GetRequiredService<DatabaseNotificationOptions>().DataSource?.Invoke(sp) ?? sp.GetRequiredService<System.Data.Common.DbDataSource>(),
             sp.GetRequiredService<DatabaseNotificationOptions>(), sp.GetService<TimeProvider>()));

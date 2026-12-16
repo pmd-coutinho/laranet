@@ -257,6 +257,8 @@ public static class AuthManagerRequestExtensions
                       ?? throw new InvalidOperationException("request.Auth() needs services.AddAuth(...).");
         var manager = new AuthManager(request, options);
         request.SetItem(AuthManager.ItemKey, manager);
+        if (request.Services?.GetService(typeof(GuardCurrentPasswordVerifier)) is GuardCurrentPasswordVerifier verifier)
+            verifier.Auth = manager; // M17 phase 2: the current_password rule reads this request's guards
         if (TestingHooks.On)
             manager.UseActingAsGuard(); // M19: ActingAs's guard becomes the default (Auth::shouldUse)
         return manager;

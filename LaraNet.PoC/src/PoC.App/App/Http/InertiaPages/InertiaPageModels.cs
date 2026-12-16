@@ -51,6 +51,9 @@ public sealed partial class LoginPage
 {
     /// <summary>The demo password, shown on the sign-in page like the Blade version's hint.</summary>
     public required string DemoPassword { get; init; }
+
+    /// <summary>M17 phase 2: whether the account pages exist (the host has PostgreSQL): register, forgot password, remember me.</summary>
+    public bool AccountPages { get; init; }
 }
 
 /// <summary>
@@ -114,6 +117,42 @@ public sealed partial class UploadsCreatePage
 public sealed partial class UploadsShowPage
 {
     public required UploadedFilePage File { get; init; }
+}
+
+// M17 phase 2: Breeze's Vue pages (resources/js/Pages/Auth, Profile, Dashboard).
+
+[InertiaPage("Auth/Register")]
+public sealed partial class RegisterPage;
+
+[InertiaPage("Auth/ForgotPassword")]
+public sealed partial class ForgotPasswordPage;
+
+[InertiaPage("Auth/ResetPassword")]
+public sealed partial class ResetPasswordPage
+{
+    public required string Token { get; init; }
+
+    public required string Email { get; init; }
+}
+
+[InertiaPage("Auth/VerifyEmail")]
+public sealed partial class VerifyEmailPage;
+
+[InertiaPage("Auth/ConfirmPassword")]
+public sealed partial class ConfirmPasswordPage;
+
+[InertiaPage("Dashboard")]
+public sealed partial class DashboardPage;
+
+[InertiaPage("Profile/Edit")]
+public sealed partial class ProfileEditPage
+{
+    public required string Name { get; init; }
+
+    public required string Email { get; init; }
+
+    /// <summary>Breeze's <c>mustVerifyEmail</c> with the user's <c>email_verified_at</c>: false shows the re-send link.</summary>
+    public required bool Verified { get; init; }
 }
 
 [InertiaPage("Error")]

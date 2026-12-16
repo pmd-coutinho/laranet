@@ -8,6 +8,7 @@ using LaraNet.Core.Queue;
 using LaraNet.Data;
 using LaraNet.Data.Events;
 using LaraNet.Data.Queue;
+using LaraNet.Data.Validation;
 using LaraNet.Generated;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -125,9 +126,33 @@ public sealed class AppServiceProvider : LaraNet.Core.DependencyInjection.Servic
         // M9: the web group. API routes never resolve any of it.
         services.AddWeb(options => options.KeysDirectory = Environment.GetEnvironmentVariable("LARANET_KEYS_DIRECTORY"));
         // M17: the session guard over the seeded authors (config/auth.php); the web group restores its user.
-        services.AddAuth(static auth => auth
-            .Provider("users", static sp => new SessionAuthors(sp.GetRequiredService<LaraNet.Core.Hashing.IHasher>()))
-            .SessionGuard("web"));
+        // M17 phase 2: with PostgreSQL the users are the authors table (AuthorAccounts): they register, reset their
+        // password (the password_reset_tokens table, Laravel's skeleton expire and throttle of 60) and verify their
+        // email. Without a database the seeded authors stay fixed, as in phase 1.
+        var withDatabase = _connectionString is not null;
+        services.AddAuth(auth =>
+        {
+            auth.Provider("users", withDatabase
+                ? static sp => new AuthorAccounts(sp.GetRequiredService<LaraNet.Core.Hashing.IHasher>(), sp.GetRequiredService<Npgsql.NpgsqlDataSource>())
+                : static sp => new SessionAuthors(sp.GetRequiredService<LaraNet.Core.Hashing.IHasher>()))
+                .SessionGuard("web");
+            // config/auth.php's timebox_duration (Laravel's default is 200 ms). The broker hashes the new token with
+            // bcrypt inside the timebox (about 180 ms at cost 12 here), so 200 ms barely covers it. At 500 ms a sent
+            // link, an unknown address and a throttled one answer in the same time; the mail itself goes after the
+            // response (AuthorAccount). Without a database there is no broker, and the sign-in keeps Laravel's 200 ms.
+            if (withDatabase)
+            {
+                auth.TimeboxDuration = TimeSpan.FromMilliseconds(500);
+                auth.Passwords("users", provider: "users", expire: 60, throttle: 60, configure: static broker => broker with
+                {
+                    DataSource = static sp => sp.GetRequiredService<Npgsql.NpgsqlDataSource>(),
+                });
+            }
+        });
+        // The verification link is a temporary signed URL rooted at APP_URL, like every link in the mails.
+        services.AddSignedUrls(PoC.App.App.Notifications.AppNotifications.AppUrlFromEnvironment());
+        if (withDatabase)
+            services.AddLaraNetPresenceVerifier<PublishingDbContext>();
         // M10: the pages and error pages are Blade-style views; @can runs the policies for the session author.
         services.AddViewUser<AuthenticatedAuthor>();
         services.Replace(ServiceDescriptor.Singleton<IHtmlErrorPages, PoC.App.App.Http.Views.ViewErrorPages>());

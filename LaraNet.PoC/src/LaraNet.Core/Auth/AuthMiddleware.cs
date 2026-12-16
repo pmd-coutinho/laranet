@@ -41,6 +41,16 @@ public static class Requires
         return _ => middleware;
     }
 
+    /// <summary>
+    /// <c>verified</c> / <c>verified:route</c>: a user who must verify their email and has not is sent to
+    /// <c>verification.notice</c> (or <paramref name="redirectToRoute"/>); a JSON request gets 403.
+    /// </summary>
+    public static Func<IServiceProvider, IMiddleware> Verified(string? redirectToRoute = null)
+    {
+        var middleware = new EnsureEmailIsVerified(redirectToRoute);
+        return _ => middleware;
+    }
+
     /// <summary><c>auth.session</c>: signs the session out when the user's password hash changed (after <c>logoutOtherDevices</c>).</summary>
     public static Func<IServiceProvider, IMiddleware> Session() => static _ => AuthenticateSessionPassword.Instance;
 

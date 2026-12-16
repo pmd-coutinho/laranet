@@ -1,0 +1,8 @@
+{{-- M17 phase 2: Breeze's verify-email page (verification.notice). --}}
+@extends('layouts.app')
+@section('title', __("messages.account.verify.title"))
+@section('content')
+<p>@lang('messages.account.verify.intro')</p>
+<form method="post" action="{{ route("verification.send") }}" class="inline">@csrf<button type="submit">@lang('messages.account.verify.resend')</button></form>
+<form method="post" action="{{ route("logout") }}" class="inline">@csrf<button type="submit">@lang('messages.nav.sign_out')</button></form>
+@endsection

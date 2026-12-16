@@ -17,7 +17,7 @@ public static class AppNotifications
     public static void Register(IServiceCollection services, bool withDatabase)
     {
         var appName = Environment.GetEnvironmentVariable("APP_NAME") ?? "LaraNet";
-        var appUrl = (Environment.GetEnvironmentVariable("APP_URL") ?? "http://localhost:8080").TrimEnd('/');
+        var appUrl = AppUrlFromEnvironment();
         services.AddSingleton(new AppUrl(appUrl));
         services.AddMail(mail =>
         {
@@ -41,6 +41,9 @@ public static class AppNotifications
         if (withDatabase)
             services.Replace(ServiceDescriptor.Singleton<INotificationReceiver, PublishedPostNotifier>());
     }
+
+    /// <summary>APP_URL without a trailing slash (http://localhost:8080 by default): the root of every link in a mail.</summary>
+    public static string AppUrlFromEnvironment() => (Environment.GetEnvironmentVariable("APP_URL") ?? "http://localhost:8080").TrimEnd('/');
 
     /// <summary>The <c>smtp</c> mailer from MAIL_* variables (Laravel's <c>mailers.smtp</c>).</summary>
     public static void ConfigureSmtp(LaraNet.Mail.Transport.SmtpOptions smtp, Func<string, string?> env)

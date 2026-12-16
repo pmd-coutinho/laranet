@@ -39,6 +39,20 @@ public interface IUserProvider
 
     /// <summary>Sets the remember token on the user object (<c>setRememberToken</c>) without saving it.</summary>
     void SetRememberToken(object user, string? token);
+
+    /// <summary>
+    /// Stores a new password hash on the user object (Laravel's <c>forceFill(['password' =&gt; $hash])</c>) without
+    /// saving it. <see cref="UserProvider{TUser}"/> implements it; other providers throw.
+    /// </summary>
+    void SetAuthPassword(object user, string hash)
+        => throw new NotSupportedException($"{GetType().Name} cannot change a password: derive it from UserProvider<TUser> or implement SetAuthPassword.");
+
+    /// <summary>
+    /// Saves the user (Eloquent's <c>save()</c>): after a password reset or an email verification.
+    /// <see cref="UserProvider{TUser}"/> implements it; other providers throw.
+    /// </summary>
+    ValueTask SaveAsync(object user, CancellationToken ct = default)
+        => throw new NotSupportedException($"{GetType().Name} cannot save users: derive it from UserProvider<TUser> or implement SaveAsync.");
 }
 
 /// <summary>
@@ -131,6 +145,10 @@ public abstract class UserProvider<TUser>(IHasher hasher) : IUserProvider where 
     string? IUserProvider.GetRememberToken(object user) => GetRememberToken(Typed(user));
 
     void IUserProvider.SetRememberToken(object user, string? token) => SetRememberToken(Typed(user), token);
+
+    void IUserProvider.SetAuthPassword(object user, string hash) => SetAuthPassword(Typed(user), hash);
+
+    ValueTask IUserProvider.SaveAsync(object user, CancellationToken ct) => SaveAsync(Typed(user), ct);
 
     /// <summary>The credentials Laravel matches on: every key that does not contain <c>password</c>.</summary>
     protected static IEnumerable<KeyValuePair<string, string?>> LookupCredentials(IReadOnlyDictionary<string, string?> credentials)

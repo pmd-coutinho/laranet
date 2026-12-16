@@ -59,6 +59,20 @@ public sealed class UrlSigner(UrlGenerator urls, AppKey key, TimeProvider? time 
     public string TemporarySignedRoute(Request? request, string name, TimeSpan lifetime, params (string Name, string? Value)[] parameters)
         => SignedRoute(request, name, parameters, _time.GetUtcNow() + lifetime, true);
 
+    /// <summary>
+    /// Laravel's <c>route($name, $parameters, $absolute)</c> with Laravel's encoding (the URL the password reset mail
+    /// links to): route parameters by name, the others as the query string in the order given.
+    /// </summary>
+    public string Route(Request? request, string name, IEnumerable<(string Name, string? Value)> parameters, bool absolute = true)
+        => Url(request, name, LaravelRouteUrl.Distinct(parameters.ToList()), absolute);
+
+    /// <summary>The same signer with absolute URLs rooted at <paramref name="root"/> (<c>APP_URL</c>), for mail sent outside a request.</summary>
+    public UrlSigner WithRoot(string root)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(root);
+        return new UrlSigner(urls, key, _time) { Root = root };
+    }
+
     /// <summary><c>$request-&gt;hasValidSignature($absolute)</c>: the signature is correct and has not expired.</summary>
     public bool HasValidSignature(Request request, bool absolute = true, IReadOnlyCollection<string>? ignoreQuery = null)
         => HasCorrectSignature(request, absolute, ignoreQuery) && SignatureHasNotExpired(request);

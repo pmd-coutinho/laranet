@@ -1,0 +1,52 @@
+sent 510.0
+unknown 517.4
+throttled 513.5
+sent 508.0
+unknown 510.3
+throttled 512.9
+sent 511.9
+unknown 513.4
+throttled 512.8
+sent 521.9
+unknown 522.6
+throttled 510.5
+sent 510.5
+unknown 505.6
+throttled 506.9
+sent 505.8
+unknown 526.9
+throttled 507.4
+sent 510.1
+unknown 509.6
+throttled 511.3
+sent 506.9
+unknown 531.6
+throttled 532.9
+sent 511.2
+unknown 511.6
+throttled 512.5
+sent 589.5
+unknown 532.9
+throttled 510.1
+sent 537.6
+unknown 505.1
+throttled 510.1
+sent 507.0
+unknown 505.8
+throttled 507.0
+sent 509.8
+unknown 505.7
+throttled 510.5
+sent 522.4
+unknown 515.0
+throttled 525.4
+sent 544.9
+unknown 506.3
+throttled 511.2
+sent 510.5
+unknown 506.4
+throttled 506.3
+-- answer: count median min max (ms)
+sent 16 510.5 505.8 589.5
+unknown 16 511.0 505.1 532.9
+throttled 16 510.9 506.3 532.9

@@ -1,7 +1,7 @@
 # LaraNet ↔ Laravel parity report
 
 **Date:** 2026-12-15. **Code read:** `main` at `328c147` (M0–M11, M13, M14) and the uncommitted M12 diff on branch
-`pmd-coutinho/m12-broadcast`, which was then under review. M12 has since been committed with its review fixes; the M12 row (16) and section 16 were updated to describe the committed state. M17 phase 1 (authentication) was then implemented; rows 1, 6 and 8b and sections 1, 6 and 8b describe it, from its tests ([decision](../decisions/2026-12-15-m17-auth.md)). **Reference:** Laravel 12 docs, with Laravel 13 where it differs, and the
+`pmd-coutinho/m12-broadcast`, which was then under review. M12 has since been committed with its review fixes; the M12 row (16) and section 16 were updated to describe the committed state. M17 phase 1 (authentication) was then implemented; rows 1, 6 and 8b and sections 1, 6 and 8b describe it, from its tests ([decision](../decisions/2026-12-15-m17-auth.md)). M17 phase 2 (password reset, email verification, starter pages) followed; row 6 and section 6 describe it. **Reference:** Laravel 12 docs, with Laravel 13 where it differs, and the
 `laravel/framework` source where the docs were not enough. **Method:** the code and tests were the evidence, with the docs read against them. No builds, tests or
 benchmarks were run. Paths are relative to `LaraNet.PoC/`. Test counts come from counting `[Fact]`/`[Theory]` attributes in the source, not from running the tests.
 
@@ -27,7 +27,7 @@ benchmarks were run. Paths are relative to `LaraNet.PoC/`. Test counts come from
 | 3 | Controllers | Partial | S–M | Has attribute routes and DI into actions. Missing: resource and single-action controllers |
 | 4 | Form requests & validation | High | S | M15: all 109 rules of 12.x, checked at build time and matching a Laravel recording ([parity table](../validation/parity.md)). Missing: `array_keys` (13.x), `Rule::can`, named error bags on redirects. Rules see the typed form, which is not filtered (read `request.Validated()`); regex runs on .NET's engine (10 differences in the table) |
 | 5 | Responses | Partial | S–M | Missing: download/stream/SSE responses and API Resources |
-| 6 | Authentication | High (phase 1) | M | M17: guards, providers over EF Core, remember-me, throttling, `password.confirm`, Sanctum-style tokens and SPA auth, signed URLs. Missing: password reset and email verification (after M18), Passport |
+| 6 | Authentication | High | S | M17: guards, providers over EF Core, remember-me, throttling, `password.confirm`, Sanctum-style tokens and SPA auth, signed URLs; password reset, email verification and Breeze-style pages in Blade and Vue (phase 2). Missing: Passport, Socialite, two-factor |
 | 7 | Authorization | Partial | S–M | Has resource policies with `[Can]` and `@can`. Missing: Gates, `before`, non-resource abilities |
 | 8a | Sessions, CSRF, cookies | High | S | Missing: Redis/file session stores (cache store covers part), non-string session values |
 | 8b | Encryption & hashing | Partial | S | `Hash` (bcrypt, Argon2) in PHP's formats, verified both ways (M17); `APP_KEY` for signed URLs. Missing: the `Crypt` API |
@@ -193,8 +193,8 @@ source-generator approach well, and could give build-time checking that Laravel 
 
 **Different:** JSON goes through source-generated `JsonTypeInfo` (AOT). Reflection is a fallback only.
 
-### 6. Authentication — High for phase 1 (M for phase 2)
-**Exists (M17 phase 1, [parity table](../auth/parity.md)):**
+### 6. Authentication — High (S)
+**Exists (M17 phases 1 and 2, [parity table](../auth/parity.md)):**
 - `request.Auth()` with Laravel's guard API (`AttemptAsync`, `LoginAsync`, `LoginUsingIdAsync`, `LogoutAsync`, `OnceAsync`, `UserAsync`, `Guard(name)`, `LogoutOtherDevicesAsync`), configured by `services.AddAuth` (`Auth/AuthManager.cs`, `Auth/AuthOptions.cs`).
 - The session guard with Laravel's session keys, timebox and rehash on login, a token guard, `Auth::viaRequest` and custom drivers (`Auth/SessionGuard.cs`, `Auth/TokenGuard.cs`).
 - User providers: in memory, any `UserProvider<TUser>`, and EF Core (`LaraNet.Data/Auth`), with `[Authenticatable]` generating the contract and queries (LN240–LN246).
@@ -202,9 +202,11 @@ source-generator approach well, and could give build-time checking that Laravel 
 - Sanctum-style personal access tokens (abilities, expiry, `last_used_at`, a PostgreSQL table), `auth:sanctum`, and SPA cookie authentication for stateful domains (`Auth/Sanctum.cs`).
 - The publishing app signs in through the session guard.
 - Tests: 101 in `tests/LaraNet.Tests/Auth/`, including live-HTTP security tests (fixation, stolen remember cookie, token-ability bypass, signed-URL tampering, throttling) and two-way conformance with Laravel 12.77 (`conformance/m17-laravel`).
+- Phase 2: password reset (`request.Passwords()`, Laravel's broker with its statuses, timebox and throttle; database and cache token repositories that accept Laravel's rows; the `ResetPassword` notification) and email verification (`IMustVerifyEmail`, `VerifyEmail` with a temporary signed URL, `verified`, `EmailVerificationRequest`, the `Registered` listener), in `Auth/Passwords.cs`, `Auth/EmailVerification.cs` and LaraNet.Mail's `Notifications/AuthNotifications.cs`. Both mails are byte-identical to Laravel's in English and Portuguese (`PasswordsConformanceM17Tests`).
+- The publishing app has Breeze's pages in Blade and in Vue (register, forgot and reset password, verify email, confirm password, dashboard, profile with password update and account deletion), tested in Chromium through Mailpit (`tests/browser-m17`).
 
 **Gaps:**
-- Password reset and email verification (`MustVerifyEmail`, `verified`), and starter pages: phase 2, after M18 (mail).
+- The `DatabaseTokenRepository` writes PostgreSQL SQL only. `current_password` needs the guard resolved earlier in the request (the route's `auth` middleware does it).
 - No **Passport** (OAuth2 server), no Socialite, no two-factor authentication (Fortify).
 - The token guard does not read the form body; credentials are strings only (no `whereIn` or closures); no `DatabaseUserProvider`.
 - Benchmarks are pending.

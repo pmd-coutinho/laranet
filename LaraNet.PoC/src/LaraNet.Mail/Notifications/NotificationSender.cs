@@ -63,10 +63,11 @@ internal sealed class NotificationScope
 {
     private static readonly AsyncLocal<NotificationScope?> s_current = new();
 
-    private NotificationScope(string? locale, Lang lang)
+    private NotificationScope(string? locale, Lang lang, IServiceProvider? services)
     {
         LocaleName = locale;
         Lang = lang;
+        Services = services;
     }
 
     public static NotificationScope? Current => s_current.Value;
@@ -75,10 +76,13 @@ internal sealed class NotificationScope
 
     public Lang Lang { get; }
 
-    public static IDisposable Enter(string? locale, Translator? translator)
+    /// <summary>The dispatcher's services (M17 phase 2: ResetPassword and VerifyEmail build their links with them).</summary>
+    public IServiceProvider? Services { get; }
+
+    public static IDisposable Enter(string? locale, Translator? translator, IServiceProvider? services = null)
     {
         var previous = s_current.Value;
-        s_current.Value = new NotificationScope(locale, new Lang(translator, locale ?? translator?.Locale ?? "en"));
+        s_current.Value = new NotificationScope(locale, new Lang(translator, locale ?? translator?.Locale ?? "en"), services);
         return new Restore(previous);
     }
 
@@ -158,7 +162,7 @@ public sealed class NotificationDispatcher : INotificationDispatcher
             var via = channels is { Count: > 0 } ? channels : original.Via(notifiable);
             if (via is null || via.Count == 0)
                 continue;
-            using (NotificationScope.Enter(PreferredLocale(notifiable, notification), translator))
+            using (NotificationScope.Enter(PreferredLocale(notifiable, notification), translator, _services))
             {
                 var notificationId = NotificationIds.For(original.Id, notifiable, index, list.Count);
                 foreach (var channel in via)

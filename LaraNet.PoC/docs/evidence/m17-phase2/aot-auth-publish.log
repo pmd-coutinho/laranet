@@ -1,0 +1,9 @@
+  Determining projects to restore...
+  Restored /home/pedrocoutinho/orca/workspaces/laranet/m17-auth/LaraNet.PoC/src/LaraNet.Core/LaraNet.Core.csproj (in 190 ms).
+  Restored /home/pedrocoutinho/orca/workspaces/laranet/m17-auth/LaraNet.PoC/src/LaraNet.Generators/LaraNet.Generators.csproj (in 203 ms).
+  1 of 3 projects are up-to-date for restore.
+  LaraNet.Generators -> /home/pedrocoutinho/orca/workspaces/laranet/m17-auth/LaraNet.PoC/src/LaraNet.Generators/bin/Release/netstandard2.0/LaraNet.Generators.dll
+  LaraNet.Core -> /home/pedrocoutinho/orca/workspaces/laranet/m17-auth/LaraNet.PoC/src/LaraNet.Core/bin/Release/net10.0/LaraNet.Core.dll
+  LaraNet.Auth.AotProof -> /home/pedrocoutinho/orca/workspaces/laranet/m17-auth/LaraNet.PoC/tests/LaraNet.Auth.AotProof/bin/Release/net10.0/linux-x64/LaraNet.Auth.AotProof.dll
+  Generating native code
+  LaraNet.Auth.AotProof -> /tmp/claude-1000/-home-pedrocoutinho-orca-workspaces-laranet-m17-auth/5c197304-399f-4f6d-9646-a35169424279/scratchpad/aot/LaraNet.Auth.AotProof/

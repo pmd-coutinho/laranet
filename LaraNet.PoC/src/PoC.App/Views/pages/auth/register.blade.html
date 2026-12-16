@@ -1,0 +1,14 @@
+{{-- M17 phase 2: Breeze's register page. --}}
+@extends('layouts.app')
+@section('title', __("messages.account.register.title"))
+@section('content')
+<form method="post" action="{{ route("register.store") }}">
+@csrf
+<x-field name="name" :label='__("messages.fields.name")' />
+<x-field name="email" :label='__("messages.fields.email")' type="email" />
+<x-field name="password" :label='__("messages.fields.password")' type="password" />
+<x-field name="password_confirmation" :label='__("messages.fields.password_confirmation")' type="password" />
+<button type="submit">@lang('messages.account.register.submit')</button>
+</form>
+<p><a href="{{ route("login") }}">@lang('messages.account.register.already')</a></p>
+@endsection

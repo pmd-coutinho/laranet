@@ -80,8 +80,8 @@ public sealed class InertiaHomeController
 public sealed class InertiaSessionController
 {
     [Get("/inertia/login")]
-    public ValueTask<Response> Create(Request request)
-        => Inertia.Render(request, new LoginPage { DemoPassword = SessionAuthors.DemoPassword });
+    public ValueTask<Response> Create(Request request, UrlGenerator urls)
+        => Inertia.Render(request, new LoginPage { DemoPassword = SessionAuthors.DemoPassword, AccountPages = urls.Has("inertia.register") });
 
     // A failed Validate() never reaches here: the Inertia middleware redirects back with the errors and the email.
     [Post("/inertia/login")]
@@ -89,7 +89,7 @@ public sealed class InertiaSessionController
     {
         // M17: Auth::attempt on the session guard (Hash::check, session regenerated, password hash stored).
         var auth = request.Auth();
-        if (!await auth.AttemptAsync(Credentials.Of(("email", form.Email), ("password", form.Password))).ConfigureAwait(false)
+        if (!await auth.AttemptAsync(Credentials.Of(("email", form.Email), ("password", form.Password)), form.RememberMe).ConfigureAwait(false)
             || await auth.UserAsync<AuthenticatedAuthor>().ConfigureAwait(false) is not { } author)
             return await Redirect.Back(request).WithErrors(request, new() { ["email"] = [request.Trans("auth.failed")] }).WithInputAsync(request).ConfigureAwait(false);
 

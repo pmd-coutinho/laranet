@@ -59,7 +59,7 @@ The [M7 pilot decision](docs/decisions/2026-12-14-m7-pilot.md) compared raw Kest
 | M14 · Localization | Can LaraNet match Laravel's translations, pluralization and locale formatting? | Implemented, benchmarks pending ([decision](docs/decisions/2026-12-15-m14-localization.md), [parity table](docs/localization/parity.md)) |
 | M15 · Validation rules | Can LaraNet run Laravel's validation rules, checked at build time? | Implemented, benchmarks pending ([decision](docs/decisions/2026-12-15-m15-validation.md), [parity table](docs/validation/parity.md)) |
 | M16 · Queues, jobs and events | Can LaraNet offer Laravel's durable queues, jobs, batches and events? | Implemented, benchmarks pending ([decision](docs/decisions/2026-12-15-m16-queues.md), [parity table](docs/queue/parity.md)) |
-| M17 · Authentication | Can LaraNet match Laravel's guards, hashing, remember-me and API tokens? | Phase 1 implemented; phase 2 on hold (owner decision); benchmarks pending ([decision](docs/decisions/2026-12-15-m17-auth.md), [parity table](docs/auth/parity.md)) |
+| M17 · Authentication | Can LaraNet match Laravel's guards, hashing, remember-me and API tokens? | Implemented (phases 1 and 2), benchmarks pending. Phase 2 (password reset, email verification, Breeze-style pages) reviewed and fixed ([decision](docs/decisions/2026-12-15-m17-auth.md), [parity table](docs/auth/parity.md)) |
 | M18 · Mail and notifications | Can LaraNet send Laravel-style mail and notifications? | Implemented, benchmarks pending ([decision](docs/decisions/2026-12-15-m18-mail.md), [parity table](docs/mail/parity.md)) |
 | M19 · Testing helpers and factories | Can app tests read like Laravel feature tests? | Phase 1 and phase 2a (Event/Queue/Bus fakes) implemented; Mail/Notification fakes after M18; benchmarks pending ([decision](docs/decisions/2026-12-15-m19-testing.md), [plan](#m19--testing-helpers-and-factories)) |
 | R1 · Repository layout and documentation | Is the repository laid out and documented like a framework someone else could pick up? | Planned, after the benchmark backlog and before M20 ([plan](#r1--repository-layout-and-documentation)) |
@@ -526,7 +526,7 @@ Add Laravel's [authentication](https://laravel.com/docs/12.x/authentication): gu
   - SPA cookie authentication for stateful domains.
   - `auth:sanctum`-style middleware.
 - [x] **Signed URLs.** `URL.SignedRoute` and `TemporarySignedRoute`, and the `signed` middleware. Email verification needs these.
-- [ ] **Phase 2, after M18 (mail).**
+- [x] **Phase 2, after M18 (mail).** ([decision](docs/decisions/2026-12-15-m17-auth.md#phase-2-password-reset-email-verification-and-the-starter-pages))
   - Password reset: a token table, the broker and throttling.
   - Email verification (`MustVerifyEmail` and the `verified` middleware).
   - Starter pages in Blade and Inertia, in the style of Breeze, for the publishing app.
@@ -554,7 +554,7 @@ Add Laravel's [mail](https://laravel.com/docs/12.x/mail) and [notifications](htt
   - Queued notifications (M16), on-demand notifications, and localized notifications.
 - [x] **Publishing app.** When a post is published, notify the author by mail and in the database, replacing M5's test receiver with a real notification.
 - [x] **Independent review.** 7 major, 4 minor and 6 nit findings (SMTP smuggling and header injection, RFC 2231 names, per-read timeouts, dropping the connection after a cancellation, preset notification ids, queued `[email => name]` routes, on-demand broadcast routes) are fixed, each with a test ([review table](docs/decisions/2026-12-15-m18-mail.md#independent-review)).
-- [ ] **Unblocks M17 phase 2.** Password reset and email verification mails.
+- [x] **Unblocks M17 phase 2.** Password reset and email verification mails (`ResetPassword`, `VerifyEmail`, built in M17 phase 2).
 - [ ] **Benchmarks.** Measure the cost of rendering a mailable and queueing it on the request path.
 
 **Keep** when:

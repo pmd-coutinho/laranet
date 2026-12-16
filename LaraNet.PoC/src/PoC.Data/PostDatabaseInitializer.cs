@@ -18,6 +18,12 @@ public static class PostDatabaseInitializer
     public const int DefaultAuthorId = 1;
     public const int BenchmarkSeedCount = 100;
 
+    /// <summary>
+    /// The seeded authors' password, <c>password</c>, as Laravel 12's <c>Hash::make('password')</c> made it (PHP 8.4,
+    /// cost 12, from a conformance/m17-laravel run), like Laravel's user factory.
+    /// </summary>
+    public const string DemoPasswordHash = "$2y$12$ueqMTtTbmQ3EjF7Yr/ddmeTPLE2MYOZuFV6cwgBcARAWqsQ7fSIp2";
+
     public static readonly IReadOnlyList<SeedAuthorDefinition> CanonicalSeedAuthors =
     [
         new(1, "Ada Lovelace", "ada@laranet.dev"),
@@ -86,7 +92,7 @@ public static class PostDatabaseInitializer
         await using var conn = new NpgsqlConnection(connectionString);
         await conn.OpenAsync(ct).ConfigureAwait(false);
 
-        await using (var truncate = new NpgsqlCommand("TRUNCATE TABLE post_notifications, post_events, posts, authors, cache, cache_locks, jobs, failed_jobs, job_batches RESTART IDENTITY CASCADE;", conn))
+        await using (var truncate = new NpgsqlCommand("TRUNCATE TABLE post_notifications, post_events, posts, authors, password_reset_tokens, cache, cache_locks, jobs, failed_jobs, job_batches RESTART IDENTITY CASCADE;", conn))
         {
             await truncate.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
@@ -171,8 +177,8 @@ public static class PostDatabaseInitializer
 
         await using (var authorCmd = new NpgsqlCommand(
             """
-            INSERT INTO authors (id, name, email)
-            VALUES ($1, $2, $3)
+            INSERT INTO authors (id, name, email, password, email_verified_at)
+            VALUES ($1, $2, $3, $4, now())
             ON CONFLICT (id) DO NOTHING;
             """,
             conn,
@@ -181,9 +187,11 @@ public static class PostDatabaseInitializer
             var idParam = new NpgsqlParameter<int>();
             var nameParam = new NpgsqlParameter<string>();
             var emailParam = new NpgsqlParameter<string>();
+            var passwordParam = new NpgsqlParameter<string> { TypedValue = DemoPasswordHash };
             authorCmd.Parameters.Add(idParam);
             authorCmd.Parameters.Add(nameParam);
             authorCmd.Parameters.Add(emailParam);
+            authorCmd.Parameters.Add(passwordParam);
 
             await authorCmd.PrepareAsync(ct).ConfigureAwait(false);
 

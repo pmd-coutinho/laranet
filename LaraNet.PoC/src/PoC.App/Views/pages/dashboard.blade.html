@@ -1,0 +1,7 @@
+{{-- M17 phase 2: Breeze's dashboard, behind auth and verified. --}}
+@extends('layouts.app')
+@section('title', __("messages.account.dashboard.title"))
+@section('content')
+<p class="dashboard">@lang('messages.account.dashboard.body')</p>
+<p><a href="{{ route("profile.edit") }}">@lang('messages.nav.profile')</a></p>
+@endsection

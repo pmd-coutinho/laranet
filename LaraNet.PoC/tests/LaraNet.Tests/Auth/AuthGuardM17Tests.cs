@@ -12,8 +12,10 @@ namespace LaraNet.Tests.Auth;
 /// <summary>
 /// M17 guards over live HTTP, as Laravel's <c>AuthenticationTest</c>, <c>SessionGuardTest</c>,
 /// <c>RememberMeTest</c> and Breeze's login tests exercise them, plus the security cases: session fixation,
-/// remember-cookie theft after logout, a password change, login throttling and the timebox. Ports 19340 to 19349.
+/// remember-cookie theft after logout, a password change, login throttling and the timebox. Ports 19340 to 19349, shared
+/// in turn with <see cref="EmailVerificationM17Tests"/> (one collection).
 /// </summary>
+[Collection(AuthM17PortsCollection.Name)]
 public sealed class AuthGuardM17Tests
 {
     private const string RecallerName = "remember_web_" + SessionGuard.ClassHash;
