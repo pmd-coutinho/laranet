@@ -1,0 +1,18 @@
+# backlog-suite pages | started 2026-12-16T15:03:19Z runner-rev 875b747 current 2de32b6 base 457a2de load 3.96 5.69 7.17 runner-cpus unpinned server-cpus unpinned
+=== LaraNet PoC Sustained Load Benchmark ===
+Suite: pages | Order: LaraNet PoC (base build) -> LaraNet PoC (current build) | DB Pool: 32
+Concurrency: 32 | Warmup: 5s | Duration: 10s per scenario
+
+--- Starting LaraNet PoC (base build) on port 18081 ---
+LaraNet listening on all interfaces, port 18081: http://localhost:18081 (Press Ctrl+C to stop)
+Unhandled exception. System.InvalidOperationException: PageEncoded: the page does not have the expected content.
+   at PageWorkloads.CheckContent(ScenarioKind kind, String body) in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.LoadRunner/PageWorkloads.cs:line 112
+   at PageWorkloads.PrepareAsync(HttpClient client, Scenario scenario, String connectionString) in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.LoadRunner/PageWorkloads.cs:line 64
+   at PageWorkloads.ValidateAsync(HttpClient client, String label, String connectionString, String htmlDir, IEnumerable`1 only) in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.LoadRunner/PageWorkloads.cs:line 165
+   at Program.<<Main>$>g__RunSuiteForServerAsync|0_4(EngineSpec engine, Scenario[] scenarios, RunnerOptions options) in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.LoadRunner/Program.cs:line 563
+   at Program.<<Main>$>g__RunSuiteForServerAsync|0_4(EngineSpec engine, Scenario[] scenarios, RunnerOptions options) in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.LoadRunner/Program.cs:line 830
+   at Program.<<Main>$>g__RunSuiteForServerAsync|0_4(EngineSpec engine, Scenario[] scenarios, RunnerOptions options) in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.LoadRunner/Program.cs:line 833
+   at Program.<Main>$(String[] args) in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.LoadRunner/Program.cs:line 86
+   at Program.<Main>(String[] args)
+/Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/scripts/bench/bench-platform.sh: line 14: 91950 Abort trap: 6              "$@"
+# exit 134 finished 2026-12-16T15:03:22Z

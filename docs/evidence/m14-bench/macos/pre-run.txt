@@ -1,0 +1,11 @@
+# pre-run 2026-12-16T15:00:27Z
+15:00  up 5 days, 57 mins, 1 user, load averages: 3.75 7.08 7.90
+ %CPU COMM
+ 48.9 /Applications/Orca.app/Contents/Frameworks/Orca Helper.app/Contents/MacOS/Orca Helper
+ 36.2 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer
+ 16.8 /Applications/Orca.app/Contents/Frameworks/Orca Helper (Renderer).app/Contents/MacOS/Orca Helper (Renderer)
+  1.9 /Users/pedrocoutinho/.local/share/mise/installs/claude/latest/claude
+  0.8 /Applications/Orca.app/Contents/MacOS/Orca
+  0.6 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN
+  0.4 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mds_stores
+Now drawing from 'AC Power'

@@ -191,3 +191,32 @@ The review of the Inertia item ([findings](../evidence/m14-review/findings.md#in
 | **i4** (nit) The Inertia AOT proof did not run `InertiaTranslations` | The proof shares a `[ShareTranslations]` prop: the en and pt lines with the fallback, the versioned once key, the skip, and the endpoint's JSON | `LaraNet.Inertia.AotProof` under Native AOT |
 | **i5** (nit) The comment said `$t`/`$tChoice` keys were typed | Partly a misreading: `laravel-vue-i18n`'s `index.d.ts` does declare both in `ComponentCustomProperties`, with a `string` key, and a second declaration cannot narrow them (`TS2717`). The comment now says so and names the typed functions | `ThePagesUseTheTypedFunctions_NotThePackagesUncheckedGlobals` (no page calls the unchecked `$t`) |
 | **i6** (nit) The translations endpoint accepted any locale with lines | It accepts `SetLocale.SupportedLocales` (`TranslatorOptions.SupportedLocales`, by default the locales with lines) | `TheTranslationsEndpoint_ServesOnlyTheSupportedLocales` |
+
+## 2026-12-16 · Benchmarks (macOS)
+
+Evidence: [`docs/evidence/m14-bench/macos/`](../evidence/m14-bench/macos/README.md). Run on an Apple M1 Pro (8P+2E cores,
+16 GB, macOS 27.2.1, .NET SDK 10.0.405, runtime 10.0.16, Release, Server GC hosts), with native Homebrew PostgreSQL
+17.12 ([setup](../evidence/backlog-macos/environment.md)). Not comparable in absolute terms with the Linux results
+for M9–M11; only the paired ratios are. macOS cannot pin threads; the runs were unpinned, as the only busy processes.
+
+**Setup.** The M10 Blade pages of `2de32b6` (M14, translated) against `457a2de` (M13, untranslated), 3 interleaved
+runs, 32 workers, cookie sessions, the cache store `null` on both (the runner reseeds between scenarios). The lookup
+benchmark: LaraNet's `Translator` against `IStringLocalizer` over `.resx`, in `en` and `pt`.
+
+| Check | Result |
+|---|---|
+| Throughput, translated/untranslated | 95.2–99.9% on all 8 pages |
+| P99 | 0.971–1.049× except the encoding-heavy 100-post list, **1.159×** |
+| Allocation | +227 to +552 B on forms and the home page; **+10.3 KB (100 posts) and +22.4 KB (encoding-heavy)** on the lists |
+| Lookup vs `.resx` | plain line 0.45–0.56× (0 B); two placeholders 1.42–1.46×; plural 3.70–4.08× (about 930 B) |
+
+**Misses and likely causes.**
+- The 100-post lists allocate about 100 B more per row, and the encoding-heavy list's P99 is 1.16×. Each row now goes
+  through `@lang('messages.posts.by', ...)`: the placeholder tuples, the replaced line and the escaped values are new
+  strings per row, where the untranslated view wrote the fields to the output. Substituting placeholders straight
+  into the view's buffer would remove them.
+- `trans_choice` parses the plural line (`MessageSelector`) on every call. Caching the parsed segments per line would
+  remove most of the 4×.
+
+**Verdict: revise.** A translated page meets the throughput rule on every page, but the long lists miss the P99 rule
+on encoded content and the allocation threshold, because of per-row placeholder substitution.

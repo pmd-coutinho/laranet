@@ -482,6 +482,11 @@ static async Task<List<RunResult>> RunSuiteForServerAsync(
     foreach (var extra in engine.ExtraArgs ?? [])
         psi.ArgumentList.Add(extra);
     psi.Environment.Remove("LARANET_CACHE_STORE");
+    // Benchmark backlog: LARANET_BENCH_CACHE_STORE gives every host that cache store (an engine's own Env still wins).
+    // Two-build page runs need "null": the runner reseeds between scenarios behind the app's back, so an in-process
+    // cache of the post list (M13) would serve the previous scenario's posts.
+    if (Environment.GetEnvironmentVariable("LARANET_BENCH_CACHE_STORE") is { Length: > 0 } benchCacheStore)
+        psi.Environment["LARANET_CACHE_STORE"] = benchCacheStore;
     foreach (var (name, value) in engine.Env ?? [])
         psi.Environment[name] = value;
 

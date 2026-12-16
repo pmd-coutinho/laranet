@@ -3,7 +3,8 @@
 # scripts/bench/run-m10-bench.sh: odd runs start with the suite's candidate host, even runs (-rev) with its reference.
 #   SUITE=cache   (M13: null cache store against the array store, the post lists)
 #   SUITE=inertia (M11: Inertia first visit, JSON visit and partial reload, A/A)
-#   SUITE=pages BASE_DLL=... (M14/M17: the M10 pages of two builds)
+#   SUITE=pages BASE_DLL=... (M14/M17: the M10 pages of two builds; set LARANET_BENCH_CACHE_STORE=null, because
+#     the runner reseeds between scenarios and an M13+ build would serve its cached post list)
 #   SUITE=data|policy|web BASE_DLL=... (two builds)
 # CPU pinning (Linux only; macOS cannot pin, see scripts/bench/bench-platform.sh) as scripts/bench/run-backlog-ab.sh: runner on RUNNER_CPUS (16-31), hosts on SERVER_CPUS (0-7,10-15).
 set -uo pipefail
