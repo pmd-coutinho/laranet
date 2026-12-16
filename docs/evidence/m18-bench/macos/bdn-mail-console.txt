@@ -1,0 +1,449 @@
+// Validating benchmarks:
+// ***** BenchmarkRunner: Start   *****
+// ***** Found 4 benchmark(s) in total *****
+// ***** Building 1 exe(s) in Parallel: Start   *****
+// start dotnet  restore /p:UseSharedCompilation=false /p:BuildInParallel=false /m:1 /p:Deterministic=true /p:Optimize=true /p:IntermediateOutputPath="/Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Mail.Benchmarks/bin/Release/net10.0/4581a668-ae55-4913-9205-017cd821f55b/obj/Release/net10.0/" /p:OutDir="/Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Mail.Benchmarks/bin/Release/net10.0/4581a668-ae55-4913-9205-017cd821f55b/bin/Release/net10.0/" /p:OutputPath="/Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Mail.Benchmarks/bin/Release/net10.0/4581a668-ae55-4913-9205-017cd821f55b/bin/Release/net10.0/" in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Mail.Benchmarks/bin/Release/net10.0/4581a668-ae55-4913-9205-017cd821f55b
+// command took 1.23 sec and exited with 0
+// start dotnet  build -c Release --no-restore /p:UseSharedCompilation=false /p:BuildInParallel=false /m:1 /p:Deterministic=true /p:Optimize=true /p:IntermediateOutputPath="/Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Mail.Benchmarks/bin/Release/net10.0/4581a668-ae55-4913-9205-017cd821f55b/obj/Release/net10.0/" /p:OutDir="/Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Mail.Benchmarks/bin/Release/net10.0/4581a668-ae55-4913-9205-017cd821f55b/bin/Release/net10.0/" /p:OutputPath="/Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Mail.Benchmarks/bin/Release/net10.0/4581a668-ae55-4913-9205-017cd821f55b/bin/Release/net10.0/" --output "/Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Mail.Benchmarks/bin/Release/net10.0/4581a668-ae55-4913-9205-017cd821f55b/bin/Release/net10.0/" in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Mail.Benchmarks/bin/Release/net10.0/4581a668-ae55-4913-9205-017cd821f55b
+// command took 15.21 sec and exited with 0
+// ***** Done, took 00:00:16 (16.6 sec)   *****
+// Found 4 benchmarks:
+//   MailBenchmarks.RenderHtml: Job-TLUKSY(IterationCount=10, LaunchCount=1, WarmupCount=3)
+//   MailBenchmarks.SendToArrayMailer: Job-TLUKSY(IterationCount=10, LaunchCount=1, WarmupCount=3)
+//   MailBenchmarks.QueueOnDatabase: Job-TLUKSY(IterationCount=10, LaunchCount=1, WarmupCount=3)
+//   MailBenchmarks.QueueOnRedis: Job-TLUKSY(IterationCount=10, LaunchCount=1, WarmupCount=3)
+
+// **************************
+// Benchmark: MailBenchmarks.RenderHtml: Job-TLUKSY(IterationCount=10, LaunchCount=1, WarmupCount=3)
+// *** Execute ***
+// Launch: 1 / 1
+// Execute: dotnet 4581a668-ae55-4913-9205-017cd821f55b.dll --anonymousPipes 135 136 --benchmarkName MailBench.MailBenchmarks.RenderHtml --job "IterationCount=10, LaunchCount=1, WarmupCount=3" --benchmarkId 0 in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Mail.Benchmarks/bin/Release/net10.0/4581a668-ae55-4913-9205-017cd821f55b/bin/Release/net10.0
+// Failed to set up high priority (Permission denied). In order to run benchmarks with high priority, make sure you have the right permissions.
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.14.0
+// Runtime=.NET 10.0.16 (10.0.1626.57010), Arm64 RyuJIT AdvSIMD
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AdvSIMD,AES,CRC32,DP,RDM,SHA1,SHA256 VectorSize=128
+// Job: Job-HKFUZU(IterationCount=10, LaunchCount=1, WarmupCount=3)
+
+OverheadJitting  1: 1 op, 188917.00 ns, 188.9170 us/op
+WorkloadJitting  1: 1 op, 109027416.00 ns, 109.0274 ms/op
+
+WorkloadPilot    1: 2 op, 3095625.00 ns, 1.5478 ms/op
+WorkloadPilot    2: 3 op, 10064458.00 ns, 3.3548 ms/op
+WorkloadPilot    3: 4 op, 4912208.00 ns, 1.2281 ms/op
+WorkloadPilot    4: 5 op, 6194709.00 ns, 1.2389 ms/op
+WorkloadPilot    5: 6 op, 7349625.00 ns, 1.2249 ms/op
+WorkloadPilot    6: 7 op, 8692916.00 ns, 1.2418 ms/op
+WorkloadPilot    7: 8 op, 9967917.00 ns, 1.2460 ms/op
+WorkloadPilot    8: 9 op, 11677959.00 ns, 1.2976 ms/op
+WorkloadPilot    9: 10 op, 12326292.00 ns, 1.2326 ms/op
+WorkloadPilot   10: 11 op, 13418417.00 ns, 1.2199 ms/op
+WorkloadPilot   11: 12 op, 14976250.00 ns, 1.2480 ms/op
+WorkloadPilot   12: 13 op, 15919292.00 ns, 1.2246 ms/op
+WorkloadPilot   13: 14 op, 16798167.00 ns, 1.1999 ms/op
+WorkloadPilot   14: 15 op, 18162041.00 ns, 1.2108 ms/op
+WorkloadPilot   15: 16 op, 19178459.00 ns, 1.1987 ms/op
+WorkloadPilot   16: 32 op, 38816375.00 ns, 1.2130 ms/op
+WorkloadPilot   17: 64 op, 87117250.00 ns, 1.3612 ms/op
+WorkloadPilot   18: 128 op, 188339834.00 ns, 1.4714 ms/op
+WorkloadPilot   19: 256 op, 192185792.00 ns, 750.7258 us/op
+WorkloadPilot   20: 512 op, 219293625.00 ns, 428.3079 us/op
+WorkloadPilot   21: 1024 op, 418873792.00 ns, 409.0564 us/op
+WorkloadPilot   22: 2048 op, 644244292.00 ns, 314.5724 us/op
+
+WorkloadWarmup   1: 2048 op, 629287209.00 ns, 307.2691 us/op
+WorkloadWarmup   2: 2048 op, 628421375.00 ns, 306.8464 us/op
+WorkloadWarmup   3: 2048 op, 628622208.00 ns, 306.9444 us/op
+
+// BeforeActualRun
+WorkloadActual   1: 2048 op, 629492250.00 ns, 307.3693 us/op
+WorkloadActual   2: 2048 op, 626468750.00 ns, 305.8929 us/op
+WorkloadActual   3: 2048 op, 624224791.00 ns, 304.7973 us/op
+WorkloadActual   4: 2048 op, 624770042.00 ns, 305.0635 us/op
+WorkloadActual   5: 2048 op, 631921375.00 ns, 308.5554 us/op
+WorkloadActual   6: 2048 op, 627638792.00 ns, 306.4643 us/op
+WorkloadActual   7: 2048 op, 629208417.00 ns, 307.2307 us/op
+WorkloadActual   8: 2048 op, 625820125.00 ns, 305.5762 us/op
+WorkloadActual   9: 2048 op, 623906042.00 ns, 304.6416 us/op
+WorkloadActual  10: 2048 op, 625521875.00 ns, 305.4306 us/op
+
+// AfterActualRun
+WorkloadResult   1: 2048 op, 629492250.00 ns, 307.3693 us/op
+WorkloadResult   2: 2048 op, 626468750.00 ns, 305.8929 us/op
+WorkloadResult   3: 2048 op, 624224791.00 ns, 304.7973 us/op
+WorkloadResult   4: 2048 op, 624770042.00 ns, 305.0635 us/op
+WorkloadResult   5: 2048 op, 631921375.00 ns, 308.5554 us/op
+WorkloadResult   6: 2048 op, 627638792.00 ns, 306.4643 us/op
+WorkloadResult   7: 2048 op, 629208417.00 ns, 307.2307 us/op
+WorkloadResult   8: 2048 op, 625820125.00 ns, 305.5762 us/op
+WorkloadResult   9: 2048 op, 623906042.00 ns, 304.6416 us/op
+WorkloadResult  10: 2048 op, 625521875.00 ns, 305.4306 us/op
+// GC:  231 57 0 1455590816 2048
+// Threading:  1 0 2048
+
+// AfterAll
+// Benchmark Process 5691 has exited with code 0.
+
+Mean = 306.102 us, StdErr = 0.404 us (0.13%), N = 10, StdDev = 1.279 us
+Min = 304.642 us, Q1 = 305.155 us, Median = 305.735 us, Q3 = 307.039 us, Max = 308.555 us
+IQR = 1.884 us, LowerFence = 302.330 us, UpperFence = 309.865 us
+ConfidenceInterval = [304.169 us; 308.035 us] (CI 99.9%), Margin = 1.933 us (0.63% of Mean)
+Skewness = 0.54, Kurtosis = 1.85, MValue = 2
+
+// ** Remained 3 (75.0 %) benchmark(s) to run. Estimated finish 2026-12-16 16:33 (0h 0m from now) **
+// **************************
+// Benchmark: MailBenchmarks.SendToArrayMailer: Job-TLUKSY(IterationCount=10, LaunchCount=1, WarmupCount=3)
+// *** Execute ***
+// Launch: 1 / 1
+// Execute: dotnet 4581a668-ae55-4913-9205-017cd821f55b.dll --anonymousPipes 135 136 --benchmarkName MailBench.MailBenchmarks.SendToArrayMailer --job "IterationCount=10, LaunchCount=1, WarmupCount=3" --benchmarkId 1 in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Mail.Benchmarks/bin/Release/net10.0/4581a668-ae55-4913-9205-017cd821f55b/bin/Release/net10.0
+// Failed to set up high priority (Permission denied). In order to run benchmarks with high priority, make sure you have the right permissions.
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.14.0
+// Runtime=.NET 10.0.16 (10.0.1626.57010), Arm64 RyuJIT AdvSIMD
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AdvSIMD,AES,CRC32,DP,RDM,SHA1,SHA256 VectorSize=128
+// Job: Job-ZFPUNU(IterationCount=10, LaunchCount=1, WarmupCount=3)
+
+OverheadJitting  1: 1 op, 140250.00 ns, 140.2500 us/op
+WorkloadJitting  1: 1 op, 121014583.00 ns, 121.0146 ms/op
+
+WorkloadPilot    1: 2 op, 3537250.00 ns, 1.7686 ms/op
+WorkloadPilot    2: 3 op, 10342208.00 ns, 3.4474 ms/op
+WorkloadPilot    3: 4 op, 5732000.00 ns, 1.4330 ms/op
+WorkloadPilot    4: 5 op, 7618375.00 ns, 1.5237 ms/op
+WorkloadPilot    5: 6 op, 8720083.00 ns, 1.4533 ms/op
+WorkloadPilot    6: 7 op, 10087667.00 ns, 1.4411 ms/op
+WorkloadPilot    7: 8 op, 12073083.00 ns, 1.5091 ms/op
+WorkloadPilot    8: 9 op, 13184750.00 ns, 1.4650 ms/op
+WorkloadPilot    9: 10 op, 14559000.00 ns, 1.4559 ms/op
+WorkloadPilot   10: 11 op, 25082250.00 ns, 2.2802 ms/op
+WorkloadPilot   11: 12 op, 24245416.00 ns, 2.0205 ms/op
+WorkloadPilot   12: 13 op, 24956208.00 ns, 1.9197 ms/op
+WorkloadPilot   13: 14 op, 25750417.00 ns, 1.8393 ms/op
+WorkloadPilot   14: 15 op, 27771292.00 ns, 1.8514 ms/op
+WorkloadPilot   15: 16 op, 29616125.00 ns, 1.8510 ms/op
+WorkloadPilot   16: 32 op, 60866875.00 ns, 1.9021 ms/op
+WorkloadPilot   17: 64 op, 101815542.00 ns, 1.5909 ms/op
+WorkloadPilot   18: 128 op, 155569708.00 ns, 1.2154 ms/op
+WorkloadPilot   19: 256 op, 257168750.00 ns, 1.0046 ms/op
+WorkloadPilot   20: 512 op, 367810416.00 ns, 718.3797 us/op
+WorkloadPilot   21: 1024 op, 567057875.00 ns, 553.7675 us/op
+
+WorkloadWarmup   1: 1024 op, 477844417.00 ns, 466.6449 us/op
+WorkloadWarmup   2: 1024 op, 460080416.00 ns, 449.2973 us/op
+WorkloadWarmup   3: 1024 op, 460827500.00 ns, 450.0269 us/op
+
+// BeforeActualRun
+WorkloadActual   1: 1024 op, 460772958.00 ns, 449.9736 us/op
+WorkloadActual   2: 1024 op, 461096958.00 ns, 450.2900 us/op
+WorkloadActual   3: 1024 op, 458424375.00 ns, 447.6801 us/op
+WorkloadActual   4: 1024 op, 461241208.00 ns, 450.4309 us/op
+WorkloadActual   5: 1024 op, 457922708.00 ns, 447.1901 us/op
+WorkloadActual   6: 1024 op, 457099333.00 ns, 446.3861 us/op
+WorkloadActual   7: 1024 op, 459249750.00 ns, 448.4861 us/op
+WorkloadActual   8: 1024 op, 460776166.00 ns, 449.9767 us/op
+WorkloadActual   9: 1024 op, 458678125.00 ns, 447.9279 us/op
+WorkloadActual  10: 1024 op, 460381000.00 ns, 449.5908 us/op
+
+// AfterActualRun
+WorkloadResult   1: 1024 op, 460772958.00 ns, 449.9736 us/op
+WorkloadResult   2: 1024 op, 461096958.00 ns, 450.2900 us/op
+WorkloadResult   3: 1024 op, 458424375.00 ns, 447.6801 us/op
+WorkloadResult   4: 1024 op, 461241208.00 ns, 450.4309 us/op
+WorkloadResult   5: 1024 op, 457922708.00 ns, 447.1901 us/op
+WorkloadResult   6: 1024 op, 457099333.00 ns, 446.3861 us/op
+WorkloadResult   7: 1024 op, 459249750.00 ns, 448.4861 us/op
+WorkloadResult   8: 1024 op, 460776166.00 ns, 449.9767 us/op
+WorkloadResult   9: 1024 op, 458678125.00 ns, 447.9279 us/op
+WorkloadResult  10: 1024 op, 460381000.00 ns, 449.5908 us/op
+// GC:  207 60 0 1302222688 1024
+// Threading:  0 0 1024
+
+// AfterAll
+// Benchmark Process 5699 has exited with code 0.
+
+Mean = 448.793 us, StdErr = 0.457 us (0.10%), N = 10, StdDev = 1.445 us
+Min = 446.386 us, Q1 = 447.742 us, Median = 449.038 us, Q3 = 449.976 us, Max = 450.431 us
+IQR = 2.234 us, LowerFence = 444.391 us, UpperFence = 453.327 us
+ConfidenceInterval = [446.608 us; 450.978 us] (CI 99.9%), Margin = 2.185 us (0.49% of Mean)
+Skewness = -0.28, Kurtosis = 1.35, MValue = 2
+
+// ** Remained 2 (50.0 %) benchmark(s) to run. Estimated finish 2026-12-16 16:33 (0h 0m from now) **
+// **************************
+// Benchmark: MailBenchmarks.QueueOnDatabase: Job-TLUKSY(IterationCount=10, LaunchCount=1, WarmupCount=3)
+// *** Execute ***
+// Launch: 1 / 1
+// Execute: dotnet 4581a668-ae55-4913-9205-017cd821f55b.dll --anonymousPipes 135 136 --benchmarkName MailBench.MailBenchmarks.QueueOnDatabase --job "IterationCount=10, LaunchCount=1, WarmupCount=3" --benchmarkId 2 in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Mail.Benchmarks/bin/Release/net10.0/4581a668-ae55-4913-9205-017cd821f55b/bin/Release/net10.0
+// Failed to set up high priority (Permission denied). In order to run benchmarks with high priority, make sure you have the right permissions.
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.14.0
+// Runtime=.NET 10.0.16 (10.0.1626.57010), Arm64 RyuJIT AdvSIMD
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AdvSIMD,AES,CRC32,DP,RDM,SHA1,SHA256 VectorSize=128
+// Job: Job-SFEJTG(IterationCount=10, LaunchCount=1, WarmupCount=3)
+
+OverheadJitting  1: 1 op, 118625.00 ns, 118.6250 us/op
+WorkloadJitting  1: 1 op, 38992291.00 ns, 38.9923 ms/op
+
+WorkloadPilot    1: 2 op, 2333875.00 ns, 1.1669 ms/op
+WorkloadPilot    2: 3 op, 3597459.00 ns, 1.1992 ms/op
+WorkloadPilot    3: 4 op, 1430209.00 ns, 357.5523 us/op
+WorkloadPilot    4: 5 op, 3016417.00 ns, 603.2834 us/op
+WorkloadPilot    5: 6 op, 3140625.00 ns, 523.4375 us/op
+WorkloadPilot    6: 7 op, 2925584.00 ns, 417.9406 us/op
+WorkloadPilot    7: 8 op, 3950209.00 ns, 493.7761 us/op
+WorkloadPilot    8: 9 op, 4736750.00 ns, 526.3056 us/op
+WorkloadPilot    9: 10 op, 3644833.00 ns, 364.4833 us/op
+WorkloadPilot   10: 11 op, 4301167.00 ns, 391.0152 us/op
+WorkloadPilot   11: 12 op, 6493708.00 ns, 541.1423 us/op
+WorkloadPilot   12: 13 op, 9655875.00 ns, 742.7596 us/op
+WorkloadPilot   13: 14 op, 6000000.00 ns, 428.5714 us/op
+WorkloadPilot   14: 15 op, 11461958.00 ns, 764.1305 us/op
+WorkloadPilot   15: 16 op, 5662916.00 ns, 353.9323 us/op
+WorkloadPilot   16: 32 op, 13788834.00 ns, 430.9011 us/op
+WorkloadPilot   17: 64 op, 19534250.00 ns, 305.2227 us/op
+WorkloadPilot   18: 128 op, 31733750.00 ns, 247.9199 us/op
+WorkloadPilot   19: 256 op, 68568584.00 ns, 267.8460 us/op
+WorkloadPilot   20: 512 op, 139042167.00 ns, 271.5667 us/op
+WorkloadPilot   21: 1024 op, 274468834.00 ns, 268.0360 us/op
+WorkloadPilot   22: 2048 op, 425338834.00 ns, 207.6850 us/op
+WorkloadPilot   23: 4096 op, 765569000.00 ns, 186.9065 us/op
+
+WorkloadWarmup   1: 4096 op, 746166875.00 ns, 182.1696 us/op
+WorkloadWarmup   2: 4096 op, 741047166.00 ns, 180.9197 us/op
+WorkloadWarmup   3: 4096 op, 737294500.00 ns, 180.0035 us/op
+
+// BeforeActualRun
+WorkloadActual   1: 4096 op, 742616584.00 ns, 181.3029 us/op
+WorkloadActual   2: 4096 op, 735000041.00 ns, 179.4434 us/op
+WorkloadActual   3: 4096 op, 744444667.00 ns, 181.7492 us/op
+WorkloadActual   4: 4096 op, 718869042.00 ns, 175.5051 us/op
+WorkloadActual   5: 4096 op, 755014417.00 ns, 184.3297 us/op
+WorkloadActual   6: 4096 op, 737673958.00 ns, 180.0962 us/op
+WorkloadActual   7: 4096 op, 740244917.00 ns, 180.7239 us/op
+WorkloadActual   8: 4096 op, 746308042.00 ns, 182.2041 us/op
+WorkloadActual   9: 4096 op, 742516375.00 ns, 181.2784 us/op
+WorkloadActual  10: 4096 op, 748035083.00 ns, 182.6258 us/op
+
+// AfterActualRun
+WorkloadResult   1: 4096 op, 742616584.00 ns, 181.3029 us/op
+WorkloadResult   2: 4096 op, 735000041.00 ns, 179.4434 us/op
+WorkloadResult   3: 4096 op, 744444667.00 ns, 181.7492 us/op
+WorkloadResult   4: 4096 op, 718869042.00 ns, 175.5051 us/op
+WorkloadResult   5: 4096 op, 755014417.00 ns, 184.3297 us/op
+WorkloadResult   6: 4096 op, 737673958.00 ns, 180.0962 us/op
+WorkloadResult   7: 4096 op, 740244917.00 ns, 180.7239 us/op
+WorkloadResult   8: 4096 op, 746308042.00 ns, 182.2041 us/op
+WorkloadResult   9: 4096 op, 742516375.00 ns, 181.2784 us/op
+WorkloadResult  10: 4096 op, 748035083.00 ns, 182.6258 us/op
+// GC:  8 0 0 53645816 4096
+// Threading:  12286 2 4096
+
+// AfterAll
+// Benchmark Process 5709 has exited with code 0.
+
+Mean = 180.926 us, StdErr = 0.741 us (0.41%), N = 10, StdDev = 2.342 us
+Min = 175.505 us, Q1 = 180.253 us, Median = 181.291 us, Q3 = 182.090 us, Max = 184.330 us
+IQR = 1.837 us, LowerFence = 177.497 us, UpperFence = 184.846 us
+ConfidenceInterval = [177.385 us; 184.467 us] (CI 99.9%), Margin = 3.541 us (1.96% of Mean)
+Skewness = -0.9, Kurtosis = 3.37, MValue = 2
+
+// ** Remained 1 (25.0 %) benchmark(s) to run. Estimated finish 2026-12-16 16:33 (0h 0m from now) **
+// **************************
+// Benchmark: MailBenchmarks.QueueOnRedis: Job-TLUKSY(IterationCount=10, LaunchCount=1, WarmupCount=3)
+// *** Execute ***
+// Launch: 1 / 1
+// Execute: dotnet 4581a668-ae55-4913-9205-017cd821f55b.dll --anonymousPipes 135 136 --benchmarkName MailBench.MailBenchmarks.QueueOnRedis --job "IterationCount=10, LaunchCount=1, WarmupCount=3" --benchmarkId 3 in /Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/benchmarks/LaraNet.Mail.Benchmarks/bin/Release/net10.0/4581a668-ae55-4913-9205-017cd821f55b/bin/Release/net10.0
+// Failed to set up high priority (Permission denied). In order to run benchmarks with high priority, make sure you have the right permissions.
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.14.0
+// Runtime=.NET 10.0.16 (10.0.1626.57010), Arm64 RyuJIT AdvSIMD
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AdvSIMD,AES,CRC32,DP,RDM,SHA1,SHA256 VectorSize=128
+// Job: Job-FULHIH(IterationCount=10, LaunchCount=1, WarmupCount=3)
+
+OverheadJitting  1: 1 op, 133208.00 ns, 133.2080 us/op
+WorkloadJitting  1: 1 op, 24426542.00 ns, 24.4265 ms/op
+
+OverheadJitting  2: 16 op, 192000.00 ns, 12.0000 us/op
+WorkloadJitting  2: 16 op, 5945959.00 ns, 371.6224 us/op
+
+WorkloadPilot    1: 16 op, 5117667.00 ns, 319.8542 us/op
+WorkloadPilot    2: 32 op, 8127500.00 ns, 253.9844 us/op
+WorkloadPilot    3: 64 op, 20894541.00 ns, 326.4772 us/op
+WorkloadPilot    4: 128 op, 24434375.00 ns, 190.8936 us/op
+WorkloadPilot    5: 256 op, 33546708.00 ns, 131.0418 us/op
+WorkloadPilot    6: 512 op, 66404292.00 ns, 129.6959 us/op
+WorkloadPilot    7: 1024 op, 135512375.00 ns, 132.3363 us/op
+WorkloadPilot    8: 2048 op, 280649833.00 ns, 137.0361 us/op
+WorkloadPilot    9: 4096 op, 574907250.00 ns, 140.3582 us/op
+
+OverheadWarmup   1: 4096 op, 10750.00 ns, 2.6245 ns/op
+OverheadWarmup   2: 4096 op, 9042.00 ns, 2.2075 ns/op
+OverheadWarmup   3: 4096 op, 9000.00 ns, 2.1973 ns/op
+OverheadWarmup   4: 4096 op, 8875.00 ns, 2.1667 ns/op
+OverheadWarmup   5: 4096 op, 8792.00 ns, 2.1465 ns/op
+OverheadWarmup   6: 4096 op, 9000.00 ns, 2.1973 ns/op
+OverheadWarmup   7: 4096 op, 9000.00 ns, 2.1973 ns/op
+OverheadWarmup   8: 4096 op, 8833.00 ns, 2.1565 ns/op
+OverheadWarmup   9: 4096 op, 8750.00 ns, 2.1362 ns/op
+OverheadWarmup  10: 4096 op, 8792.00 ns, 2.1465 ns/op
+
+OverheadActual   1: 4096 op, 9417.00 ns, 2.2991 ns/op
+OverheadActual   2: 4096 op, 9041.00 ns, 2.2073 ns/op
+OverheadActual   3: 4096 op, 8916.00 ns, 2.1768 ns/op
+OverheadActual   4: 4096 op, 8959.00 ns, 2.1873 ns/op
+OverheadActual   5: 4096 op, 8916.00 ns, 2.1768 ns/op
+OverheadActual   6: 4096 op, 9083.00 ns, 2.2175 ns/op
+OverheadActual   7: 4096 op, 12375.00 ns, 3.0212 ns/op
+OverheadActual   8: 4096 op, 8708.00 ns, 2.1260 ns/op
+OverheadActual   9: 4096 op, 9417.00 ns, 2.2991 ns/op
+OverheadActual  10: 4096 op, 9459.00 ns, 2.3093 ns/op
+OverheadActual  11: 4096 op, 8792.00 ns, 2.1465 ns/op
+OverheadActual  12: 4096 op, 8792.00 ns, 2.1465 ns/op
+OverheadActual  13: 4096 op, 8834.00 ns, 2.1567 ns/op
+OverheadActual  14: 4096 op, 8791.00 ns, 2.1462 ns/op
+OverheadActual  15: 4096 op, 8875.00 ns, 2.1667 ns/op
+
+WorkloadWarmup   1: 4096 op, 501625709.00 ns, 122.4672 us/op
+WorkloadWarmup   2: 4096 op, 428441875.00 ns, 104.6001 us/op
+WorkloadWarmup   3: 4096 op, 392505458.00 ns, 95.8265 us/op
+
+// BeforeActualRun
+WorkloadActual   1: 4096 op, 392907042.00 ns, 95.9246 us/op
+WorkloadActual   2: 4096 op, 389021583.00 ns, 94.9760 us/op
+WorkloadActual   3: 4096 op, 376949709.00 ns, 92.0287 us/op
+WorkloadActual   4: 4096 op, 367842416.00 ns, 89.8053 us/op
+WorkloadActual   5: 4096 op, 373763375.00 ns, 91.2508 us/op
+WorkloadActual   6: 4096 op, 370830291.00 ns, 90.5347 us/op
+WorkloadActual   7: 4096 op, 372117334.00 ns, 90.8490 us/op
+WorkloadActual   8: 4096 op, 371449583.00 ns, 90.6859 us/op
+WorkloadActual   9: 4096 op, 369904625.00 ns, 90.3087 us/op
+WorkloadActual  10: 4096 op, 368916833.00 ns, 90.0676 us/op
+
+// AfterActualRun
+WorkloadResult   1: 4096 op, 376940793.00 ns, 92.0266 us/op
+WorkloadResult   2: 4096 op, 367833500.00 ns, 89.8031 us/op
+WorkloadResult   3: 4096 op, 373754459.00 ns, 91.2486 us/op
+WorkloadResult   4: 4096 op, 370821375.00 ns, 90.5326 us/op
+WorkloadResult   5: 4096 op, 372108418.00 ns, 90.8468 us/op
+WorkloadResult   6: 4096 op, 371440667.00 ns, 90.6838 us/op
+WorkloadResult   7: 4096 op, 369895709.00 ns, 90.3066 us/op
+WorkloadResult   8: 4096 op, 368907917.00 ns, 90.0654 us/op
+// GC:  12 0 0 77254664 4096
+// Threading:  12288 586 4096
+
+// AfterAll
+// Benchmark Process 5713 has exited with code 0.
+
+Mean = 90.689 us, StdErr = 0.249 us (0.27%), N = 8, StdDev = 0.704 us
+Min = 89.803 us, Q1 = 90.246 us, Median = 90.608 us, Q3 = 90.947 us, Max = 92.027 us
+IQR = 0.701 us, LowerFence = 89.195 us, UpperFence = 91.999 us
+ConfidenceInterval = [89.343 us; 92.036 us] (CI 99.9%), Margin = 1.346 us (1.48% of Mean)
+Skewness = 0.56, Kurtosis = 2.08, MValue = 2
+
+// ** Remained 0 (0.0 %) benchmark(s) to run. Estimated finish 2026-12-16 16:33 (0h 0m from now) **
+Run time: 00:00:39 (39.85 sec), executed benchmarks: 4
+
+// ***** BenchmarkRunner: Finish  *****
+
+// * Export *
+  Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/docs/evidence/m18-bench/macos/bdn/results/MailBench.MailBenchmarks-report.csv
+  Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/docs/evidence/m18-bench/macos/bdn/results/MailBench.MailBenchmarks-report-github.md
+  Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/docs/evidence/m18-bench/macos/bdn/results/MailBench.MailBenchmarks-report.html
+
+// * Detailed results *
+MailBenchmarks.RenderHtml: Job-TLUKSY(IterationCount=10, LaunchCount=1, WarmupCount=3)
+Runtime = .NET 10.0.16 (10.0.1626.57010), Arm64 RyuJIT AdvSIMD; GC = Concurrent Workstation
+Mean = 306.102 us, StdErr = 0.404 us (0.13%), N = 10, StdDev = 1.279 us
+Min = 304.642 us, Q1 = 305.155 us, Median = 305.735 us, Q3 = 307.039 us, Max = 308.555 us
+IQR = 1.884 us, LowerFence = 302.330 us, UpperFence = 309.865 us
+ConfidenceInterval = [304.169 us; 308.035 us] (CI 99.9%), Margin = 1.933 us (0.63% of Mean)
+Skewness = 0.54, Kurtosis = 1.85, MValue = 2
+-------------------- Histogram --------------------
+[303.863 us ; 309.334 us) | @@@@@@@@@@
+---------------------------------------------------
+
+MailBenchmarks.SendToArrayMailer: Job-TLUKSY(IterationCount=10, LaunchCount=1, WarmupCount=3)
+Runtime = .NET 10.0.16 (10.0.1626.57010), Arm64 RyuJIT AdvSIMD; GC = Concurrent Workstation
+Mean = 448.793 us, StdErr = 0.457 us (0.10%), N = 10, StdDev = 1.445 us
+Min = 446.386 us, Q1 = 447.742 us, Median = 449.038 us, Q3 = 449.976 us, Max = 450.431 us
+IQR = 2.234 us, LowerFence = 444.391 us, UpperFence = 453.327 us
+ConfidenceInterval = [446.608 us; 450.978 us] (CI 99.9%), Margin = 2.185 us (0.49% of Mean)
+Skewness = -0.28, Kurtosis = 1.35, MValue = 2
+-------------------- Histogram --------------------
+[445.506 us ; 451.311 us) | @@@@@@@@@@
+---------------------------------------------------
+
+MailBenchmarks.QueueOnDatabase: Job-TLUKSY(IterationCount=10, LaunchCount=1, WarmupCount=3)
+Runtime = .NET 10.0.16 (10.0.1626.57010), Arm64 RyuJIT AdvSIMD; GC = Concurrent Workstation
+Mean = 180.926 us, StdErr = 0.741 us (0.41%), N = 10, StdDev = 2.342 us
+Min = 175.505 us, Q1 = 180.253 us, Median = 181.291 us, Q3 = 182.090 us, Max = 184.330 us
+IQR = 1.837 us, LowerFence = 177.497 us, UpperFence = 184.846 us
+ConfidenceInterval = [177.385 us; 184.467 us] (CI 99.9%), Margin = 3.541 us (1.96% of Mean)
+Skewness = -0.9, Kurtosis = 3.37, MValue = 2
+-------------------- Histogram --------------------
+[174.078 us ; 179.547 us) | @@
+[179.547 us ; 185.756 us) | @@@@@@@@
+---------------------------------------------------
+
+MailBenchmarks.QueueOnRedis: Job-TLUKSY(IterationCount=10, LaunchCount=1, WarmupCount=3)
+Runtime = .NET 10.0.16 (10.0.1626.57010), Arm64 RyuJIT AdvSIMD; GC = Concurrent Workstation
+Mean = 90.689 us, StdErr = 0.249 us (0.27%), N = 8, StdDev = 0.704 us
+Min = 89.803 us, Q1 = 90.246 us, Median = 90.608 us, Q3 = 90.947 us, Max = 92.027 us
+IQR = 0.701 us, LowerFence = 89.195 us, UpperFence = 91.999 us
+ConfidenceInterval = [89.343 us; 92.036 us] (CI 99.9%), Margin = 1.346 us (1.48% of Mean)
+Skewness = 0.56, Kurtosis = 2.08, MValue = 2
+-------------------- Histogram --------------------
+[89.552 us ; 92.489 us) | @@@@@@@@
+---------------------------------------------------
+
+// * Summary *
+
+BenchmarkDotNet v0.14.0, macOS 27.2.1 (26B131) [Darwin 27.2.0]
+Apple M1 Pro, 1 CPU, 10 logical and 10 physical cores
+.NET SDK 10.0.405
+  [Host]     : .NET 10.0.16 (10.0.1626.57010), Arm64 RyuJIT AdvSIMD
+  Job-TLUKSY : .NET 10.0.16 (10.0.1626.57010), Arm64 RyuJIT AdvSIMD
+
+IterationCount=10  LaunchCount=1  WarmupCount=3  
+
+| Method            | Mean      | Error    | StdDev   | Ratio | Gen0     | Gen1    | Allocated | Alloc Ratio |
+|------------------ |----------:|---------:|---------:|------:|---------:|--------:|----------:|------------:|
+| RenderHtml        | 306.10 us | 1.933 us | 1.279 us |  1.00 | 112.7930 | 27.8320 | 694.08 KB |        1.00 |
+| SendToArrayMailer | 448.79 us | 2.185 us | 1.445 us |  1.47 | 202.1484 | 58.5938 | 1241.9 KB |        1.79 |
+| QueueOnDatabase   | 180.93 us | 3.541 us | 2.342 us |  0.59 |   1.9531 |       - |  12.79 KB |        0.02 |
+| QueueOnRedis      |  90.69 us | 1.346 us | 0.704 us |  0.30 |   2.9297 |       - |  18.42 KB |        0.03 |
+
+// * Hints *
+Outliers
+  MailBenchmarks.QueueOnDatabase: IterationCount=10, LaunchCount=1, WarmupCount=3 -> 1 outlier  was  detected (175.51 us)
+  MailBenchmarks.QueueOnRedis: IterationCount=10, LaunchCount=1, WarmupCount=3    -> 2 outliers were removed (94.98 us, 95.92 us)
+
+// * Legends *
+  Mean        : Arithmetic mean of all measurements
+  Error       : Half of 99.9% confidence interval
+  StdDev      : Standard deviation of all measurements
+  Ratio       : Mean of the ratio distribution ([Current]/[Baseline])
+  Gen0        : GC Generation 0 collects per 1000 operations
+  Gen1        : GC Generation 1 collects per 1000 operations
+  Allocated   : Allocated memory per single operation (managed only, inclusive, 1KB = 1024B)
+  Alloc Ratio : Allocated memory ratio distribution ([Current]/[Baseline])
+  1 us        : 1 Microsecond (0.000001 sec)
+
+// * Diagnostic Output - MemoryDiagnoser *
+
+
+// ***** BenchmarkRunner: End *****
+Global total time: 00:00:56 (56.74 sec), executed benchmarks: 4
+// * Artifacts cleanup *
+Artifacts cleanup is finished
