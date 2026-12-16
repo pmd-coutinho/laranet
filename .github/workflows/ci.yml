@@ -26,6 +26,7 @@ env:
   LARANET_REDIS: "127.0.0.1:16379"
   LARANET_TEST_MAILPIT_SMTP_PORT: "19490"
   LARANET_TEST_MAILPIT_API_PORT: "19491"
+  LARANET_TEST_MINIO_ENDPOINT: "http://127.0.0.1:19800"
 
 jobs:
   test:
@@ -42,8 +43,17 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: samples/Publishing/Publishing.App/package-lock.json
-      - name: Start PostgreSQL, Redis and Mailpit
+      - name: Start PostgreSQL, Redis, Mailpit and MinIO
         run: docker compose up -d --wait
+      - name: Wait for MinIO to be ready
+        run: |
+          for i in $(seq 1 60); do
+            curl -fsS -o /dev/null "$LARANET_TEST_MINIO_ENDPOINT/minio/health/ready" && exit 0
+            sleep 1
+          done
+          echo "MinIO did not become ready at $LARANET_TEST_MINIO_ENDPOINT" >&2
+          docker compose logs minio
+          exit 1
       - name: Install the sample app's Node packages (the official Echo and Pusher clients, vue-tsc)
         working-directory: samples/Publishing/Publishing.App
         run: npm ci --no-audit --no-fund
@@ -67,7 +77,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        proof: [Auth, Broadcasting, Cache, Cache.Redis, Inertia, Mail, Queue, Testing, Validation, Views]
+        proof: [Auth, Broadcasting, Cache, Cache.Redis, Inertia, Mail, Queue, Storage, Testing, Validation, Views]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -75,8 +85,17 @@ jobs:
           global-json-file: global.json
       - name: Install the native toolchain
         run: sudo apt-get update -q && sudo apt-get install -y -q clang zlib1g-dev
-      - name: Start PostgreSQL and Redis
-        run: docker compose up -d --wait postgres redis
+      - name: Start PostgreSQL, Redis and MinIO
+        run: docker compose up -d --wait postgres redis minio
+      - name: Wait for MinIO to be ready
+        run: |
+          for i in $(seq 1 60); do
+            curl -fsS -o /dev/null "$LARANET_TEST_MINIO_ENDPOINT/minio/health/ready" && exit 0
+            sleep 1
+          done
+          echo "MinIO did not become ready at $LARANET_TEST_MINIO_ENDPOINT" >&2
+          docker compose logs minio
+          exit 1
       - name: Publish and run the proof
         run: scripts/dev/aot-proofs.sh "${{ matrix.proof }}"
 

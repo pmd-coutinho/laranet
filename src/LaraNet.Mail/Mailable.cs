@@ -239,6 +239,21 @@ public abstract partial class Mailable
         return Attach(attachment);
     }
 
+    /// <summary>Laravel's <c>attachFromStorage($path, $name, $options)</c>.</summary>
+    public Mailable AttachFromStorage(string path, string? name = null, string? mime = null)
+        => AttachFromStorageDisk(null, path, name, mime);
+
+    /// <summary>Laravel's <c>attachFromStorageDisk($disk, $path, $name, $options)</c>.</summary>
+    public Mailable AttachFromStorageDisk(string? disk, string path, string? name = null, string? mime = null)
+    {
+        var attachment = Attachment.FromStorageDisk(disk, path);
+        if (name is not null)
+            attachment.As(name);
+        if (mime is not null)
+            attachment.WithMime(mime);
+        return Attach(attachment);
+    }
+
     public Mailable Tag(string tag)
     {
         _tags.Add(tag);
@@ -325,7 +340,32 @@ public abstract partial class Mailable
     public bool HasMetadata(string key, string value)
         => (_metadata.TryGetValue(key, out var v) && v == value) || (Envelope()?.Metadata.TryGetValue(key, out var e) == true && e == value);
 
-    public bool HasAttachment(string path) => _attachments.Any(a => a.Path == path);
+    public bool HasAttachment(string path) => _attachments.Any(a => !a.IsStorage && a.Path == path);
+
+    /// <summary>
+    /// Laravel's <c>hasAttachment(Attachment)</c>: an equivalent attachment (same source, name and MIME type) among
+    /// those returned by <see cref="Attachments"/> or added fluently.
+    /// </summary>
+    public bool HasAttachment(Attachment attachment)
+    {
+        ArgumentNullException.ThrowIfNull(attachment);
+        return Attachments().Concat(_attachments).Any(a => a.IsEquivalent(attachment));
+    }
+
+    public bool HasAttachmentFromStorage(string path, string? name = null, string? mime = null)
+        => HasAttachmentFromStorageDisk(null, path, name, mime);
+
+    /// <summary>
+    /// Laravel's <c>hasAttachmentFromStorageDisk</c>: an attachment added with AttachFromStorage(Disk) whose disk and
+    /// path match exactly, whose effective name equals <paramref name="name"/> (the path's basename when omitted on
+    /// either side) and whose MIME type equals <paramref name="mime"/> (null matches only an attachment without one).
+    /// </summary>
+    public bool HasAttachmentFromStorageDisk(string? disk, string path, string? name = null, string? mime = null)
+        => _attachments.Any(a =>
+            a.IsStorage && a.StorageDisk == disk && a.Path == path &&
+            (a.Name ?? BaseName(a.Path)) == (name ?? BaseName(path)) && a.Mime == mime);
+
+    private static string BaseName(string path) => path.TrimEnd('/')[(path.TrimEnd('/').LastIndexOf('/') + 1)..];
 
     public bool HasAttachedData(byte[] data, string name)
         => _attachments.Any(a => a.Data is not null && a.Name == name && a.Data().Span.SequenceEqual(data));

@@ -28,6 +28,8 @@
     <ProjectReference Include="..\Publishing.Data\Publishing.Data.csproj" />
     <!-- M18: mail and notifications (the author is notified when a post is published). -->
     <ProjectReference Include="..\..\..\src\LaraNet.Mail\LaraNet.Mail.csproj" />
+    <!-- M20: file storage (post cover images on public / S3 disks). -->
+    <ProjectReference Include="..\..\..\src\LaraNet.Storage\LaraNet.Storage.csproj" />
     <ProjectReference Include="..\..\..\src\LaraNet.Generators\LaraNet.Generators.csproj"
                       OutputItemType="Analyzer"
                       ReferenceOutputAssembly="false" />

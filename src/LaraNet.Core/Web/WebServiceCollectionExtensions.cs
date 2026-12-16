@@ -67,7 +67,7 @@ public static class WebServiceCollectionExtensions
     {
         var options = new StaticFileOptions { Root = root };
         configure?.Invoke(options);
-        services.AddSingleton<IUnmatchedRequestHandler>(new StaticFileHandler(options));
+        services.AddSingleton<IUnmatchedRequestHandler>(sp => new StaticFileHandler(options, sp.GetServices<StaticFileMount>()));
         return services;
     }
 

@@ -118,6 +118,14 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
+    private static readonly DiagnosticDescriptor UnsupportedFormFileMemberDiagnostic = new(
+        id: "LN300",
+        title: "Form request file collections are not bound",
+        messageFormat: "Member '{0}' of type '{1}' in '{2}', the body of '{3}.{4}', is a collection of uploaded files. Form requests bind single IFormFile or ValidationFile members from multipart/form-data; a collection would make the whole body JSON-only and every upload fail with 415. Use one member per file, or read Request.Form.Files yourself.",
+        category: "LaraNet.Routing",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
     private static readonly DiagnosticDescriptor InvalidPolicyArgumentsDiagnostic = new(
         id: "LN013",
         title: "[Can] needs a non-null ability and resource",
@@ -474,9 +482,22 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
                     {
                         var formDiagnostics = new List<DiagnosticInfo>();
                         formObject = ExtractQueryObject(formType, param, param.Locations.FirstOrDefault() ?? methodSyntax.Identifier.GetLocation(),
-                            $"{controllerShortName}.{methodName}", controllerShortName, methodName, formRequest, formDiagnostics);
+                            $"{controllerShortName}.{methodName}", controllerShortName, methodName, formRequest, formDiagnostics, allowFiles: true);
                         if (formDiagnostics.Any(static d => d.Kind != DiagnosticKind.OverwrittenQueryInitializer))
                             formObject = null;
+                        // M20 (review finding 34): a file collection would silently leave the body JSON-only.
+                        foreach (var fileCollection in FileCollectionMembers(formType))
+                        {
+                            diagnostics.Add(new DiagnosticInfo(
+                                DiagnosticKind.UnsupportedFormFileMember,
+                                fileCollection.Locations.FirstOrDefault(static l => l.IsInSource) ?? methodSyntax.Identifier.GetLocation(),
+                                fileCollection.Name,
+                                fileCollection.Type.ToDisplayString(),
+                                formType.ToDisplayString(),
+                                controllerShortName,
+                                methodName));
+                            hasParamError = true;
+                        }
                     }
                     paramBindings.Add(new ParamBinding(param.Name, paramTypeFqn, ParamSource.Body, string.Empty, isNullable, isForm, requiredMembers, formObject));
                     continue;
@@ -884,6 +905,7 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
                     DiagnosticKind.UnknownPolicyResource => UnknownPolicyResourceDiagnostic,
                     DiagnosticKind.InvalidPolicyResource => InvalidPolicyResourceDiagnostic,
                     DiagnosticKind.InvalidPolicyArguments => InvalidPolicyArgumentsDiagnostic,
+                    DiagnosticKind.UnsupportedFormFileMember => UnsupportedFormFileMemberDiagnostic,
                     _ => InvalidRouteTemplateDiagnostic
                 };
 
@@ -898,6 +920,7 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
                     DiagnosticKind.UnknownPolicyResource => [d.Arg0, d.Arg1, d.Arg2, d.Arg3],
                     DiagnosticKind.InvalidPolicyResource => [d.Arg0, d.Arg1, d.Arg2, d.Arg3],
                     DiagnosticKind.InvalidPolicyArguments => [d.Arg0, d.Arg1, d.Arg2],
+                    DiagnosticKind.UnsupportedFormFileMember => [d.Arg0, d.Arg1, d.Arg2, d.Arg3, d.Arg4],
                     _ => [d.Arg0]
                 };
 
@@ -1164,6 +1187,17 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
                             argNames.Add(localVar);
                             break;
                         case ParamSource.Body:
+                            // M20: an IFormRequest with an IFormFile/ValidationFile member binds from multipart/form-data
+                            // on both web and API routes (JSON cannot carry uploaded files).
+                            if (p.Query is { HasFileMember: true })
+                            {
+                                sb.AppendLine("        if (!global::LaraNet.Core.Web.FormBinding.HasFormContentType(request)) return global::LaraNet.Core.Web.FormBinding.UnsupportedMediaType;");
+                                sb.AppendLine($"        var {localVar}Form = await global::LaraNet.Core.Web.FormBinding.ReadAsync(request).ConfigureAwait(false);");
+                                sb.AppendLine($"        if ({localVar}Form.Error is {{ }} {localVar}FormError) return {localVar}FormError;");
+                                EmitQueryBinding(sb, localVar, p.Query, Return, $"{localVar}Form.Form!");
+                                argNames.Add(localVar);
+                                break;
+                            }
                             // M9: on a web route, a form body binds with the query binder's rules (same Validate(), same 422).
                             var formBound = webForm && p.Query is not null;
                             var indent = formBound ? "    " : string.Empty;
@@ -1545,8 +1579,37 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
         UnsupportedQueryMember,
         DuplicateQueryKey,
         InvalidQueryMemberAttribute,
-        OverwrittenQueryInitializer
+        OverwrittenQueryInitializer,
+        UnsupportedFormFileMember
     }
+
+    /// <summary>Public instance properties (own and inherited) whose type is a collection of uploaded files.</summary>
+    private static IEnumerable<IPropertySymbol> FileCollectionMembers(INamedTypeSymbol type)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        for (var current = type; current is not null && current.SpecialType != SpecialType.System_Object; current = current.BaseType)
+        {
+            foreach (var property in current.GetMembers().OfType<IPropertySymbol>())
+            {
+                if (property.IsStatic || property.DeclaredAccessibility != Accessibility.Public || property.IsIndexer || !seen.Add(property.Name))
+                    continue;
+                if (IsFileCollection(property.Type))
+                    yield return property;
+            }
+        }
+    }
+
+    private static bool IsFile(ITypeSymbol type)
+        => type.WithNullableAnnotation(NullableAnnotation.NotAnnotated).ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)
+            is "global::Microsoft.AspNetCore.Http.IFormFile" or "global::LaraNet.Core.Validation.ValidationFile";
+
+    private static bool IsFileCollection(ITypeSymbol type) => type switch
+    {
+        IArrayTypeSymbol array => IsFile(array.ElementType),
+        INamedTypeSymbol named when named.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) == "global::Microsoft.AspNetCore.Http.IFormFileCollection" => true,
+        INamedTypeSymbol { IsGenericType: true } generic => generic.TypeArguments.Any(IsFile),
+        _ => false,
+    };
 
     /// <summary>
     /// A null non-nullable member of an IFormRequest body is a 422 with the framework's "The {name} field is

@@ -68,7 +68,7 @@ public sealed partial class RouteDispatcherGenerator
     /// <summary>How a member is assigned: a constructor argument, in the object initializer, or after construction.</summary>
     private enum QueryAssign : byte { Constructor, Init, Set }
 
-    private enum QueryKind : byte { String, Boolean, Int32, Int64, Decimal, Double, Guid, DateOnly, DateTimeOffset, Enum }
+    private enum QueryKind : byte { String, Boolean, Int32, Int64, Decimal, Double, Guid, DateOnly, DateTimeOffset, Enum, FormFile, ValidationFile }
 
     /// <summary>One bound member: a constructor parameter or a settable property.</summary>
     private readonly record struct QueryMember(
@@ -89,7 +89,7 @@ public sealed partial class RouteDispatcherGenerator
     /// The [FromQuery] type: built once per action parameter, so every route attribute shares it. Value equality
     /// throughout (EquatableArray), so an unchanged query type compares equal between incremental runs.
     /// </summary>
-    private sealed record QueryObject(string TypeFqn, bool IsForm, EquatableArray<QueryMember> Members);
+    private sealed record QueryObject(string TypeFqn, bool IsForm, EquatableArray<QueryMember> Members, bool HasFileMember = false);
 
     private static DiagnosticDescriptor? QueryDiagnosticDescriptor(DiagnosticKind kind) => kind switch
     {
@@ -187,7 +187,8 @@ public sealed partial class RouteDispatcherGenerator
         string controllerShortName,
         string methodName,
         INamedTypeSymbol? formRequest,
-        List<DiagnosticInfo> diagnostics)
+        List<DiagnosticInfo> diagnostics,
+        bool allowFiles = false)
     {
         var typeFqn = type.WithNullableAnnotation(NullableAnnotation.NotAnnotated).ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
         var typeName = type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
@@ -233,7 +234,7 @@ public sealed partial class RouteDispatcherGenerator
         void Add(ISymbol symbol, ITypeSymbol memberType, QueryAssign assign, AttributeData? memberAttr, IPropertySymbol? propertyToCheck)
         {
             var location = symbol.Locations.FirstOrDefault(static l => l.IsInSource) ?? paramLocation;
-            var kind = ClassifyQueryKind(memberType, out var underlying, out var isNullableValue);
+            var kind = ClassifyQueryKind(memberType, out var underlying, out var isNullableValue, allowFiles);
             if (kind is null)
             {
                 diagnostics.Add(new DiagnosticInfo(DiagnosticKind.UnsupportedQueryMember, location,
@@ -292,9 +293,9 @@ public sealed partial class RouteDispatcherGenerator
                 symbol is IParameterSymbol { HasExplicitDefaultValue: true } optional
                     ? DefaultValueExpression(optional.ExplicitDefaultValue, underlying, kind.Value)
                     : "default",
-                kind == QueryKind.String && memberType.NullableAnnotation != NullableAnnotation.Annotated,
-                propertyToCheck is { Type.SpecialType: SpecialType.System_String, NullableAnnotation: NullableAnnotation.NotAnnotated,
-                    GetMethod.DeclaredAccessibility: Accessibility.Public } ? propertyToCheck.Name : null,
+                kind is QueryKind.String or QueryKind.FormFile or QueryKind.ValidationFile && memberType.NullableAnnotation != NullableAnnotation.Annotated,
+                propertyToCheck is { NullableAnnotation: NullableAnnotation.NotAnnotated, GetMethod.DeclaredAccessibility: Accessibility.Public } &&
+                    kind is QueryKind.String or QueryKind.FormFile or QueryKind.ValidationFile ? propertyToCheck.Name : null,
                 invalidMessage ?? DefaultInvalidMessage(kind.Value, key, enumNames),
                 invalidMessage ?? $"The {key} field may only be given once.",
                 enumNames));
@@ -328,7 +329,8 @@ public sealed partial class RouteDispatcherGenerator
             return null;
 
         var isForm = formRequest is not null && type.AllInterfaces.Contains(formRequest, SymbolEqualityComparer.Default);
-        return new QueryObject(typeFqn, isForm, new EquatableArray<QueryMember>(members.ToArray()));
+        var hasFile = members.Any(static m => m.Kind is QueryKind.FormFile or QueryKind.ValidationFile);
+        return new QueryObject(typeFqn, isForm, new EquatableArray<QueryMember>(members.ToArray()), hasFile);
     }
 
     private static bool HasInitializer(IPropertySymbol property)
@@ -359,7 +361,7 @@ public sealed partial class RouteDispatcherGenerator
         => symbol.GetAttributes().FirstOrDefault(a => a.AttributeClass is { } cls &&
             cls.OriginalDefinition.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) == attributeName);
 
-    private static QueryKind? ClassifyQueryKind(ITypeSymbol type, out ITypeSymbol underlying, out bool isNullableValue)
+    private static QueryKind? ClassifyQueryKind(ITypeSymbol type, out ITypeSymbol underlying, out bool isNullableValue, bool allowFiles = false)
     {
         isNullableValue = false;
         underlying = type.WithNullableAnnotation(NullableAnnotation.NotAnnotated);
@@ -382,7 +384,16 @@ public sealed partial class RouteDispatcherGenerator
         if (underlying.TypeKind == TypeKind.Enum)
             return QueryKind.Enum;
 
-        return underlying.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) switch
+        var fqn = underlying.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+        if (allowFiles && !isNullableValue)
+        {
+            if (fqn == "global::Microsoft.AspNetCore.Http.IFormFile")
+                return QueryKind.FormFile;
+            if (fqn == "global::LaraNet.Core.Validation.ValidationFile")
+                return QueryKind.ValidationFile;
+        }
+
+        return fqn switch
         {
             "global::System.Guid" => QueryKind.Guid,
             "global::System.DateOnly" => QueryKind.DateOnly,
@@ -476,7 +487,13 @@ public sealed partial class RouteDispatcherGenerator
             var m = query.Members[j];
             if (m.Assign == QueryAssign.Set)
                 continue;
-            var localType = m.Kind == QueryKind.String ? "string?" : m.IsNullableValue ? m.TypeFqn + "?" : m.TypeFqn;
+            var localType = m.Kind switch
+            {
+                QueryKind.String => "string?",
+                QueryKind.FormFile => "global::Microsoft.AspNetCore.Http.IFormFile?",
+                QueryKind.ValidationFile => "global::LaraNet.Core.Validation.ValidationFile?",
+                _ => m.IsNullableValue ? m.TypeFqn + "?" : m.TypeFqn
+            };
             sb.AppendLine($"        {localType} {localVar}m{j} = {m.DefaultValue};");
             EmitQueryMember(sb, localVar, j, m, errors, $"{localVar}m{j}", form);
         }
@@ -550,6 +567,13 @@ public sealed partial class RouteDispatcherGenerator
         var raw = $"{localVar}v{j}";
         var parsed = $"{localVar}t{j}";
         var key = SymbolDisplay.FormatLiteral(m.Key, true);
+        if (m.Kind is QueryKind.FormFile or QueryKind.ValidationFile)
+        {
+            var fileMethod = m.Kind == QueryKind.FormFile ? "TryGetFile" : "TryGetValidationFile";
+            sb.AppendLine($"        if (global::LaraNet.Core.Web.FormBinding.{fileMethod}({form}, {key}, {SymbolDisplay.FormatLiteral(m.RepeatedMessage, true)}, ref {errors}, out var {raw}))");
+            sb.AppendLine($"            {target} = {raw};");
+            return;
+        }
         var addError = $"{QueryBindingFqn}.AddError(ref {errors}, {key}, {InvalidMessageExpression(m)});";
 
         // M14: the default repeated-key message is localized (and read only when the key is repeated).

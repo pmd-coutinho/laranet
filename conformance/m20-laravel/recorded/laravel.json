@@ -1,0 +1,192 @@
+{
+    "laravel": "v12.77.0",
+    "php": "8.4.28",
+    "appKey": "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+    "appUrl": "https://example.com",
+    "hashNames": [
+        {
+            "inputName": "avatar.png",
+            "path": null,
+            "sample": "UCLoiafZnbCPO8r3HOZzR26S9S69vFWVw0bn9vfk.png",
+            "stemLength": 40,
+            "stemIsAlnum": true,
+            "extension": "png",
+            "prefix": ""
+        },
+        {
+            "inputName": "avatar.png",
+            "path": "avatars",
+            "sample": "avatars/qIxO6zUiOJ03tHqLNSJX11UlCZI0woknxSnN8w6q.png",
+            "stemLength": 40,
+            "stemIsAlnum": true,
+            "extension": "png",
+            "prefix": "avatars/"
+        },
+        {
+            "inputName": "avatar.png",
+            "path": "avatars/",
+            "sample": "avatars/zRGoGHpRgUjUYLrrNh9bBOx2KZ2yIi57MwTAGrNn.png",
+            "stemLength": 40,
+            "stemIsAlnum": true,
+            "extension": "png",
+            "prefix": "avatars/"
+        },
+        {
+            "inputName": "notes.txt",
+            "path": null,
+            "sample": "EW8lEV4gLvjMgU5JaCmXj0SRNWqUKQhZicveb2Ei.txt",
+            "stemLength": 40,
+            "stemIsAlnum": true,
+            "extension": "txt",
+            "prefix": ""
+        },
+        {
+            "inputName": "data.json",
+            "path": "exports",
+            "sample": "exports/EWsKkw1rBa6qJmoa0mUl81ORsUpiLqFucHnMrBMm.json",
+            "stemLength": 40,
+            "stemIsAlnum": true,
+            "extension": "json",
+            "prefix": "exports/"
+        },
+        {
+            "inputName": "noext",
+            "path": null,
+            "sample": "8qpoSMOZFQkDyiuKyzmD4e2tdaGNS7Z4FGqvbmIo.bin",
+            "stemLength": 40,
+            "stemIsAlnum": true,
+            "extension": "bin",
+            "prefix": ""
+        }
+    ],
+    "contentDispositions": [
+        {
+            "name": "report.pdf",
+            "inline": "inline; filename=report.pdf",
+            "attachment": "attachment; filename=report.pdf"
+        },
+        {
+            "name": "my report 2026.pdf",
+            "inline": "inline; filename=\"my report 2026.pdf\"",
+            "attachment": "attachment; filename=\"my report 2026.pdf\""
+        },
+        {
+            "name": "file\"quote.txt",
+            "inline": "inline; filename=\"file\\\"quote.txt\"",
+            "attachment": "attachment; filename=\"file\\\"quote.txt\""
+        },
+        {
+            "name": "relatório.pdf",
+            "inline": "inline; filename=relatorio.pdf; filename*=utf-8''relat%C3%B3rio.pdf",
+            "attachment": "attachment; filename=relatorio.pdf; filename*=utf-8''relat%C3%B3rio.pdf"
+        },
+        {
+            "name": "café & résumé.txt",
+            "inline": "inline; filename=\"cafe & resume.txt\"; filename*=utf-8''caf%C3%A9%20%26%20r%C3%A9sum%C3%A9.txt",
+            "attachment": "attachment; filename=\"cafe & resume.txt\"; filename*=utf-8''caf%C3%A9%20%26%20r%C3%A9sum%C3%A9.txt"
+        },
+        {
+            "name": "日本語.txt",
+            "inline": "inline; filename=.txt; filename*=utf-8''%E6%97%A5%E6%9C%AC%E8%AA%9E.txt",
+            "attachment": "attachment; filename=.txt; filename*=utf-8''%E6%97%A5%E6%9C%AC%E8%AA%9E.txt"
+        },
+        {
+            "name": "semi;colon.csv",
+            "inline": "inline; filename=\"semi;colon.csv\"",
+            "attachment": "attachment; filename=\"semi;colon.csv\""
+        },
+        {
+            "name": "100% done.txt",
+            "inline": "inline; filename=\"100 done.txt\"; filename*=utf-8''100%25%20done.txt",
+            "attachment": "attachment; filename=\"100 done.txt\"; filename*=utf-8''100%25%20done.txt"
+        }
+    ],
+    "mimeTypes": [
+        {
+            "path": "mime/hello.txt",
+            "mimeType": "text/plain"
+        },
+        {
+            "path": "mime/data.json",
+            "mimeType": "application/json"
+        },
+        {
+            "path": "mime/pixel.png",
+            "mimeType": "image/png"
+        },
+        {
+            "path": "mime/doc.pdf",
+            "mimeType": "application/pdf"
+        },
+        {
+            "path": "mime/page.html",
+            "mimeType": "text/html"
+        },
+        {
+            "path": "mime/vector.svg",
+            "mimeType": "image/svg+xml"
+        },
+        {
+            "path": "mime/styles.css",
+            "mimeType": "text/css"
+        },
+        {
+            "path": "mime/app.js",
+            "mimeType": "application/javascript"
+        },
+        {
+            "path": "mime/table.csv",
+            "mimeType": "text/csv"
+        },
+        {
+            "path": "mime/raw.bin",
+            "mimeType": "application/octet-stream"
+        }
+    ],
+    "publicUrls": [
+        {
+            "path": "cover.png",
+            "url": "https://example.com/storage/cover.png"
+        },
+        {
+            "path": "posts/hello-world.png",
+            "url": "https://example.com/storage/posts/hello-world.png"
+        },
+        {
+            "path": "posts/my file.png",
+            "url": "https://example.com/storage/posts/my file.png"
+        },
+        {
+            "path": "posts/relatório.pdf",
+            "url": "https://example.com/storage/posts/relatório.pdf"
+        },
+        {
+            "path": "/leading/slash.txt",
+            "url": "https://example.com/storage/leading/slash.txt"
+        }
+    ],
+    "temporaryUrls": [
+        {
+            "path": "secret.pdf",
+            "expires": 1800000000,
+            "url": "https://example.com/storage/secret.pdf?expires=1800000000&signature=f7b94ddbb0dcd6fe6c90ba948aa9b89eae280a3810559c19e470489671d43ece"
+        },
+        {
+            "path": "nested/dir/file.txt",
+            "expires": 1800000000,
+            "url": "https://example.com/storage/nested/dir/file.txt?expires=1800000000&signature=0f006410468b532b15765d09daad1944e009f4130ccb02b4ae3faad29df9f89e"
+        },
+        {
+            "path": "docs/my report.pdf",
+            "expires": 1800000000,
+            "url": "https://example.com/storage/docs/my%20report.pdf?expires=1800000000&signature=9e3e35d00fc6e0b4ca465bdc634006c71134b6ae8eaa6e36b2bd707eae1dee64"
+        }
+    ],
+    "checksums": {
+        "content": "hello world",
+        "md5": "5eb63bbbe01eeed093cb22bb8f5acdc3",
+        "sha1": "2aae6c35c94fcfb415dbe95f408b9ce91ee846ed",
+        "sha256": "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9"
+    },
+    "prependAppend": "first\nmiddle\nlast"
+}

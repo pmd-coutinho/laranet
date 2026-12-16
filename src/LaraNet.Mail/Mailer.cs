@@ -321,7 +321,7 @@ public sealed partial class Mailer : IMailer
     /// <summary>Laravel's <c>createMessage</c>: the global From, Reply-To and Return-Path.</summary>
     internal Message CreateMessage()
     {
-        var message = new Message();
+        var message = new Message { Services = _services };
         if (_from is { } from)
             message.From(from);
         if (_replyTo is { } replyTo)

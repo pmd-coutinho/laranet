@@ -48,6 +48,8 @@
     <ProjectReference Include="..\hosts\LaraNet.Queue.WorkerHost\LaraNet.Queue.WorkerHost.csproj" ReferenceOutputAssembly="false" />
     <!-- M18: mail and notifications, and the worker process of the queued-mail crash test. -->
     <ProjectReference Include="..\..\src\LaraNet.Mail\LaraNet.Mail.csproj" />
+    <!-- M20: file storage (local, public, S3, scoped, read-only). -->
+    <ProjectReference Include="..\..\src\LaraNet.Storage\LaraNet.Storage.csproj" />
     <ProjectReference Include="..\hosts\LaraNet.Mail.WorkerHost\LaraNet.Mail.WorkerHost.csproj" ReferenceOutputAssembly="false" />
     <!-- The second strict [FromQuery] consumer: the issue tracker's search query type, compiled here by the
          in-repo generator instead of the packaged one. -->

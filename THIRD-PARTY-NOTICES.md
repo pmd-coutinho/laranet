@@ -29,6 +29,7 @@ carry their own licenses in their packages.
 | [PHP](https://github.com/php/php-src) 8.4 (`ext/standard`) | PHP License 3.01 | `src/LaraNet.Mail/Rendering/PhpStrings.cs` |
 | Michael Rushton's e-mail pattern, as bundled in PHP's `ext/filter/logical_filters.c` | Own notice (below) | The `FILTER_VALIDATE_EMAIL` patterns in `src/LaraNet.Core/Validation/Internal/EmailValidation.cs` |
 | [crypt_blowfish](https://www.openwall.com/crypt/) by Solar Designer, as bundled in PHP | Public domain, or a permissive license where that is void | `src/LaraNet.Core/Hashing/Bcrypt.cs` |
+| [portable-ascii](https://github.com/voku/portable-ascii) (`voku/portable-ascii` 2.1.1, behind Laravel's `Str::ascii`) | MIT | The transliteration table in `src/LaraNet.Storage/ContentDispositionFormatter.Ascii.cs` |
 | [Argon2 reference implementation](https://github.com/P-H-C/phc-winner-argon2) | CC0 1.0 or Apache-2.0 (used under CC0 1.0) | `src/LaraNet.Core/Hashing/Argon2.cs` |
 
 ## Copyright notices
@@ -40,6 +41,7 @@ The MIT License text in the next section applies to each of these, with its own 
 - Symfony CssSelector, HttpFoundation and Validator: `Copyright (c) 2004-present Fabien Potencier`
 - Symfony Mime: `Copyright (c) 2010-present Fabien Potencier`
 - EmailValidator: `Copyright (c) 2013-2023 Eduardo Gulias Davis`
+- portable-ascii: `Copyright (C) 2019 Lars Moelleken`
 - libxml2: `Copyright (C) 1998-2012 Daniel Veillard. All Rights Reserved.` and `Copyright (C) The Libxml2 Contributors.`
   (libxml2's own wording of the license follows the MIT text below)
 

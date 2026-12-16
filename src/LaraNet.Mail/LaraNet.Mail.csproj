@@ -24,6 +24,7 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="..\LaraNet.Core\LaraNet.Core.csproj" />
+    <ProjectReference Include="..\LaraNet.Storage\LaraNet.Storage.csproj" />
     <!-- CommonMark for Markdown mail (Laravel uses league/commonmark). Pure managed, trimmable; checked by the AOT proof. -->
     <PackageReference Include="Markdig" Version="1.6.0" />
   </ItemGroup>

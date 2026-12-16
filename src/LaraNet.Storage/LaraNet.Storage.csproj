@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    M20 · File storage (Laravel's Illuminate\Filesystem). A separate package because the S3 driver uses AWSSDK.S3
+    (v4.1.100, verified zero trim/AOT warnings under Native AOT; see docs/decisions/2026-12-16-m20-storage.md).
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>true</IsPackable>
+    <PackageId>LaraNet.Storage</PackageId>
+    <Version>$(LaraNetPackageVersion)</Version>
+    <Authors>LaraNet contributors</Authors>
+    <Description>Laravel-style file storage for LaraNet: local, public, S3, scoped and read-only disks, streaming downloads with RFC 9110 range support, signed temporary URLs, uploads and storage:link.</Description>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <IsTrimmable>true</IsTrimmable>
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\LaraNet.Core\LaraNet.Core.csproj" />
+    <PackageReference Include="AWSSDK.S3" Version="4.1.100" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="LaraNet.Tests" />
+    <InternalsVisibleTo Include="LaraNet.Testing" />
+  </ItemGroup>
+</Project>

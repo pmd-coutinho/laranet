@@ -4,12 +4,13 @@
 #   docker compose down -v      # stop and delete the data
 #
 # The containers are named laranet-dev-* and listen on 127.0.0.1 only, on ports chosen not to clash with the
-# long-lived laranet-pg (5432), laranet-redis (6379) and laranet-mailpit (19390, 19391) containers some machines run.
+# long-lived laranet-pg (5432), laranet-redis (6379), laranet-mailpit (19390, 19391) and laranet-minio (19700, 19701) containers some machines run.
 # Point the tests at these services with (CONTRIBUTING.md, "Test services"):
 #
 #   export LARANET_TEST_CONNECTION_STRING="Host=127.0.0.1;Port=55432;Database=laranet_test;Username=postgres"
 #   export LARANET_TEST_REDIS=127.0.0.1:16379 LARANET_REDIS=127.0.0.1:16379
 #   export LARANET_TEST_MAILPIT_SMTP_PORT=19490 LARANET_TEST_MAILPIT_API_PORT=19491
+#   export LARANET_TEST_MINIO_ENDPOINT=http://127.0.0.1:19800
 name: laranet-dev
 
 services:
@@ -56,5 +57,27 @@ services:
       - "127.0.0.1:19490:1025"   # SMTP
       - "127.0.0.1:19491:8025"   # HTTP API and web UI
 
+  minio:
+    # Pinned by digest (reviewed 2026-12-16); update the digest deliberately, never float on :latest.
+    image: cgr.dev/chainguard/minio@sha256:28f164c066f5ed71e8735361910308da83c38782dd239e9a1218f515063a4f9c
+    container_name: laranet-dev-minio
+    command: ["server", "/data", "--console-address", ":9001"]
+    # The image has bash but no curl: ask the readiness endpoint over /dev/tcp, so "compose up --wait" waits for it.
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /minio/health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 && read -r line <&3 && [[ $$line == *' 200 '* ]]"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 5s
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports:
+      - "127.0.0.1:19800:9000"   # S3 API
+      - "127.0.0.1:19801:9001"   # Console
+    volumes:
+      - laranet-dev-minio:/data
+
 volumes:
   laranet-dev-pg:
+  laranet-dev-minio:

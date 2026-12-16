@@ -1,6 +1,6 @@
 # LaraNet feasibility roadmap
 
-**Next — [file storage](#m20--file-storage-with-laravel-parity) (M20), when the owner says, then [routing and API resources](#m21--routing-controllers-and-api-resources) (M21), [Artisan, configuration and scheduling](#m22--artisan-configuration-and-task-scheduling) (M22), [database developer experience](#m23--database-developer-experience-on-ef-core) (M23), [HTTP client, gates, encryption and error handling](#m24--http-client-gates-encryption-and-error-handling) (M24), [the request layer](#m25--finish-the-request-layer) (M25), [helpers](#m26--helpers-str-arr-collections-and-friends) (M26) and [a starter kit with a usability test](#m27--starter-kit-and-the-feels-at-home-test) (M27); then the [M8 pilot](#m8--run-the-pilot-and-measure-the-cost-of-owning-hosting), so it runs on the full stack; then Laravel's [first-party packages](#m28m33--first-party-packages) (M28–M33), in the owner's order: Telescope and Pulse, Pennant, Scout, Passport, Horizon, Socialite.** Where things stand: M0–M7, M9 and M10 are finished ([history](docs/history/milestones-m0-m10.md)); full Inertia v3 with Vue (M11) is kept; broadcasting (M12) and the Laravel-parity milestones M13–M19 are implemented. The deferred benchmark batch for M12–M18 ran on macOS on 2026-12-16 ([machine and setup](docs/evidence/backlog-macos/environment.md)): M16 and M18 are kept; M12, M13, M14, M15 and M17 are to be revised, each for a reason in its status row below ([M12](docs/evidence/m12-bench/macos/README.md), [M13](docs/evidence/m13-bench/macos/README.md), [M14](docs/evidence/m14-bench/macos/README.md), [M15](docs/evidence/m15-bench/macos/README.md), [M16](docs/evidence/m16-bench/macos/README.md), [M17](docs/evidence/m17-bench/macos/README.md), [M18](docs/evidence/m18-bench/macos/README.md)). The [repository reorganization](#r1--repository-layout-and-documentation) (R1) is done. The [parity report](docs/parity/overview.md) rates every Laravel area against LaraNet and ranks the biggest gaps. M7 chose raw Kestrel, with the ASP.NET Core hosting adapter kept as an opt-in alternative ([decision](docs/decisions/2026-12-14-m7-pilot.md)). Build one small publishing API and evolve it through the milestones. A developer creates a draft, edits it, publishes it and sends one notification. Each step should leave a working application and enough evidence to decide what to keep.
+**Next — [routing and API resources](#m21--routing-controllers-and-api-resources) (M21), now that file storage (M20) is implemented and reviewed (an independent review, two fix rounds and a verification); then [Artisan, configuration and scheduling](#m22--artisan-configuration-and-task-scheduling) (M22), [database developer experience](#m23--database-developer-experience-on-ef-core) (M23), [HTTP client, gates, encryption and error handling](#m24--http-client-gates-encryption-and-error-handling) (M24), [the request layer](#m25--finish-the-request-layer) (M25), [helpers](#m26--helpers-str-arr-collections-and-friends) (M26) and [a starter kit with a usability test](#m27--starter-kit-and-the-feels-at-home-test) (M27); then the [M8 pilot](#m8--run-the-pilot-and-measure-the-cost-of-owning-hosting), so it runs on the full stack; then Laravel's [first-party packages](#m28m33--first-party-packages) (M28–M33), in the owner's order: Telescope and Pulse, Pennant, Scout, Passport, Horizon, Socialite.** Where things stand: M0–M7, M9 and M10 are finished ([history](docs/history/milestones-m0-m10.md)); full Inertia v3 with Vue (M11) is kept; broadcasting (M12) and the Laravel-parity milestones M13–M20 are implemented. The deferred benchmark batch for M12–M18 ran on macOS on 2026-12-16 ([machine and setup](docs/evidence/backlog-macos/environment.md)): M16 and M18 are kept; M12, M13, M14, M15 and M17 are to be revised, each for a reason in its status row below ([M12](docs/evidence/m12-bench/macos/README.md), [M13](docs/evidence/m13-bench/macos/README.md), [M14](docs/evidence/m14-bench/macos/README.md), [M15](docs/evidence/m15-bench/macos/README.md), [M16](docs/evidence/m16-bench/macos/README.md), [M17](docs/evidence/m17-bench/macos/README.md), [M18](docs/evidence/m18-bench/macos/README.md)). The [repository reorganization](#r1--repository-layout-and-documentation) (R1) is done. The [parity report](docs/parity/overview.md) rates every Laravel area against LaraNet and ranks the biggest gaps. M7 chose raw Kestrel, with the ASP.NET Core hosting adapter kept as an opt-in alternative ([decision](docs/decisions/2026-12-14-m7-pilot.md)). Build one small publishing API and evolve it through the milestones. A developer creates a draft, edits it, publishes it and sends one notification. Each step should leave a working application and enough evidence to decide what to keep.
 
 ## Where we are
 
@@ -31,7 +31,7 @@ The table gives each milestone's decision and status. The results of M0–M10 ar
 | M18 · Mail and notifications | Can LaraNet send Laravel-style mail and notifications? | Kept: queueing a mailable on the request path costs 0.18 ms (database) and 0.09 ms (redis), about a plain job dispatch; rendering one Markdown mail takes 0.31 ms and 694 KB, in the worker (CSS inlining uncached) (macOS) ([decision](docs/decisions/2026-12-15-m18-mail.md#2026-12-16--benchmarks-macos), [benchmarks](docs/evidence/m18-bench/macos/README.md), [parity table](docs/parity/mail.md)) |
 | M19 · Testing helpers and factories | Can app tests read like Laravel feature tests? | Phase 1, phase 2a (Event/Queue/Bus fakes) and phase 2b (Mail/Notification fakes) implemented; no benchmarks: its plan has no benchmark item, as test helpers do not run in production ([decision](docs/decisions/2026-12-15-m19-testing.md), [plan](#m19--testing-helpers-and-factories)) |
 | R1 · Repository layout and documentation | Is the repository laid out and documented like a framework someone else could pick up? | Done ([plan and results](#r1--repository-layout-and-documentation)) |
-| M20 · File storage | Can LaraNet match Laravel's `Storage` disks (local, public, S3), uploads, URLs and fakes? | Planned, after R1 ([plan](#m20--file-storage-with-laravel-parity)) |
+| M20 · File storage | Can LaraNet match Laravel's `Storage` disks (local, public, S3), uploads, URLs and fakes? | Implemented and reviewed: an independent review (7 blockers fixed), two fix rounds and a verification (51 of 51 mutants killed). macOS reasoned about but not yet run; benchmarks pending ([decision](docs/decisions/2026-12-16-m20-storage.md), [parity table](docs/parity/storage.md)) |
 | M21 · Routing, controllers and API resources | Does LaraNet route like Laravel: resource routes, 405/HEAD/OPTIONS, fallback, API Resources? | Planned, after M20 ([plan](#m21--routing-controllers-and-api-resources)) |
 | M22 · Artisan, configuration and scheduling | Can LaraNet match Laravel's `.env` and config, the Artisan console and the task scheduler? | Planned, after M21 ([plan](#m22--artisan-configuration-and-task-scheduling)) |
 | M23 · Database developer experience | Can EF Core apps get Laravel's pagination, soft deletes, `findOrFail` and migration commands? | Planned, after M22 ([plan](#m23--database-developer-experience-on-ef-core)) |
@@ -442,36 +442,38 @@ Proof, from the new paths: the Release build has 0 warnings; the full suite pass
 
 ## M20 · File storage with Laravel parity
 
-Add Laravel's [file storage](https://laravel.com/docs/12.x/filesystem): the `Storage` facade over named disks. The [parity report](docs/parity/overview.md) rates file storage as None, and M18 had to leave out mail attachments from storage for that reason.
+Add Laravel's [file storage](https://laravel.com/docs/12.x/filesystem): the `Storage` facade over named disks. Before M20 the [parity report](docs/parity/overview.md) rated file storage as None, and M18 had to leave out mail attachments from storage for that reason.
 
-- [ ] **Disks and configuration.**
+**Status (2026-12-16):** implemented. An independent adversarial review found 7 blockers (link escapes, re-opened paths, scope crossings, static serving, cross-disk signatures, key changes and queued attachments read from the worker's disk). All are fixed with regression tests, and the differences that remain are listed in the [parity table](docs/parity/storage.md#documented-differences). Two fix rounds followed: the first fixed the review's 40 findings, and a verification of that round found 14 more issues (N1–N14), all fixed. A recheck then found the tree ready to commit, with three nits, which are fixed too. 51 hand mutants were all killed by the Storage suite. The macOS code paths have been reasoned about (see the comment at the top of `SecureRoot.cs`) but not yet run; they run next on the Mac. Benchmarks are pending. [Decision record](docs/decisions/2026-12-16-m20-storage.md).
+
+- [x] **Disks and configuration.**
   - Named disks configured as in Laravel's `config/filesystems.php`, with the `local`, `public` and `s3` drivers.
   - `Storage.Disk(name)` and `Storage.Build(config)` for disks made at runtime, and scoped and read-only disks.
   - The S3 driver works with any S3-compatible service. Tests run against a MinIO container.
   - Use the AWS SDK only if it is AOT-clean; otherwise write a small signature V4 client. Record the choice.
-- [ ] **The file API.**
+- [x] **The file API.**
   - `Put`, `Get`, `Json`, `Exists`, `Missing`, `Delete`, `Copy`, `Move`, `Prepend` and `Append`.
   - `Size`, `LastModified`, `MimeType`, `Checksum`, `Files`, `AllFiles`, `Directories`, `AllDirectories`, `MakeDirectory` and `DeleteDirectory`.
   - `PutFile` and `PutFileAs`, with generated unique names as Laravel makes them.
   - `ReadStream` and `WriteStream`, which stream without buffering the whole file.
   - `GetVisibility` and `SetVisibility`: public and private, mapped to file permissions on local disks and ACLs on S3.
-- [ ] **URLs and responses.**
+- [x] **URLs and responses.**
   - `Url` for the `public` disk and S3.
   - `TemporaryUrl`: on local disks, a signed URL using M17's signed routes, served by a route as Laravel's `serve` option does; on S3, a presigned URL. Also `TemporaryUploadUrl`.
   - `Download` and `Response`, with range requests, `ETag`/`Last-Modified` and the `Content-Disposition` encoding Laravel uses.
   - The `storage:link` command.
-- [ ] **Uploads.**
+- [x] **Uploads.**
   - `Store`, `StoreAs`, `StorePublicly` and `StorePubliclyAs` on uploaded files, matching Laravel's `UploadedFile` methods. They plug into M15's file validation (`ValidationFile`).
   - Streamed uploads to S3 without a temporary copy where possible.
   - An uploaded file can be a member of a form request, closing M9's known gap.
-- [ ] **Security.**
+- [x] **Security.**
   - Every path stays inside its disk's root. Test traversal, absolute paths, symlinks, NUL bytes and Unicode normalization.
   - Visibility defaults match Laravel's.
-- [ ] **Integration with earlier milestones.**
+- [x] **Integration with earlier milestones.**
   - `attachFromStorage`, `attachFromStorageDisk` and `Attachment.FromStorage*` in M18's mail.
   - `Storage.Fake` and `Storage.PersistentFake` in M19, with `AssertExists`, `AssertMissing`, `AssertCount` and `AssertDirectoryEmpty`.
   - The PoC app: store a post's cover image on the `public` disk, served with `Url`, and on S3 in a test.
-- [ ] **AOT.** The generator and runtime stay reflection-free. Add an AOT proof that writes, reads and serves a file on the `local` and `s3` drivers.
+- [x] **AOT.** The generator and runtime stay reflection-free. Add an AOT proof that writes, reads and serves a file on the `local` and `s3` drivers.
 - [ ] **Benchmarks.** Compare streaming a large download and storing an upload against plain ASP.NET Core (`Results.File` and `IFormFile.CopyToAsync`), plus S3 against the AWS SDK directly.
 
 **Keep** when:

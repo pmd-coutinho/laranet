@@ -42,10 +42,10 @@ benchmarks were run. Paths are relative to the repository root. Test counts come
 | 17 | Events & listeners (M16) | High | S | Class listeners with DI discovered by the generator, subscribers, wildcards, string events, halting, queued listeners, after-commit dispatch, EF model events and observers. `Event::fake` is in M19's testing helpers |
 | 18 | Queues & jobs (M16) | High | S–M | `sync`, `database` (PostgreSQL `SKIP LOCKED`), `redis`, `null`; Laravel's payload, worker, retries, `failed_jobs`, unique jobs, middleware, chains, batches and `queue:*` commands; real-process crash tests. No SQS/Beanstalkd, `queue:listen` or Horizon (`Queue::fake` and `Bus::fake` are in M19's testing helpers); benchmarks pending |
 | 19 | Task scheduling | None | S–M | Cache locks needed for `withoutOverlapping` already exist |
-| 20 | Mail (M18) | High | S–M | Mailables with Blade and Markdown views (Laravel's components and theme, byte-identical for the shared corpus), own SMTP client, `log`/`array`/`failover`/`roundrobin`, attachments and embeds, queued mail, localized mail, preview. No SES/Postmark/Mailgun/sendmail, no storage attachments; `Mail::fake` is in M19's testing helpers; benchmarks pending |
+| 20 | Mail (M18) | High | S–M | Mailables with Blade and Markdown views (Laravel's components and theme, byte-identical for the shared corpus), own SMTP client, `log`/`array`/`failover`/`roundrobin`, attachments and embeds (including from storage disks, M20), queued mail, localized mail, preview. No SES/Postmark/Mailgun/sendmail; `Mail::fake` is in M19's testing helpers; benchmarks pending |
 | 21 | Notifications (M18) | High | S | `Notifiable`, `Via`, the mail, database (`notifications` table, read/unread) and broadcast channels, queued, on-demand and localized notifications, custom channels. No Slack/SMS channels; `Notification::fake` is in M19's testing helpers; benchmarks pending |
 | 22 | Database (Eloquent, builder, migrations, seeders, factories, pagination) | Partial (via EF Core) | M for DX; L+ and unwise for an Eloquent clone | Deliberate: EF Core is the ORM (M3) |
-| 23 | File storage | None | M | Streamed uploads and static files only |
+| 23 | File storage (M20) | High | S | `LaraNet.Storage`: `local`, `public`, `s3` (AWS SDK v4, AOT-clean, tested on MinIO), `scoped`, `read-only`, streaming `ReadStream`/`WriteStream`/S3 multipart, single-range RFC 9110 responses with sandboxed signed serving, signed local & presigned S3 URLs, `storage:link`, `IFormFile`/`ValidationFile` form-request binding, M18 storage attachments, M19 `Storage.Fake`/`PersistentFake`, Laravel 12 conformance (`conformance/m20-laravel`). Missing: FTP/SFTP drivers; benchmarks pending ([parity table](storage.md)) |
 | 24 | Logging | Partial | S | `Microsoft.Extensions.Logging`, correlation IDs |
 | 25 | Error handling | Partial | S–M | Has JSON/HTML/Inertia error pages. Missing: exception handler registry |
 | 26 | Config & env | Minimal | S | Flat `AppConfig` with env override; no `.env` loading |
@@ -411,7 +411,7 @@ source-generator approach well, and could give build-time checking that Laravel 
 - Mailers `smtp` (our own client: STARTTLS, implicit TLS, AUTH PLAIN/LOGIN, connection reuse), `log`, `array`, `failover` and `roundrobin`; `Extend` for others.
 - Tests: Laravel conformance, Mailpit (container `laranet-mailpit`) for SMTP, and worker processes killed with SIGKILL during a send; a Native AOT proof.
 
-**Gaps:** no SES, Postmark, Resend, Mailgun or sendmail transports; no attachments from storage disks or URLs; `Mail::fake` and the mailable assertions are in M19's testing helpers ([parity](testing.md#mail)); Laravel's PHP mail views must be rewritten in the LaraNet Blade dialect. See [docs/parity/mail.md](mail.md).
+**Gaps:** no SES, Postmark, Resend, Mailgun or sendmail transports; no attachments from URLs (storage disk attachments came with M20); `Mail::fake` and the mailable assertions are in M19's testing helpers ([parity](testing.md#mail)); Laravel's PHP mail views must be rewritten in the LaraNet Blade dialect. See [docs/parity/mail.md](mail.md).
 
 ### 21. Notifications — High (S), M18 implemented, benchmarks pending
 **Exists** (`LaraNet.Mail`, namespace `LaraNet.Notifications`):
@@ -440,14 +440,17 @@ source-generator approach well, and could give build-time checking that Laravel 
 
 **.NET:** owning a query translator or migrations is unwise (the M3 rule). Factories, seeders, a paginator with Blade and Inertia links, and model events through EF interceptors are S–M each.
 
-### 23. File storage — None (M)
-**Exists:** streamed, size-limited multipart uploads (`Web/FormBinding.cs`, `BrowserM9Tests.OversizedUploads_Get413…`) and static files.
+### 23. File storage — High (S), M20 implemented and revised after review, benchmarks pending
+**Exists (`LaraNet.Storage`, [parity table](storage.md)):**
+- Named disks (`IStorageManager`, `IStorageDisk`) matching `config/filesystems.php`: `local`, `public`, `s3` (via `AWSSDK.S3` v4.1.100, verified zero trim/AOT warnings under Native AOT and tested against MinIO `laranet-minio`), `scoped`, `read-only`, and custom drivers via `Extend`.
+- Full file API: `Put`/`Get`/`GetString`/`Json` (source-generated `JsonTypeInfo<T>`), `Exists`/`Missing`/`FileExists`/`DirectoryExists`, `Delete`, `Copy`, `Move`, `Prepend`, `Append`, `Size`, `LastModified`, `MimeType`, `Checksum`, `Files`/`AllFiles`/`Directories`/`AllDirectories`, `MakeDirectory`/`DeleteDirectory`, `PutFile`/`PutFileAs` with Laravel's 40-char `hashName`, `GetVisibility`/`SetVisibility` (Unix modes on local; ACLs on S3 only with `UseAcls`).
+- Containment through one handle-relative primitive (`openat2` or an `O_NOFOLLOW` walk): links inside a disk are never followed.
+- Streaming `ReadStream`/`WriteStream` (adaptive S3 multipart), atomic local writes, `Response`/`Download`/`Serve` with a single RFC 9110 range, `416`, `If-Range`, weak local and strong S3 validators, `304`, and byte-identical `Content-Disposition` encoding.
+- `Url`, `TemporaryUrl` (relative HMAC-SHA256 signed URLs on local, bound to one disk with `disk=`; SigV4 presigned GET on S3), `TemporaryUploadUrl` (presigned PUT on S3 binding length and type), and `storage:link`/`storage:unlink`.
+- `IFormFile` and `ValidationFile` member binding in `IFormRequest` (closing M9's gap), M18 `AttachFromStorage*`/`Attachment.FromStorage*`, M19 `Storage.Fake`/`PersistentFake`/`UploadedFileFake`, and cover image upload/serve in `samples/Publishing/`.
+- Conformance recording (`conformance/m20-laravel/recorded/laravel.json`), security tests (traversal, symlinks, NUL, Windows roots, Unicode, signed URL tampering/expiry, header injection), streaming tests, and Native AOT proof (`tests/aot/LaraNet.Storage.AotProof`).
 
-**Gaps:**
-- The `Storage` disks (local, public, S3), `put`/`get`/`url`/`temporaryUrl`, `storage:link`, `UploadedFile::store` and `Storage::fake`.
-- `IFormFile` cannot be a member of an `IFormRequest` (M9 known gap).
-
-**Plan:** [M20 · File storage](../../ROADMAP.md#m20--file-storage-with-laravel-parity).
+**Gaps:** no FTP/SFTP adapters (register via `Extend`); no local temporary upload URLs; file arrays in form requests are LN300; benchmarks pending. The documented differences are in the [parity table](storage.md#documented-differences). See [2026-12-16-m20-storage.md](../decisions/2026-12-16-m20-storage.md).
 
 ### 24. Logging — Partial (S)
 **Exists:** `ILogger<T>` (Microsoft.Extensions.Logging), correlation IDs on 500s, and the broadcast log driver.

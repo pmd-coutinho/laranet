@@ -60,6 +60,9 @@ public sealed class ApiRoutes : IRouteDefinition
             api.Get("posts/{post}", GeneratedDispatchers.PostController_Show);
             api.Post("posts", GeneratedDispatchers.PostController_Store);
 
+            // M20: a post's cover image, readable by anyone (the upload is author-only, below).
+            api.Get("posts/{slug}/cover", GeneratedDispatchers.PostCoverController_Show);
+
             // M3: Data access endpoints (direct EF Core vs optional LaraNet.Data helpers)
             if (useDataHelpers == true)
             {
@@ -85,6 +88,9 @@ public sealed class ApiRoutes : IRouteDefinition
                    .Group(authored =>
                    {
                        authored.Put("posts/{post}", GeneratedDispatchers.DirectPublishingController_UpdateDraft);
+
+                       // M20: only the post's author may upload its cover (public disk or S3).
+                       authored.Post("posts/{post}/cover", GeneratedDispatchers.PostCoverController_Store);
 
                        // M18: the author's database notifications.
                        authored.Get("me/notifications", Publishing.App.App.Notifications.NotificationInbox.Index);

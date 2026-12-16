@@ -111,11 +111,25 @@ public abstract partial class Mailable
             w.WriteStartArray("attachments");
             foreach (var attachment in _attachments)
             {
+                // A versioned, explicit kind: a storage reference must never come back as an OS path.
                 w.WriteStartObject();
-                if (attachment.Path is { } path)
+                w.WriteNumber("v", AttachmentPayloadVersion);
+                if (attachment.IsStorage)
+                {
+                    w.WriteString("kind", "storage");
+                    QueueJson.WriteString(w, "disk", attachment.StorageDisk);
+                    w.WriteString("path", attachment.Path);
+                }
+                else if (attachment.Path is { } path)
+                {
+                    w.WriteString("kind", "file");
                     w.WriteString("path", path);
+                }
                 else
+                {
+                    w.WriteString("kind", "data");
                     w.WriteBase64String("data", attachment.Data!().Span);
+                }
                 QueueJson.WriteString(w, "as", attachment.Name);
                 QueueJson.WriteString(w, "mime", attachment.Mime);
                 w.WriteEndObject();
@@ -148,9 +162,7 @@ public abstract partial class Mailable
         {
             foreach (var item in attachments.EnumerateArray())
             {
-                var attachment = item.TryGetProperty("path", out var path)
-                    ? Attachment.FromPath(path.GetString()!)
-                    : Attachment.FromData(item.GetProperty("data").GetBytesFromBase64());
+                var attachment = ReadAttachment(item);
                 if (QueueJson.ReadString(item, "as") is { } name)
                     attachment.As(name);
                 if (QueueJson.ReadString(item, "mime") is { } mime)
@@ -158,6 +170,29 @@ public abstract partial class Mailable
                 _attachments.Add(attachment);
             }
         }
+    }
+
+    /// <summary>The queued attachment format: <c>{"v":1,"kind":"file"|"data"|"storage", ...}</c>.</summary>
+    private const int AttachmentPayloadVersion = 1;
+
+    private static Attachment ReadAttachment(JsonElement item)
+    {
+        var kind = QueueJson.ReadString(item, "kind");
+        var version = item.TryGetProperty("v", out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32() : 0;
+        if (kind is null || version != AttachmentPayloadVersion)
+        {
+            throw new InvalidOperationException(
+                "A queued mail attachment has no versioned kind; it was queued by an older LaraNet that did not record whether its path is a file or a storage disk path. Dispatch the mail again.");
+        }
+        string Required(string name) => QueueJson.ReadString(item, name)
+            ?? throw new InvalidOperationException($"A queued \"{kind}\" mail attachment is missing \"{name}\".");
+        return kind switch
+        {
+            "storage" => Attachment.FromStorageDisk(QueueJson.ReadString(item, "disk"), Required("path")),
+            "file" => Attachment.FromPath(Required("path")),
+            "data" => Attachment.FromData(Convert.FromBase64String(Required("data"))),
+            _ => throw new InvalidOperationException($"A queued mail attachment has the unknown kind \"{kind}\"."),
+        };
     }
 
     private static void WriteAddresses(Utf8JsonWriter w, string name, List<Address> addresses)

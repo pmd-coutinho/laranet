@@ -10,9 +10,11 @@ using LaraNet.Data.Events;
 using LaraNet.Data.Queue;
 using LaraNet.Data.Validation;
 using LaraNet.Generated;
+using LaraNet.Storage;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Publishing.App.App.Http.Controllers;
 using Publishing.App.App.Http.Middleware;
 using Publishing.App.App.Services;
@@ -211,6 +213,28 @@ public sealed class AppServiceProvider : LaraNet.Core.DependencyInjection.Servic
             options.UserIdentifier = static user => (user as Publishing.Data.AuthenticatedAuthor)?.IdText;
             options.Channels(static channels => channels.Map());
         });
+
+        // M20: file storage (local private disk + public disk for post cover images). The public disk is reached at
+        // /storage through the public/storage link, which Boot creates (storage:link) when it is missing.
+        var storageRoot = Environment.GetEnvironmentVariable("LARANET_STORAGE_ROOT")
+            ?? Path.Combine(AppContext.BaseDirectory, "storage");
+        _storageLinks[Path.Combine(publicDirectory, "storage")] = Path.Combine(storageRoot, "app", "public");
+        services.AddStorage(storage =>
+        {
+            storage.Default = "local";
+            storage.AddLocal("local", o =>
+            {
+                o.Root = Path.Combine(storageRoot, "app", "private");
+                o.Serve = true;
+            });
+            storage.AddPublic("public", o =>
+            {
+                o.Root = Path.Combine(storageRoot, "app", "public");
+                o.Url = "/storage";
+            });
+            foreach (var (link, target) in _storageLinks)
+                storage.Links[link] = target;
+        });
     }
 
     /// <summary>
@@ -232,6 +256,25 @@ public sealed class AppServiceProvider : LaraNet.Core.DependencyInjection.Servic
 
     public override void Boot(IServiceProvider app)
     {
-        // Phase 2 post-build initialization hook
+        // M20: storage:link, so a fresh checkout serves the URLs the public disk advertises. An existing link is kept.
+        // One that does not reach the configured disk (or a directory standing in its place) is reported, never
+        // repointed here: static files refuse to serve through it until `storage:link --force` repairs it. A link that
+        // cannot be made safely (for example a symlinked ancestor) is logged, not followed.
+        var links = new StorageOptions();
+        foreach (var (link, target) in _storageLinks)
+            links.Links[link] = target;
+        try
+        {
+            foreach (var result in StorageLinkCommand.Run(links).Where(static r => r.TargetMismatch))
+                app.GetService<Microsoft.Extensions.Logging.ILogger<AppServiceProvider>>()?.LogWarning(
+                    "{Message} Files under it are not served until it is repaired.", result.Message);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            if (!_storageLinks.Keys.All(static link => new FileInfo(link).LinkTarget is not null))
+                app.GetService<Microsoft.Extensions.Logging.ILogger<AppServiceProvider>>()?.LogWarning(ex, "storage:link failed; /storage URLs will not be served until it is run.");
+        }
     }
+
+    private readonly Dictionary<string, string> _storageLinks = new(StringComparer.Ordinal);
 }

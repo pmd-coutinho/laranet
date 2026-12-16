@@ -4,6 +4,8 @@
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <!-- M20: SecureRoot's LibraryImport declarations (openat, statx, readdir) read native structs through pointers. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <!-- Local package metadata. The version comes from Directory.Build.props; scripts/dev/pack-local.sh overrides it. -->
@@ -36,6 +38,8 @@
     <InternalsVisibleTo Include="LaraNet.Testing" />
     <!-- M18: Markdown mail captures component slots and writes trusted Markdown HTML (HtmlContent). -->
     <InternalsVisibleTo Include="LaraNet.Mail" />
+    <!-- M20: local disks, scoped disks and storage:link use the handle-based SecureRoot (IO/SecureRoot.cs). -->
+    <InternalsVisibleTo Include="LaraNet.Storage" />
   </ItemGroup>
 
   <!-- The generator ships inside this package so consumers install one package.

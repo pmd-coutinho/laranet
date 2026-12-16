@@ -22,6 +22,10 @@ public static class FormBinding
     private static readonly Response TooLarge = Response.Error("The request is too large.", 413).Freeze();
     private static readonly Response Malformed = Response.Error("The form could not be read.", 400).Freeze();
 
+    /// <summary>415 response when a form-request with file uploads receives a non-form Content-Type.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static readonly Response UnsupportedMediaType = Response.Error("Unsupported Media Type.", 415).Freeze();
+
     /// <summary>
     /// True for a urlencoded or multipart body: the media type must match exactly, followed by nothing, parameters or
     /// whitespace, as ASP.NET Core's form reader requires (<c>application/x-www-form-urlencodedx</c> is not a form).
@@ -146,6 +150,54 @@ public static class FormBinding
             return false;
         }
         value = values[0] ?? string.Empty;
+        return true;
+    }
+
+    /// <summary>
+    /// Reads one uploaded file for a generated form-request binder. Missing returns false (leaving the member null);
+    /// multiple files under the same field name produce a 422 error.
+    /// </summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static bool TryGetFile(
+        IFormCollection form,
+        string key,
+        string repeatedMessage,
+        ref Dictionary<string, string[]>? errors,
+        [NotNullWhen(true)] out IFormFile? file)
+    {
+        var files = form.Files.GetFiles(key);
+        if (files.Count == 0)
+        {
+            file = null;
+            return false;
+        }
+        if (files.Count > 1)
+        {
+            QueryBinding.AddError(ref errors, key, repeatedMessage);
+            file = null;
+            return false;
+        }
+        file = files[0];
+        return true;
+    }
+
+    /// <summary>
+    /// Reads one uploaded file as a <see cref="Validation.ValidationFile"/> for a generated form-request binder.
+    /// </summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static bool TryGetValidationFile(
+        IFormCollection form,
+        string key,
+        string repeatedMessage,
+        ref Dictionary<string, string[]>? errors,
+        [NotNullWhen(true)] out Validation.ValidationFile? file)
+    {
+        if (!TryGetFile(form, key, repeatedMessage, ref errors, out var formFile))
+        {
+            file = null;
+            return false;
+        }
+        file = Validation.ValidationFile.FromFormFile(formFile);
         return true;
     }
 

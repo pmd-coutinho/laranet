@@ -34,18 +34,19 @@ Build in Release for the tests: the allocation regression test runs in Release, 
 
 ## Test services
 
-The suite needs PostgreSQL, Redis and Mailpit. `docker-compose.yml` starts all three on ports that do not clash with other local services:
+The suite needs PostgreSQL, Redis, Mailpit and MinIO. `docker-compose.yml` starts all four on ports that do not clash with other local services:
 
 ```bash
 docker compose up -d --wait
 export LARANET_TEST_CONNECTION_STRING="Host=127.0.0.1;Port=55432;Database=laranet_test;Username=postgres"
 export LARANET_TEST_REDIS=127.0.0.1:16379 LARANET_REDIS=127.0.0.1:16379
 export LARANET_TEST_MAILPIT_SMTP_PORT=19490 LARANET_TEST_MAILPIT_API_PORT=19491
+export LARANET_TEST_MINIO_ENDPOINT=http://127.0.0.1:19800
 # ...
 docker compose down -v
 ```
 
-Without those variables the tests use the defaults: PostgreSQL's `laranet_test` database on `127.0.0.1:5432` as the current user, Redis on `127.0.0.1:6379`, and Mailpit with SMTP on `127.0.0.1:19390` and its API on `19391`.
+Without those variables the tests use the defaults: PostgreSQL's `laranet_test` database on `127.0.0.1:5432` as the current user, Redis on `127.0.0.1:6379`, Mailpit with SMTP on `127.0.0.1:19390` and its API on `19391`, and MinIO on `http://127.0.0.1:19700` (console `19701`).
 
 | Variable | Default | Used by |
 |---|---|---|
@@ -53,6 +54,7 @@ Without those variables the tests use the defaults: PostgreSQL's `laranet_test` 
 | `LARANET_TEST_REDIS` | `127.0.0.1:6379` | the Redis cache, queue and broadcasting tests |
 | `LARANET_REDIS` | `127.0.0.1:6379` | the Redis AOT proof |
 | `LARANET_TEST_MAILPIT_SMTP_PORT`, `LARANET_TEST_MAILPIT_API_PORT` | `19390`, `19391` | the Mailpit tests (`MailpitM18Tests`, the worker crash and notification tests) |
+| `LARANET_TEST_MINIO_ENDPOINT`, `LARANET_TEST_MINIO_KEY`, `LARANET_TEST_MINIO_SECRET` | `http://127.0.0.1:19700`, `minioadmin`, `minioadmin` | the S3 storage tests (`S3DiskMinioM20Tests`, streaming, cover image) and the Storage AOT proof |
 
 The database must exist and the role needs permission to create schemas. Each persistence test and each benchmark host uses a new `laranet_test_<id>` schema for migrations, resets and lock checks, and drops it on disposal; an interrupted process can leave its schema behind. The suite opens many connections at once, so PostgreSQL needs `max_connections` of about 300 (the compose file sets it). The tests use Redis databases 1 to 4 (the cache store tests; 3 is also a lock database), 6 (broadcasting), 9 (queues and the Redis AOT proof), 14 (the lock that guards the flush) and 15, which they flush; keep application data out of all of them. When Redis is not reachable, every Redis test fails at once with a message that says how to start it. Mailpit must accept any SMTP credentials over plain connections (`MP_SMTP_AUTH_ACCEPT_ANY=1`, `MP_SMTP_AUTH_ALLOW_INSECURE=1`).
 
@@ -70,7 +72,7 @@ dotnet test LaraNet.slnx -c Release --no-build
 
 The tests start `node` from `PATH` (or from `LARANET_NODE`, if set), so keep Node 22 on `PATH` while `dotnet test` runs: on NixOS, run both commands inside the same `nix shell nixpkgs#nodejs_22`.
 
-`LARANET_SKIP_NODE_TESTS=1` skips the tests that need Node. The full suite has about 3,700 tests and takes a few minutes.
+`LARANET_SKIP_NODE_TESTS=1` skips the tests that need Node. The storage tests that need MinIO carry the trait `Category=MinIO`; to run everything else without MinIO, add `--filter "Category!=MinIO"` to `dotnet test`. The full suite has about 3,700 tests and takes a few minutes.
 
 ### Native AOT proofs
 
@@ -107,6 +109,7 @@ The `conformance/` folders record what real Laravel answers, and the test suite 
 | `conformance/m15-laravel/run-laravel.sh` | validation rules |
 | `conformance/m17-laravel/run-laravel.sh` | hashing, encryption and password reset tokens |
 | `conformance/m18-laravel/run-laravel.sh` | Markdown mail rendering and the CSS inliner |
+| `conformance/m20-laravel/run-laravel.sh` | storage `hashName`, `Content-Disposition`, MIME detection, `Url` and `TemporaryUrl` |
 
 After a run, `git status conformance/` shows whether Laravel's answers changed.
 

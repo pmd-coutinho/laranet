@@ -70,6 +70,15 @@ public sealed class ValidationFile
     /// <summary>The image width and height, or null when the content is not a readable image.</summary>
     public (int Width, int Height)? Dimensions() => Internal.ImageSize.Read(Head(64 * 1024));
 
+    /// <summary>
+    /// A fresh stream over the content, read from the start, for storing without buffering the whole file. A failed
+    /// upload has no content and throws.
+    /// </summary>
+    public Stream OpenReadStream()
+        => _open is not null && IsValid
+            ? _open()
+            : throw new InvalidOperationException($"The upload '{ClientOriginalName}' failed and has no content to read.");
+
     /// <summary>The whole content.</summary>
     public byte[] ReadAllBytes()
     {

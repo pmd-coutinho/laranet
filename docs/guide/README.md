@@ -26,6 +26,7 @@ How to use each part of LaraNet, in the order of Laravel's documentation. Each p
 - [Broadcasting](broadcasting.md): the Reverb-compatible websocket server and Inertia live props. The [protocol](broadcasting-protocol.md) is the wire contract.
 - [Cache](cache.md)
 - [Events](events.md)
+- [File storage](storage.md)
 - [Localization](localization.md)
 - [Mail](mail.md)
 - [Notifications](notifications.md)

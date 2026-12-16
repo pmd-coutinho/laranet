@@ -23,6 +23,8 @@ public sealed class Message
     /// <summary>The underlying message (Laravel's <c>getSymfonyMessage()</c>).</summary>
     public MimeMessage Mime { get; }
 
+    internal IServiceProvider? Services { get; init; }
+
     public Message From(Address address)
     {
         Mime.From.Clear();
@@ -106,8 +108,23 @@ public sealed class Message
     /// <summary>Attaches an <see cref="Attachment"/> or anything <see cref="IAttachable"/>.</summary>
     public Message Attach(Attachment attachment)
     {
-        Mime.Parts.Add(attachment.ToPart());
+        Mime.Parts.Add(attachment.ToPart(Services));
         return this;
+    }
+
+    /// <summary>Attaches a file from the default storage disk.</summary>
+    public Message AttachFromStorage(string path, string? name = null, string? mime = null)
+        => AttachFromStorageDisk(null, path, name, mime);
+
+    /// <summary>Attaches a file from a named storage disk.</summary>
+    public Message AttachFromStorageDisk(string? disk, string path, string? name = null, string? mime = null)
+    {
+        var attachment = Attachment.FromStorageDisk(disk, path);
+        if (name is not null)
+            attachment.As(name);
+        if (mime is not null)
+            attachment.WithMime(mime);
+        return Attach(attachment);
     }
 
     public Message Attach(IAttachable attachable) => Attach(attachable.ToMailAttachment());

@@ -1,5 +1,7 @@
 using LaraNet.Core.Views;
 using LaraNet.Mail.Mime;
+using LaraNet.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace LaraNet.Mail;
 
@@ -80,15 +82,23 @@ public interface IAttachable
 /// <summary>Laravel's <c>Mail\Attachment</c>: a file or in-memory data, with an optional name and MIME type.</summary>
 public sealed class Attachment
 {
-    private Attachment(string? path, Func<ReadOnlyMemory<byte>>? data, string? name)
+    private Attachment(string? path, Func<ReadOnlyMemory<byte>>? data, string? name, bool isStorage = false, string? storageDisk = null)
     {
         Path = path;
         Data = data;
         Name = name;
+        IsStorage = isStorage;
+        StorageDisk = storageDisk;
     }
 
-    /// <summary>The file to attach, when the attachment is a file.</summary>
+    /// <summary>The file to attach, when the attachment is a file or storage path.</summary>
     public string? Path { get; }
+
+    /// <summary>True when <see cref="Path"/> refers to a file on a <c>LaraNet.Storage</c> disk.</summary>
+    public bool IsStorage { get; }
+
+    /// <summary>The storage disk name when <see cref="IsStorage"/> is true; null for the default disk.</summary>
+    public string? StorageDisk { get; }
 
     /// <summary>The bytes to attach, when the attachment is data.</summary>
     public Func<ReadOnlyMemory<byte>>? Data { get; }
@@ -104,6 +114,14 @@ public sealed class Attachment
     public static Attachment FromData(Func<ReadOnlyMemory<byte>> data, string? name = null) => new(null, data ?? throw new ArgumentNullException(nameof(data)), name);
 
     public static Attachment FromData(byte[] data, string? name = null) => FromData(() => data, name);
+
+    /// <summary>Laravel's <c>Attachment::fromStorage($path)</c>: attaches a file from the default storage disk.</summary>
+    public static Attachment FromStorage(string path)
+        => new(path ?? throw new ArgumentNullException(nameof(path)), null, null, isStorage: true, storageDisk: null);
+
+    /// <summary>Laravel's <c>Attachment::fromStorageDisk($disk, $path)</c>: attaches a file from a named storage disk.</summary>
+    public static Attachment FromStorageDisk(string? disk, string path)
+        => new(path ?? throw new ArgumentNullException(nameof(path)), null, null, isStorage: true, storageDisk: disk);
 
     /// <summary>Sets the file name.</summary>
     public Attachment As(string name)
@@ -121,12 +139,24 @@ public sealed class Attachment
 
     /// <summary>Whether this attachment and another are the same file or data, with the same name and type.</summary>
     public bool IsEquivalent(Attachment other)
-        => other is not null && Path == other.Path && Name == other.Name && Mime == other.Mime
+        => other is not null && Path == other.Path && IsStorage == other.IsStorage && StorageDisk == other.StorageDisk
+            && Name == other.Name && Mime == other.Mime
             && (Data is null) == (other.Data is null) && (Data is null || Data().Span.SequenceEqual(other.Data!().Span));
 
-    internal MimePart ToPart(bool inline = false, string? contentId = null)
+    internal MimePart ToPart(IServiceProvider? services = null, bool inline = false, string? contentId = null)
     {
         var name = Name ?? (Path is not null ? System.IO.Path.GetFileName(Path) : "attachment");
+        if (IsStorage)
+        {
+            var storage = services?.GetService<IStorageManager>()
+                ?? throw new InvalidOperationException("Attaching from storage requires services.AddStorage().");
+            var disk = storage.Disk(StorageDisk);
+            var bytes = disk.GetAsync(Path!).GetAwaiter().GetResult()
+                ?? throw new FileNotFoundException($"Storage file not found at path '{Path}' on disk '{StorageDisk ?? storage.DefaultDisk}'.", Path);
+            var mime = Mime ?? disk.MimeTypeAsync(Path!).GetAwaiter().GetResult() ?? MimeTypes.Guess(name);
+            return new MimePart(bytes, name, mime, inline, contentId);
+        }
+
         var body = Path is not null ? File.ReadAllBytes(Path) : Data!();
         return new MimePart(body, name, Mime ?? MimeTypes.Guess(name), inline, contentId);
     }

@@ -66,6 +66,26 @@ public sealed class UrlSigner(UrlGenerator urls, AppKey key, TimeProvider? time 
     public string Route(Request? request, string name, IEnumerable<(string Name, string? Value)> parameters, bool absolute = true)
         => Url(request, name, LaravelRouteUrl.Distinct(parameters.ToList()), absolute);
 
+    /// <summary>
+    /// Signs an already-built relative URL (a path starting with <c>/</c>, then an optional query) so that
+    /// <see cref="HasValidRelativeSignature"/> accepts it, and returns it with the <c>signature</c> appended. The caller
+    /// owns the encoding: the HMAC covers the path and query exactly as given (trailing slashes trimmed, as
+    /// hasCorrectSignature trims them). Use this for URLs that are not named routes (signed storage URLs).
+    /// </summary>
+    public string SignRelative(string pathAndQuery)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(pathAndQuery);
+        if (pathAndQuery[0] != '/')
+            throw new ArgumentException("A relative signed URL must start with '/'.", nameof(pathAndQuery));
+        var question = pathAndQuery.IndexOf('?');
+        var path = question >= 0 ? pathAndQuery[..question] : pathAndQuery;
+        var query = question >= 0 ? pathAndQuery[(question + 1)..] : string.Empty;
+        if (query.Split('&').Any(static p => p == "signature" || p.StartsWith("signature=", StringComparison.Ordinal)))
+            throw new ArgumentException("The URL already has a signature.", nameof(pathAndQuery));
+        var canonical = ("/" + path.Trim('/') + "?" + query).TrimEnd('?');
+        return pathAndQuery + (question >= 0 ? "&" : "?") + "signature=" + Sign(canonical, key.Current);
+    }
+
     /// <summary>The same signer with absolute URLs rooted at <paramref name="root"/> (<c>APP_URL</c>), for mail sent outside a request.</summary>
     public UrlSigner WithRoot(string root)
     {
