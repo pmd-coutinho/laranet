@@ -1,0 +1,3 @@
+Writing gcdump to '/Users/pedrocoutinho/orca/workspaces/laranet/bench-mac/LaraNet.PoC/docs/evidence/m12-bench/macos/gcdump/after-3min.gcdump'...
+Warning: the target runtime does not support non-lossy (Block) buffering, which requires .NET 11+. Falling back to the default lossy buffering; the gcdump may be incomplete on large heaps.
+	Finished writing 3212362 bytes.

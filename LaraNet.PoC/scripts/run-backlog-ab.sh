@@ -8,6 +8,7 @@
 # Waits for a 1-minute load average of at most MAX_LOAD (default 2) before each run.
 set -uo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
+. "$root/scripts/bench-platform.sh"
 out="${OUT:?set OUT to the evidence folder}"
 runner="$root/benchmarks/LaraNet.LoadRunner/bin/Release/net10.0/LaraNet.LoadRunner.dll"
 poc="${CURRENT_DLL:-$root/src/PoC.App/bin/Release/net10.0/PoC.App.dll}"
@@ -16,8 +17,13 @@ conn="${LARANET_TEST_CONNECTION_STRING:-Host=127.0.0.1;Port=5432;Database=larane
 warmup="${WARMUP:-5}" duration="${DURATION:-10}"
 first="${FIRST_RUN:-1}" last="${LAST_RUN:-12}"
 sets="${SETS:-inmemory data policy}"
-runner_cpus="${RUNNER_CPUS:-16-31}"
-export LARANET_BENCH_SERVER_CPUS="${SERVER_CPUS:-0-7,10-15}"
+if [[ $bench_pinning == yes ]]; then
+  runner_cpus="${RUNNER_CPUS:-16-31}"
+  export LARANET_BENCH_SERVER_CPUS="${SERVER_CPUS:-0-7,10-15}"
+else
+  runner_cpus=unpinned
+  unset LARANET_BENCH_SERVER_CPUS
+fi
 max_load="${MAX_LOAD:-2}"
 mkdir -p "$out"
 
@@ -33,10 +39,10 @@ for ((i=first; i<=last; i++)); do
     ((reverse)) && args+=(--reverse-order)
     name=$(printf "%s-run%02d%s" "$set" "$i" "$( ((reverse)) && echo -rev )")
     [[ -e "$out/$name.txt" ]] && { echo "exists: $name (keep every run; choose FIRST_RUN)" >&2; exit 2; }
-    until awk -v m="$max_load" '{ exit !($1 <= m) }' /proc/loadavg; do sleep 15; done
+    until load_at_most "$max_load"; do sleep 15; done
     echo ">> $name $(date -u +%FT%TZ)"
-    { echo "# backlog-ab $set | started $(date -u +%FT%TZ) runner-rev $(git -C "$root" rev-parse --short HEAD) current $(git -C "$(dirname "$poc")" rev-parse --short HEAD 2>/dev/null || echo ?) base $(git -C "$(dirname "$base")" rev-parse --short HEAD 2>/dev/null || echo ?) load $(cut -d' ' -f1-3 /proc/loadavg) runner-cpus $runner_cpus server-cpus $LARANET_BENCH_SERVER_CPUS"
-      taskset -c "$runner_cpus" dotnet "$runner" "$poc" "${args[@]}"
+    { echo "# backlog-ab $set | started $(date -u +%FT%TZ) runner-rev $(git -C "$root" rev-parse --short HEAD) current $(git -C "$(dirname "$poc")" rev-parse --short HEAD 2>/dev/null || echo ?) base $(git -C "$(dirname "$base")" rev-parse --short HEAD 2>/dev/null || echo ?) load $(load_avg) runner-cpus $runner_cpus server-cpus ${LARANET_BENCH_SERVER_CPUS:-unpinned}"
+      pin "$runner_cpus" dotnet "$runner" "$poc" "${args[@]}"
       echo "# exit $? finished $(date -u +%FT%TZ)"; } 2>&1 | tee "$out/$name.txt"
   done
 done

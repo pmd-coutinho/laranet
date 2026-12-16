@@ -330,3 +330,39 @@ Evidence: [`docs/evidence/m12-bench/`](../evidence/m12-bench/README.md) ([summar
 - The next step is a heap dump (`dotnet-gcdump`) at 900 settled sockets, and the 30-minute run to see whether RSS levels off. The investigation stopped at that point, at the coordinator's request.
 
 **Verdict: none yet.** Benchmarks partly run; the keep rule's memory and latency comparisons with Reverb still need the soak.
+
+## 2026-12-16 · Benchmarks (macOS)
+
+Evidence: [`docs/evidence/m12-bench/macos/`](../evidence/m12-bench/macos/README.md). The deferred batch ran on an Apple M1
+Pro (8P+2E cores, 16 GB, macOS 27.2.1, .NET SDK 10.0.405, runtime 10.0.16, Release), with native Homebrew services
+([setup](../evidence/backlog-macos/environment.md)). These numbers are not comparable in absolute terms with the Linux
+results above; only the LaraNet/Reverb ratios are. macOS cannot pin threads, so server and client ran unpinned, as the
+only busy processes.
+
+**Setup.** `scripts/run-m12-soak.sh` (now portable to macOS), 900 sockets on 10 channels, 10 events per second,
+10 minutes per server: LaraNet's standalone server with Server GC and with workstation GC (cut at 7 minutes), and
+Reverb 1.15.0 on PHP 8.6 with the `ev` extension (`ExtEvLoop`). Then a `dotnet-gcdump` at 900 settled sockets and
+after 3 minutes of broadcasting.
+
+| | LaraNet (Server GC) | LaraNet (workstation GC) | Reverb | LaraNet / Reverb |
+|---|---:|---:|---:|---:|
+| RSS per connection, settled | 33.7 KB | 37.3 KB | 22.5 KB | 1.50× / 1.66× |
+| RSS per connection, broadcasting | 55.8 → 112.2 KB (rising) | 55.8 KB (flat) | 22.9 KB (flat) | 4.9× / 2.44× |
+| P50 / P99 trigger to client | 5.74 / 15.60 ms | 5.7 / 15.3 ms | 13.09 / 26.77 ms | 0.44× / 0.58× |
+| Delivered | 540,630 of 540,630 | 378,450 of 378,450 | 540,450 of 540,450 | |
+
+- **Latency** is within the target: LaraNet delivers in about half of Reverb's time, using 0.66× its CPU.
+- **Memory** misses the 1.5× target under broadcast. With Server GC it is not flat over the soak.
+- **Not a leak.** The live managed heap was 17.8 MB settled and 18.2 MB after 3 minutes of broadcasting, so retained
+  objects are flat at about 20 KB per connection. With Server GC only one gen0 collection ran in 10 minutes, while
+  102 MB was allocated (about 189 B per delivery), so RSS is the uncollected gen0 budget. Workstation GC collected
+  12 times and stayed flat.
+- **Likely causes** (no deep investigation, per the batch's rules): allocation per delivery (frame encoding and send
+  queue entries); Kestrel's per-connection state and pinned buffers in the settled cost; Server GC's gen0 budget across
+  10 heaps. Candidate fixes: allocate less per delivery, and cap the GC (`GCHeapCount`, `GCgen0size` or
+  `GCConserveMemory`) in a broadcasting process.
+- **Not run:** the JSON API's third A/B run (did not fit the time budget; Linux has 2), and a 30-minute soak.
+
+**Verdict: revise.** The official clients, the differential and live props pass, and latency beats Reverb. Memory per
+connection is 1.5–1.7× Reverb settled and 2.4× under broadcast, and with Server GC it grows for the whole soak. The
+remaining work is to reduce allocation per delivery and settle the GC configuration for a broadcasting process.

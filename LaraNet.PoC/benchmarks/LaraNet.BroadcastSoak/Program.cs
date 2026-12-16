@@ -255,9 +255,13 @@ static class Proc
 {
     public readonly record struct Snapshot(long RssKb, double CpuSeconds);
 
-    /// <summary>VmRSS of the process and of its children (php artisan may fork), and utime+stime in seconds.</summary>
+    /// <summary>
+    /// RSS of the process (VmRSS on Linux, <c>ps -o rss</c> on macOS, which has no /proc), and utime+stime in seconds.
+    /// </summary>
     public static Snapshot Sample(int pid)
     {
+        if (!OperatingSystem.IsLinux())
+            return SamplePs(pid);
         long rss = 0;
         foreach (var line in File.ReadLines($"/proc/{pid}/status"))
             if (line.StartsWith("VmRSS:", StringComparison.Ordinal))
@@ -266,5 +270,17 @@ static class Proc
         var fields = stat[(stat.LastIndexOf(')') + 2)..].Split(' ');
         var ticks = long.Parse(fields[11]) + long.Parse(fields[12]);
         return new Snapshot(rss, ticks / 100.0);
+    }
+
+    /// <summary>macOS: "ps -o rss=,time=" gives RSS in KB and CPU time as [hh:]mm:ss.cc.</summary>
+    private static Snapshot SamplePs(int pid)
+    {
+        using var ps = Process.Start(new ProcessStartInfo("ps", $"-o rss=,time= -p {pid}") { RedirectStandardOutput = true })!;
+        var parts = ps.StandardOutput.ReadToEnd().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        ps.WaitForExit();
+        var cpu = 0.0;
+        foreach (var piece in parts[1].Split(':'))
+            cpu = cpu * 60 + double.Parse(piece, CultureInfo.InvariantCulture);
+        return new Snapshot(long.Parse(parts[0], CultureInfo.InvariantCulture), cpu);
     }
 }

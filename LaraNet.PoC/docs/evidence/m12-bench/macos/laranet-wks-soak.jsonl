@@ -1,0 +1,11 @@
+{"phase":"start","label":"laranet-wks","sockets":900,"channels":10,"rate":10,"minutes":10,"utc":"2026-12-16T14:09:27.3556180\u002B00:00","cpus":10}
+{"phase":"idle","rss_kb":59136,"cpu_s":0.1}
+{"phase":"connected","sockets":900,"seconds":0.2232952}
+{"phase":"settled","rss_kb":92688,"cpu_s":0.95,"rss_per_connection_b":38174.72}
+{"phase":"sample","n":1,"minute":1,"rss_kb":109280,"rss_per_connection_b":57052.72888888889,"cpu_pct":6.7,"delivered":54000,"p50_ms":6.139,"p99_ms":21.664,"max_ms":50.084,"received_total":54090,"expected_total":54090,"trigger_errors":0,"closed":0,"pings":0,"parse_errors":0}
+{"phase":"sample","n":2,"minute":2,"rss_kb":109312,"rss_per_connection_b":57089.137777777774,"cpu_pct":5.2,"delivered":54090,"p50_ms":6.06,"p99_ms":16.708,"max_ms":30.31,"received_total":108180,"expected_total":108180,"trigger_errors":0,"closed":0,"pings":0,"parse_errors":0}
+{"phase":"sample","n":3,"minute":3,"rss_kb":109312,"rss_per_connection_b":57089.137777777774,"cpu_pct":5.4,"delivered":54090,"p50_ms":4.988,"p99_ms":19.392,"max_ms":31.888,"received_total":162270,"expected_total":162270,"trigger_errors":0,"closed":0,"pings":0,"parse_errors":0}
+{"phase":"sample","n":4,"minute":4,"rss_kb":109328,"rss_per_connection_b":57107.34222222222,"cpu_pct":5.3,"delivered":54090,"p50_ms":5.195,"p99_ms":14.958,"max_ms":30.997,"received_total":216270,"expected_total":216270,"trigger_errors":0,"closed":0,"pings":0,"parse_errors":0}
+{"phase":"sample","n":5,"minute":5.01,"rss_kb":109392,"rss_per_connection_b":57180.16,"cpu_pct":5.4,"delivered":54000,"p50_ms":5.677,"p99_ms":15.192,"max_ms":24.528,"received_total":270360,"expected_total":270360,"trigger_errors":0,"closed":0,"pings":0,"parse_errors":0}
+{"phase":"sample","n":6,"minute":6.01,"rss_kb":109376,"rss_per_connection_b":57161.955555555556,"cpu_pct":5.4,"delivered":54090,"p50_ms":5.778,"p99_ms":15.802,"max_ms":40.624,"received_total":324450,"expected_total":324450,"trigger_errors":0,"closed":0,"pings":0,"parse_errors":0}
+{"phase":"sample","n":7,"minute":7.01,"rss_kb":109392,"rss_per_connection_b":57180.16,"cpu_pct":5.4,"delivered":54090,"p50_ms":6.497,"p99_ms":15.28,"max_ms":24.093,"received_total":378450,"expected_total":378450,"trigger_errors":0,"closed":0,"pings":0,"parse_errors":0}

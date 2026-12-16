@@ -1,0 +1,8 @@
+{"phase":"start","label":"gcdump","sockets":900,"channels":10,"rate":10,"minutes":3,"utc":"2026-12-16T14:19:56.5983690\u002B00:00","cpus":10}
+{"phase":"idle","rss_kb":58816,"cpu_s":0.1}
+{"phase":"connected","sockets":900,"seconds":0.1616148}
+{"phase":"settled","rss_kb":90192,"cpu_s":0.8,"rss_per_connection_b":35698.915555555555}
+{"phase":"sample","n":1,"minute":1,"rss_kb":106944,"rss_per_connection_b":54758.96888888889,"cpu_pct":5.9,"delivered":54000,"p50_ms":3.062,"p99_ms":15.422,"max_ms":26,"received_total":54090,"expected_total":54090,"trigger_errors":0,"closed":0,"pings":0,"parse_errors":0}
+{"phase":"sample","n":2,"minute":2,"rss_kb":116752,"rss_per_connection_b":65918.29333333333,"cpu_pct":3.9,"delivered":54090,"p50_ms":3.187,"p99_ms":13.251,"max_ms":25.44,"received_total":108090,"expected_total":108090,"trigger_errors":0,"closed":0,"pings":0,"parse_errors":0}
+{"phase":"sample","n":3,"minute":3,"rss_kb":125856,"rss_per_connection_b":76276.62222222223,"cpu_pct":4.4,"delivered":54000,"p50_ms":3.568,"p99_ms":13.472,"max_ms":23.168,"received_total":162180,"expected_total":162180,"trigger_errors":0,"closed":0,"pings":0,"parse_errors":0}
+{"phase":"summary","label":"gcdump","sockets":900,"minutes":3,"idle_rss_kb":58816,"settled_rss_kb":90192,"end_rss_kb":125840,"rss_per_connection_settled_b":35698.915555555555,"rss_per_connection_end_b":76258.41777777778,"delivered":162180,"received_total":162180,"expected_total":162180,"p50_ms":3.275,"p90_ms":8.744,"p99_ms":14.348,"p999_ms":23.018,"max_ms":26.0002,"trigger_errors":0,"closed":0,"server_cpu_s":8.53}
