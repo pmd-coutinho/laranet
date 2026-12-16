@@ -33,7 +33,7 @@ Kinds: **Benchmarks** are paired load runs and their summaries (see [Comparison 
 | [m11-review](m11-review/) | Review | 1 |  | [2026-12-15-m11-inertia](../decisions/2026-12-15-m11-inertia.md) |
 | [m12-bench](m12-bench/README.md) | Benchmarks | 44 | M12 benchmark evidence: the Linux partial run (JSON API, soak smoke tests) and the [macOS run](m12-bench/macos/README.md) (soak against Reverb, heap dumps) | [2026-12-15-m12-broadcasting](../decisions/2026-12-15-m12-broadcasting.md) |
 | [m12-broadcasting](m12-broadcasting/) | Evidence | 2 |  | [2026-12-15-m12-broadcasting](../decisions/2026-12-15-m12-broadcasting.md) |
-| [m12-review](m12-review/) | Review | 12 |  | [2026-12-15-m12-broadcasting](../decisions/2026-12-15-m12-broadcasting.md) |
+| [m12-review](m12-review/) | Review | 14 |  | [2026-12-15-m12-broadcasting](../decisions/2026-12-15-m12-broadcasting.md) |
 | [m13-bench](m13-bench/macos/README.md) | Benchmarks | 10 | M13 benchmark evidence (macOS): cache operations, the cached post list and the stampede check | [2026-12-15-m13-cache](../decisions/2026-12-15-m13-cache.md) |
 | [m13-cache](m13-cache/) | Evidence | 4 |  | [2026-12-15-m13-cache](../decisions/2026-12-15-m13-cache.md) |
 | [m13-review](m13-review/) | Review | 1 |  | [2026-12-15-m13-cache](../decisions/2026-12-15-m13-cache.md) |

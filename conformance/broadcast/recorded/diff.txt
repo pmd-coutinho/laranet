@@ -2,11 +2,6 @@ unknownApp[1]
   reverb:  a closed 1006
   laranet: a closed 4001
   documented: D1: after a pusher:error that ends the connection, Reverb drops the TCP connection (the client sees 1006); LaraNet sends a close frame with the Pusher error code, as the Pusher protocol defines (4000-4099: do not reconnect).
-privateChannel[2]
-  reverb:  a < {"event":"pusher:error","data":"{\"code\":4200,\"message\":\"Invalid message format\"}"}
-  laranet: a < {"event":"pusher:error","data":"{\"code\":4009,\"message\":\"Connection is unauthorized\"}"}
-  UNDOCUMENTED
-presence[15..16] reordered across sockets (D2): b / a
 clientEvents[15]
   reverb:  b < {"event":"client-typing","channel":"public","data":[],"user_id":"admin"}
   laranet: b < {"event":"client-typing","channel":"public","data":[]}
@@ -19,10 +14,6 @@ quotaAndLimits[3]
   reverb:  c closed 1006
   laranet: c closed 4004
   documented: D1: over connection quota, LaraNet closes with 4004 after the same pusher:error.
-origins[0]
-  reverb:  none < {"event":"pusher:error","data":"{\"code\":4200,\"message\":\"Invalid message format\"}"}
-  laranet: none < {"event":"pusher:error","data":"{\"code\":4009,\"message\":\"Origin not allowed\"}"}
-  UNDOCUMENTED
 origins[1]
   reverb:  none closed 1006
   laranet: none closed 4009
@@ -40,4 +31,4 @@ rateLimitTerminate[7]
   laranet: a closed 4100
   documented: D4 (the close that follows the error): 4100 is in pusher-js's 'back off, then reconnect' range; 4301 would make it stop reconnecting.
 
-17 scenarios, 185 Reverb lines, 8 documented differences, 2 undocumented
+PASS: 17 scenarios, 185 Reverb lines, 8 documented differences, 0 undocumented

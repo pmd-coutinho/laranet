@@ -701,18 +701,20 @@ public sealed class BrowserM9Tests
             Assert.Contains("<dd class=\"file-size\">49152</dd>", browser.LastBody);
         }
 
-        async Task Expect413(HttpContent content)
+        // The server refuses these without reading the whole body and may close the connection while the client is
+        // still sending, so they go through RawHttp, which returns what the server answered instead of the client's
+        // failed write (HttpClient made this test flaky on two CPUs).
+        async Task Expect413(HttpContent content, bool chunked = false)
         {
-            using var response = await browser.SendAsync(new HttpRequestMessage(HttpMethod.Post, "/uploads") { Content = content });
-            Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
-            Assert.Contains("413 | Payload Too Large", browser.LastBody);
+            var response = await RawHttp.PostAsync(host.BaseAddress, "/uploads", browser, content, chunked);
+            Assert.Equal((int)HttpStatusCode.RequestEntityTooLarge, response.Status);
+            Assert.Contains("413 | Payload Too Large", response.Body);
+            Assert.DoesNotContain("file-size", response.Body);                   // no upload page: the file was not accepted
         }
 
         await Expect413(Uploads.File(80 * 1024, browser.Token));                 // one file over the per-file limit
         await Expect413(Uploads.File(300 * 1024, browser.Token));                // body over the request limit
-        var chunked = Uploads.File(300 * 1024, browser.Token);
-        chunked.Headers.ContentLength = null;                                      // no Content-Length: enforced while streaming
-        await Expect413(new StreamContent(await chunked.ReadAsStreamAsync()) { Headers = { ContentType = chunked.Headers.ContentType } });
+        await Expect413(Uploads.File(300 * 1024, browser.Token), chunked: true); // no Content-Length: enforced while streaming
         await Expect413(new FormUrlEncodedContent(Enumerable.Range(0, 50).Select(i => new KeyValuePair<string, string>($"f{i}", "x"))));
         await Expect413(new FormUrlEncodedContent([new("_token", browser.Token!), new("note", new string('x', 300 * 1024))]));
 

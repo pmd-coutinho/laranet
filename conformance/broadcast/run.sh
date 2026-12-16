@@ -24,13 +24,31 @@ wait_for() {
 cd "$reverb_app"
 [ -d vendor ] || composer install --no-interaction --no-progress
 [ -f .env ] || { cp .env.example .env; php artisan key:generate --force --no-interaction >/dev/null; }
+# The skeleton's cache store is the database (CACHE_STORE=database), and reverb:start reads its restart signal from
+# that cache. Without database/database.sqlite (git-ignored, so absent from a fresh clone) the read throws, Collision
+# renders the exception and registers Whoops as PHP's error handler, and from then on every PHP deprecation is thrown:
+# Reverb then answers 4200 "Invalid message format" where it answers 4009 (a private subscribe without auth, a
+# connection without an Origin header). Create the database as `composer create-project` does.
+[ -f database/database.sqlite ] || touch database/database.sqlite
+php artisan migrate --force --no-interaction >/dev/null
 php artisan config:clear >/dev/null
 php artisan reverb:start --host=127.0.0.1 --port="$reverb_port" >"$here/recorded/reverb-serve.log" 2>&1 &
 reverb=$!
 trap 'kill $reverb 2>/dev/null || true' EXIT
 wait_for "$reverb_port"
-node "$here/differential.mjs" "127.0.0.1:$reverb_port" "$here/recorded/reverb.json"
+# Recorded to a temporary file first: it replaces recorded/reverb.json only after the log check below.
+reverb_json="$(mktemp)"
+node "$here/differential.mjs" "127.0.0.1:$reverb_port" "$reverb_json"
 kill $reverb; wait $reverb 2>/dev/null || true
+# Reverb prints only INFO lines when it runs clean. Anything else (a rendered exception, a PHP warning) means its
+# transcript does not show Reverb's real behaviour, so stop before it is compared.
+if grep -v -e '^[[:space:]]*$' -e '^[[:space:]]*INFO ' "$here/recorded/reverb-serve.log" >/dev/null; then
+  echo "FAIL: Reverb logged something other than INFO lines, so its transcript is not trustworthy (recorded/reverb.json is unchanged):" >&2
+  cat "$here/recorded/reverb-serve.log" >&2
+  rm -f "$reverb_json"
+  exit 1
+fi
+mv "$reverb_json" "$here/recorded/reverb.json"
 
 if [ -n "${LARANET_HOST:-}" ]; then
   "$LARANET_HOST" serve "$laranet_port" >"$here/recorded/laranet-serve.log" 2>&1 &

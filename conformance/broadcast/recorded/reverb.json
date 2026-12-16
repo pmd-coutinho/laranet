@@ -34,7 +34,7 @@
   "privateChannel": [
     "a < {\"event\":\"pusher:connection_established\",\"data\":\"{\\\"socket_id\\\":\\\"<socket1>\\\",\\\"activity_timeout\\\":30}\"}",
     "a > {\"event\":\"pusher:subscribe\",\"data\":{\"channel\":\"private-orders.1\"}}",
-    "a < {\"event\":\"pusher:error\",\"data\":\"{\\\"code\\\":4200,\\\"message\\\":\\\"Invalid message format\\\"}\"}",
+    "a < {\"event\":\"pusher:error\",\"data\":\"{\\\"code\\\":4009,\\\"message\\\":\\\"Connection is unauthorized\\\"}\"}",
     "a > {\"event\":\"pusher:subscribe\",\"data\":{\"channel\":\"private-orders.1\",\"auth\":\"test-key:bad\"}}",
     "a < {\"event\":\"pusher:error\",\"data\":\"{\\\"code\\\":4009,\\\"message\\\":\\\"Connection is unauthorized\\\"}\"}",
     "a > {\"event\":\"pusher:subscribe\",\"data\":{\"channel\":\"private-orders.1\",\"auth\":\"test-key:<signed>\"}}",
@@ -61,8 +61,8 @@
     "b > {\"event\":\"pusher:subscribe\",\"data\":{\"channel\":\"presence-room\",\"auth\":\"test-key:<signed>\",\"channel_data\":\"{\\\"user_id\\\":2,\\\"user_info\\\":{\\\"name\\\":\\\"Bob/é\\\"}}\"}}",
     "a < {\"event\":\"pusher_internal:member_added\",\"data\":\"{\\\"user_id\\\":2,\\\"user_info\\\":{\\\"name\\\":\\\"Bob\\\\\\/\\\\u00e9\\\"}}\",\"channel\":\"presence-room\"}",
     "b < {\"event\":\"pusher_internal:subscription_succeeded\",\"data\":\"{\\\"presence\\\":{\\\"count\\\":2,\\\"ids\\\":[\\\"1\\\",2],\\\"hash\\\":{\\\"1\\\":{\\\"name\\\":\\\"Ada\\\"},\\\"2\\\":{\\\"name\\\":\\\"Bob\\\\\\/\\\\u00e9\\\"}}}}\",\"channel\":\"presence-room\"}",
-    "b closed 1000",
     "a < {\"event\":\"pusher_internal:member_removed\",\"data\":\"{\\\"user_id\\\":2}\",\"channel\":\"presence-room\"}",
+    "b closed 1000",
     "a closed 1000"
   ],
   "presenceWithoutData": [
@@ -192,7 +192,7 @@
     "a closed 1000"
   ],
   "origins": [
-    "none < {\"event\":\"pusher:error\",\"data\":\"{\\\"code\\\":4200,\\\"message\\\":\\\"Invalid message format\\\"}\"}",
+    "none < {\"event\":\"pusher:error\",\"data\":\"{\\\"code\\\":4009,\\\"message\\\":\\\"Origin not allowed\\\"}\"}",
     "none closed 1006",
     "wrong < {\"event\":\"pusher:error\",\"data\":\"{\\\"code\\\":4009,\\\"message\\\":\\\"Origin not allowed\\\"}\"}",
     "wrong closed 1006",

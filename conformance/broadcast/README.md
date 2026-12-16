@@ -39,8 +39,18 @@ LARANET_HOST=/path/to/LaraNet.Broadcasting.AotProof nix shell ... -c ./run.sh
 `run.sh` starts Reverb with `php artisan reverb:start` on port 18080, as a child process that is stopped when the
 script exits. It then starts LaraNet on port 18081 from `tests/aot/LaraNet.Broadcasting.AotProof` in `serve` mode. Both
 servers get the same four apps (`../laravel-reverb/config/reverb.php`, and the proof app's `serve` mode). Neither
-needs Docker. Results go to `recorded/`: `reverb.json`, `laranet.json` and `diff.txt`. The last run gave 17
-scenarios, 185 Reverb lines, 8 documented differences and 0 undocumented.
+needs Docker. Before Reverb starts, `run.sh` creates and migrates the Laravel app's SQLite database (git-ignored, so a
+fresh clone has none). Without it, Reverb's restart check throws at startup, Collision registers Whoops as PHP's error
+handler, and every later PHP deprecation is thrown: Reverb then answers 4200 where it answers 4009. That happened in
+R1 (see the [M12 decision record](../../docs/decisions/2026-12-15-m12-broadcasting.md#2026-12-16--r1-follow-up-the-failing-differential)).
+After the Reverb run, `run.sh` fails if Reverb logged anything but INFO lines, and leaves `recorded/reverb.json` as it was.
+
+Results go to `recorded/`: `reverb.json`, `laranet.json` and `diff.txt`. `diff.txt` is written whether the run passes
+or not, and its last line starts with `PASS` or `FAIL`. **Commit the recordings only after a run that exits 0.**
+`BroadcastDifferentialRecordM12Tests` fails the suite when the committed transcripts have an undocumented difference
+or the committed `diff.txt` is not exactly what the comparison writes. It uses a C# port of `compare.mjs`, so it runs
+without Node; a second test (with Node) checks that `compare.mjs` and the port agree. The last run (2026-12-16, against
+the Native AOT build) gave `PASS: 17 scenarios, 185 Reverb lines, 8 documented differences, 0 undocumented`.
 
 `SCENARIOS=a,b node differential.mjs ...` records only the named scenarios, and `compare.mjs ... --partial` compares
 only the scenarios the LaraNet transcript has.
@@ -68,7 +78,8 @@ The unmutated copy goes first and must pass. Record `reverb.json` with `run.sh` 
 nix shell nixpkgs#nodejs_22 nixpkgs#rsync -c ./self-test.sh
 ```
 
-The last run: the control passed and all 7 mutations were caught (`docs/evidence/m12-review/differential-self-test.txt`).
+The last run (2026-12-16): the control passed and all 7 mutations were caught
+(`docs/evidence/m12-review/r1-differential-self-test.txt`).
 
 ## Goldens for the Laravel side
 

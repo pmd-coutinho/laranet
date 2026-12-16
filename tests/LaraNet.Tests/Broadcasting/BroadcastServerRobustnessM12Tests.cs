@@ -324,6 +324,47 @@ public sealed class BroadcastServerRobustnessM12Tests
         Assert.Equal(4001, await unknown.ReceiveCloseAsync());
     }
 
+    // The differential's privateChannel[2] and origins[0] (Reverb 1.15.0 answers 4009 to both). A Reverb started without
+    // its cache database answered 4200 there, because PHP deprecations were then thrown (see conformance/broadcast/run.sh).
+    [Fact]
+    public async Task Private_and_presence_subscribes_without_auth_are_refused_with_4009_and_the_connection_stays_usable()
+    {
+        await using var server = await TestBroadcastServer.StartAsync();
+        await using var client = await server.ConnectAsync();
+        const string unauthorized = """{"event":"pusher:error","data":"{\"code\":4009,\"message\":\"Connection is unauthorized\"}"}""";
+        await client.SubscribeAsync("private-orders.1");
+        Assert.Equal(unauthorized, await client.ReceiveTextAsync());
+        await client.SubscribeAsync("private-orders.1", auth: "");
+        Assert.Equal(unauthorized, await client.ReceiveTextAsync());
+        await client.SubscribeAsync("presence-room");
+        Assert.Equal(unauthorized, await client.ReceiveTextAsync());
+
+        // Reverb does not close the connection after a refused subscription, and a signed one then succeeds.
+        await client.SendAsync("""{"event":"pusher:ping","data":{}}""");
+        Assert.Equal("""{"event":"pusher:pong"}""", await client.ReceiveTextAsync());
+        await client.SubscribeAsync("private-orders.1", server.Auth(client.SocketId, "private-orders.1"));
+        Assert.Equal("""{"event":"pusher_internal:subscription_succeeded","data":"{}","channel":"private-orders.1"}""", await client.ReceiveTextAsync());
+    }
+
+    [Fact]
+    public async Task A_connection_without_an_origin_header_is_refused_with_4009_when_origins_are_restricted()
+    {
+        await using (var restricted = await TestBroadcastServer.StartAsync(app => Copy(app, allowedOrigins: ["allowed.test", "*.allowed.test"])))
+        {
+            var none = await PusherTestClient.ConnectAsync(restricted.SocketUri, origin: null, expectEstablished: false);
+            Assert.Equal("""{"event":"pusher:error","data":"{\"code\":4009,\"message\":\"Origin not allowed\"}"}""", await none.ReceiveTextAsync());
+            // Reverb drops the TCP connection here (1006); LaraNet sends the close frame with the code (D1).
+            Assert.Equal(4009, await none.ReceiveCloseAsync());
+            await using var right = await restricted.ConnectAsync("http://allowed.test");
+            Assert.NotNull(right.SocketId);
+        }
+
+        // With "*" (the default), the origin is not checked at all, so a client without one connects.
+        await using var open = await TestBroadcastServer.StartAsync();
+        await using var client = await open.ConnectAsync();
+        Assert.NotNull(client.SocketId);
+    }
+
     [Fact]
     public async Task Cache_channels_replay_the_last_event()
     {

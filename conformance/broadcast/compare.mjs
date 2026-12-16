@@ -34,7 +34,9 @@ for (const scenario of scenarios) {
   }
 }
 const lines = scenarios.reduce((n, s) => n + reverb[s].length, 0);
-const summary = `${scenarios.length} scenarios, ${lines} Reverb lines, ${documented} documented differences, ${unexpected.length} undocumented`;
+// The verdict leads the summary, so a recorded diff.txt says whether the run passed (R1 committed a failing one).
+const verdict = unexpected.length > 0 ? `FAIL (undocumented: ${unexpected.join(', ')})` : 'PASS';
+const summary = `${verdict}: ${scenarios.length} scenarios, ${lines} Reverb lines, ${documented} documented differences, ${unexpected.length} undocumented`;
 writeFileSync(laranetPath.replace(/laranet\.json$/, 'diff.txt'), report.join('\n') + `\n\n${summary}\n`);
 console.log(report.join('\n'));
 console.log(summary);

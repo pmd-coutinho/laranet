@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Xunit;
 
 namespace LaraNet.Tests;
 
@@ -254,5 +255,126 @@ public static class Uploads
         Random.Shared.NextBytes(data);
         content.Add(new ByteArrayContent(data), fieldName, "upload.bin");
         return content;
+    }
+}
+
+/// <summary>
+/// Sends one HTTP/1.1 request over a plain socket and returns the response the server wrote, even when the server
+/// closed the connection before reading the whole body.
+/// </summary>
+/// <remarks>
+/// For a body over the request limit, Kestrel answers 413 and closes the connection without reading the rest. The
+/// client's next writes then fail (EPIPE, or a reset). <see cref="HttpClient"/> throws that write error instead of
+/// returning the response whenever the failed write finishes before it has read the response. With two CPUs that is
+/// common (R1 saw <c>BrowserM9Tests.OversizedUploads_Get413_AndValidOnesStreamThrough</c> fail with "Broken pipe").
+/// Here the body is written in the background, a failed write after the server stopped reading is expected, and the
+/// result is what the server sent. On Linux the bytes that arrived before a reset stay readable.
+/// </remarks>
+public static class RawHttp
+{
+    public sealed record Result(int Status, string Body);
+
+    /// <summary>Posts <paramref name="content"/> to <paramref name="path"/> with the browser's cookies. With
+    /// <paramref name="chunked"/> the body goes out with <c>Transfer-Encoding: chunked</c> and no length.</summary>
+    public static async Task<Result> PostAsync(Uri baseAddress, string path, Browser browser, HttpContent content, bool chunked = false)
+    {
+        var body = await content.ReadAsByteArrayAsync();
+        var head = new StringBuilder()
+            .Append($"POST {path} HTTP/1.1\r\n")
+            .Append($"Host: {baseAddress.Authority}\r\n")
+            .Append("Accept: text/html,application/xhtml+xml\r\n")
+            .Append($"Content-Type: {content.Headers.ContentType}\r\n")
+            .Append(chunked ? "Transfer-Encoding: chunked\r\n" : $"Content-Length: {body.Length}\r\n")
+            .Append("Connection: close\r\n");
+        if (browser.Cookies.Count > 0)
+            head.Append("Cookie: ").Append(string.Join("; ", browser.Cookies.Select(static c => $"{c.Key}={c.Value}"))).Append("\r\n");
+        head.Append("\r\n");
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var tcp = new System.Net.Sockets.TcpClient();
+        await tcp.ConnectAsync(baseAddress.Host, baseAddress.Port, timeout.Token);
+        var stream = tcp.GetStream();
+        var send = SendAsync(stream, Encoding.ASCII.GetBytes(head.ToString()), body, chunked, timeout.Token);
+
+        var received = new MemoryStream();
+        var buffer = new byte[16 * 1024];
+        try
+        {
+            int read;
+            while ((read = await stream.ReadAsync(buffer, timeout.Token)) > 0)
+                received.Write(buffer, 0, read);
+        }
+        catch (IOException)
+        {
+            // A reset after the response: what arrived before it is the answer.
+        }
+        finally
+        {
+            // Always observed, also when the read timed out (the same token then cancels the send).
+            try { await send; }
+            catch (OperationCanceledException) when (timeout.IsCancellationRequested) { }
+        }
+        return Parse(received.ToArray());
+    }
+
+    private static async Task SendAsync(Stream stream, byte[] head, byte[] body, bool chunked, CancellationToken ct)
+    {
+        try
+        {
+            await stream.WriteAsync(head, ct);
+            const int piece = 8 * 1024;
+            for (var offset = 0; offset < body.Length; offset += piece)
+            {
+                var part = body.AsMemory(offset, Math.Min(piece, body.Length - offset));
+                if (chunked)
+                    await stream.WriteAsync(Encoding.ASCII.GetBytes($"{part.Length:x}\r\n"), ct);
+                await stream.WriteAsync(part, ct);
+                if (chunked)
+                    await stream.WriteAsync("\r\n"u8.ToArray(), ct);
+            }
+            if (chunked)
+                await stream.WriteAsync("0\r\n\r\n"u8.ToArray(), ct);
+        }
+        catch (IOException)
+        {
+            // The server stopped reading the body and closed the connection: expected for a body it refuses.
+        }
+    }
+
+    private static Result Parse(byte[] response)
+    {
+        var split = response.AsSpan().IndexOf("\r\n\r\n"u8);
+        Assert.True(split > 0, $"No complete response head in {response.Length} bytes: {Encoding.UTF8.GetString(response)}");
+        var lines = Encoding.ASCII.GetString(response, 0, split).Split("\r\n");
+        var status = int.Parse(lines[0].Split(' ')[1], System.Globalization.CultureInfo.InvariantCulture);
+        string? Header(string name) => lines.Skip(1)
+            .Select(static l => l.Split(':', 2))
+            .Where(p => p.Length == 2 && p[0].Trim().Equals(name, StringComparison.OrdinalIgnoreCase))
+            .Select(static p => p[1].Trim())
+            .FirstOrDefault();
+        var rest = response.AsSpan(split + 4);
+        if (!string.Equals(Header("Transfer-Encoding"), "chunked", StringComparison.OrdinalIgnoreCase))
+        {
+            if (Header("Content-Length") is { } length)
+            {
+                var size = int.Parse(length, System.Globalization.CultureInfo.InvariantCulture);
+                Assert.True(rest.Length >= size, $"Truncated response: {rest.Length} of {size} bytes.");
+                rest = rest[..size];
+            }
+            return new Result(status, Encoding.UTF8.GetString(rest));
+        }
+        var body = new MemoryStream();
+        while (true)
+        {
+            var end = rest.IndexOf("\r\n"u8);
+            Assert.True(end > 0, "Truncated chunked response.");
+            var size = Convert.ToInt32(Encoding.ASCII.GetString(rest[..end]).Split(';')[0], 16);
+            if (size == 0)
+                break;
+            Assert.True(rest.Length >= end + 2 + size, "Truncated chunk.");
+            body.Write(rest.Slice(end + 2, size));
+            rest = rest[Math.Min(rest.Length, end + 2 + size + 2)..];
+        }
+        return new Result(status, Encoding.UTF8.GetString(body.ToArray()));
     }
 }

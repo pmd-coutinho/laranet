@@ -39,6 +39,17 @@ Matching behaviour that looks surprising: Reverb (and LaraNet) accept a presence
 included, on both servers: only `members` mode on a private or presence channel gives a trustworthy `user_id`. A
 message over `max_message_size` closes with 1009 and no `pusher:error`.
 
+A private or presence subscribe without `auth`, and a connection without an `Origin` header to an app whose
+`allowed_origins` is not `*`, get `pusher:error` 4009 on both servers (`Connection is unauthorized`, and
+`Origin not allowed` followed by D1's close). The differential checks both (`privateChannel[2]`, `origins[0]`), and so
+do `Private_and_presence_subscribes_without_auth_are_refused_with_4009_and_the_connection_stays_usable` and
+`A_connection_without_an_origin_header_is_refused_with_4009_when_origins_are_restricted`. Reverb reaches 4009 by
+passing `null` to PHP's `explode()` (in `Str::after`) and `parse_url()`, which raises a deprecation. Laravel only logs
+deprecations. But once Collision has rendered a console exception, Whoops is PHP's error handler and throws them, and
+Reverb then answers both with its catch-all 4200 `Invalid message format`. That happened in the R1 re-run of the
+differential (see [conformance/broadcast](../../conformance/broadcast/README.md)). It is a fault of that Reverb
+setup, not a behaviour to copy, so LaraNet always answers 4009.
+
 ## `/broadcasting/auth` and channel rules (against Laravel)
 
 | Laravel | LaraNet | Why |

@@ -16,7 +16,8 @@ protocol the way Laravel Reverb 1.15.0 does. The official clients (`pusher-js` 8
   shows up in another without a request.
 - **Conformance.** A differential run against a real Reverb shows 8 differences, each documented, and none
   undocumented. A mutation self-test shows the run catches 7 planted bugs. The Playwright suite passes with and
-  without SSR.
+  without SSR. R1's re-run recorded 2 undocumented differences from a misconfigured Reverb and was committed failing;
+  it is corrected and the runner now fails loudly ([update](#2026-12-16--r1-follow-up-the-failing-differential)).
 - **Review.** The adversarial review found 3 major, 8 minor and 2 nit issues. Its verification pass confirmed every
   fix and found 3 more minor and 3 more nit issues. All are fixed or documented, each with a test that fails without
   the fix ([table](#review-findings)).
@@ -366,3 +367,39 @@ after 3 minutes of broadcasting.
 **Verdict: revise.** The official clients, the differential and live props pass, and latency beats Reverb. Memory per
 connection is 1.5–1.7× Reverb settled and 2.4× under broadcast, and with Server GC it grows for the whole soak. The
 remaining work is to reduce allocation per delivery and settle the GC configuration for a broadcasting process.
+
+## 2026-12-16 · R1 follow-up: the failing differential
+
+R1 (the repository restructure) re-ran `conformance/broadcast/run.sh` and committed its result:
+`8 documented differences, 2 undocumented`. The Conformance claim above held for the M12 run, but the committed
+recording contradicted it, and both `run.sh` and `self-test.sh` failed.
+
+- **The two differences.** In `privateChannel[2]` (a private subscribe without `auth`) and `origins[0]` (a connection
+  without an `Origin` header to an app with restricted origins), Reverb answered 4200 `Invalid message format` and
+  LaraNet 4009. In M12 Reverb answered 4009 to both, as LaraNet does.
+- **Cause: the Reverb setup, not Reverb or LaraNet.** The Laravel app's cache store is the database, and
+  `database/database.sqlite` is git-ignored, so the fresh R1 tree had none. `reverb:start` reads its restart signal
+  from the cache at startup; the read threw, Collision rendered the exception and registered Whoops as PHP's error
+  handler, and Whoops throws every deprecation from then on. Reverb's two 4009 paths pass `null` to `explode()` (via
+  `Str::after($auth)`) and `parse_url()`, which raises a deprecation, so both fell into `Server::error`'s catch-all
+  4200. With the database present, Reverb 1.15.0 answers 4009 again. The re-recorded `reverb.json` matches the M12
+  one except at `presence[15..16]`, where "b closed 1000" and a's `member_removed` swap places: timing across
+  sockets (D2). LaraNet did not change.
+- **How it got through.** `run.sh` was run and did fail, with exit code 1 and `UNDOCUMENTED` in its output. But
+  `compare.mjs` wrote `diff.txt` whether or not it passed, its summary line did not say which, and nothing in the suite
+  or CI reads the recordings. So the red result was committed like a green one, and the conformance README kept saying
+  "0 undocumented". The runner also never checked that Reverb itself ran clean.
+- **Fixes.**
+  - `run.sh` creates and migrates the Laravel app's SQLite database, as `composer create-project` does.
+  - `run.sh` fails if Reverb's log holds anything but INFO lines (a rendered exception means its transcript cannot be
+    trusted).
+  - `compare.mjs` starts its summary with `PASS` or `FAIL`.
+  - `BroadcastDifferentialRecordM12Tests` fails the suite if the committed transcripts have an undocumented
+    difference, or if the committed `diff.txt` is not exactly what the comparison writes. It uses a C# port of
+    `compare.mjs`, so it never skips for lack of Node; a Node test checks that the port and `compare.mjs` agree.
+  - Two server tests pin the 4009 answers: `Private_and_presence_subscribes_without_auth_are_refused_with_4009_and_the_connection_stays_usable`
+    and `A_connection_without_an_origin_header_is_refused_with_4009_when_origins_are_restricted`.
+- **Result.** `run.sh` against the Native AOT build: `PASS: 17 scenarios, 185 Reverb lines, 8 documented differences,
+  0 undocumented` ([output](../evidence/m12-review/r1-differential-run.txt)). `self-test.sh`: the control passes and 7 of 7
+  mutations are caught ([output](../evidence/m12-review/r1-differential-self-test.txt)). The parity table explains
+  the Reverb behaviour ([differences.md](../parity/broadcasting-differences.md)).

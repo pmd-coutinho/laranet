@@ -32,11 +32,11 @@ jobs:
       matrix:
         suite: [m11, m12, m17]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       - name: Start PostgreSQL, Redis and Mailpit
@@ -45,7 +45,7 @@ jobs:
         run: scripts/browser/run.sh "${{ matrix.suite }}"
       - name: Keep the Playwright results
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: browser-${{ matrix.suite }}
           path: tests/browser/${{ matrix.suite }}/test-results

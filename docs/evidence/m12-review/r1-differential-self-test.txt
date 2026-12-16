@@ -1,0 +1,11 @@
+# 2026-12-16, R1 follow-up: conformance/broadcast/self-test.sh (dotnet run builds of the scratch copies). Exit code 0.
+control (unmutated): passes — PASS: 5 scenarios, 89 Reverb lines, 1 documented differences, 0 undocumented
+M1 caught (the 4009 "not a member" client-event error becomes 4008) — FAIL (undocumented: clientEvents[13]): 1 scenarios, 20 Reverb lines, 1 documented differences, 1 undocumented
+M2 caught (POST /events answers 202 instead of 200) — FAIL (undocumented: publicChannel[6], publicChannel[7], publicChannel[9], publicChannel[12]): 1 scenarios, 14 Reverb lines, 0 documented differences, 4 undocumented
+M3 caught (private and presence channel signatures are never checked) — FAIL (undocumented: privateChannel[2], privateChannel[4], privateChannel[6]): 1 scenarios, 12 Reverb lines, 0 documented differences, 3 undocumented
+M4 caught (POST /events ignores socket_id (toOthers)) — FAIL (undocumented: publicChannel[7], publicChannel[10], publicChannel[11], publicChannel[12], publicChannel[13], publicChannel[14]): 1 scenarios, 14 Reverb lines, 0 documented differences, 6 undocumented
+M5 caught (the HTTP API signs with the client's body_md5 instead of hashing the body it received) — FAIL (undocumented: httpApi[10], httpApi[11], httpApi[12], httpApi[13], httpApi[14], httpApi[15], httpApi[16], httpApi[17], httpApi[18], httpApi[19], httpApi[20], httpApi[21], httpApi[22], httpApi[23], httpApi[24], httpApi[25]): 1 scenarios, 25 Reverb lines, 0 documented differences, 16 undocumented
+M6 caught (member_removed is never broadcast) — FAIL (undocumented: presence[11], presence[12], presence[13], presence[14], presence[15], presence[16], presence[17]): 1 scenarios, 18 Reverb lines, 0 documented differences, 7 undocumented
+M7 caught (the HTTP API has no timestamp window) — FAIL (undocumented: httpApi[12], httpApi[13], httpApi[14], httpApi[15], httpApi[16], httpApi[17], httpApi[18], httpApi[19], httpApi[20], httpApi[21], httpApi[22], httpApi[23], httpApi[24], httpApi[25]): 1 scenarios, 25 Reverb lines, 0 documented differences, 14 undocumented
+all mutations caught
+exit 0

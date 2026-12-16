@@ -14,7 +14,7 @@ namespace LaraNet.Tests;
 /// <summary>A stand-in for the Inertia Node SSR server: answers POST /render (or /__inertia_ssr) and GET /health.</summary>
 public sealed class FakeSsrServer : IAsyncDisposable
 {
-    private readonly HttpListener _listener = new();
+    private readonly HttpListener _listener;
     private readonly Task _loop;
 
     /// <summary>
@@ -23,18 +23,21 @@ public sealed class FakeSsrServer : IAsyncDisposable
     /// </summary>
     public FakeSsrServer()
     {
+        // A listener whose Start() failed is disposed and cannot be started again, so each attempt gets a new one.
         for (var attempt = 1; ; attempt++)
         {
             Port = TestPorts.Free();
-            _listener.Prefixes.Add($"http://127.0.0.1:{Port}/");
+            var listener = new HttpListener();
+            listener.Prefixes.Add($"http://127.0.0.1:{Port}/");
             try
             {
-                _listener.Start();
+                listener.Start();
+                _listener = listener;
                 break;
             }
             catch (HttpListenerException e) when (attempt < 5 && TestPorts.IsAddressInUse(e))
             {
-                _listener.Prefixes.Clear();
+                listener.Close();
             }
         }
         _loop = Task.Run(LoopAsync);
@@ -43,6 +46,7 @@ public sealed class FakeSsrServer : IAsyncDisposable
     public FakeSsrServer(int port)
     {
         Port = port;
+        _listener = new HttpListener();
         _listener.Prefixes.Add($"http://127.0.0.1:{port}/");
         _listener.Start();
         _loop = Task.Run(LoopAsync);
