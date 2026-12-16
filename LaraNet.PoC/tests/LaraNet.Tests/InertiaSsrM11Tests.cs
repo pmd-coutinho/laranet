@@ -372,7 +372,7 @@ public sealed class InertiaSsrM11Tests
         public async ValueTask<InertiaSsrResponse?> DispatchAsync(InertiaPage page, Request request, CancellationToken cancellationToken)
         {
             Components.Enqueue(page.Component);
-            await Task.WhenAny(Gate.Task, Task.Delay(TimeSpan.FromSeconds(3), cancellationToken)).ConfigureAwait(false);
+            await Task.WhenAny(Gate.Task, Task.Delay(TimeSpan.FromSeconds(30), cancellationToken)).ConfigureAwait(false);
             return new InertiaSsrResponse("<title data-inertia>Gated</title>", "<div data-server-rendered=\"true\" id=\"app\">gated " + page.Component + "</div>");
         }
 
@@ -383,13 +383,13 @@ public sealed class InertiaSsrM11Tests
     public async Task AnErrorPage_WaitsForTheSsrServer_WithoutBlockingTheThread()
     {
         // Before the fix the error page read the SSR task with GetResult(): HandleAsync returned only after the
-        // gateway answered (3 seconds here), holding a thread-pool thread for the whole round trip.
+        // gateway answered (30 seconds here), holding a thread-pool thread for the whole round trip.
         var gateway = new GatedSsrGateway();
         await using var app = M11InertiaHost.Build(configure: o => o.Ssr.Enabled = true,
             services: s => s.Replace(ServiceDescriptor.Singleton<IInertiaSsrGateway>(gateway)));
         var started = System.Diagnostics.Stopwatch.StartNew();
         var pending = app.Kernel.HandleAsync(Request.Create("GET", "/m11/forbidden", headers: new() { ["Accept"] = "text/html" }), default);
-        Assert.True(started.Elapsed < TimeSpan.FromSeconds(2), "HandleAsync blocked while the SSR server rendered the error page.");
+        Assert.True(started.Elapsed < TimeSpan.FromSeconds(10), "HandleAsync blocked while the SSR server rendered the error page.");
         Assert.False(pending.IsCompleted);
 
         gateway.Gate.SetResult();

@@ -38,7 +38,7 @@ internal static class PcreRegex
             var input = Bytes ? PcreSyntax.ToBytes(subject) : subject;
             if (IsLinear)
                 return Regex.IsMatch(input) ? 1 : 0;
-            if (budget.Spent)
+            if (budget.Refuse())
                 return null;
             var start = Stopwatch.GetTimestamp();
             try

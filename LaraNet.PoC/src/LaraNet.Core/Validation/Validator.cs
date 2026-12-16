@@ -148,7 +148,7 @@ public sealed partial class Validator
         _messages = new MessageBag();
         _distinctValues = new(StringComparer.Ordinal);
         _inArrayValues = new(StringComparer.Ordinal);
-        _regexBudget = new();
+        _regexBudget = RegexBudget.Start();
         _failedRules = new(StringComparer.Ordinal);
 
         // PHP iterates a copy of the rules: removals during the loop do not change it.

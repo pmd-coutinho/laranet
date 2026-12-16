@@ -67,7 +67,7 @@ internal static class UrlValidation
         var list = protocols.Length == 0 ? DefaultProtocols : string.Join("|", protocols);
         var regex = Cache.GetOrAdd(list, static l => Compile(Pattern.Replace("LARAVEL_PROTOCOLS", l, StringComparison.Ordinal)));
         var linear = (regex.Options & RegexOptions.NonBacktracking) != 0;
-        if (!linear && budget.Spent)
+        if (!linear && budget.Refuse())
             return false;
         var start = System.Diagnostics.Stopwatch.GetTimestamp();
         try
