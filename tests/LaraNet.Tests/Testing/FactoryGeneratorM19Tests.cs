@@ -25,7 +25,7 @@ public sealed class FactoryGeneratorM19Tests
         _ = typeof(DbContext).Assembly;
         return AppDomain.CurrentDomain.GetAssemblies()
             .Where(static a => !a.IsDynamic && !string.IsNullOrEmpty(a.Location))
-            .Select(static a => (MetadataReference)MetadataReference.CreateFromFile(a.Location))
+            .Select(static a => (MetadataReference)TestMetadataReferences.FromFile(a.Location))
             .ToArray();
     }
 

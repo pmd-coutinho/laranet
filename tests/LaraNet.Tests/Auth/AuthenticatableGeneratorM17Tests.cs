@@ -25,7 +25,7 @@ public sealed class AuthenticatableGeneratorM17Tests
             [CSharpSyntaxTree.ParseText(source, Parse, path: "/app/User.cs")],
             AppDomain.CurrentDomain.GetAssemblies()
                 .Where(static a => !a.IsDynamic && !string.IsNullOrEmpty(a.Location))
-                .Select(static a => MetadataReference.CreateFromFile(a.Location)),
+                .Select(static a => TestMetadataReferences.FromFile(a.Location)),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
         CSharpGeneratorDriver.Create([new AuthenticatableGenerator().AsSourceGenerator()], parseOptions: Parse)
             .RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
@@ -171,7 +171,7 @@ public sealed class AuthenticatableGeneratorM17Tests
     {
         const string user = "using LaraNet.Core.Auth;\n[Authenticatable] public partial class U { public int Id { get; set; } public string? Password { get; set; } }\n";
         var compilation = CSharpCompilation.Create("Inc", [CSharpSyntaxTree.ParseText(user, Parse)],
-            AppDomain.CurrentDomain.GetAssemblies().Where(static a => !a.IsDynamic && !string.IsNullOrEmpty(a.Location)).Select(static a => MetadataReference.CreateFromFile(a.Location)),
+            AppDomain.CurrentDomain.GetAssemblies().Where(static a => !a.IsDynamic && !string.IsNullOrEmpty(a.Location)).Select(static a => TestMetadataReferences.FromFile(a.Location)),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         GeneratorDriver driver = CSharpGeneratorDriver.Create([new AuthenticatableGenerator().AsSourceGenerator()], parseOptions: Parse,
             driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true));

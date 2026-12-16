@@ -22,9 +22,9 @@ public sealed class ValidationGeneratorM15Tests
     {
         var references = AppDomain.CurrentDomain.GetAssemblies()
             .Where(static a => !a.IsDynamic && !string.IsNullOrEmpty(a.Location))
-            .Select(static a => MetadataReference.CreateFromFile(a.Location))
-            .Append(MetadataReference.CreateFromFile(typeof(LaraNet.Core.Validation.RuleSet).Assembly.Location))
-            .Append(MetadataReference.CreateFromFile(typeof(Microsoft.AspNetCore.Http.IFormFile).Assembly.Location));
+            .Select(static a => TestMetadataReferences.FromFile(a.Location))
+            .Append(TestMetadataReferences.FromFile(typeof(LaraNet.Core.Validation.RuleSet).Assembly.Location))
+            .Append(TestMetadataReferences.FromFile(typeof(Microsoft.AspNetCore.Http.IFormFile).Assembly.Location));
         var parseOptions = new CSharpParseOptions(LanguageVersion.Latest);
         var text = Prelude + code;
         var compilation = CSharpCompilation.Create("M15Generator", [CSharpSyntaxTree.ParseText(text, parseOptions)], references,

@@ -36,8 +36,8 @@ internal static class BladeGeneratorHarness
         [CSharpSyntaxTree.ParseText(csharp, ParseOptions, path: "/app/Models.cs")],
         AppDomain.CurrentDomain.GetAssemblies()
             .Where(a => !a.IsDynamic && !string.IsNullOrEmpty(a.Location) && !IsApplication(a, withTestTypes))
-            .Select(static a => MetadataReference.CreateFromFile(a.Location))
-            .Append(MetadataReference.CreateFromFile(typeof(Template).Assembly.Location)),
+            .Select(static a => TestMetadataReferences.FromFile(a.Location))
+            .Append(TestMetadataReferences.FromFile(typeof(Template).Assembly.Location)),
         // Release, as published apps are: the generator writes UTF-8 literals. A Debug build writes string literals
         // for hot reload (BladeHotReloadM10Tests).
         new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable,

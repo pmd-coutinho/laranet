@@ -29,7 +29,7 @@ public sealed class InertiaPageGeneratorM11Tests(ITestOutputHelper output)
         [CSharpSyntaxTree.ParseText(source, Parse, path: "/app/Pages.cs")],
         AppDomain.CurrentDomain.GetAssemblies()
             .Where(static a => !a.IsDynamic && !string.IsNullOrEmpty(a.Location))
-            .Select(static a => MetadataReference.CreateFromFile(a.Location)),
+            .Select(static a => TestMetadataReferences.FromFile(a.Location)),
         new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
 
     private sealed record Result(ImmutableArray<Diagnostic> Diagnostics, ImmutableArray<Diagnostic> CompileErrors, Compilation Output, string? TypeScript);
@@ -270,7 +270,7 @@ public sealed class InertiaPageGeneratorM11Tests(ITestOutputHelper output)
             ],
             AppDomain.CurrentDomain.GetAssemblies()
                 .Where(static a => !a.IsDynamic && !string.IsNullOrEmpty(a.Location) && a != typeof(AppInertiaMiddleware).Assembly)
-                .Select(static a => MetadataReference.CreateFromFile(a.Location)),
+                .Select(static a => TestMetadataReferences.FromFile(a.Location)),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
         // M14: the app's line files, for the TranslationKey union of its [ShareTranslations] prop.
         var lang = Directory.GetFiles(Path.Combine(AppDirectory, "lang"), "*.json", SearchOption.AllDirectories)

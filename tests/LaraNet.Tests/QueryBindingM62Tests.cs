@@ -720,8 +720,8 @@ public sealed class QueryBindingM62Tests(ITestOutputHelper output)
     {
         var references = AppDomain.CurrentDomain.GetAssemblies()
             .Where(static a => !a.IsDynamic && !string.IsNullOrEmpty(a.Location))
-            .Select(static a => MetadataReference.CreateFromFile(a.Location))
-            .Append(MetadataReference.CreateFromFile(typeof(Response).Assembly.Location));
+            .Select(static a => TestMetadataReferences.FromFile(a.Location))
+            .Append(TestMetadataReferences.FromFile(typeof(Response).Assembly.Location));
         var parseOptions = new CSharpParseOptions(LanguageVersion.Latest);
         var compilation = CSharpCompilation.Create(
             "M62Diagnostics",

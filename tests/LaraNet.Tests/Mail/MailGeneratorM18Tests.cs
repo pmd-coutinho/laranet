@@ -34,7 +34,7 @@ public sealed class MailGeneratorM18Tests
             [CSharpSyntaxTree.ParseText(Usings + source, Parse, path: "/app/Mail.cs")],
             AppDomain.CurrentDomain.GetAssemblies()
                 .Where(static a => !a.IsDynamic && !string.IsNullOrEmpty(a.Location))
-                .Select(static a => MetadataReference.CreateFromFile(a.Location)),
+                .Select(static a => TestMetadataReferences.FromFile(a.Location)),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
         CSharpGeneratorDriver.Create([new QueueGenerator().AsSourceGenerator(), new NotificationGenerator().AsSourceGenerator()], parseOptions: Parse)
             .RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);

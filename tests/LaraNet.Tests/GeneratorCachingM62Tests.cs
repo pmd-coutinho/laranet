@@ -90,8 +90,8 @@ public sealed class GeneratorCachingM62Tests
             [controllers, other, broken],
             AppDomain.CurrentDomain.GetAssemblies()
                 .Where(static a => !a.IsDynamic && !string.IsNullOrEmpty(a.Location))
-                .Select(static a => MetadataReference.CreateFromFile(a.Location))
-                .Append(MetadataReference.CreateFromFile(typeof(Response).Assembly.Location)),
+                .Select(static a => TestMetadataReferences.FromFile(a.Location))
+                .Append(TestMetadataReferences.FromFile(typeof(Response).Assembly.Location)),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
 
         GeneratorDriver driver = CSharpGeneratorDriver.Create(
