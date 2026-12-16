@@ -1,3 +1,5 @@
+// Ported from Laravel (laravel/framework), MIT License, Copyright (c) Taylor Otwell: Illuminate\Validation\Concerns\ValidatesAttributes.
+// See THIRD-PARTY-NOTICES.md.
 using System.Text;
 using System.Globalization;
 using System.Text.RegularExpressions;

@@ -1,3 +1,6 @@
+// Ported from libxml2 (HTMLparser.c, HTMLtree.c, SAX2.c), MIT License,
+// Copyright (C) 1998-2012 Daniel Veillard. All Rights Reserved. Copyright (C) The Libxml2 Contributors.
+// See THIRD-PARTY-NOTICES.md.
 using System.Globalization;
 using System.Text;
 

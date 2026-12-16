@@ -32,11 +32,11 @@ jobs:
       matrix:
         suite: [m11, m12, m17]
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
       - name: Start PostgreSQL, Redis and Mailpit
@@ -45,7 +45,7 @@ jobs:
         run: scripts/browser/run.sh "${{ matrix.suite }}"
       - name: Keep the Playwright results
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: browser-${{ matrix.suite }}
           path: tests/browser/${{ matrix.suite }}/test-results

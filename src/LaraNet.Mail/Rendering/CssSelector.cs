@@ -1,3 +1,5 @@
+// Ported from Symfony CssSelector (symfony/css-selector), MIT License, Copyright (c) 2004-present Fabien Potencier.
+// See THIRD-PARTY-NOTICES.md.
 using System.Text;
 
 namespace LaraNet.Mail.Rendering;

@@ -134,7 +134,7 @@ dotnet new laranet-api -n MyApi --feed "$PWD/artifacts/packages" --debug:custom-
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on every push to `main` and every pull request: the Release build and the full suite against the compose services, each AOT proof in its own job, and `git diff --check` on the pushed changes. `.github/workflows/browser.yml` runs the three browser suites nightly and on demand.
+`.github/workflows/ci.yml` runs on every push to `main` and every pull request: the Release build and the full suite against the compose services, each AOT proof in its own job, and `git diff --check` on the pushed changes. `.github/workflows/browser.yml` runs the three browser suites nightly and on demand. `.github/workflows/secret-scan.yml` runs gitleaks over the whole history with `.gitleaks.toml`; a test value that looks like a secret goes into that file's allowlist, by exact path and value, with the reason it is safe.
 
 ## Decisions and evidence
 

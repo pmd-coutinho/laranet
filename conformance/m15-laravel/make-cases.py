@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Some cases ported from Laravel (laravel/framework), MIT License, Copyright (c) Taylor Otwell: tests/Validation/ValidationValidatorTest.php.
+# See THIRD-PARTY-NOTICES.md.
 """M15 conformance corpus: writes cases.json.
 
 Each case is data, rules and optional custom messages, attribute names, translator lines and options. laravel.php runs

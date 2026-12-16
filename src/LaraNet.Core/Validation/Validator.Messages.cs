@@ -1,3 +1,5 @@
+// Ported from Laravel (laravel/framework), MIT License, Copyright (c) Taylor Otwell: Illuminate\Validation\Concerns\FormatsMessages and ReplacesAttributes.
+// See THIRD-PARTY-NOTICES.md.
 using LaraNet.Core.Validation.Internal;
 
 namespace LaraNet.Core.Validation;

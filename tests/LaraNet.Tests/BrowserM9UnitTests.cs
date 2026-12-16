@@ -248,13 +248,13 @@ public sealed class BrowserM9UnitTests
     }
 
     [Theory]
-    [InlineData("192.168.50.213", false, false)]
+    [InlineData("192.0.2.10", false, false)]
     [InlineData("10.0.0.7", false, false)]
     [InlineData("::ffff:192.168.1.2", false, false)]
     [InlineData("127.0.0.1", false, true)]
     [InlineData("::1", false, true)]
     [InlineData("::ffff:127.0.0.1", false, true)]
-    [InlineData("192.168.50.213", true, true)]
+    [InlineData("192.0.2.10", true, true)]
     public async Task ViteDevProxy_ServesOnlyLoopbackPeers_EvenWithHostLocalhost(string peer, bool allowRemote, bool proxied)
     {
         // Review verification N1: a machine on the network sent Host: localhost and was proxied to the dev server.

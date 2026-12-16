@@ -1,3 +1,5 @@
+// Ported from Laravel (laravel/framework), MIT License, Copyright (c) Taylor Otwell: Illuminate\Testing\Constraints\HasInDatabase and CountInDatabase (their failure messages).
+// See THIRD-PARTY-NOTICES.md.
 using System.Data.Common;
 using System.Globalization;
 using System.Text;

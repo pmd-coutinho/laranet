@@ -1,3 +1,5 @@
+// Follows Laravel Reverb (laravel/reverb), MIT License, Copyright (c) Taylor Otwell: ChannelBroker and the channel types.
+// See THIRD-PARTY-NOTICES.md.
 namespace LaraNet.Core.Broadcasting.Server;
 
 /// <summary>Channel types by prefix, in Reverb's <c>ChannelBroker</c> order.</summary>

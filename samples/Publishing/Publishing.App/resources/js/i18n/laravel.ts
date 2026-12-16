@@ -1,3 +1,5 @@
+// Ported from Laravel (laravel/framework), MIT License, Copyright (c) Taylor Otwell: Illuminate\Translation\MessageSelector and Translator::makeReplacements.
+// See THIRD-PARTY-NOTICES.md.
 // M14: Laravel's pluralization and placeholder rules for the client, ported from LaraNet's MessageSelector and
 // Translator.Replace (themselves ports of Laravel 12's MessageSelector and makeReplacements), so that trans() and
 // transChoice() in a Vue page give the text the server gives for the same key.

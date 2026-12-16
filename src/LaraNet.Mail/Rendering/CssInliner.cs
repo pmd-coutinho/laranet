@@ -1,3 +1,6 @@
+// Ported from CssToInlineStyles (tijsverkoyen/css-to-inline-styles), BSD 3-Clause License,
+// Copyright (c) Tijs Verkoyen. All rights reserved.
+// See THIRD-PARTY-NOTICES.md.
 using System.Text;
 using System.Text.RegularExpressions;
 

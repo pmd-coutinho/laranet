@@ -1,3 +1,5 @@
+// Ported from PHP (ext/standard), PHP License 3.01, Copyright (c) The PHP Group.
+// See THIRD-PARTY-NOTICES.md.
 using System.Globalization;
 using System.Text;
 

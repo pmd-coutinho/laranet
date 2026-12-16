@@ -1,3 +1,5 @@
+// Follows Laravel Reverb (laravel/reverb), MIT License, Copyright (c) Taylor Otwell: Connection.
+// See THIRD-PARTY-NOTICES.md.
 using System.Buffers;
 using System.IO.Pipelines;
 using System.Security.Cryptography;

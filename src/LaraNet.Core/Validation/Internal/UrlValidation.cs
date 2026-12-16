@@ -1,3 +1,6 @@
+// Ported from Laravel (laravel/framework), MIT License, Copyright (c) Taylor Otwell: Illuminate\Support\Str::isUrl,
+// whose URL pattern comes from Symfony's UrlValidator (symfony/validator), MIT License, Copyright (c) 2004-present Fabien Potencier.
+// See THIRD-PARTY-NOTICES.md.
 using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
 

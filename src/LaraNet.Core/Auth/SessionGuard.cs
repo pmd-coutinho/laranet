@@ -1,3 +1,5 @@
+// Ported from Laravel (laravel/framework), MIT License, Copyright (c) Taylor Otwell: Illuminate\Auth\SessionGuard.
+// See THIRD-PARTY-NOTICES.md.
 using System.Security.Cryptography;
 using System.Text;
 using LaraNet.Core.Auth.Events;

@@ -1,3 +1,6 @@
+// Ported from crypt_blowfish by Solar Designer (as bundled with PHP), placed in the public domain;
+// where that is void, Copyright (c) 1998-2015 Solar Designer, redistribution and use permitted.
+// See THIRD-PARTY-NOTICES.md.
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;

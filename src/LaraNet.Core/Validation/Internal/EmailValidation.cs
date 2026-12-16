@@ -1,3 +1,9 @@
+// Ported from EmailValidator (egulias/email-validator), MIT License, Copyright (c) 2013-2023 Eduardo Gulias Davis.
+// The FILTER_VALIDATE_EMAIL patterns are copied from PHP's ext/filter/logical_filters.c, where they carry this notice:
+//   Copyright © Michael Rushton 2009-10
+//   http://squiloople.com/
+//   Feel free to use and redistribute this code. But please keep this copyright notice.
+// See THIRD-PARTY-NOTICES.md.
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;

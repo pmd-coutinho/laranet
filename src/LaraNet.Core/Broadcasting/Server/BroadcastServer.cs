@@ -1,3 +1,5 @@
+// Follows Laravel Reverb (laravel/reverb), MIT License, Copyright (c) Taylor Otwell: Protocols\Pusher\Server, EventHandler and the channel managers.
+// See THIRD-PARTY-NOTICES.md.
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Security.Cryptography;

@@ -1,3 +1,6 @@
+// Ported from the Argon2 reference implementation (P-H-C/phc-winner-argon2), CC0 1.0 or Apache License 2.0;
+// Copyright 2015 Daniel Dinu, Dmitry Khovratovich, Jean-Philippe Aumasson and Samuel Neves.
+// See THIRD-PARTY-NOTICES.md.
 using System.Buffers.Binary;
 using System.Numerics;
 using System.Runtime.CompilerServices;

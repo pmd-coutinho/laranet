@@ -1,3 +1,5 @@
+// Cases ported from Laravel (laravel/framework), MIT License, Copyright (c) Taylor Otwell: tests/Cache.
+// See THIRD-PARTY-NOTICES.md.
 using LaraNet.Core.Cache;
 using LaraNet.Core.Hosting;
 using LaraNet.Core.Http;

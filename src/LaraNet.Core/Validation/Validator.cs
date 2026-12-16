@@ -1,3 +1,5 @@
+// Ported from Laravel (laravel/framework), MIT License, Copyright (c) Taylor Otwell: Illuminate\Validation\Validator.
+// See THIRD-PARTY-NOTICES.md.
 using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
 using LaraNet.Core.Localization;

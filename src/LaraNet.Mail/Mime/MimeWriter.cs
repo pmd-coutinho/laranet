@@ -1,3 +1,6 @@
+// Header encoding ported from Symfony Mime (symfony/mime), MIT License, Copyright (c) 2010-present Fabien Potencier:
+// ParameterizedHeader and Rfc2231Encoder.
+// See THIRD-PARTY-NOTICES.md.
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;

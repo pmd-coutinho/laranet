@@ -1,3 +1,5 @@
+// Ported from Laravel (laravel/framework), MIT License, Copyright (c) Taylor Otwell: Illuminate\Testing\Fluent\AssertableJson (its rules and failure messages).
+// See THIRD-PARTY-NOTICES.md.
 using System.Text.Json.Nodes;
 
 namespace LaraNet.Testing.Json;

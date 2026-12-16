@@ -1,3 +1,5 @@
+// Ported from Laravel (laravel/framework), MIT License, Copyright (c) Taylor Otwell: Illuminate\Testing\TestResponse (its session failure messages).
+// See THIRD-PARTY-NOTICES.md.
 using System.Text.Json.Nodes;
 using LaraNet.Core.Web;
 

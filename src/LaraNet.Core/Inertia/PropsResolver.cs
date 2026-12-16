@@ -1,3 +1,5 @@
+// Ported from inertia-laravel (inertiajs/inertia-laravel), MIT License, Copyright (c) Jonathan Reinink: PropsResolver.
+// See THIRD-PARTY-NOTICES.md.
 using LaraNet.Core.Http;
 using Microsoft.Extensions.Logging;
 

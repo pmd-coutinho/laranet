@@ -2,6 +2,8 @@
 
 LaraNet is a Laravel-inspired web framework for .NET 10. It brings Laravel's way of building an application (routes and controllers, middleware, form requests with Laravel's validation rules, policies and guards, Blade-style views, Inertia, broadcasting, cache, queues, events, mail, notifications, localization and feature tests) to C#. It runs directly on Kestrel, and a source generator turns controllers, views and jobs into reflection-free code at build time, so applications start fast and publish with Native AOT.
 
+LaraNet is an independent project, inspired by Laravel and not affiliated with or endorsed by Laravel or its maintainers. "Laravel" is a trademark of its owner.
+
 ```csharp
 // Adapted from the publishing sample: Laravel's validation rules on a typed form request...
 public sealed record CreateDraftRequest(string Slug, string Title, string Body) : IFormRequest
@@ -23,7 +25,7 @@ public async Task<Response> UpdateDraft([CurrentUser] AuthenticatedAuthor author
 
 ## Status
 
-LaraNet is a feasibility project, not a released framework: the packages are built locally and nothing runs in production yet. Every milestone so far ends with a [decision record](docs/decisions/) and has benchmarks, run or scheduled, against ASP.NET Core Minimal API under fixed [comparison rules](ROADMAP.md#comparison-rules).
+LaraNet is an experimental feasibility project, not a released or production-ready framework: its APIs may change without notice, the packages are built locally, and nothing runs in production yet. Every milestone so far ends with a [decision record](docs/decisions/) and has benchmarks, run or scheduled, against ASP.NET Core Minimal API under fixed [comparison rules](ROADMAP.md#comparison-rules).
 
 - **Done:** the HTTP runtime and its benchmarks (M0–M7), browser foundations and Blade-style views (M9–M10), full Inertia v3 with Vue (M11), broadcasting with a Reverb-compatible websocket server (M12), and Laravel parity for cache, localization, validation, queues and events, authentication, mail and notifications, and testing helpers (M13–M19).
 - **Pending:** the deferred M12–M18 benchmarks are running as one batch on macOS. M12's are done, with a verdict of revise: latency beats Reverb's, but memory per connection is above it ([results](docs/evidence/m12-bench/macos/README.md)).
@@ -87,4 +89,4 @@ To start your own application, pack the packages and use the `laranet-api` templ
 | [`benchmarks/`](benchmarks) | The load runner, the Minimal API and Razor Pages baselines, and microbenchmarks. |
 | [`scripts/`](scripts) | Benchmark, browser-suite and development scripts. |
 
-LaraNet is released under the [MIT license](LICENSE).
+LaraNet is released under the [MIT license](LICENSE). Some files are ported from Laravel, Symfony and other projects; [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) lists them with their licenses. To report a vulnerability, see [SECURITY.md](SECURITY.md).

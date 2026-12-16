@@ -1,3 +1,6 @@
+// Accept-Language negotiation ported from Symfony HttpFoundation (symfony/http-foundation), MIT License,
+// Copyright (c) 2004-present Fabien Potencier: Request::getPreferredLanguage and AcceptHeader.
+// See THIRD-PARTY-NOTICES.md.
 using LaraNet.Core.Auth;
 using LaraNet.Core.Http;
 using LaraNet.Core.Web;

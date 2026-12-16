@@ -1,0 +1,60 @@
+# gitleaks configuration: the default rules, plus allowlists for test fixtures that look like secrets.
+# CI runs `gitleaks git` over the whole history with this file (.github/workflows/secret-scan.yml).
+#
+# Each allowlist names exact files and exact values. A path may appear twice: under LaraNet.PoC/, where the
+# repository kept everything before it was flattened, and at its current place. Do not widen an entry to a
+# directory or a pattern: a new finding should fail CI until someone has looked at it.
+
+title = "LaraNet gitleaks configuration"
+
+[extend]
+useDefault = true
+
+# Laravel conformance recordings for M17 (password resets): the output of conformance/m17-laravel/passwords.php,
+# which signs with a fixed APP_KEY written in that script. The values are an HMAC over a fixed "random" string and a
+# reset-token row for ada+reset@example.com in a throwaway database. They grant access to nothing.
+[[allowlists]]
+description = "M17 password-reset conformance recording (fixed test APP_KEY)"
+condition = "AND"
+paths = ['''(^|/)(LaraNet\.PoC/)?conformance/m17-laravel/recorded/passwords\.json$''']
+regexes = [
+  '''^48085325455ba9582e9f36862e6cb4872d1aa38885058ac85cd09916a49bfc00$''',
+  '''^c7cba87d9811133d0b7ad187e7a7e68b86ccc4916ae25c8d81ce38d8c5b6256a$''',
+  '''^e947d0b85f29ca036cab8d0b8e8cc552091599d84f6a0d6c4c8db9c00d989d00$''',
+]
+
+# Laravel conformance recording for M17 (session guard): the remember-cookie password hash Laravel computes from
+# the conformance run's fixed test user and password.
+[[allowlists]]
+description = "M17 auth conformance recording (hash of fixed test data)"
+condition = "AND"
+paths = ['''(^|/)(LaraNet\.PoC/)?conformance/m17-laravel/recorded/laravel\.json$''']
+regexes = ['''^94976b08102af777c553423f5d0bfc8fb20bf61ab50da1d02dd024466135b3e0$''']
+
+# Hashing test vectors for M17 (Argon2 / bcrypt corpus made by libargon2 and PHP): a salt and a tag computed from
+# fixed inputs, used to check LaraNet's hashing against the reference implementations.
+[[allowlists]]
+description = "M17 password-hashing test vectors"
+condition = "AND"
+paths = ['''(^|/)(LaraNet\.PoC/)?conformance/m17-laravel/crypto/vectors\.json$''']
+regexes = ['''^zO0Y9BH88I7imaH53TxXQhQ5I\+nuSmzHLQtjYpzb9VocZX25iC1f9A8\+$''']
+
+# M12 broadcasting tests: channel-authorization signatures and an encrypted-channel shared secret computed in the
+# test from the test credentials ("test-key", "test-secret" and a master key of 32 bytes of 0x02).
+[[allowlists]]
+description = "M12 broadcasting test signatures (test-key / test-secret)"
+condition = "AND"
+paths = ['''(^|/)(LaraNet\.PoC/)?tests/LaraNet\.Tests/Broadcasting/BroadcastingApiM12Tests\.cs$''']
+regexes = [
+  '''^e7356fb889a4139caba7110eeb4731586632a605c444bb95ed4e89ed545410cc$''',
+  '''^ef49c17e18d73de1124084cb5ae11972aefb2d7533722017f13866dba64bee9e$''',
+  '''^f39b5c6356c5f91a3dc4ce197b787642647fc562c89a2d30558e32679402657b$''',
+  '''^sbJFjl2LEvgrqipyifmJXnhF0W7w2HaqXi6IBtXOybk=$''',
+]
+
+# M12 websocket test: the Sec-WebSocket-Key sample nonce from RFC 6455 section 1.3 ("the sample nonce", base64).
+[[allowlists]]
+description = "RFC 6455 sample Sec-WebSocket-Key"
+condition = "AND"
+paths = ['''(^|/)(LaraNet\.PoC/)?tests/LaraNet\.Tests/Broadcasting/BroadcastServerRobustnessM12Tests\.cs$''']
+regexes = ['''^dGhlIHNhbXBsZSBub25jZQ==$''']

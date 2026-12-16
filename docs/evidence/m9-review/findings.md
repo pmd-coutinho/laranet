@@ -227,9 +227,9 @@ The decision record says the absolute timeout is "Twelve hours by default, with 
 #### N1. The Vite proxy's host allow-list does not keep out network peers (minor, development only)
 
 - **Where:** `src/LaraNet.Core/Web/Vite.cs`, `ViteDevProxy.IsAllowedHost`. It checks only the request's `Host` header and never the peer's address.
-- **Scenario:** In development the app listens on all interfaces (`LaraNet listening on all interfaces`). Vite itself listens on localhost by default. Any machine on the network can send `GET /@fs/<path> HTTP/1.1` with `Host: localhost` to the app's port, and the proxy forwards the request to the Vite dev server. The fix does stop DNS rebinding from a browser, because a rebinding browser sends the attacker's hostname. It does not stop a direct client, which can send any `Host` it likes. Reproduced from the non-loopback source address 192.168.50.213:
+- **Scenario:** In development the app listens on all interfaces (`LaraNet listening on all interfaces`). Vite itself listens on localhost by default. Any machine on the network can send `GET /@fs/<path> HTTP/1.1` with `Host: localhost` to the app's port, and the proxy forwards the request to the Vite dev server. The fix does stop DNS rebinding from a browser, because a rebinding browser sends the attacker's hostname. It does not stop a direct client, which can send any `Host` it likes. Reproduced from a non-loopback source address (the machine's LAN address, redacted here to the documentation address 192.0.2.10):
   ```
-  printf 'GET /@fs/etc/hostname HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' | nc -s 192.168.50.213 192.168.50.213 5941
+  printf 'GET /@fs/etc/hostname HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' | nc -s 192.0.2.10 192.0.2.10 5941
   HTTP/1.1 200 OK
   upstream: UPSTREAM GOT /@fs/etc/hostname host=127.0.0.1:5942
   ```

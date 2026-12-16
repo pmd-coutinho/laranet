@@ -1,3 +1,5 @@
+// Ported from inertia-laravel (inertiajs/inertia-laravel), MIT License, Copyright (c) Jonathan Reinink: Testing\AssertableInertia.
+// See THIRD-PARTY-NOTICES.md.
 using System.Text.Json.Nodes;
 using LaraNet.Testing.Json;
 

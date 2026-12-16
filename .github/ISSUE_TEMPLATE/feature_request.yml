@@ -1,0 +1,36 @@
+name: Feature request
+description: Suggest a feature, or a Laravel feature LaraNet should support.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check the [roadmap](https://github.com/pmd-coutinho/laranet/blob/main/ROADMAP.md) first: the feature may already be planned. For an open question or an idea still taking shape, start a [discussion](https://github.com/pmd-coutinho/laranet/discussions) instead.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you are trying to do, and what is missing or hard today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you propose
+      description: The API or behaviour you would like. A short code sample helps.
+    validations:
+      required: true
+  - type: textarea
+    id: laravel
+    attributes:
+      label: The Laravel equivalent
+      description: If Laravel has this feature, a link to its documentation and the version.
+    validations:
+      required: false
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: Workarounds you use now, or other designs you considered.
+    validations:
+      required: false

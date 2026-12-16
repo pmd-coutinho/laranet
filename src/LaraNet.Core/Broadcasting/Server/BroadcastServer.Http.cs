@@ -1,3 +1,5 @@
+// Follows Laravel Reverb (laravel/reverb), MIT License, Copyright (c) Taylor Otwell: the HTTP API controllers.
+// See THIRD-PARTY-NOTICES.md.
 using System.Buffers;
 using System.Globalization;
 using System.Net;

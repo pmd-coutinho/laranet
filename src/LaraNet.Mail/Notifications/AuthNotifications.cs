@@ -1,3 +1,5 @@
+// Ported from Laravel (laravel/framework), MIT License, Copyright (c) Taylor Otwell: Illuminate\Auth\Notifications\ResetPassword and VerifyEmail (their mail lines).
+// See THIRD-PARTY-NOTICES.md.
 using LaraNet.Core.Auth;
 using LaraNet.Core.Web;
 using LaraNet.Mail;

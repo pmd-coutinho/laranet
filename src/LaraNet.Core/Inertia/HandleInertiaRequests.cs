@@ -1,3 +1,5 @@
+// Ported from inertia-laravel (inertiajs/inertia-laravel), MIT License, Copyright (c) Jonathan Reinink: Middleware.
+// See THIRD-PARTY-NOTICES.md.
 using System.Security.Cryptography;
 using LaraNet.Core.Http;
 using LaraNet.Core.Web;

@@ -1,3 +1,5 @@
+// Ported from Laravel (laravel/framework), MIT License, Copyright (c) Taylor Otwell: Illuminate\Translation\MessageSelector.
+// See THIRD-PARTY-NOTICES.md.
 using System.Globalization;
 
 namespace LaraNet.Core.Localization;

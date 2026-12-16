@@ -1,0 +1,46 @@
+name: Bug report
+description: Something in LaraNet does not work as documented, or differs from Laravel where it should match.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. LaraNet is experimental, so a bug may be a known gap: the [parity report](https://github.com/pmd-coutinho/laranet/blob/main/docs/parity/overview.md) lists them.
+        **Security problems do not belong here.** Report them privately, as [SECURITY.md](https://github.com/pmd-coutinho/laranet/blob/main/SECURITY.md) explains.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead. Include the error message or stack trace.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce
+      description: The smallest code, request or steps that show the problem.
+      render: csharp
+    validations:
+      required: true
+  - type: textarea
+    id: laravel
+    attributes:
+      label: What Laravel does
+      description: If the bug is a difference from Laravel, what Laravel does with the same input (and which version).
+    validations:
+      required: false
+  - type: input
+    id: version
+    attributes:
+      label: LaraNet version or commit
+      placeholder: "0.4.0-local, or a commit SHA"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: .NET SDK version and operating system, and whether the app runs with Native AOT.
+      placeholder: ".NET 10.0.100, Ubuntu 24.04, JIT"
+    validations:
+      required: false

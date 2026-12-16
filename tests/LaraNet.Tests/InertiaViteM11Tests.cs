@@ -41,7 +41,7 @@ public sealed class InertiaViteM11Tests
         context.Request.Method = "GET";
         context.Request.Path = "/@vite/client";
         context.Request.Host = new Microsoft.AspNetCore.Http.HostString(host);
-        context.Connection.RemoteIpAddress = System.Net.IPAddress.Parse("192.168.50.213");
+        context.Connection.RemoteIpAddress = System.Net.IPAddress.Parse("192.0.2.10");
         return new Request(context.Request);
     }
 }

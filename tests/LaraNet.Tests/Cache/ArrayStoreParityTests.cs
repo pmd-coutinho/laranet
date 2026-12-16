@@ -1,3 +1,5 @@
+// Cases ported from Laravel (laravel/framework), MIT License, Copyright (c) Taylor Otwell: tests/Cache.
+// See THIRD-PARTY-NOTICES.md.
 using System.Text;
 using LaraNet.Core.Cache;
 using Xunit;
