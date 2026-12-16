@@ -141,7 +141,7 @@ public sealed class EloquentAuthM17Tests : IAsyncLifetime
                     $"api:{request.GetUser<M17DbUser>()!.Name}:{request.GetUser<M17DbUser>()!.TokenCan("read")}:{request.GetUser<M17DbUser>()!.TokenCan("write")}")), Requires.Auth("sanctum"));
             }))
             .Build();
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         using var client = Browser.CreateClient(host.BaseAddress);
         var browser = new Browser(client);
 

@@ -52,7 +52,7 @@ public sealed class LaravelConformanceM17Tests
     {
         await using var app = BuildApp();
         var signer = app.Services.GetRequiredService<UrlSigner>();
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         using var client = Browser.CreateClient(host.BaseAddress);
         var browser = new Browser(client);
 

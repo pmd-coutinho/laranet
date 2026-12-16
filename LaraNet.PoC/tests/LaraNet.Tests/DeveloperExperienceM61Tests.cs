@@ -34,7 +34,6 @@ public sealed class M61Doc(int id, int ownerId, bool locked = false)
 
 public sealed class M61Docs
 {
-    public static int Constructed;
     public readonly ConcurrentDictionary<int, M61Doc> Items = new()
     {
         [1] = new M61Doc(1, ownerId: 7),
@@ -43,8 +42,6 @@ public sealed class M61Docs
     };
     public int Lookups;
     public int Writes;
-
-    public M61Docs() => Interlocked.Increment(ref Constructed);
 }
 
 public sealed class M61DocBinder(M61Docs docs) : IRouteModelBinder<M61Doc, int>
@@ -194,17 +191,22 @@ public sealed class DeveloperExperienceM61Tests
     [Fact]
     public async Task AnonymousRequestIsRejectedBeforeTheBodyOrServices()
     {
-        await using var app = BuildApp();
-        var before = M61Docs.Constructed;
+        // This app's own count (other test classes construct M61Docs too): the later registration wins.
+        var constructed = 0;
+        await using var app = BuildApp(s => s.AddSingleton(_ =>
+        {
+            Interlocked.Increment(ref constructed);
+            return new M61Docs();
+        }));
 
         var anonymous = await Send(app, Json("POST", "/m61/docs", "{", user: null));
         // Malformed JSON would be a 400: the body was not read. The singleton store was not constructed.
         Assert.Equal((401, """{"error":"Authentication required."}"""), anonymous);
-        Assert.Equal(before, M61Docs.Constructed);
+        Assert.Equal(0, Volatile.Read(ref constructed));
 
         var asUser = await Send(app, Json("POST", "/m61/docs", """{"title":"t"}""", "5"));
         Assert.Equal((201, "created by 5: t"), asUser);
-        Assert.Equal(before + 1, M61Docs.Constructed);
+        Assert.Equal(1, Volatile.Read(ref constructed));
     }
 
     // What the generator emits on a dispatcher that needs a user and has no [Middleware<T>] of its own

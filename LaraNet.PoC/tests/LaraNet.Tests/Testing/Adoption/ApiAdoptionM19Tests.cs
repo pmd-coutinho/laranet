@@ -59,6 +59,7 @@ public sealed class ApiAdoptionM19Tests
         {
             GeneratedRouteRegistry.RegisterControllers(s);
             s.AddSingleton<IIssueStore>(InMemoryIssueStore.CreateSeeded());
+            s.AddSingleton<SecondConsumerCalls>();
         })
         .WithRoutes(r => r.Map(router =>
         {

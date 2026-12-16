@@ -322,7 +322,7 @@ public sealed class LocalizationReviewM14Tests
         await using var app = BrowserM9Tests.BuildSampleApp(
             services: s => s.AddSingleton<M14ReviewController>(),
             routes: r => r.Web().Middleware<SetLocale>().Group(web => web.Get("/m14/conflict", GeneratedDispatchers.M14ReviewController_Conflict)));
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         using var client = Browser.CreateClient(host.BaseAddress);
         using var message = new HttpRequestMessage(HttpMethod.Get, "/m14/conflict");
         message.Headers.TryAddWithoutValidation("Accept-Language", "en");

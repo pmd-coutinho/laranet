@@ -94,7 +94,7 @@ public sealed class InertiaPagesM11Tests : IAsyncLifetime
     public async Task HomeLoginUploadLogout_WithoutADatabase()
     {
         await using var app = BuildApp();
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         using var client = Browser.CreateClient(host.BaseAddress);
         var inertia = new InertiaClient(new Browser(client), client);
 
@@ -149,7 +149,7 @@ public sealed class InertiaPagesM11Tests : IAsyncLifetime
     public async Task ACsrfFailure_IsTheVueErrorPage_AndTheBladePagesAreUnchanged()
     {
         await using var app = BuildApp();
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         using var client = Browser.CreateClient(host.BaseAddress);
         var browser = new Browser(client);
         var inertia = new InertiaClient(browser, client);
@@ -188,7 +188,7 @@ public sealed class InertiaPagesM11Tests : IAsyncLifetime
             Environment.GetEnvironmentVariable("LARANET_TEST_CONNECTION_STRING") ?? "Host=127.0.0.1;Port=5432;Database=laranet_test");
         await PostDatabaseInitializer.ResetAndSeedAsync(_schema.ConnectionString);
         await using var app = BuildApp(_schema.ConnectionString);
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         using var client = Browser.CreateClient(host.BaseAddress);
         var inertia = new InertiaClient(new Browser(client), client);
 

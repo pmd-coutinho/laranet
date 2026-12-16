@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using System.Net;
 using System.Text.Json.Nodes;
 using LaraNet.Core.Hosting;
@@ -200,12 +201,12 @@ public sealed class InertiaAdoptionM19Tests : IAsyncLifetime
     public async Task FailedValidation_RedirectsBackWith303_AndSharesTheFirstErrorPerField()
     {
         var xsrf = await XsrfAfterVisitingAsync("/m11/status");
-        var before = Volatile.Read(ref M11FormController.Calls);
+        var before = _application.Services.GetRequiredService<M11FormController>().Calls;
         var response = (await Visiting.From("/m11/status").PutJsonAsync("/m11/form", new JsonObject { ["name"] = "", ["age"] = 5 }, [.. InertiaAccept, xsrf]))
             .AssertStatus(303);
         Assert.EndsWith("/m11/status", response.Header("Location"));
         _app.WithoutHeader("Referer");
-        Assert.Equal(before, Volatile.Read(ref M11FormController.Calls));
+        Assert.Equal(before, _application.Services.GetRequiredService<M11FormController>().Calls);
         (await VisitAsync("/m11/status")).AssertInertia(page => page
             .Where("errors.name", "The name field is required.")
             .Where("errors.age", "The age must be between 13 and 120.")

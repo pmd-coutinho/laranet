@@ -17,8 +17,28 @@ public sealed class FakeSsrServer : IAsyncDisposable
     private readonly HttpListener _listener = new();
     private readonly Task _loop;
 
-    /// <summary>Starts on a free port (<see cref="TestPorts.Free"/>), so overlapping test runs never collide.</summary>
-    public FakeSsrServer() : this(TestPorts.Free()) { }
+    /// <summary>
+    /// Starts on a free port (<see cref="TestPorts.Free"/>), and on a new one if another test run took it first, so
+    /// overlapping runs never collide.
+    /// </summary>
+    public FakeSsrServer()
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            Port = TestPorts.Free();
+            _listener.Prefixes.Add($"http://127.0.0.1:{Port}/");
+            try
+            {
+                _listener.Start();
+                break;
+            }
+            catch (HttpListenerException e) when (attempt < 5 && TestPorts.IsAddressInUse(e))
+            {
+                _listener.Prefixes.Clear();
+            }
+        }
+        _loop = Task.Run(LoopAsync);
+    }
 
     public FakeSsrServer(int port)
     {

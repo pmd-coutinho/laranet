@@ -65,8 +65,8 @@ public sealed class M11DenyMiddleware : IMiddleware
 }
 
 /// <summary>
-/// The M11 test classes that drive <see cref="M11FormController"/> (its static call counter) run one at a time, so a
-/// "the action did not run" check cannot see another class's request.
+/// The M11 test classes that share one host's state run one at a time. (<see cref="M11FormController"/>'s call counter
+/// used to be static and was the reason for this collection; it now belongs to each app.)
 /// </summary>
 [CollectionDefinition(M11SharedState.Name)]
 public sealed class M11SharedState
@@ -77,19 +77,22 @@ public sealed class M11SharedState
 /// <summary>A form route for the validation, redirect and Precognition tests.</summary>
 public sealed class M11FormController
 {
-    public static int Calls;
+    // Per instance (each app registers its own singleton): a static counter could see another class's requests.
+    private int _calls;
+
+    public int Calls => Volatile.Read(ref _calls);
 
     [Put("/m11/form")]
     public Response Update([FromBody] SignupForm form, Request request)
     {
-        Interlocked.Increment(ref Calls);
+        Interlocked.Increment(ref _calls);
         return Redirect.To("/m11/basic").InertiaFlash(request, "status", $"Saved {form.Name}.");
     }
 
     [Post("/m11/precognitive")]
     public Response Store([FromBody] SignupForm form)
     {
-        Interlocked.Increment(ref Calls);
+        Interlocked.Increment(ref _calls);
         return Response.Text("stored");
     }
 
@@ -134,6 +137,9 @@ public sealed class M11InertiaHost : IAsyncLifetime
     public HttpClient Client { get; private set; } = null!;
 
     public Browser NewBrowser() => new(Client);
+
+    /// <summary>This host's form controller, whose call counter shows whether the action ran.</summary>
+    public M11FormController FormController => _app!.Services.GetRequiredService<M11FormController>();
 
     public async Task InitializeAsync()
     {
@@ -679,7 +685,7 @@ public sealed class InertiaProtocolM11Tests(M11InertiaHost host) : IClassFixture
         var browser = host.NewBrowser();
         await browser.GetAsync("/m11/status");
         var token = WebUtility.UrlDecode(browser.Cookie("XSRF-TOKEN")!);
-        var before = Volatile.Read(ref M11FormController.Calls);
+        var before = host.FormController.Calls;
         using (var response = await browser.SendAsync(new HttpRequestMessage(HttpMethod.Put, "/m11/form")
         {
             Content = JsonContent(new { name = "", age = 5 })
@@ -693,7 +699,7 @@ public sealed class InertiaProtocolM11Tests(M11InertiaHost host) : IClassFixture
             Assert.Equal(HttpStatusCode.SeeOther, response.StatusCode);
             Assert.EndsWith("/m11/status", response.Headers.Location!.OriginalString);
         }
-        Assert.Equal(before, Volatile.Read(ref M11FormController.Calls));
+        Assert.Equal(before, host.FormController.Calls);
         var errors = (await VisitAsync(browser, "/m11/status"))["props"]!["errors"]!.AsObject();
         Assert.Equal("The name field is required.", (string?)errors["name"]);
         Assert.Equal("The age must be between 13 and 120.", (string?)errors["age"]);
@@ -780,7 +786,7 @@ public sealed class InertiaProtocolM11Tests(M11InertiaHost host) : IClassFixture
         var browser = host.NewBrowser();
         await browser.GetAsync("/m11/status");
         var token = WebUtility.UrlDecode(browser.Cookie("XSRF-TOKEN")!);
-        var before = Volatile.Read(ref M11FormController.Calls);
+        var before = host.FormController.Calls;
 
         Task<HttpResponseMessage> Precognitive(object body, string? only = null)
             => browser.SendAsync(new HttpRequestMessage(HttpMethod.Post, "/m11/precognitive") { Content = JsonContent(body) }, m =>
@@ -816,7 +822,7 @@ public sealed class InertiaProtocolM11Tests(M11InertiaHost host) : IClassFixture
         using (var page = await browser.SendAsync(new HttpRequestMessage(HttpMethod.Get, "/m11/precognitive-page"),
             m => m.Headers.TryAddWithoutValidation("Precognition", "true")))
             Assert.Equal(HttpStatusCode.NoContent, page.StatusCode);
-        Assert.Equal(before, Volatile.Read(ref M11FormController.Calls));
+        Assert.Equal(before, host.FormController.Calls);
 
         using (var real = await browser.SendAsync(new HttpRequestMessage(HttpMethod.Post, "/m11/precognitive") { Content = JsonContent(new { name = "Ada", age = 36 }) },
             m => m.Headers.TryAddWithoutValidation("X-XSRF-TOKEN", token)))

@@ -14,17 +14,50 @@ namespace LaraNet.Tests;
 /// <summary>
 /// Ports for test servers. A server that can bind port 0 itself and report the port it got should do that; this is for
 /// the hosts that cannot (the raw Kestrel host binds the port it is given, and some apps must know their URL before
-/// they start). The OS picks the port, so two test runs at the same time never pick the same one.
+/// they start).
 /// </summary>
+/// <remarks>
+/// A port from port 0 is not safe here: the OS hands it out from the ephemeral range (32768 to 60999 on Linux), and
+/// between reading it and the host binding it, one of the test process's own outbound connections (HTTP, PostgreSQL,
+/// Redis) can take it. Ports below that range are never given to outbound connections, so this picks a random one
+/// there, checks that it can be bound, and never hands out the same port twice in a run. Two runs at the same time
+/// pick at random from 12,000 ports, and a host that cannot bind retries on a new one
+/// (<see cref="BrowserHost.StartAsync(Application, BrowserHostKind)"/>).
+/// </remarks>
 public static class TestPorts
 {
-    /// <summary>A port that is free now: bound to port 0 on every interface, read, and released.</summary>
+    private const int First = 20000;
+    private const int Last = 31999; // below the ephemeral range
+    private static readonly HashSet<int> Given = [];
+
+    /// <summary>A port that is free now and that this run has not handed out before.</summary>
     public static int Free()
     {
-        using var listener = new System.Net.Sockets.TcpListener(IPAddress.Any, 0);
-        listener.Start();
-        return ((IPEndPoint)listener.LocalEndpoint).Port;
+        for (var attempt = 0; attempt < 1000; attempt++)
+        {
+            var port = Random.Shared.Next(First, Last + 1);
+            lock (Given)
+            {
+                if (!Given.Add(port))
+                    continue;
+            }
+            try
+            {
+                using var listener = new System.Net.Sockets.TcpListener(IPAddress.Any, port);
+                listener.Start();
+                return port;
+            }
+            catch (System.Net.Sockets.SocketException)
+            {
+            }
+        }
+        throw new InvalidOperationException($"No free port between {First} and {Last}.");
     }
+
+    /// <summary>Whether a start failed because another process took the port first.</summary>
+    public static bool IsAddressInUse(Exception e)
+        => e.Message.Contains("address already in use", StringComparison.OrdinalIgnoreCase)
+           || e.InnerException is { } inner && IsAddressInUse(inner);
 }
 
 /// <summary>Which transport serves the app: raw Kestrel (the default host) or the ASP.NET Core adapter (--aspnet-host).</summary>
@@ -46,6 +79,25 @@ public sealed class BrowserHost : IAsyncDisposable
 
     public int Port { get; }
     public Uri BaseAddress => new($"http://127.0.0.1:{Port}");
+
+    /// <summary>
+    /// Runs the app on a free port it picks. A port from <see cref="TestPorts.Free"/> is free when it is read, but another
+    /// test run can take it before the host binds it, so a bind that fails with "address already in use" is retried on
+    /// a new port. For an app that must know its port before it starts, pick one and pass it instead.
+    /// </summary>
+    public static async Task<BrowserHost> StartAsync(Application app, BrowserHostKind kind = BrowserHostKind.RawKestrel)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await StartAsync(app, TestPorts.Free(), kind);
+            }
+            catch (Exception e) when (attempt < 5 && TestPorts.IsAddressInUse(e))
+            {
+            }
+        }
+    }
 
     public static async Task<BrowserHost> StartAsync(Application app, int port, BrowserHostKind kind = BrowserHostKind.RawKestrel)
     {

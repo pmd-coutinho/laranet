@@ -249,7 +249,7 @@ public sealed class BrowserM9Tests
             r.Web().Group(web => web.Post("/m9/signup", GeneratedDispatchers.SignupController_Store));
             r.Post("/m9/api/signup", GeneratedDispatchers.SignupController_Store);
         });
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         using var client = Browser.CreateClient(host.BaseAddress);
         var browser = new Browser(client);
         await browser.GetAsync("/login");
@@ -324,7 +324,7 @@ public sealed class BrowserM9Tests
     public async Task CookieTampering_StartsANewAnonymousSession_AndNeverRevealsOrAcceptsForgedState()
     {
         await using var app = BuildSampleApp();
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         using var client = Browser.CreateClient(host.BaseAddress);
         var browser = new Browser(client);
         await LoginAsync(browser);
@@ -430,7 +430,7 @@ public sealed class BrowserM9Tests
         var gate = new SlowGate();
         await using var app = BuildSampleApp(services: s => s.AddSessionStore(_ => new InMemorySessionStore()), routes: gate.Map);
         Assert.IsType<InMemorySessionStore>(app.Services.GetRequiredService<ISessionStore>());
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         await RunLogoutRaceAsync(host, gate);
     }
 
@@ -452,7 +452,7 @@ public sealed class BrowserM9Tests
                 return ValueTask.FromResult(Redirect.Intended(request));
             });
         }));
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         using var client = Browser.CreateClient(host.BaseAddress);
         var browser = new Browser(client);
 
@@ -494,7 +494,7 @@ public sealed class BrowserM9Tests
             web.Post("/m9/signup", GeneratedDispatchers.SignupController_Store);
         }));
         Assert.IsType<CookieSessionStore>(app.Services.GetRequiredService<ISessionStore>());
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         using var client = Browser.CreateClient(host.BaseAddress);
         var browser = new Browser(client);
 
@@ -521,7 +521,7 @@ public sealed class BrowserM9Tests
             web.Put("/m9/spoofable", static (_, _) => ValueTask.FromResult(Response.Text("put")));
             web.Post("/m9/spoofable", static (_, _) => ValueTask.FromResult(Response.Text("post")));
         }));
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         using var client = Browser.CreateClient(host.BaseAddress);
         var browser = new Browser(client);
         await browser.GetAsync("/login");
@@ -587,7 +587,7 @@ public sealed class BrowserM9Tests
     public async Task SessionFixation_APlantedCookieIsWorthlessAfterTheVictimSignsIn()
     {
         await using var app = BuildSampleApp();
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         using var client = Browser.CreateClient(host.BaseAddress);
 
         // The attacker gets a valid anonymous session and plants its cookie in the victim's browser.
@@ -619,7 +619,7 @@ public sealed class BrowserM9Tests
             web.Get("/m9/members", static (services, request) => ValueTask.FromResult(
                 request.GetUser<AuthenticatedAuthor>() is null ? RouteAuthorization.Unauthenticated(services, request) : Response.Html("members")));
         }));
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         using var client = Browser.CreateClient(host.BaseAddress);
         var browser = new Browser(client);
         await browser.GetAsync("/uploads"); // the last page this session displayed
@@ -728,7 +728,7 @@ public sealed class BrowserM9Tests
         await using var app = BuildSampleApp(routes: r => r.Web().Group(web =>
             web.Get("/m9/boom", static (_, _) => throw new InvalidOperationException("secret detail"))
                .Get("/m9/forbidden", static (_, _) => ValueTask.FromResult(Response.Error("No <b>entry</b>.", 403)))));
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         using var client = Browser.CreateClient(host.BaseAddress);
         var browser = new Browser(client);
 
@@ -794,7 +794,7 @@ public sealed class BrowserM9Tests
                 return ValueTask.FromResult(Response.Text("api put"));
             });
         });
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         using var client = Browser.CreateClient(host.BaseAddress);
         var browser = new Browser(client);
         await browser.GetAsync("/login");
@@ -824,7 +824,7 @@ public sealed class BrowserM9Tests
             s.Replace(ServiceDescriptor.Singleton<TimeProvider>(clock));
             s.Replace(ServiceDescriptor.Singleton(new WebOptions { IdleTimeout = TimeSpan.FromMinutes(30), AbsoluteTimeout = TimeSpan.FromHours(2) }));
         });
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         using var client = Browser.CreateClient(host.BaseAddress);
         var browser = new Browser(client);
         await LoginAsync(browser);
@@ -871,7 +871,7 @@ public sealed class BrowserM9Tests
             File.WriteAllBytes(Path.Combine(root, "build", "assets", "app-1a2b3c.js.gz"), [5, 6, 7]);
 
             await using var app = BuildSampleApp(services: s => s.AddStaticFiles(root));
-            await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+            await using var host = await BrowserHost.StartAsync(app);
             using var client = Browser.CreateClient(host.BaseAddress);
 
             using var css = await client.GetAsync("/site.css");
@@ -946,12 +946,12 @@ public sealed class BrowserM9Tests
                     "raw:" + request.Raw!.HttpContext.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpRequestFeature>()!.RawTarget)));
             }))
             .Build();
-        await using var viteHost = await BrowserHost.StartAsync(vite, TestPorts.Free());
+        await using var viteHost = await BrowserHost.StartAsync(vite);
         var publicDir = Directory.CreateTempSubdirectory("laranet-vite-").FullName;
         try
         {
             await using var app = BuildSampleApp(services: s => s.AddVite(new ViteOptions { PublicPath = publicDir, DevServerUrl = viteHost.BaseAddress.ToString() }));
-            await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+            await using var host = await BrowserHost.StartAsync(app);
             using var client = Browser.CreateClient(host.BaseAddress);
 
             Assert.Equal("export const hmr = true;", await client.GetStringAsync("/@vite/client"));
@@ -998,7 +998,7 @@ public sealed class BrowserM9Tests
                 request.SetItem("extra-1", 1); // spill items into overflow storage
             return Response.Html($"{user?.Id ?? 0}|{visits}|{session.Id}");
         })));
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         await RunIsolationAsync(host, maxConnections: 2, requestsPerUser: 25);
     }
 

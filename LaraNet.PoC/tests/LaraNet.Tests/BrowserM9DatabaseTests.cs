@@ -60,7 +60,7 @@ public sealed class BrowserM9DatabaseTests : IAsyncLifetime
     {
         await using var app = BuildApp();
         Assert.IsType<PostgresSessionStore>(app.Services.GetRequiredService<ISessionStore>());
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         using var client = Browser.CreateClient(host.BaseAddress);
         var ada = new Browser(client);
 
@@ -178,7 +178,7 @@ public sealed class BrowserM9DatabaseTests : IAsyncLifetime
     public async Task PostgresSessions_LogoutAndLoginRevokeOldIdsOnTheServer()
     {
         await using var app = BuildApp();
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         using var client = Browser.CreateClient(host.BaseAddress);
         var protector = app.Services.GetRequiredService<CookieProtector>();
 
@@ -228,7 +228,7 @@ public sealed class BrowserM9DatabaseTests : IAsyncLifetime
         var gate = new BrowserM9Tests.SlowGate();
         await using var app = BuildApp(gate.Map);
         Assert.IsType<PostgresSessionStore>(app.Services.GetRequiredService<ISessionStore>());
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         await BrowserM9Tests.RunLogoutRaceAsync(host, gate);
     }
 
@@ -244,7 +244,7 @@ public sealed class BrowserM9DatabaseTests : IAsyncLifetime
             var user = request.GetUser<AuthenticatedAuthor>();
             return Response.Html($"{user?.Id ?? 0}|{visits}|{session.Id}");
         })));
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         await BrowserM9Tests.RunIsolationAsync(host, maxConnections: 2, requestsPerUser: 20);
     }
 

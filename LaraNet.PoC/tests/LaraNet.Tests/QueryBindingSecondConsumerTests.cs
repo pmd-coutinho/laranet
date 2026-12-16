@@ -17,15 +17,26 @@ namespace LaraNet.Tests;
 // ---- is the sample's own file, linked into this project. A hand-parsed twin implements the same contract on a raw
 // ---- Request, so every case runs against both and the two must answer byte for byte the same.
 
-public sealed class SecondConsumerSearchController
+/// <summary>
+/// Calls of <see cref="SecondConsumerSearchController"/>'s [FromQuery] action, one per app (a singleton each app
+/// registers): a static counter raced with ApiAdoptionM19Tests, which calls the same action from another class.
+/// </summary>
+public sealed class SecondConsumerCalls
 {
-    /// <summary>Calls of the [FromQuery] action. The hand-parsed one is always called: it does its own checks.</summary>
-    public static int Calls;
+    private int _count;
 
+    public int Count => Volatile.Read(ref _count);
+
+    public void Add() => Interlocked.Increment(ref _count);
+}
+
+public sealed class SecondConsumerSearchController(SecondConsumerCalls calls)
+{
+    /// <summary>Counts calls of the [FromQuery] action. The hand-parsed one is always called: it does its own checks.</summary>
     [Get("/second/search")]
     public Response Search([FromQuery] IssueSearchQuery query, IIssueStore store)
     {
-        Interlocked.Increment(ref Calls);
+        calls.Add();
         return Summary(store.Search(query.ToSearch()));
     }
 
@@ -98,6 +109,7 @@ public sealed class QueryBindingSecondConsumerTests
         {
             GeneratedRouteRegistry.RegisterControllers(s);
             s.AddSingleton<IIssueStore>(InMemoryIssueStore.CreateSeeded());
+            s.AddSingleton<SecondConsumerCalls>();
         })
         .WithRoutes(r => r.Map(router =>
         {
@@ -191,7 +203,8 @@ public sealed class QueryBindingSecondConsumerTests
     public async Task InvalidQueriesAre422WithOneMessagePerKey(string query, Dictionary<string, string[]> expected)
     {
         await using var app = BuildApp();
-        var before = Volatile.Read(ref SecondConsumerSearchController.Calls);
+        var calls = app.Services.GetRequiredService<SecondConsumerCalls>();
+        var before = calls.Count;
 
         var (status, body) = await Both(app, query);
 
@@ -200,8 +213,8 @@ public sealed class QueryBindingSecondConsumerTests
         // The contract leaves key order open, so compare as sets of (key, messages).
         Assert.Equal(expected.OrderBy(static e => e.Key).Select(static e => (e.Key, string.Join("|", e.Value))),
             errors.OrderBy(static e => e.Key).Select(static e => (e.Key, string.Join("|", e.Value))));
-        // The [FromQuery] action never ran. Only this class calls it, and xUnit runs one class's tests one at a time.
-        Assert.Equal(before, Volatile.Read(ref SecondConsumerSearchController.Calls));
+        // The [FromQuery] action never ran: the counter belongs to this test's app.
+        Assert.Equal(before, calls.Count);
     }
 
     [Fact]

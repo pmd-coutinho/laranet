@@ -31,7 +31,7 @@ public sealed class AuthTokensM17Tests
     {
         var fixture = new AuthTestApp();
         await using var app = fixture.Build();
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         using var client = Browser.CreateClient(host.BaseAddress);
         var tokens = app.Services.GetRequiredService<PersonalAccessTokens>();
 
@@ -77,7 +77,7 @@ public sealed class AuthTokensM17Tests
     {
         var fixture = new AuthTestApp();
         await using var app = fixture.Build(auth: o => o.Sanctum.Expiration = 60);
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         using var client = Browser.CreateClient(host.BaseAddress);
         var tokens = app.Services.GetRequiredService<PersonalAccessTokens>();
         var api = new Browser(client);
@@ -139,7 +139,7 @@ public sealed class AuthTokensM17Tests
     {
         var fixture = new AuthTestApp();
         await using var app = fixture.Build(auth: o => o.TimeboxDuration = TimeSpan.Zero);
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         using var client = Browser.CreateClient(host.BaseAddress);
         var spa = new Browser(client);
         await spa.GetAsync("/login");
@@ -183,7 +183,7 @@ public sealed class AuthTokensM17Tests
     {
         var fixture = new AuthTestApp();
         await using var app = fixture.Build();
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         using var client = Browser.CreateClient(host.BaseAddress);
         var api = new Browser(client);
 
@@ -209,7 +209,7 @@ public sealed class AuthTokensM17Tests
     {
         var fixture = new AuthTestApp();
         await using var app = fixture.Build();
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         using var client = Browser.CreateClient(host.BaseAddress);
         var browser = new Browser(client);
         var signer = new UrlSigner(app.Services.GetRequiredService<UrlGenerator>(), app.Services.GetRequiredService<AppKey>(), fixture.Time)

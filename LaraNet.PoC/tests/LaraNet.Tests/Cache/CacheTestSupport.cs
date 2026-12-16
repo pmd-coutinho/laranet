@@ -55,7 +55,61 @@ public sealed class CacheStoreFixture : IAsyncLifetime
     public static string PostgresConnectionString =>
         Environment.GetEnvironmentVariable("LARANET_TEST_CONNECTION_STRING") ?? "Host=127.0.0.1;Port=5432;Database=laranet_test";
 
-    /// <summary>The <c>laranet-redis</c> container. Tests use their own database numbers.</summary>
+    /// <summary>
+    /// The prefix of every Redis key this test run writes: <c>laranet_cache_</c> and a random run id. Two runs at the
+    /// same time share the <c>laranet-redis</c> container and its database numbers, so each deletes only its own keys
+    /// (<see cref="DeleteRunKeysAsync"/>) and never sends FLUSHDB to a database another run uses.
+    /// </summary>
+    public static readonly string RedisPrefix = "laranet_cache_" + Guid.NewGuid().ToString("N")[..8] + "_";
+
+    /// <summary>
+    /// The one database a test may FLUSHDB (a Redis store's <c>flush</c> empties the whole database, as Laravel's does).
+    /// No other test uses it, and a test flushes it only while it holds <see cref="TakeRedisFlushLockAsync"/>.
+    /// </summary>
+    public const int RedisFlushDatabase = 15;
+
+    /// <summary>Where the flush lock lives: not in <see cref="RedisFlushDatabase"/>, which the holder flushes.</summary>
+    private const int RedisFlushLockDatabase = 14;
+
+    /// <summary>Deletes this run's keys (<see cref="RedisPrefix"/>) from one database, and nothing else.</summary>
+    public static async Task DeleteRunKeysAsync(ConnectionMultiplexer redis, int database)
+    {
+        var db = redis.GetDatabase(database);
+        foreach (var endpoint in redis.GetEndPoints())
+        {
+            var keys = new List<RedisKey>();
+            await foreach (var key in redis.GetServer(endpoint).KeysAsync(database, RedisPrefix + "*", 1000))
+                keys.Add(key);
+            foreach (var chunk in keys.Chunk(1000))
+                await db.KeyDeleteAsync(chunk);
+        }
+    }
+
+    /// <summary>
+    /// Holds a lock every test run respects while it uses <see cref="RedisFlushDatabase"/>: a run that flushes it then
+    /// cannot empty the database under another run's test. The lock expires on its own if a run dies holding it.
+    /// </summary>
+    public async Task<IAsyncDisposable> TakeRedisFlushLockAsync()
+    {
+        var db = Redis.GetDatabase(RedisFlushLockDatabase);
+        const string key = "laranet_tests_flush_lock";
+        var owner = RedisPrefix;
+        var deadline = DateTime.UtcNow.AddMinutes(2);
+        while (!await db.LockTakeAsync(key, owner, TimeSpan.FromSeconds(60)))
+        {
+            if (DateTime.UtcNow > deadline)
+                throw new TimeoutException("Another test run held the Redis flush lock for two minutes.");
+            await Task.Delay(50);
+        }
+        return new FlushLock(db, key, owner);
+    }
+
+    private sealed class FlushLock(IDatabase db, string key, string owner) : IAsyncDisposable
+    {
+        public async ValueTask DisposeAsync() => await db.LockReleaseAsync(key, owner);
+    }
+
+    /// <summary>The <c>laranet-redis</c> container. Tests use their own database numbers and <see cref="RedisPrefix"/>.</summary>
     public static string RedisConfiguration =>
         Environment.GetEnvironmentVariable("LARANET_TEST_REDIS") ?? "127.0.0.1:6379";
 
@@ -109,9 +163,9 @@ public sealed class CacheStoreFixture : IAsyncLifetime
 /// <summary>One store under test: its clock, the raw store, and a repository over it with events and refreshes.</summary>
 public sealed class StoreUnderTest : IAsyncDisposable
 {
-    private readonly Action? _dispose;
+    private readonly Func<Task>? _dispose;
 
-    private StoreUnderTest(string kind, TestClock clock, ICacheStore store, EventDispatcher events, CacheRefreshes refreshes, Action? dispose)
+    private StoreUnderTest(string kind, TestClock clock, ICacheStore store, EventDispatcher events, CacheRefreshes refreshes, Func<Task>? dispose)
     {
         Kind = kind;
         Clock = clock;
@@ -153,6 +207,7 @@ public sealed class StoreUnderTest : IAsyncDisposable
                 {
                     if (Directory.Exists(directory))
                         Directory.Delete(directory, recursive: true);
+                    return Task.CompletedTask;
                 });
                 break;
             }
@@ -165,8 +220,12 @@ public sealed class StoreUnderTest : IAsyncDisposable
             case "redis":
             {
                 var clock = TestClock.Real();
-                result = new(kind, clock, new RedisStore(fixture.Redis, "laranet_cache_", redisDatabase, time: clock), events, refreshes, null);
-                break;
+                // This run's prefix, and its own keys deleted before and after: never FLUSHDB, which would empty the
+                // database under another test run (see CacheStoreFixture.RedisPrefix).
+                await CacheStoreFixture.DeleteRunKeysAsync(fixture.Redis, redisDatabase);
+                result = new(kind, clock, new RedisStore(fixture.Redis, CacheStoreFixture.RedisPrefix, redisDatabase, time: clock), events, refreshes,
+                    () => CacheStoreFixture.DeleteRunKeysAsync(fixture.Redis, redisDatabase));
+                return result;
             }
             case "failover":
             {
@@ -195,6 +254,7 @@ public sealed class StoreUnderTest : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await Context.Refreshes.WhenIdleAsync();
-        _dispose?.Invoke();
+        if (_dispose is not null)
+            await _dispose();
     }
 }

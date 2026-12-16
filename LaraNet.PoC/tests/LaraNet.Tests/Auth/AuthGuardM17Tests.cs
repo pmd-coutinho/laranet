@@ -40,7 +40,7 @@ public sealed class AuthGuardM17Tests
     {
         var fixture = new AuthTestApp();
         await using var app = fixture.Build();
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         using var client = Browser.CreateClient(host.BaseAddress);
         var victim = new Browser(client);
 
@@ -86,7 +86,7 @@ public sealed class AuthGuardM17Tests
     {
         var fixture = new AuthTestApp();
         await using var app = fixture.Build();
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         using var client = Browser.CreateClient(host.BaseAddress);
         var browser = new Browser(client);
         await browser.GetAsync("/login");
@@ -117,7 +117,7 @@ public sealed class AuthGuardM17Tests
     {
         var fixture = new AuthTestApp();
         await using var app = fixture.Build();
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         using var client = Browser.CreateClient(host.BaseAddress);
         var browser = new Browser(client);
 
@@ -156,7 +156,7 @@ public sealed class AuthGuardM17Tests
     {
         var fixture = new AuthTestApp();
         await using var app = fixture.Build();
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         using var client = Browser.CreateClient(host.BaseAddress);
         var browser = new Browser(client);
 
@@ -204,7 +204,7 @@ public sealed class AuthGuardM17Tests
     {
         var fixture = new AuthTestApp();
         await using var app = fixture.Build();
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         using var client = Browser.CreateClient(host.BaseAddress);
         var browser = new Browser(client);
         await LoginAsync(browser, remember: true);
@@ -237,7 +237,7 @@ public sealed class AuthGuardM17Tests
     {
         var fixture = new AuthTestApp();
         await using var app = fixture.Build(auth: o => o.TimeboxDuration = TimeSpan.Zero);
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         using var client = Browser.CreateClient(host.BaseAddress);
         var browser = new Browser(client);
 
@@ -274,7 +274,7 @@ public sealed class AuthGuardM17Tests
         var fixture = new AuthTestApp();
         // auth.password_timeout is 10800 s by default, longer than the 2-hour session; a shorter one shows the expiry.
         await using var app = fixture.Build(auth: o => { o.TimeboxDuration = TimeSpan.Zero; o.PasswordTimeout = TimeSpan.FromSeconds(600); });
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         using var client = Browser.CreateClient(host.BaseAddress);
         var browser = new Browser(client);
         await LoginAsync(browser);
@@ -309,7 +309,7 @@ public sealed class AuthGuardM17Tests
     {
         var fixture = new AuthTestApp();
         await using var app = fixture.Build(auth: o => o.TimeboxDuration = TimeSpan.Zero);
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         using var client = Browser.CreateClient(host.BaseAddress);
         var laptop = new Browser(client);
         var phone = new Browser(client);
@@ -362,7 +362,7 @@ public sealed class AuthGuardM17Tests
             web.Get("/m17/password-only", static async (_, request) =>
                 LaraNet.Core.Http.Response.Text((await request.Auth().AttemptAsync(Credentials.Of(("password", AuthTestApp.Password)))).ToString()));
         }));
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         using var client = Browser.CreateClient(host.BaseAddress);
 
         var browser = new Browser(client);

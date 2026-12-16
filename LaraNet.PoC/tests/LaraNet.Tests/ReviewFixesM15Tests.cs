@@ -194,7 +194,7 @@ public sealed class ReviewFixesM15Tests
     public async Task C1_WebAndInertiaRoutes_NeverRunTheAction_ForAnyPrecognitiveRequest()
     {
         await using var app = BuildPrecognitionApp();
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         using var client = Browser.CreateClient(host.BaseAddress);
         var browser = new Browser(client);
         await browser.GetAsync("/m15/web/page");

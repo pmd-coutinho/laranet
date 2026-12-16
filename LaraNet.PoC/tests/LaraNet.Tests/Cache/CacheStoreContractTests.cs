@@ -168,7 +168,11 @@ public sealed class CacheStoreContractTests(CacheStoreFixture fixture) : IClassF
     [Theory, MemberData(nameof(Stores))]
     public async Task ForgetPullAndFlush(string kind)
     {
-        await using var s = await StoreAsync(kind);
+        // A Redis flush is FLUSHDB: only in the database kept for it, and only while no other test run uses it.
+        await using var flushLock = kind == "redis" ? await fixture.TakeRedisFlushLockAsync() : null;
+        await using var s = kind == "redis"
+            ? await StoreUnderTest.CreateAsync(kind, fixture, CacheStoreFixture.RedisFlushDatabase)
+            : await StoreAsync(kind);
         await s.Cache.PutAsync("a", 1, 60);
         await s.Cache.PutAsync("b", 2, 60);
         await s.Cache.PutAsync("c", 3, 60);

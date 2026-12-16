@@ -297,7 +297,7 @@ public sealed class LocalizationRuntimeM14Tests
     public async Task PagesFollowAcceptLanguageAndEnglishStaysTheSame()
     {
         await using var app = BuildApp();
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         using var client = Browser.CreateClient(host.BaseAddress);
 
         var english = new Browser(client);
@@ -318,7 +318,7 @@ public sealed class LocalizationRuntimeM14Tests
     public async Task TheLanguageSwitchIsStoredInTheSessionAndValidationIsTranslated()
     {
         await using var app = BuildApp();
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         using var client = Browser.CreateClient(host.BaseAddress);
         var browser = new Browser(client);
 
@@ -361,7 +361,7 @@ public sealed class LocalizationRuntimeM14Tests
     public async Task EnglishValidationMessagesAreByteIdentical()
     {
         await using var app = BuildApp();
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         using var client = Browser.CreateClient(host.BaseAddress);
         var browser = new Browser(client);
 
@@ -379,7 +379,7 @@ public sealed class LocalizationRuntimeM14Tests
     public async Task BindingMessagesAreTranslated()
     {
         await using var app = BuildApp();
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         using var client = Browser.CreateClient(host.BaseAddress);
         var browser = new Browser(client);
 
@@ -402,7 +402,7 @@ public sealed class LocalizationRuntimeM14Tests
     public async Task ErrorPagesAreTranslatedEvenBeforeSetLocaleRuns()
     {
         await using var app = BuildApp();
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         using var client = Browser.CreateClient(host.BaseAddress);
         var browser = new Browser(client);
 
@@ -429,7 +429,7 @@ public sealed class LocalizationRuntimeM14Tests
     {
         var time = new FixedTime(Now);
         await using var app = BuildApp(time);
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         using var client = Browser.CreateClient(host.BaseAddress);
         var browser = new Browser(client);
 
@@ -456,7 +456,7 @@ public sealed class LocalizationRuntimeM14Tests
     public async Task ConcurrentRequestsInDifferentLocalesDoNotLeak()
     {
         await using var app = BuildApp();
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         using var client = Browser.CreateClient(host.BaseAddress, maxConnections: 4);
 
         var expected = new Dictionary<string, string>
@@ -481,7 +481,7 @@ public sealed class LocalizationRuntimeM14Tests
     public async Task ViewsRenderedConcurrentlyKeepTheirLocale()
     {
         await using var app = BuildApp();
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         using var client = Browser.CreateClient(host.BaseAddress, maxConnections: 4);
 
         var results = await Task.WhenAll(Enumerable.Range(0, 200).Select(async i =>

@@ -33,7 +33,7 @@ public sealed class BrowserContractM10Tests : IAsyncLifetime
     public async Task PublishingFlow_ThroughTheRenderedPages()
     {
         await using var app = BrowserM9Tests.BuildSampleApp(connectionString: _schema.ConnectionString);
-        await using var host = await BrowserHost.StartAsync(app, TestPorts.Free());
+        await using var host = await BrowserHost.StartAsync(app);
         using var client = Browser.CreateClient(host.BaseAddress);
         var ada = new PageBrowser(client);
 

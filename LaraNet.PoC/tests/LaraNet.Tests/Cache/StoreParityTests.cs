@@ -16,6 +16,9 @@ public sealed class StoreParityTests(CacheStoreFixture fixture) : IClassFixture<
 {
     private const int RedisDatabase = 2;
 
+    /// <summary>This test run's Redis key prefix (see <see cref="CacheStoreFixture.RedisPrefix"/>).</summary>
+    private static string Prefix => CacheStoreFixture.RedisPrefix;
+
     private Task<StoreUnderTest> StoreAsync(string kind) => StoreUnderTest.CreateAsync(kind, fixture, RedisDatabase);
 
     // ---- Increment of missing and non-numeric values ------------------------------------------------------
@@ -239,8 +242,8 @@ public sealed class StoreParityTests(CacheStoreFixture fixture) : IClassFixture<
         Assert.True(await held.GetAsync());
         Assert.True(await held.RefreshAsync(0));
         var redis = fixture.Redis.GetDatabase(RedisDatabase);
-        Assert.Null(await redis.KeyTimeToLiveAsync("laranet_cache_persist"));
-        Assert.Equal(held.Owner, (string?)await redis.StringGetAsync("laranet_cache_persist"));
+        Assert.Null(await redis.KeyTimeToLiveAsync(Prefix + "persist"));
+        Assert.Equal(held.Owner, (string?)await redis.StringGetAsync(Prefix + "persist"));
         await held.ReleaseAsync();
     }
 
@@ -248,11 +251,11 @@ public sealed class StoreParityTests(CacheStoreFixture fixture) : IClassFixture<
     public async Task RedisLocks_CanUseASeparateConnection()
     {
         await using var s = await StoreAsync("redis");
-        var store = new RedisStore(fixture.Redis, "laranet_cache_", RedisDatabase, fixture.Redis, lockDatabase: RedisDatabase + 1);
+        var store = new RedisStore(fixture.Redis, Prefix, RedisDatabase, fixture.Redis, lockDatabase: RedisDatabase + 1);
         var held = store.Lock("separate", 10);
         Assert.True(await held.GetAsync());
-        Assert.True(await fixture.Redis.GetDatabase(RedisDatabase + 1).KeyExistsAsync("laranet_cache_separate"));
-        Assert.False(await fixture.Redis.GetDatabase(RedisDatabase).KeyExistsAsync("laranet_cache_separate"));
+        Assert.True(await fixture.Redis.GetDatabase(RedisDatabase + 1).KeyExistsAsync(Prefix + "separate"));
+        Assert.False(await fixture.Redis.GetDatabase(RedisDatabase).KeyExistsAsync(Prefix + "separate"));
         Assert.True(await held.ReleaseAsync());
     }
 
@@ -263,7 +266,7 @@ public sealed class StoreParityTests(CacheStoreFixture fixture) : IClassFixture<
     {
         await using var s = await StoreAsync("redis");
         await s.Cache.PutAsync("ttl", "value", 60);
-        var ttl = await fixture.Redis.GetDatabase(RedisDatabase).KeyTimeToLiveAsync("laranet_cache_ttl");
+        var ttl = await fixture.Redis.GetDatabase(RedisDatabase).KeyTimeToLiveAsync(Prefix + "ttl");
         Assert.InRange(ttl!.Value.TotalSeconds, 55, 60);
         await s.Cache.PutAsync("inf", double.PositiveInfinity, 60);
         await s.Cache.PutAsync("nan", double.NaN, 60);
@@ -280,16 +283,16 @@ public sealed class StoreParityTests(CacheStoreFixture fixture) : IClassFixture<
         await s.Cache.Tags("people", "author").ForeverAsync("age", 30);
         await s.Cache.Tags("people").IncrementAsync("visits");
 
-        Assert.Equal(2, await redis.SortedSetLengthAsync("laranet_cache_tag:author:entries"));
-        Assert.Equal(3, await redis.SortedSetLengthAsync("laranet_cache_tag:people:entries"));
-        Assert.Equal(-1, (await redis.SortedSetScoreAsync("laranet_cache_tag:author:entries", TaggedKey("people|author", "age")))!.Value);
+        Assert.Equal(2, await redis.SortedSetLengthAsync(Prefix + "tag:author:entries"));
+        Assert.Equal(3, await redis.SortedSetLengthAsync(Prefix + "tag:people:entries"));
+        Assert.Equal(-1, (await redis.SortedSetScoreAsync(Prefix + "tag:author:entries", TaggedKey("people|author", "age")))!.Value);
 
         Assert.Equal("Sally", await s.Cache.Tags("people", "author").GetAsync<string>("name"));
         await s.Cache.Tags("author").FlushAsync();
         Assert.Null(await s.Cache.Tags("people", "author").GetAsync<string>("name"));
         Assert.Null(await s.Cache.Tags("people", "author").GetAsync<int?>("age"));
         Assert.Equal(1, await s.Cache.Tags("people").GetAsync<int>("visits"));
-        Assert.False(await redis.KeyExistsAsync("laranet_cache_tag:author:entries"));
+        Assert.False(await redis.KeyExistsAsync(Prefix + "tag:author:entries"));
     }
 
     [Fact]
@@ -298,13 +301,13 @@ public sealed class StoreParityTests(CacheStoreFixture fixture) : IClassFixture<
         await using var s = await StoreAsync("redis");
         var redis = fixture.Redis.GetDatabase(RedisDatabase);
         await s.Cache.Tags("votes").PutAsync("past", 1, -1);
-        Assert.False(await redis.KeyExistsAsync("laranet_cache_tag:votes:entries"));
+        Assert.False(await redis.KeyExistsAsync(Prefix + "tag:votes:entries"));
 
         await s.Cache.Tags("votes").PutAsync("short", 1, 1);
         await s.Cache.Tags("votes").PutAsync("long", 2, 60);
         await s.Clock.AdvanceAsync(1);
         await ((RedisStore)s.Store).FlushStaleTagsAsync();
-        Assert.Equal(1, await redis.SortedSetLengthAsync("laranet_cache_tag:votes:entries"));
+        Assert.Equal(1, await redis.SortedSetLengthAsync(Prefix + "tag:votes:entries"));
         Assert.Equal(2, await s.Cache.Tags("votes").GetAsync<int>("long"));
     }
 
@@ -318,7 +321,7 @@ public sealed class StoreParityTests(CacheStoreFixture fixture) : IClassFixture<
         Assert.Equal(1234, await tagged.GetAsync<int>("k1234"));
         await tagged.FlushAsync();
         Assert.Null(await s.Cache.Tags("bulk").GetAsync<int?>("k1234"));
-        Assert.Empty(await fixture.Redis.GetServers()[0].KeysAsync(RedisDatabase, "laranet_cache_*").ToListAsync());
+        Assert.Empty(await fixture.Redis.GetServers()[0].KeysAsync(RedisDatabase, Prefix + "*").ToListAsync());
     }
 
     // ---- Null store (CacheNullStoreTest) and NoLock (NoLockTest) ------------------------------------------
