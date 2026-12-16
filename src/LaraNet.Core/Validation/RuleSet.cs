@@ -69,6 +69,9 @@ public sealed class RuleSet : IEnumerable<KeyValuePair<string, RuleList>>
 
     public IEnumerator<KeyValuePair<string, RuleList>> GetEnumerator() => _rules.GetEnumerator();
 
+    /// <summary>The entries in order, read without an enumerator allocation.</summary>
+    internal List<KeyValuePair<string, RuleList>> Entries => _rules;
+
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 }
 
@@ -90,6 +93,9 @@ public sealed class RuleList : IEnumerable<RuleItem>
 
     /// <summary>True when the list came from one pipe-separated string, which is split on <c>|</c>.</summary>
     internal bool FromString { get; }
+
+    /// <summary>The items, read without an enumerator allocation.</summary>
+    internal ReadOnlySpan<RuleItem> ItemSpan => _items;
 
     /// <summary>The items as written.</summary>
     public IReadOnlyList<RuleItem> Items => _items;

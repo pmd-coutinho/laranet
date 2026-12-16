@@ -254,27 +254,46 @@ public interface ISessionUserProvider
 public sealed class AuthenticateSession(ISessionUserProvider? users = null) : IMiddleware
 {
     // M17: with AddAuth and a default session guard, the guard restores the user (session, then remember cookie).
-    private readonly bool _guard;
+    private readonly LaraNet.Core.Auth.GuardDefinition? _defaultSessionGuard;
 
     internal AuthenticateSession(LaraNet.Core.Auth.AuthOptions? auth, ISessionUserProvider? users) : this(users)
-        => _guard = auth is not null && auth.Guards.TryGetValue(auth.DefaultGuard, out var guard) && guard.Driver == LaraNet.Core.Auth.GuardDrivers.Session;
-
-    public async ValueTask<Response> HandleAsync(Request request, NextMiddleware next)
     {
-        if (_guard)
+        if (auth is not null && auth.Guards.TryGetValue(auth.DefaultGuard, out var guard) && guard.Driver == LaraNet.Core.Auth.GuardDrivers.Session)
+            _defaultSessionGuard = guard;
+    }
+
+    public ValueTask<Response> HandleAsync(Request request, NextMiddleware next)
+    {
+        if (_defaultSessionGuard is { } guard)
         {
-            await LaraNet.Core.Auth.AuthManagerRequestExtensions.Auth(request).UserAsync().ConfigureAwait(false);
-            return await next(request).ConfigureAwait(false);
+            // Fast path for guests: if neither the session login key nor the remember cookie is present
+            // (and M19 TestingHooks is off), avoid creating AuthManager, SessionGuard, or calling the provider factory.
+            if (!TestingHooks.On && request.AuthManager is null &&
+                request.Session().Get(guard.SessionKey) is null &&
+                request.Cookie(guard.RecallerName) is null)
+            {
+                return next(request);
+            }
+            return HandleGuardAsync(request, next);
         }
-        var session = request.Session();
-        if (users is not null && session.Get(SessionAuth.UserIdKey) is { } id)
-        {
-            var user = await users.FindAsync(id, request.Services, request.Aborted).ConfigureAwait(false);
-            if (user is null)
-                session.Remove(SessionAuth.UserIdKey);
-            else
-                request.SetItem(AuthRequestExtensions.UserItemKey, user);
-        }
+        if (users is not null && request.Session().Get(SessionAuth.UserIdKey) is { } id)
+            return HandleLegacyAsync(request, next, id);
+        return next(request);
+    }
+
+    private static async ValueTask<Response> HandleGuardAsync(Request request, NextMiddleware next)
+    {
+        await LaraNet.Core.Auth.AuthManagerRequestExtensions.Auth(request).UserAsync().ConfigureAwait(false);
+        return await next(request).ConfigureAwait(false);
+    }
+
+    private async ValueTask<Response> HandleLegacyAsync(Request request, NextMiddleware next, string id)
+    {
+        var user = await users!.FindAsync(id, request.Services, request.Aborted).ConfigureAwait(false);
+        if (user is null)
+            request.Session().Remove(SessionAuth.UserIdKey);
+        else
+            request.SetItem(AuthRequestExtensions.UserItemKey, user);
         return await next(request).ConfigureAwait(false);
     }
 }

@@ -173,6 +173,9 @@ public sealed class StringRule : Rule
 
     internal StringRule(Func<string> factory) => _factory = factory;
 
+    /// <summary>True when the rule string is computed at validation time (<c>Rule.RequiredIf(Func&lt;bool&gt;)</c> and the like).</summary>
+    internal bool IsLazy => _factory is not null;
+
     internal override void Explode(RuleExplosion into) => into.AddString(_factory?.Invoke() ?? _rule!);
 
     public override string ToString() => _factory?.Invoke() ?? _rule!;
@@ -203,6 +206,64 @@ public sealed class InRule : Rule
     private static object? EnumValue(object? value) => value is Enum e ? Convert.ToInt64(e, CultureInfo.InvariantCulture) : value;
 
     internal override void Explode(RuleExplosion into) => into.AddString(ToString());
+
+    private static readonly string SnakeIn = RuleSyntax.Snake("In");
+    private static readonly string SnakeNotIn = RuleSyntax.Snake("NotIn");
+    private static readonly string SnakeContains = RuleSyntax.Snake("Contains");
+    private static readonly string SnakeDoesntContain = RuleSyntax.Snake("DoesntContain");
+
+    private static string SnakeName(string rule) => rule switch
+    {
+        "In" => SnakeIn,
+        "NotIn" => SnakeNotIn,
+        "Contains" => SnakeContains,
+        "DoesntContain" => SnakeDoesntContain,
+        _ => RuleSyntax.Snake(rule),
+    };
+
+    /// <summary>
+    /// True when <paramref name="text"/> is exactly what <see cref="ToString"/> returns, compared without building it
+    /// (a compiled validation plan checks its source this way on every run).
+    /// </summary>
+    internal bool HasText(string text)
+    {
+        var rest = text.AsSpan();
+        var name = SnakeName(_rule);
+        if (!rest.StartsWith(name, StringComparison.Ordinal) || rest.Length == name.Length || rest[name.Length] != ':')
+            return false;
+        rest = rest[(name.Length + 1)..];
+        for (var i = 0; i < _values.Count; i++)
+        {
+            if (i > 0)
+            {
+                if (rest.IsEmpty || rest[0] != ',')
+                    return false;
+                rest = rest[1..];
+            }
+            if (rest.IsEmpty || rest[0] != '"')
+                return false;
+            rest = rest[1..];
+            foreach (var c in Php.ToString(_values[i]))
+            {
+                if (c == '"')
+                {
+                    if (!rest.StartsWith("\"\"", StringComparison.Ordinal))
+                        return false;
+                    rest = rest[2..];
+                }
+                else
+                {
+                    if (rest.IsEmpty || rest[0] != c)
+                        return false;
+                    rest = rest[1..];
+                }
+            }
+            if (rest.IsEmpty || rest[0] != '"')
+                return false;
+            rest = rest[1..];
+        }
+        return rest.IsEmpty;
+    }
 
     public override string ToString()
     {

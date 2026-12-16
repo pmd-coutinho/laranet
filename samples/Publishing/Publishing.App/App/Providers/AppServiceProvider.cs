@@ -134,7 +134,7 @@ public sealed class AppServiceProvider : LaraNet.Core.DependencyInjection.Servic
         var withDatabase = _connectionString is not null;
         services.AddAuth(auth =>
         {
-            auth.Provider("users", withDatabase
+            auth.SingletonProvider("users", withDatabase
                 ? static sp => new AuthorAccounts(sp.GetRequiredService<LaraNet.Core.Hashing.IHasher>(), sp.GetRequiredService<Npgsql.NpgsqlDataSource>())
                 : static sp => new SessionAuthors(sp.GetRequiredService<LaraNet.Core.Hashing.IHasher>()))
                 .SessionGuard("web");

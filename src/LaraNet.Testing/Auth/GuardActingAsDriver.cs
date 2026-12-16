@@ -51,7 +51,7 @@ public sealed class GuardActingAsDriver : IActingAsDriver
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(actingAs);
-        if (request.GetItem<AuthManager>(AuthManager.ItemKey) is not { } auth)
+        if (request.AuthManager is not { } auth)
             return true;
         if (auth.BuiltGuard(actingAs.Guard ?? auth.Options.DefaultGuard) is not { } guard)
             return true;

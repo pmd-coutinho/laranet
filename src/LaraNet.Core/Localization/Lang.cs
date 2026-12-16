@@ -72,6 +72,18 @@ public readonly struct Lang
     public string Choice(string key, ICollection items, params ReadOnlySpan<(string Name, object? Value)> replace)
         => Choice(key, (long)(items ?? throw new ArgumentNullException(nameof(items))).Count, replace);
 
+    internal void WriteGetTo(ref Views.HtmlWriter writer, string key, ReadOnlySpan<(string Name, object? Value)> replace)
+        => Lines.WriteGetTo(ref writer, key, replace, Locale);
+
+    internal void WriteChoiceTo(ref Views.HtmlWriter writer, string key, long number, ReadOnlySpan<(string Name, object? Value)> replace)
+        => Lines.WriteChoiceTo(ref writer, key, number, replace, Locale);
+
+    internal void WriteChoiceTo(ref Views.HtmlWriter writer, string key, double number, ReadOnlySpan<(string Name, object? Value)> replace)
+        => Lines.WriteChoiceTo(ref writer, key, number, replace, Locale);
+
+    internal void WriteChoiceTo(ref Views.HtmlWriter writer, string key, ICollection items, ReadOnlySpan<(string Name, object? Value)> replace)
+        => WriteChoiceTo(ref writer, key, (long)(items ?? throw new ArgumentNullException(nameof(items))).Count, replace);
+
     /// <summary>Whether <paramref name="key"/> has a line in this locale or the fallback (Laravel's <c>Lang::has</c>).</summary>
     public bool Has(string key) => Lines.Has(key, Locale);
 

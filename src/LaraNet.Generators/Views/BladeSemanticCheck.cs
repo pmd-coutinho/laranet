@@ -259,12 +259,14 @@ internal static class BladeSemanticCheck
         SourceText? text = null;
         foreach (var invocation in tree.GetRoot(cancellationToken).DescendantNodes().OfType<InvocationExpressionSyntax>())
         {
-            if (invocation.Expression is not IdentifierNameSyntax { Identifier.ValueText: "__" or "__html" or "trans" or "trans_choice" } name)
+            if (invocation.Expression is not IdentifierNameSyntax { Identifier.ValueText: "__" or "__html" or "trans" or "trans_choice" or "__write_lang" or "__write_choice" } name)
                 continue;
+            var isWriteHelper = name.Identifier.ValueText is "__write_lang" or "__write_choice";
+            var argOffset = isWriteHelper ? 1 : 0;
             var arguments = invocation.ArgumentList.Arguments;
-            // The key is the first argument, or the one named key: (__(key: "messages.welcome")).
+            // The key is the first argument (or second after ref __w for __write_lang/__write_choice), or the one named key:.
             var keyArgument = arguments.FirstOrDefault(static a => a.NameColon?.Name.Identifier.ValueText == "key")
-                ?? (arguments.Count > 0 && arguments[0].NameColon is null ? arguments[0] : null);
+                ?? (arguments.Count > argOffset && arguments[argOffset].NameColon is null ? arguments[argOffset] : null);
             if (keyArgument?.Expression is not LiteralExpressionSyntax literal || !literal.IsKind(SyntaxKind.StringLiteralExpression))
                 continue;
             if (model.GetSymbolInfo(invocation, cancellationToken).Symbol is not IMethodSymbol helper ||
@@ -292,9 +294,9 @@ internal static class BladeSemanticCheck
             if (line is null)
                 continue; // a group of lines: __() gives the key back; the run time GetGroup reads it
 
-            var choice = name.Identifier.ValueText == "trans_choice";
+            var choice = name.Identifier.ValueText is "trans_choice" or "__write_choice";
             var tags = new List<string>();
-            var supplied = keyArgument.NameColon is null ? SuppliedNames(arguments, choice ? 2 : 1, tags) : null;
+            var supplied = keyArgument.NameColon is null ? SuppliedNames(arguments, argOffset + (choice ? 2 : 1), tags) : null;
             if (supplied is not null)
             {
                 // Laravel's closure replacement rewrites <name>...</name> tags, not :name placeholders.

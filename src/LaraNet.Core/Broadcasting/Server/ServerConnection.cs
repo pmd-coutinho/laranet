@@ -43,7 +43,8 @@ internal sealed class ServerConnection
     private static readonly byte[] DropMarker = new byte[1];
     private int _dropping;
     private byte[]? _closeFrame;
-    private readonly HashSet<string> _channels = new(StringComparer.Ordinal);
+    private string? _channel0;
+    private HashSet<string>? _overflowChannels;
     private readonly Lock _channelsGate = new();
     private long _queuedBytes;
     private int _queuedCount;
@@ -133,33 +134,77 @@ internal sealed class ServerConnection
     public bool HasChannel(string channel)
     {
         lock (_channelsGate)
-            return _channels.Contains(channel);
+        {
+            if (_channel0 is not null && string.Equals(_channel0, channel, StringComparison.Ordinal))
+                return true;
+            return _overflowChannels is not null && _overflowChannels.Contains(channel);
+        }
     }
 
     /// <summary>Reverb's <c>canSubscribeTo</c>: already subscribed, or under <c>max_channels_per_connection</c>.</summary>
     public bool CanSubscribeTo(string channel)
     {
         lock (_channelsGate)
-            return _channels.Contains(channel) || _channels.Count < App.MaxChannelsPerConnection;
+        {
+            if (_channel0 is not null && string.Equals(_channel0, channel, StringComparison.Ordinal))
+                return true;
+            if (_overflowChannels is not null && _overflowChannels.Contains(channel))
+                return true;
+            var count = (_channel0 is not null ? 1 : 0) + (_overflowChannels?.Count ?? 0);
+            return count < App.MaxChannelsPerConnection;
+        }
     }
 
     /// <summary>True when the channel was new for this connection.</summary>
     public bool AddChannel(string channel)
     {
         lock (_channelsGate)
-            return _channels.Add(channel);
+        {
+            if (_channel0 is null)
+            {
+                if (_overflowChannels is not null && _overflowChannels.Contains(channel))
+                    return false;
+                _channel0 = channel;
+                return true;
+            }
+            if (string.Equals(_channel0, channel, StringComparison.Ordinal))
+                return false;
+            _overflowChannels ??= new HashSet<string>(StringComparer.Ordinal);
+            return _overflowChannels.Add(channel);
+        }
     }
 
     public bool RemoveChannel(string channel)
     {
         lock (_channelsGate)
-            return _channels.Remove(channel);
+        {
+            if (_channel0 is not null && string.Equals(_channel0, channel, StringComparison.Ordinal))
+            {
+                _channel0 = null;
+                return true;
+            }
+            return _overflowChannels is not null && _overflowChannels.Remove(channel);
+        }
     }
 
     public string[] ChannelsSnapshot()
     {
         lock (_channelsGate)
-            return [.. _channels];
+        {
+            var count = (_channel0 is not null ? 1 : 0) + (_overflowChannels?.Count ?? 0);
+            if (count == 0)
+                return [];
+            var result = new string[count];
+            var idx = 0;
+            if (_channel0 is not null)
+                result[idx++] = _channel0;
+            if (_overflowChannels is not null)
+            {
+                foreach (var ch in _overflowChannels)
+                    result[idx++] = ch;
+            }
+            return result;
+        }
     }
 
     // ---- sending
@@ -366,11 +411,10 @@ internal sealed class ServerConnection
 
     private async Task ReadLoopAsync()
     {
-        var reader = PipeReader.Create(_stream, new StreamPipeReaderOptions(bufferSize: 4096, minimumReadSize: 1024, leaveOpen: true));
+        var reader = PipeReader.Create(_stream, new StreamPipeReaderOptions(bufferSize: 1024, minimumReadSize: 512, leaveOpen: true));
         byte[]? message = null;
         var messageLength = 0;
         var messageOpcode = WebSocketOpcode.Text;
-        var control = new byte[125];
         try
         {
             while (true)
@@ -421,11 +465,8 @@ internal sealed class ServerConnection
 
                     if (isControl)
                     {
-                        var controlPayload = control.AsSpan(0, length);
-                        payload.CopyTo(controlPayload);
-                        WebSocketProtocol.Unmask(controlPayload, header.Mask, 0);
                         buffer = buffer.Slice(frameLength);
-                        if (!HandleControl(header.Opcode, controlPayload))
+                        if (!CopyAndHandleControl(payload, length, header.Opcode, header.Mask))
                         {
                             stop = true;
                             break;
@@ -479,6 +520,14 @@ internal sealed class ServerConnection
                 ArrayPool<byte>.Shared.Return(message);
             await reader.CompleteAsync().ConfigureAwait(false);
         }
+    }
+
+    private bool CopyAndHandleControl(in ReadOnlySequence<byte> payload, int length, WebSocketOpcode opcode, uint mask)
+    {
+        Span<byte> controlPayload = stackalloc byte[length];
+        payload.CopyTo(controlPayload);
+        WebSocketProtocol.Unmask(controlPayload, mask, 0);
+        return HandleControl(opcode, controlPayload);
     }
 
     /// <summary>Handles a control frame. False when the connection should stop reading.</summary>

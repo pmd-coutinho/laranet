@@ -22,7 +22,8 @@ internal enum ServerChannelKind
 internal sealed class ChannelSubscription(ServerConnection connection, PhpArray data, long subscribedAt)
 {
     private readonly Lock _gate = new();
-    private List<byte[]>? _held = [];
+    private List<byte[]>? _held;
+    private volatile bool _confirmed;
 
     public ServerConnection Connection { get; } = connection;
 
@@ -35,15 +36,15 @@ internal sealed class ChannelSubscription(ServerConnection connection, PhpArray 
     /// <summary>Sends a channel event, or holds it until the subscription is confirmed.</summary>
     public bool Deliver(byte[] frame)
     {
-        if (Volatile.Read(ref _held) is null)
+        if (_confirmed)
             return Connection.Send(frame);
         lock (_gate)
         {
-            if (_held is null)
+            if (_confirmed)
                 return Connection.Send(frame);
-            if (_held.Count >= Connection.App.MaxSendQueueMessages)
+            if (_held is not null && _held.Count >= Connection.App.MaxSendQueueMessages)
                 return Connection.Send(frame); // over the bounds: the connection closes as over capacity
-            _held.Add(frame);
+            (_held ??= []).Add(frame);
             return true;
         }
     }
@@ -55,9 +56,13 @@ internal sealed class ChannelSubscription(ServerConnection connection, PhpArray 
         {
             sendFirst();
             var held = _held;
-            Volatile.Write(ref _held, null);
-            foreach (var frame in held ?? [])
-                Connection.Send(frame);
+            _held = null;
+            _confirmed = true;
+            if (held is not null)
+            {
+                foreach (var frame in held)
+                    Connection.Send(frame);
+            }
         }
     }
 }

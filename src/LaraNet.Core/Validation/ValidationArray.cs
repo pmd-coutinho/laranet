@@ -29,6 +29,36 @@ public sealed class ValidationArray : IEnumerable<KeyValuePair<string, object?>>
     /// <summary>The number of entries (PHP's <c>count</c>).</summary>
     public int Count => _items.Count - _holes;
 
+    internal bool HasDotOrAsteriskKey()
+    {
+        for (var i = 0; i < _items.Count; i++)
+        {
+            var item = _items[i];
+            if (item.Key is null)
+                continue;
+            if (item.Key.Contains('.') || item.Key.Contains('*'))
+                return true;
+            if (item.Value is ValidationArray nested && nested.HasDotOrAsteriskKey())
+                return true;
+        }
+        return false;
+    }
+
+    internal bool HasPlaceholderKey()
+    {
+        for (var i = 0; i < _items.Count; i++)
+        {
+            var item = _items[i];
+            if (item.Key is null)
+                continue;
+            if (item.Key.Contains("__", StringComparison.Ordinal))
+                return true;
+            if (item.Value is ValidationArray nested && nested.HasPlaceholderKey())
+                return true;
+        }
+        return false;
+    }
+
     /// <summary>The keys, in order.</summary>
     public IEnumerable<string> Keys
     {

@@ -14,10 +14,14 @@ namespace LaraNet.Core.Auth;
 /// </summary>
 public sealed partial class AuthManager
 {
-    internal const string ItemKey = "LaraNet.Auth.Manager";
+    private string? _guard0Name;
+    private IGuard? _guard0;
+    private Dictionary<string, IGuard>? _overflowGuards;
 
-    private readonly Dictionary<string, IGuard> _guards = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, IUserProvider> _providers = new(StringComparer.Ordinal);
+    private string? _provider0Name;
+    private IUserProvider? _provider0;
+    private Dictionary<string, IUserProvider>? _overflowProviders;
+
     private string? _defaultGuard;
 
     internal AuthManager(Request request, AuthOptions options)
@@ -39,12 +43,23 @@ public sealed partial class AuthManager
     public IGuard Guard(string? name = null)
     {
         name ??= DefaultGuardName;
-        if (_guards.TryGetValue(name, out var guard))
+        if (_guard0 is not null && string.Equals(_guard0Name, name, StringComparison.Ordinal))
+            return _guard0;
+        if (_overflowGuards is not null && _overflowGuards.TryGetValue(name, out var guard))
             return guard;
         if (!Options.Guards.TryGetValue(name, out var definition))
             throw new InvalidOperationException($"Auth guard [{name}] is not defined.");
         guard = Create(definition);
-        _guards[name] = guard;
+        if (_guard0 is null)
+        {
+            _guard0Name = name;
+            _guard0 = guard;
+        }
+        else
+        {
+            _overflowGuards ??= new Dictionary<string, IGuard>(StringComparer.Ordinal);
+            _overflowGuards[name] = guard;
+        }
         if (TestingHooks.On)
             ActAs(name, guard); // M19: ActingAs sets the test's user on the guard
         return guard;
@@ -72,12 +87,23 @@ public sealed partial class AuthManager
     {
         if (name is null)
             return null;
-        if (_providers.TryGetValue(name, out var provider))
+        if (_provider0 is not null && string.Equals(_provider0Name, name, StringComparison.Ordinal))
+            return _provider0;
+        if (_overflowProviders is not null && _overflowProviders.TryGetValue(name, out var provider))
             return provider;
         var factory = Options.ProviderFactory(name)
                       ?? throw new InvalidOperationException($"Authentication user provider [{name}] is not defined.");
         provider = factory(Request.Services);
-        _providers[name] = provider;
+        if (_provider0 is null)
+        {
+            _provider0Name = name;
+            _provider0 = provider;
+        }
+        else
+        {
+            _overflowProviders ??= new Dictionary<string, IUserProvider>(StringComparer.Ordinal);
+            _overflowProviders[name] = provider;
+        }
         return provider;
     }
 
@@ -145,6 +171,30 @@ public sealed partial class AuthManager
             events.Dispatch(create());
     }
 
+    internal void Dispatch<TEvent, T1>(T1 arg1, Func<T1, TEvent> create) where TEvent : class
+    {
+        if (TestingHooks.On && _actingAsQuiet)
+            return;
+        if (Request.Services?.GetService(typeof(IEventDispatcher)) is IEventDispatcher events && events.HasListeners<TEvent>())
+            events.Dispatch(create(arg1));
+    }
+
+    internal void Dispatch<TEvent, T1, T2>(T1 arg1, T2 arg2, Func<T1, T2, TEvent> create) where TEvent : class
+    {
+        if (TestingHooks.On && _actingAsQuiet)
+            return;
+        if (Request.Services?.GetService(typeof(IEventDispatcher)) is IEventDispatcher events && events.HasListeners<TEvent>())
+            events.Dispatch(create(arg1, arg2));
+    }
+
+    internal void Dispatch<TEvent, T1, T2, T3>(T1 arg1, T2 arg2, T3 arg3, Func<T1, T2, T3, TEvent> create) where TEvent : class
+    {
+        if (TestingHooks.On && _actingAsQuiet)
+            return;
+        if (Request.Services?.GetService(typeof(IEventDispatcher)) is IEventDispatcher events && events.HasListeners<TEvent>())
+            events.Dispatch(create(arg1, arg2, arg3));
+    }
+
     internal IHasher Hasher => Request.Services.GetService<IHasher>() ?? DefaultHasher;
 
     private static readonly HashManager DefaultHasher = new();
@@ -159,7 +209,7 @@ public sealed partial class AuthManager
             case GuardDrivers.Token:
                 return new TokenGuard(definition, provider!, this);
             case GuardDrivers.Sanctum:
-                return new RequestGuard(definition.Name, (request, p) => SanctumGuard.AuthenticateAsync(this, definition, request, p), Request, provider, this);
+                return new SanctumRequestGuard(definition, provider, this);
         }
         var factory = Options.Driver(definition.Driver)
                       ?? throw new InvalidOperationException($"Auth driver [{definition.Driver}] for guard [{definition.Name}] is not defined.");
@@ -251,12 +301,12 @@ public static class AuthManagerRequestExtensions
     public static AuthManager Auth(this Request request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (request.GetItem<AuthManager>(AuthManager.ItemKey) is { } existing)
+        if (request.AuthManager is { } existing)
             return existing;
         var options = request.Services?.GetService(typeof(AuthOptions)) as AuthOptions
                       ?? throw new InvalidOperationException("request.Auth() needs services.AddAuth(...).");
         var manager = new AuthManager(request, options);
-        request.SetItem(AuthManager.ItemKey, manager);
+        request.AuthManager = manager;
         if (request.Services?.GetService(typeof(GuardCurrentPasswordVerifier)) is GuardCurrentPasswordVerifier verifier)
             verifier.Auth = manager; // M17 phase 2: the current_password rule reads this request's guards
         if (TestingHooks.On)

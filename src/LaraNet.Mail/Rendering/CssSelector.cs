@@ -411,16 +411,32 @@ internal sealed class CssSelector
     // ------------------------------------------------------------------------------------------- translation
 
     private static bool HasAttribute(LxNode element, string name)
-        => element.Attributes.Any(a => a.Name == name);
+    {
+        var attrs = element.Attributes;
+        for (var i = 0; i < attrs.Count; i++)
+        {
+            if (attrs[i].Name == name)
+                return true;
+        }
+        return false;
+    }
 
     /// <summary>XPath's <c>contains(concat(' ', normalize-space(@a), ' '), ' v ')</c>.</summary>
     private static bool Includes(string? attribute, string value)
     {
-        if (attribute is null)
+        if (attribute is null || value.Length == 0)
             return false;
-        foreach (var part in attribute.Split([' ', '\t', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries))
+        var span = attribute.AsSpan();
+        var val = value.AsSpan();
+        var i = 0;
+        while (i < span.Length)
         {
-            if (part == value)
+            while (i < span.Length && span[i] is ' ' or '\t' or '\n' or '\r')
+                i++;
+            var start = i;
+            while (i < span.Length && span[i] is not (' ' or '\t' or '\n' or '\r'))
+                i++;
+            if (i - start == val.Length && span.Slice(start, val.Length).SequenceEqual(val))
                 return true;
         }
         return false;

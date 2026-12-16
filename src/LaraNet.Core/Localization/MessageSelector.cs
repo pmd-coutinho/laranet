@@ -1,5 +1,6 @@
 // Ported from Laravel (laravel/framework), MIT License, Copyright (c) Taylor Otwell: Illuminate\Translation\MessageSelector.
 // See THIRD-PARTY-NOTICES.md.
+using System.Collections.Concurrent;
 using System.Globalization;
 
 namespace LaraNet.Core.Localization;
@@ -20,25 +21,157 @@ public class MessageSelector
     /// <summary>The shared selector.</summary>
     public static MessageSelector Default { get; } = new();
 
+    // Keyed by line text. Translator passes catalog lines, but Choose is public and a missing key's line is the key
+    // a caller passed: long lines are not cached, and a full cache starts over, so it stays bounded and never turns
+    // itself off for good.
+    private const int MaxCachedLines = 4096;
+    private const int MaxCachedLineLength = 1024;
+    private readonly ConcurrentDictionary<string, ParsedPluralLine> _cache = new(StringComparer.Ordinal);
+
     /// <summary>Selects the translation string for <paramref name="number"/> (Laravel's <c>choose</c>).</summary>
     public virtual string Choose(string line, double number, string locale)
     {
         ArgumentNullException.ThrowIfNull(line);
-        var segments = line.Split('|');
+        var parsed = GetParsed(line);
+        return ChooseParsed(parsed, number, locale);
+    }
 
-        foreach (var segment in segments)
+    internal ParsedPluralLine GetParsed(string line)
+    {
+        if (_cache.TryGetValue(line, out var cached))
+            return cached;
+        var parsed = ParsedPluralLine.Parse(line);
+        if (line.Length <= MaxCachedLineLength)
         {
-            if (ExtractFromString(segment, number) is { } value)
-                return TrimPhp(value);
+            if (_cache.Count >= MaxCachedLines)
+                _cache.Clear();
+            _cache.TryAdd(line, parsed);
         }
+        return parsed;
+    }
 
+    internal void ClearCache() => _cache.Clear();
+
+    internal string ChooseParsed(ParsedPluralLine parsed, double number, string locale)
+    {
+        var segments = parsed.Segments;
         for (var i = 0; i < segments.Length; i++)
-            segments[i] = StripCondition(segments[i]);
+        {
+            if (segments[i].Matches(number))
+                return segments[i].TrimmedValue;
+        }
 
         var pluralIndex = GetPluralIndex(locale, number);
         if (segments.Length == 1 || pluralIndex >= segments.Length || pluralIndex < 0)
-            return segments[0];
-        return segments[pluralIndex];
+            return segments[0].StrippedValue;
+        return segments[pluralIndex].StrippedValue;
+    }
+
+    internal sealed class ParsedPluralLine
+    {
+        public readonly ParsedPluralSegment[] Segments;
+
+        private ParsedPluralLine(ParsedPluralSegment[] segments) => Segments = segments;
+
+        public static ParsedPluralLine Parse(string line)
+        {
+            var rawSegments = line.Split('|');
+            var parsed = new ParsedPluralSegment[rawSegments.Length];
+            for (var i = 0; i < rawSegments.Length; i++)
+                parsed[i] = ParsedPluralSegment.Parse(rawSegments[i]);
+            return new ParsedPluralLine(parsed);
+        }
+    }
+
+    internal readonly struct ParsedPluralSegment
+    {
+        public readonly bool HasCondition;
+        public readonly bool IsRange;
+        public readonly string? Condition;
+        public readonly double? ExactNumber;
+        public readonly string? FromText;
+        public readonly string? ToText;
+        public readonly double? FromNumber;
+        public readonly double? ToNumber;
+        public readonly bool FromStar;
+        public readonly bool ToStar;
+        public readonly string TrimmedValue;
+        public readonly string StrippedValue;
+
+        private ParsedPluralSegment(
+            bool hasCondition,
+            bool isRange,
+            string? condition,
+            double? exactNumber,
+            string? fromText,
+            string? toText,
+            double? fromNumber,
+            double? toNumber,
+            bool fromStar,
+            bool toStar,
+            string trimmedValue,
+            string strippedValue)
+        {
+            HasCondition = hasCondition;
+            IsRange = isRange;
+            Condition = condition;
+            ExactNumber = exactNumber;
+            FromText = fromText;
+            ToText = toText;
+            FromNumber = fromNumber;
+            ToNumber = toNumber;
+            FromStar = fromStar;
+            ToStar = toStar;
+            TrimmedValue = trimmedValue;
+            StrippedValue = strippedValue;
+        }
+
+        public static ParsedPluralSegment Parse(string part)
+        {
+            if (!TryMatchCondition(part, out var condition, out var valueStart))
+                return new ParsedPluralSegment(false, false, null, null, null, null, null, null, false, false, string.Empty, part);
+
+            var stripped = part.Substring(valueStart);
+            var trimmed = TrimPhp(stripped);
+            var comma = condition.IndexOf(',');
+            if (comma >= 0)
+            {
+                var from = condition.Substring(0, comma);
+                var to = condition.Substring(comma + 1);
+                double? fromNum = TryParsePhpNumeric(from, out var fn) ? fn : null;
+                double? toNum = TryParsePhpNumeric(to, out var tn) ? tn : null;
+                double? exactNum = TryParsePhpNumeric(condition, out var en) ? en : null;
+                return new ParsedPluralSegment(true, true, condition, exactNum, from, to, fromNum, toNum, from == "*", to == "*", trimmed, stripped);
+            }
+            else
+            {
+                double? exactNum = TryParsePhpNumeric(condition, out var en) ? en : null;
+                return new ParsedPluralSegment(true, false, condition, exactNum, null, null, null, null, false, false, trimmed, stripped);
+            }
+        }
+
+        public bool Matches(double number)
+        {
+            if (!HasCondition)
+                return false;
+            if (IsRange)
+            {
+                if (ToStar && CompareBound(number, FromNumber, FromText!) >= 0)
+                    return true;
+                if (FromStar && CompareBound(number, ToNumber, ToText!) <= 0)
+                    return true;
+                if (CompareBound(number, FromNumber, FromText!) >= 0 && CompareBound(number, ToNumber, ToText!) <= 0)
+                    return true;
+            }
+            return CompareBound(number, ExactNumber, Condition!) == 0;
+        }
+
+        private static int CompareBound(double number, double? numericBound, string rawBound)
+        {
+            if (numericBound is { } parsed)
+                return number.CompareTo(parsed);
+            return string.CompareOrdinal(PhpNumberText(number), rawBound) switch { < 0 => -1, > 0 => 1, _ => 0 };
+        }
     }
 
     // /^\s*[\{\[]\s*([-?\d|*,\.*]*)\s*[\}\]](.*)/s

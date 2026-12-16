@@ -128,36 +128,39 @@ internal static class WebSocketProtocol
     {
         var headerLength = payload.Length < 126 ? 2 : payload.Length <= ushort.MaxValue ? 4 : 10;
         var frame = new byte[headerLength + payload.Length];
+        WriteHeader(frame, opcode, payload.Length);
+        payload.CopyTo(frame.AsSpan(headerLength));
+        return frame;
+    }
+
+    private static void WriteHeader(byte[] frame, WebSocketOpcode opcode, int payloadLength)
+    {
         frame[0] = (byte)(0x80 | (byte)opcode);
-        if (payload.Length < 126)
+        if (payloadLength < 126)
         {
-            frame[1] = (byte)payload.Length;
+            frame[1] = (byte)payloadLength;
         }
-        else if (payload.Length <= ushort.MaxValue)
+        else if (payloadLength <= ushort.MaxValue)
         {
             frame[1] = 126;
-            BinaryPrimitives.WriteUInt16BigEndian(frame.AsSpan(2), (ushort)payload.Length);
+            BinaryPrimitives.WriteUInt16BigEndian(frame.AsSpan(2), (ushort)payloadLength);
         }
         else
         {
             frame[1] = 127;
-            BinaryPrimitives.WriteUInt64BigEndian(frame.AsSpan(2), (ulong)payload.Length);
+            BinaryPrimitives.WriteUInt64BigEndian(frame.AsSpan(2), (ulong)payloadLength);
         }
-        payload.CopyTo(frame.AsSpan(headerLength));
-        return frame;
     }
 
     /// <summary>A text frame holding <paramref name="text"/> as UTF-8.</summary>
     public static byte[] TextFrame(string text)
     {
         var count = Encoding.UTF8.GetByteCount(text);
-        if (count <= 1024)
-        {
-            Span<byte> bytes = stackalloc byte[count];
-            Encoding.UTF8.GetBytes(text, bytes);
-            return BuildFrame(WebSocketOpcode.Text, bytes);
-        }
-        return BuildFrame(WebSocketOpcode.Text, Encoding.UTF8.GetBytes(text));
+        var headerLength = count < 126 ? 2 : count <= ushort.MaxValue ? 4 : 10;
+        var frame = new byte[headerLength + count];
+        WriteHeader(frame, WebSocketOpcode.Text, count);
+        Encoding.UTF8.GetBytes(text, frame.AsSpan(headerLength));
+        return frame;
     }
 
     /// <summary>A close frame with <paramref name="code"/> and an optional short reason (≤ 123 bytes).</summary>

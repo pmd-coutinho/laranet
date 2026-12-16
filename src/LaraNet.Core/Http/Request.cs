@@ -23,16 +23,20 @@ public sealed class Request
     private readonly Dictionary<string, string>? _testHeaders;
     private readonly Dictionary<string, string>? _testQuery;
 
-    // Inline 2-slot storage for middleware items (matches RouteValues) with automatic overflow dictionary
+    // Inline 3-slot storage for middleware items (matches RouteValues) with automatic overflow dictionary
     private string? _item0Key;
     private object? _item0Val;
     private string? _item1Key;
     private object? _item1Val;
+    private string? _item2Key;
+    private object? _item2Val;
     private int _itemCount;
     private Dictionary<string, object?>? _overflowItems;
 
     // Browser state for a web route (session, queued cookies, form). Null on API routes, which never allocate it.
     internal Web.WebRequestState? WebState;
+    // Per-request AuthManager, stored directly so Auth() avoids a string lookup and an overflow item dictionary.
+    internal Auth.AuthManager? AuthManager;
     private string? _realMethod;
 
     public HttpRequest? Raw { get; private set; }
@@ -94,9 +98,12 @@ public sealed class Request
         _item0Val = null;
         _item1Key = null;
         _item1Val = null;
+        _item2Key = null;
+        _item2Val = null;
         _itemCount = 0;
         _overflowItems = null;
         WebState = null;
+        AuthManager = null;
         _realMethod = null;
     }
 
@@ -201,6 +208,12 @@ public sealed class Request
             return;
         }
 
+        if (_itemCount >= 3 && string.Equals(_item2Key, key, StringComparison.Ordinal))
+        {
+            _item2Val = value;
+            return;
+        }
+
         if (_itemCount == 0)
         {
             _item0Key = key;
@@ -217,6 +230,14 @@ public sealed class Request
             return;
         }
 
+        if (_itemCount == 2)
+        {
+            _item2Key = key;
+            _item2Val = value;
+            _itemCount = 3;
+            return;
+        }
+
         _overflowItems ??= new Dictionary<string, object?>(4, StringComparer.Ordinal);
         _overflowItems[key] = value;
     }
@@ -228,6 +249,9 @@ public sealed class Request
 
         if (_itemCount >= 2 && string.Equals(_item1Key, key, StringComparison.Ordinal))
             return _item1Val is T t1 ? t1 : default;
+
+        if (_itemCount >= 3 && string.Equals(_item2Key, key, StringComparison.Ordinal))
+            return _item2Val is T t2 ? t2 : default;
 
         if (_overflowItems is not null && _overflowItems.TryGetValue(key, out var val) && val is T typed)
             return typed;

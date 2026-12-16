@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -35,6 +36,24 @@ public sealed class Translator
     private readonly MissingTranslationKeyHandler? _missingKeyHandler;
     private readonly Func<IReadOnlyList<string>, IEnumerable<string>>? _determineLocales;
     private readonly Dictionary<Type, Func<object, string>> _stringable;
+    private readonly bool _useDefaultSelector;
+
+    // The choice cache holds only keys the catalog has in the requested locale, so its size is bounded by the
+    // (immutable) catalog, never by what callers pass. The colon cache is keyed by line text, which for a missing key
+    // is the key a caller passed (__($input)): it skips long lines and starts over when full, so it stays bounded
+    // and a burst of unknown lines cannot turn it off for good.
+    private const int MaxCacheEntries = 4096;
+    private const int MaxCachedLineLength = 512;
+    private readonly ConcurrentDictionary<(string Locale, string Key), ChoiceCacheEntry> _choiceCache = new();
+    private readonly ConcurrentDictionary<string, int[]> _colonCache = new(StringComparer.Ordinal);
+
+    private sealed record ChoiceCacheEntry(string ResolvedLocale, MessageSelector.ParsedPluralLine Parsed);
+
+    [InlineArray(8)]
+    private struct PlaceholderBuffer
+    {
+        private Placeholder _element0;
+    }
 
     // Laravel turns its handler off while the handler runs (an instance flag). Lookups are synchronous, so a
     // thread-static flag scopes that to the call without sharing it between requests.
@@ -67,6 +86,15 @@ public sealed class Translator
         _determineLocales = determineLocales;
         _stringable = stringable ?? [];
         Selector = selector ?? MessageSelector.Default;
+        _useDefaultSelector = Selector.GetType() == typeof(MessageSelector);
+    }
+
+    /// <summary>Clears cached parsed plural forms and placeholder templates.</summary>
+    internal void ClearCaches()
+    {
+        _choiceCache.Clear();
+        _colonCache.Clear();
+        Selector.ClearCache();
     }
 
     /// <summary>The lines.</summary>
@@ -187,7 +215,7 @@ public sealed class Translator
 
     // raw: the line without replacements, for a caller that applies them itself (GetHtmlAndText).
     private string Apply(string line, ReadOnlySpan<(string Name, object? Value)> replace, bool raw)
-        => raw ? line : Replace(line, replace, _stringable, null);
+        => raw ? line : replace.IsEmpty ? line : Replace(line, replace, _stringable, null, colons: GetColonPositions(line));
 
     /// <summary>
     /// The translation as HTML (<c>__html</c> in a view): the line's own markup is kept, each replacement value is
@@ -247,11 +275,11 @@ public sealed class Translator
     /// <c>:count</c> is replaced by the number unless a replacement named <c>count</c> is given.
     /// </summary>
     public string Choice(string key, long number, params ReadOnlySpan<(string Name, object? Value)> replace)
-        => Choice(key, number, number.ToString(CultureInfo.InvariantCulture), replace, null);
+        => ChoiceCore(key, number, countIsLong: true, longNumber: number, replace, null);
 
     /// <inheritdoc cref="Choice(string, long, ReadOnlySpan{ValueTuple{string, object}})"/>
     public string Choice(string key, double number, params ReadOnlySpan<(string Name, object? Value)> replace)
-        => Choice(key, number, MessageSelector.PhpNumberText(number), replace, null);
+        => ChoiceCore(key, number, countIsLong: false, longNumber: 0, replace, null);
 
     /// <summary>The pluralized translation for the number of items in <paramref name="items"/>.</summary>
     public string Choice(string key, ICollection items, params ReadOnlySpan<(string Name, object? Value)> replace)
@@ -262,27 +290,304 @@ public sealed class Translator
 
     /// <summary>The pluralized translation in <paramref name="locale"/>.</summary>
     public string Choice(string key, double number, ReadOnlySpan<(string Name, object? Value)> replace, string? locale)
-        => Choice(key, number, MessageSelector.PhpNumberText(number), replace, locale);
+        => ChoiceCore(key, number, countIsLong: false, longNumber: 0, replace, locale);
 
     /// <summary>The pluralized translation in <paramref name="locale"/>.</summary>
     public string Choice(string key, long number, ReadOnlySpan<(string Name, object? Value)> replace, string? locale)
-        => Choice(key, number, number.ToString(CultureInfo.InvariantCulture), replace, locale);
+        => ChoiceCore(key, number, countIsLong: true, longNumber: number, replace, locale);
 
-    private string Choice(string key, double number, string countText, ReadOnlySpan<(string Name, object? Value)> replace, string? locale)
+    private string ChoiceCore(string key, double number, bool countIsLong, long longNumber, ReadOnlySpan<(string Name, object? Value)> replace, string? locale)
     {
-        // localeForChoice: the requested locale when it has the key itself, else the fallback.
         locale = string.IsNullOrEmpty(locale) ? Locale : locale;
-        locale = HasForLocale(key, locale) ? locale : Fallback ?? locale;
-        var line = Get(key, default, locale);
-        var chosen = Selector.Choose(line, number, locale);
+        string chosen;
+        if (_useDefaultSelector && _missingKeyHandler is null && _determineLocales is null)
+        {
+            var entry = GetOrCacheChoice(locale, key);
+            chosen = Selector.ChooseParsed(entry.Parsed, number, entry.ResolvedLocale);
+        }
+        else
+        {
+            // localeForChoice: the requested locale when it has the key itself, else the fallback.
+            var resolvedLocale = HasForLocale(key, locale) ? locale : Fallback ?? locale;
+            var line = Get(key, default, resolvedLocale);
+            chosen = Selector.Choose(line, number, resolvedLocale);
+        }
+
+        // Fast path: common plural case with no extra replacements and a long count -> format count on stack!
+        if (replace.IsEmpty)
+        {
+            if (chosen.Length == 0)
+                return chosen;
+            var colons = GetColonPositions(chosen);
+            if (colons.Length == 0)
+                return chosen;
+            if (countIsLong)
+            {
+                Span<char> countBuf = stackalloc char[24];
+                longNumber.TryFormat(countBuf, out var len, provider: CultureInfo.InvariantCulture);
+                return ReplaceCountOnly(chosen, colons, countBuf[..len]);
+            }
+            return ReplaceCountOnly(chosen, colons, MessageSelector.PhpNumberText(number).AsSpan());
+        }
 
         // if (! isset($replace['count'])) $replace['count'] = $number; isset is false for a null value.
         foreach (var (name, value) in replace)
         {
             if (name == "count" && value is not null)
-                return Replace(chosen, replace, _stringable, null);
+                return Replace(chosen, replace, _stringable, null, colons: GetColonPositions(chosen));
         }
-        return Replace(chosen, replace, _stringable, countText);
+        var countText = countIsLong ? longNumber.ToString(CultureInfo.InvariantCulture) : MessageSelector.PhpNumberText(number);
+        return Replace(chosen, replace, _stringable, countText, colons: GetColonPositions(chosen));
+    }
+
+    private ChoiceCacheEntry GetOrCacheChoice(string locale, string key)
+    {
+        var cacheKey = (locale, key);
+        if (_choiceCache.TryGetValue(cacheKey, out var cached))
+            return cached;
+        var inLocale = HasForLocale(key, locale);
+        var resolvedLocale = inLocale ? locale : Fallback ?? locale;
+        var line = Get(key, default, resolvedLocale);
+        var entry = new ChoiceCacheEntry(resolvedLocale, Selector.GetParsed(line));
+        // Only a catalog key in a catalog locale: a missing key or an unknown locale (both can come from a request)
+        // is resolved again on the next call.
+        if (inLocale)
+            _choiceCache.TryAdd(cacheKey, entry);
+        return entry;
+    }
+
+    private int[] GetColonPositions(string line)
+    {
+        if (_colonCache.TryGetValue(line, out var cached))
+            return cached;
+        var count = 0;
+        for (var i = 0; i < line.Length; i++)
+        {
+            if (line[i] == ':')
+                count++;
+        }
+        var positions = count == 0 ? Array.Empty<int>() : new int[count];
+        if (count > 0)
+        {
+            var idx = 0;
+            for (var i = 0; i < line.Length; i++)
+            {
+                if (line[i] == ':')
+                    positions[idx++] = i;
+            }
+        }
+        if (line.Length <= MaxCachedLineLength)
+        {
+            if (_colonCache.Count >= MaxCacheEntries)
+                _colonCache.Clear();
+            _colonCache.TryAdd(line, positions);
+        }
+        return positions;
+    }
+
+    private static string ReplaceCountOnly(string line, int[] colons, ReadOnlySpan<char> countSpan)
+    {
+        DefaultInterpolatedStringHandler builder = default;
+        var replaced = false;
+        var copied = 0;
+        for (var c = 0; c < colons.Length; c++)
+        {
+            var i = colons[c];
+            if (i < copied || i + 6 > line.Length)
+                continue;
+            // Match ":count", ":Count", or ":COUNT"
+            if (!MatchesCount(line, i + 1))
+                continue;
+            if (!replaced)
+            {
+                builder = new DefaultInterpolatedStringHandler(line.Length + countSpan.Length, 0);
+                replaced = true;
+            }
+            builder.AppendFormatted(line.AsSpan(copied, i - copied));
+            builder.AppendFormatted(countSpan);
+            copied = i + 6;
+        }
+        if (!replaced)
+            return line;
+        builder.AppendFormatted(line.AsSpan(copied));
+        return builder.ToStringAndClear();
+    }
+
+    private static bool MatchesCount(string line, int at)
+    {
+        var c0 = line[at];
+        if (c0 == 'c')
+            return line[at + 1] == 'o' && line[at + 2] == 'u' && line[at + 3] == 'n' && line[at + 4] == 't';
+        if (c0 == 'C')
+        {
+            if (line[at + 1] == 'o')
+                return line[at + 2] == 'u' && line[at + 3] == 'n' && line[at + 4] == 't';
+            return line[at + 1] == 'O' && line[at + 2] == 'U' && line[at + 3] == 'N' && line[at + 4] == 'T';
+        }
+        return false;
+    }
+
+    internal void WriteGetTo(ref Views.HtmlWriter writer, string key, ReadOnlySpan<(string Name, object? Value)> replace, string? locale)
+    {
+        locale = string.IsNullOrEmpty(locale) ? Locale : locale;
+        var line = Lookup(key, replace, locale, true, handleMissing: true, out _, raw: true);
+        WriteReplacedTo(ref writer, line, replace, null);
+    }
+
+    internal void WriteChoiceTo(ref Views.HtmlWriter writer, string key, long number, ReadOnlySpan<(string Name, object? Value)> replace, string? locale)
+    {
+        locale = string.IsNullOrEmpty(locale) ? Locale : locale;
+        string chosen;
+        if (_useDefaultSelector && _missingKeyHandler is null && _determineLocales is null)
+        {
+            var entry = GetOrCacheChoice(locale, key);
+            chosen = Selector.ChooseParsed(entry.Parsed, number, entry.ResolvedLocale);
+        }
+        else
+        {
+            var resolvedLocale = HasForLocale(key, locale) ? locale : Fallback ?? locale;
+            var line = Get(key, default, resolvedLocale);
+            chosen = Selector.Choose(line, number, resolvedLocale);
+        }
+
+        if (replace.IsEmpty)
+        {
+            var colons = GetColonPositions(chosen);
+            if (colons.Length == 0)
+            {
+                writer.Write(chosen);
+                return;
+            }
+            Span<char> countBuf = stackalloc char[24];
+            number.TryFormat(countBuf, out var len, provider: CultureInfo.InvariantCulture);
+            var countSpan = countBuf[..len];
+            var copied = 0;
+            for (var c = 0; c < colons.Length; c++)
+            {
+                var i = colons[c];
+                if (i < copied || i + 6 > chosen.Length || !MatchesCount(chosen, i + 1))
+                    continue;
+                writer.Write(chosen.AsSpan(copied, i - copied));
+                writer.Write(countSpan);
+                copied = i + 6;
+            }
+            writer.Write(chosen.AsSpan(copied));
+            return;
+        }
+
+        foreach (var (name, value) in replace)
+        {
+            if (name == "count" && value is not null)
+            {
+                WriteReplacedTo(ref writer, chosen, replace, null);
+                return;
+            }
+        }
+        WriteReplacedTo(ref writer, chosen, replace, number.ToString(CultureInfo.InvariantCulture));
+    }
+
+    internal void WriteChoiceTo(ref Views.HtmlWriter writer, string key, double number, ReadOnlySpan<(string Name, object? Value)> replace, string? locale)
+        => writer.Write(Choice(key, number, replace, locale));
+
+    private void WriteReplacedTo(ref Views.HtmlWriter writer, string line, ReadOnlySpan<(string Name, object? Value)> replace, string? countText)
+    {
+        if ((replace.IsEmpty && countText is null) || line.Length == 0)
+        {
+            writer.Write(line);
+            return;
+        }
+
+        var needed = replace.Length + (countText is not null ? 1 : 0);
+        if (needed <= 8)
+        {
+            PlaceholderBuffer stackBuf = default;
+            WriteReplacedCore(ref writer, line, replace, countText, stackBuf);
+            return;
+        }
+
+        var rented = System.Buffers.ArrayPool<Placeholder>.Shared.Rent(needed);
+        try
+        {
+            WriteReplacedCore(ref writer, line, replace, countText, rented);
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<Placeholder>.Shared.Return(rented, clearArray: true);
+        }
+    }
+
+    private void WriteReplacedCore(ref Views.HtmlWriter writer, string line, ReadOnlySpan<(string Name, object? Value)> replace, string? countText, Span<Placeholder> buffer)
+    {
+        var count = 0;
+        var tagsModified = false;
+        foreach (var (name, value) in replace)
+        {
+            if (value is Func<string, string> tag)
+            {
+                line = ReplaceTags(line, name, tag);
+                tagsModified = true;
+                continue;
+            }
+            if (name.Length == 0)
+                continue;
+            buffer[count++] = value is Views.TranslatedHtml nested
+                ? new Placeholder(name, nested.Text)
+                : new Placeholder(name, ValueText(value, _stringable));
+        }
+        if (countText is not null)
+            buffer[count++] = new Placeholder("count", countText);
+        if (count == 0)
+        {
+            writer.Write(line);
+            return;
+        }
+        var colons = tagsModified ? null : GetColonPositions(line);
+        if (colons is { Length: 0 })
+        {
+            writer.Write(line);
+            return;
+        }
+        WriteStrtrTo(ref writer, line, buffer[..count], colons);
+    }
+
+    private static void WriteStrtrTo(ref Views.HtmlWriter writer, string line, Span<Placeholder> pairs, int[]? colons)
+    {
+        var copied = 0;
+        if (colons is not null)
+        {
+            for (var c = 0; c < colons.Length; c++)
+            {
+                var i = colons[c];
+                if (i < copied)
+                    continue;
+                if (!FindBestMatch(line, i, pairs, out var best, out var bestForm, out var bestLength))
+                    continue;
+                writer.Write(line.AsSpan(copied, i - copied));
+                writer.Write(pairs[best].Value(bestForm));
+                copied = i + bestLength + 1;
+            }
+            writer.Write(line.AsSpan(copied));
+            return;
+        }
+
+        var colon = line.IndexOf(':');
+        if (colon < 0)
+        {
+            writer.Write(line);
+            return;
+        }
+        for (var i = colon; i < line.Length; i++)
+        {
+            if (line[i] != ':')
+                continue;
+            if (!FindBestMatch(line, i, pairs, out var best, out var bestForm, out var bestLength))
+                continue;
+            writer.Write(line.AsSpan(copied, i - copied));
+            writer.Write(pairs[best].Value(bestForm));
+            i += bestLength;
+            copied = i + 1;
+        }
+        writer.Write(line.AsSpan(copied));
     }
 
     private IEnumerable<string> LocaleArray(string locale)
@@ -306,40 +611,53 @@ public sealed class Translator
         => Replace(line, replace, stringable, null);
 
     // countText, when given, is one more replacement named "count" after the others (trans_choice's :count).
-    internal static string Replace(string line, ReadOnlySpan<(string Name, object? Value)> replace, Dictionary<Type, Func<object, string>>? stringable, string? countText, bool htmlEncodeValues = false)
+    internal static string Replace(string line, ReadOnlySpan<(string Name, object? Value)> replace, Dictionary<Type, Func<object, string>>? stringable, string? countText, bool htmlEncodeValues = false, int[]? colons = null)
     {
         if ((replace.IsEmpty && countText is null) || line.Length == 0)
             return line;
 
+        var needed = replace.Length + (countText is not null ? 1 : 0);
+        if (needed <= 8)
+        {
+            PlaceholderBuffer stackBuf = default;
+            return ReplaceCore(line, replace, stringable, countText, htmlEncodeValues, colons, stackBuf);
+        }
+
         // Laravel builds $shouldReplace (":Name", ":NAME", ":name" for each entry, in order, a later entry for the same
         // search text winning) and then calls strtr. The search texts are not built here: each entry is matched in
         // place, in its three forms, so a line without a placeholder allocates nothing.
-        var rented = System.Buffers.ArrayPool<Placeholder>.Shared.Rent(replace.Length + 1);
+        var rented = System.Buffers.ArrayPool<Placeholder>.Shared.Rent(needed);
         try
         {
-            var count = 0;
-            foreach (var (name, value) in replace)
-            {
-                if (value is Func<string, string> tag)
-                {
-                    line = ReplaceTags(line, name, tag);
-                    continue;
-                }
-                if (name.Length == 0)
-                    continue;
-                // A nested __html result is HTML in an HTML line and its plain text in a text line.
-                rented[count++] = value is Views.TranslatedHtml nested
-                    ? new Placeholder(name, htmlEncodeValues ? nested.Html : nested.Text, trusted: htmlEncodeValues)
-                    : new Placeholder(name, ValueText(value, stringable));
-            }
-            if (countText is not null)
-                rented[count++] = new Placeholder("count", countText);
-            return count == 0 ? line : Strtr(line, rented.AsSpan(0, count), htmlEncodeValues);
+            return ReplaceCore(line, replace, stringable, countText, htmlEncodeValues, colons, rented);
         }
         finally
         {
             System.Buffers.ArrayPool<Placeholder>.Shared.Return(rented, clearArray: true);
         }
+    }
+
+    private static string ReplaceCore(string line, ReadOnlySpan<(string Name, object? Value)> replace, Dictionary<Type, Func<object, string>>? stringable, string? countText, bool htmlEncodeValues, int[]? colons, Span<Placeholder> buffer)
+    {
+        var count = 0;
+        foreach (var (name, value) in replace)
+        {
+            if (value is Func<string, string> tag)
+            {
+                line = ReplaceTags(line, name, tag);
+                colons = null;
+                continue;
+            }
+            if (name.Length == 0)
+                continue;
+            // A nested __html result is HTML in an HTML line and its plain text in a text line.
+            buffer[count++] = value is Views.TranslatedHtml nested
+                ? new Placeholder(name, htmlEncodeValues ? nested.Html : nested.Text, trusted: htmlEncodeValues)
+                : new Placeholder(name, ValueText(value, stringable));
+        }
+        if (countText is not null)
+            buffer[count++] = new Placeholder("count", countText);
+        return count == 0 ? line : Strtr(line, buffer[..count], htmlEncodeValues, colons);
     }
 
     // One replacement: its name and text, and the three forms of each, built only when matched.
@@ -382,49 +700,81 @@ public sealed class Translator
         };
     }
 
+    private static bool FindBestMatch(string line, int colonIndex, Span<Placeholder> pairs, out int best, out int bestForm, out int bestLength)
+    {
+        best = -1;
+        bestForm = 0;
+        bestLength = 0;
+        for (var p = 0; p < pairs.Length; p++)
+        {
+            var length = pairs[p].Name.Length;
+            if (length < bestLength)
+                continue;
+            for (var form = 0; form < 3; form++)
+            {
+                if (pairs[p].Matches(line, colonIndex + 1, form))
+                {
+                    best = p;
+                    bestForm = form;
+                    bestLength = length;
+                }
+            }
+        }
+        return best >= 0;
+    }
+
     // PHP's strtr($line, $pairs): at each position the longest search text that matches is replaced, and replaced
     // text is never searched again. Every search text starts with ':'. Searches of equal length that match are the
     // same text, so the last one set wins, as in Laravel's array.
-    private static string Strtr(string line, Span<Placeholder> pairs, bool htmlEncodeValues)
+    private static string Strtr(string line, Span<Placeholder> pairs, bool htmlEncodeValues, int[]? colons = null)
     {
-        var colon = line.IndexOf(':');
-        if (colon < 0)
+        if (colons is { Length: 0 })
             return line;
         DefaultInterpolatedStringHandler builder = default;
         var replaced = false;
         var copied = 0;
-        for (var i = colon; i < line.Length; i++)
+        if (colons is not null)
         {
-            if (line[i] != ':')
-                continue;
-            int best = -1, bestForm = 0, bestLength = 0;
-            for (var p = 0; p < pairs.Length; p++)
+            for (var c = 0; c < colons.Length; c++)
             {
-                var length = pairs[p].Name.Length;
-                if (length < bestLength)
+                var i = colons[c];
+                if (i < copied)
                     continue;
-                for (var form = 0; form < 3; form++)
+                if (!FindBestMatch(line, i, pairs, out var best, out var bestForm, out var bestLength))
+                    continue;
+                if (!replaced)
                 {
-                    if (pairs[p].Matches(line, i + 1, form))
-                    {
-                        best = p;
-                        bestForm = form;
-                        bestLength = length;
-                    }
+                    builder = new DefaultInterpolatedStringHandler(line.Length, 0);
+                    replaced = true;
                 }
+                builder.AppendFormatted(line.AsSpan(copied, i - copied));
+                var value = pairs[best].Value(bestForm);
+                builder.AppendFormatted(htmlEncodeValues && !pairs[best].Trusted ? Views.HtmlWriter.Encode(value) : value);
+                copied = i + bestLength + 1;
             }
-            if (best < 0)
-                continue;
-            if (!replaced)
+        }
+        else
+        {
+            var colon = line.IndexOf(':');
+            if (colon < 0)
+                return line;
+            for (var i = colon; i < line.Length; i++)
             {
-                builder = new DefaultInterpolatedStringHandler(line.Length, 0);
-                replaced = true;
+                if (line[i] != ':')
+                    continue;
+                if (!FindBestMatch(line, i, pairs, out var best, out var bestForm, out var bestLength))
+                    continue;
+                if (!replaced)
+                {
+                    builder = new DefaultInterpolatedStringHandler(line.Length, 0);
+                    replaced = true;
+                }
+                builder.AppendFormatted(line.AsSpan(copied, i - copied));
+                var value = pairs[best].Value(bestForm);
+                builder.AppendFormatted(htmlEncodeValues && !pairs[best].Trusted ? Views.HtmlWriter.Encode(value) : value);
+                i += bestLength;
+                copied = i + 1;
             }
-            builder.AppendFormatted(line.AsSpan(copied, i - copied));
-            var value = pairs[best].Value(bestForm);
-            builder.AppendFormatted(htmlEncodeValues && !pairs[best].Trusted ? Views.HtmlWriter.Encode(value) : value);
-            i += bestLength;
-            copied = i + 1;
         }
         if (!replaced)
             return line;

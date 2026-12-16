@@ -292,8 +292,8 @@ internal sealed class BladeEmitter
                 $"@{directive} writes text, which is only safe in text or a quoted attribute value. Quote the value: name=\"@{directive}(...)\"");
             return;
         }
-        var write = echo.Context.IsQuotedAttribute() ? "__w.WriteAttributeValue(" : "__w.Write(";
-        code.Mapped(echo.Expression, write + helper + "(", "));");
+        var call = helper == "__" ? "__write_lang(ref __w, " : "__write_choice(ref __w, ";
+        code.Mapped(echo.Expression, call, ");");
     }
 
     /// <summary>Checks a directive's argument list, such as the arguments of @json or @class.</summary>

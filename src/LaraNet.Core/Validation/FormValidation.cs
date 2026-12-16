@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text.Json;
 using LaraNet.Core.Http;
@@ -32,8 +33,38 @@ public static class FormValidation
     public static Dictionary<string, string[]>? Run(IFormRequest form, ValidationMessages messages, Request? request = null)
     {
         ArgumentNullException.ThrowIfNull(form);
+        // Rules() runs on every call, as Laravel calls rules() on every request: rules built from the current tenant,
+        // the clock or configuration follow it. Only the compiled form of the exact rules returned is reused.
         var rules = form.Rules();
-        return rules is null ? HandWritten(form, messages) : RunRules(form, rules, messages, request);
+        if (rules is null)
+            return HandWritten(form, messages);
+        var precog = request is not null && Web.Precognition.IsGuarded(request) && request.Header("Precognition-Validate-Only") is not null;
+        if (!precog && FormValidationData.TryGetPlan(form, rules, out var convert, out var plan))
+            return RunPlan(form, convert, plan, messages, request);
+        return RunRules(form, rules, messages, request);
+    }
+
+    private static Dictionary<string, string[]>? RunPlan(IFormRequest form, Func<object, ValidationArray> convert, CompiledRulePlan plan, ValidationMessages messages, Request? request)
+    {
+        var data = convert(form);
+        form.PrepareForValidation(data);
+        var validator = Validator.MakeWithPlan(data, plan, form.Messages(), form.Attributes(), messages, request?.Services);
+        if (form.StopOnFirstFailure)
+            validator.StopOnFirstFailure(true);
+        form.WithValidator(validator);
+        var passes = validator.Passes();
+        var errors = passes ? null : validator.Errors.ToDictionary();
+        var extra = HandWritten(form, messages);
+        if (extra is { Count: > 0 })
+        {
+            errors ??= new Dictionary<string, string[]>(StringComparer.Ordinal);
+            foreach (var (key, list) in extra)
+                errors[key] = errors.TryGetValue(key, out var existing) ? [.. existing, .. list] : list;
+        }
+        if (errors is { Count: > 0 })
+            return errors;
+        request?.SetItem(ValidatedKey, validator);
+        return null;
     }
 
     internal static Dictionary<string, string[]>? RunRules(IFormRequest form, RuleSet rules, ValidationMessages messages, Request? request)
@@ -50,7 +81,7 @@ public static class FormValidation
         }
         if (errors is { Count: > 0 })
             return errors;
-        request?.SetItem(ValidatedKey, validator.Validated());
+        request?.SetItem(ValidatedKey, validator);
         return null;
     }
 
@@ -78,7 +109,16 @@ public static class FormValidation
     public static ValidationArray? Validated(this Request request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return request.GetItem<ValidationArray>(ValidatedKey);
+        var item = request.GetItem<object>(ValidatedKey);
+        if (item is ValidationArray validated)
+            return validated;
+        if (item is Validator validator)
+        {
+            validated = validator.Validated();
+            request.SetItem(ValidatedKey, validated);
+            return validated;
+        }
+        return null;
     }
 
     /// <summary>Laravel's <c>filterPrecognitiveRules</c>: the rule keys that match a pattern of the header.</summary>
@@ -110,14 +150,58 @@ public static class FormValidation
 /// </summary>
 public static class FormValidationData
 {
-    private static readonly ConcurrentDictionary<Type, Func<object, ValidationArray>> Converters = new();
+    private sealed class Entry(Func<object, ValidationArray> convert)
+    {
+        public readonly Func<object, ValidationArray> Convert = convert;
+        // The plans compiled for this form's rule sets, newest first. Each plan is reused only for the exact rules it
+        // was compiled from (CompiledRulePlan.Matches), never for whatever Rules() returns next.
+        public CompiledRulePlan[] Plans = [];
+        // Set when a rule set of this form could not be compiled (wildcards, conditional or object rules): the form
+        // keeps the dynamic path, which gives the same results.
+        public volatile bool NotPlannable;
+    }
+
+    // A form whose Rules() varies (per tenant, per day) keeps this many plans; another variant replaces the oldest.
+    private const int MaxPlansPerForm = 4;
+
+    private static readonly ConcurrentDictionary<Type, Entry> Converters = new();
 
     /// <summary>Registers the conversion of <typeparamref name="T"/> (generated code calls this).</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static void Register<T>(Func<T, ValidationArray> convert) where T : class
     {
         ArgumentNullException.ThrowIfNull(convert);
-        Converters[typeof(T)] = value => convert((T)value);
+        Converters[typeof(T)] = new Entry(value => convert((T)value));
+    }
+
+    internal static bool TryGetPlan(IFormRequest form, RuleSet rules, out Func<object, ValidationArray> convert, [NotNullWhen(true)] out CompiledRulePlan? plan)
+    {
+        convert = default!;
+        plan = null;
+        if (!Converters.TryGetValue(form.GetType(), out var entry) || entry.NotPlannable)
+            return false;
+        convert = entry.Convert;
+        var plans = Volatile.Read(ref entry.Plans);
+        foreach (var candidate in plans)
+        {
+            if (candidate.Matches(rules))
+            {
+                plan = candidate;
+                return true;
+            }
+        }
+        if (CompiledRulePlan.TryCompile(rules) is not { } compiled)
+        {
+            entry.NotPlannable = true;
+            return false;
+        }
+        // Racing threads may each add a plan; any of them is correct for the rules it matches.
+        var next = new CompiledRulePlan[Math.Min(plans.Length + 1, MaxPlansPerForm)];
+        next[0] = compiled;
+        Array.Copy(plans, 0, next, 1, next.Length - 1);
+        Volatile.Write(ref entry.Plans, next);
+        plan = compiled;
+        return true;
     }
 
     /// <summary>True when a conversion of <paramref name="type"/> is registered.</summary>
@@ -129,8 +213,8 @@ public static class FormValidationData
         ArgumentNullException.ThrowIfNull(form);
         if (form is ValidationArray array)
             return array.Clone();
-        return Converters.TryGetValue(form.GetType(), out var convert)
-            ? convert(form)
+        return Converters.TryGetValue(form.GetType(), out var entry)
+            ? entry.Convert(form)
             : throw new InvalidOperationException(
                 $"{form.GetType().Name} has Rules() but no generated validation data. Build it with the LaraNet generator, " +
                 "or give the form a member it can convert (public properties of supported types).");

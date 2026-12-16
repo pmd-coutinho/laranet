@@ -29,26 +29,38 @@ public sealed partial class Validator
 
     private static readonly ConcurrentDictionary<string, ParsedRule> ParseCache = new(StringComparer.Ordinal);
     private static readonly ConcurrentDictionary<string, Extension> Extensions = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, Dictionary<string, string[]>> EmptyFailedRules = new(StringComparer.Ordinal);
 
     private ValidationArray _data;
-    private RuleSet _initialRules;
-    private readonly RuleTable _rules = new();
-    private readonly Dictionary<string, List<string>> _implicitAttributes = new(StringComparer.Ordinal);
+    private bool _dataOwned;
+    private RuleSet? _initialRules;
+    private CompiledRulePlan? _plan;
+    private RuleTable? _rules;
+    private Dictionary<string, List<string>>? _implicitAttributes;
     private Dictionary<string, string>? _primaryAttributes;
-    private Dictionary<string, Dictionary<string, string[]>> _failedRules = new(StringComparer.Ordinal);
-    private readonly HashSet<string> _excludeAttributes = new(StringComparer.Ordinal);
-    private readonly List<Action<Validator>> _after = [];
-    private Dictionary<string, ValueIndex> _distinctValues = new(StringComparer.Ordinal);
-    private Dictionary<string, ValueIndex?> _inArrayValues = new(StringComparer.Ordinal);
+    private Dictionary<string, Dictionary<string, string[]>>? _failedRules;
+    private HashSet<string>? _excludeAttributes;
+    private List<Action<Validator>>? _after;
+    private Dictionary<string, ValueIndex>? _distinctValues;
+    private Dictionary<string, ValueIndex?>? _inArrayValues;
 
     // The regex time of one run (review V1-1): shared by every backtracking regex, not_regex and url match.
-    private RegexBudget _regexBudget = new();
+    private RegexBudget? _regexBudget;
+    private RegexBudget RegexBudgetInstance => _regexBudget ??= RegexBudget.Start();
     private MessageBag? _messages;
+    private bool _hasRun;
     private bool _stopOnFirstFailure;
     private IPresenceVerifier? _presenceVerifier;
     private ParsedRule? _currentRule;
     // Laravel's $numericRules grows when gt/gte/lt/lte meet a numeric value (shouldBeNumeric), for the validator's life.
-    private readonly HashSet<string> _addedNumericRules = new(StringComparer.Ordinal);
+    private HashSet<string>? _addedNumericRules;
+
+    private readonly IReadOnlyDictionary<string, string>? _readOnlyCustomMessages;
+    private Dictionary<string, string>? _customMessages;
+    private readonly IReadOnlyDictionary<string, string>? _readOnlyCustomAttributes;
+    private Dictionary<string, string>? _customAttributes;
+    private Dictionary<string, Dictionary<string, string>>? _customValues;
+    private Dictionary<string, string>? _fallbackMessages;
 
     /// <summary>
     /// A validator over <paramref name="data"/>. Prefer <see cref="Make(ValidationArray, RuleSet, IReadOnlyDictionary{string, string}?, IReadOnlyDictionary{string, string}?, ValidationMessages?, IServiceProvider?)"/>.
@@ -65,11 +77,27 @@ public sealed partial class Validator
         ArgumentNullException.ThrowIfNull(rules);
         Messages = translator ?? ValidationMessages.Default;
         Services = services;
-        CustomMessages = messages is null ? new(StringComparer.Ordinal) : new(messages, StringComparer.Ordinal);
-        CustomAttributes = attributes is null ? new(StringComparer.Ordinal) : new(attributes, StringComparer.Ordinal);
-        _data = ParseData(data);
+        _readOnlyCustomMessages = messages;
+        _readOnlyCustomAttributes = attributes;
+        _data = ParseData(data, out _dataOwned);
         _initialRules = rules;
         SetRules(rules);
+    }
+
+    private Validator(
+        ValidationArray data,
+        CompiledRulePlan plan,
+        IReadOnlyDictionary<string, string>? messages,
+        IReadOnlyDictionary<string, string>? attributes,
+        ValidationMessages? translator,
+        IServiceProvider? services)
+    {
+        Messages = translator ?? ValidationMessages.Default;
+        Services = services;
+        _readOnlyCustomMessages = messages;
+        _readOnlyCustomAttributes = attributes;
+        _data = ParseData(data, out _dataOwned);
+        _plan = plan;
     }
 
     /// <summary>Laravel's <c>Validator::make</c>.</summary>
@@ -82,6 +110,15 @@ public sealed partial class Validator
         IServiceProvider? services = null)
         => new(data, rules, messages, attributes, translator, services);
 
+    internal static Validator MakeWithPlan(
+        ValidationArray data,
+        CompiledRulePlan plan,
+        IReadOnlyDictionary<string, string>? messages = null,
+        IReadOnlyDictionary<string, string>? attributes = null,
+        ValidationMessages? translator = null,
+        IServiceProvider? services = null)
+        => new(data, plan, messages, attributes, translator, services);
+
     /// <summary>The message lines (locale and translator).</summary>
     public ValidationMessages Messages { get; private set; }
 
@@ -89,16 +126,23 @@ public sealed partial class Validator
     public IServiceProvider? Services { get; }
 
     /// <summary>Messages by <c>attribute.rule</c>, <c>rule</c> or <c>attribute</c> (Laravel's <c>messages()</c>).</summary>
-    public Dictionary<string, string> CustomMessages { get; }
+    public Dictionary<string, string> CustomMessages
+        => _customMessages ??= _readOnlyCustomMessages is null ? new(StringComparer.Ordinal) : new(_readOnlyCustomMessages, StringComparer.Ordinal);
 
     /// <summary>Display names by attribute (Laravel's <c>attributes()</c>).</summary>
-    public Dictionary<string, string> CustomAttributes { get; }
+    public Dictionary<string, string> CustomAttributes
+        => _customAttributes ??= _readOnlyCustomAttributes is null ? new(StringComparer.Ordinal) : new(_readOnlyCustomAttributes, StringComparer.Ordinal);
 
     /// <summary>Display names of values by attribute, for <c>:input</c>, <c>:value</c> and <c>:values</c>.</summary>
-    public Dictionary<string, Dictionary<string, string>> CustomValues { get; } = new(StringComparer.Ordinal);
+    public Dictionary<string, Dictionary<string, string>> CustomValues
+        => _customValues ??= new(StringComparer.Ordinal);
 
     /// <summary>Messages used when no other is found (Laravel's <c>setFallbackMessages</c>).</summary>
-    public Dictionary<string, string> FallbackMessages { get; } = new(StringComparer.Ordinal);
+    public Dictionary<string, string> FallbackMessages
+        => _fallbackMessages ??= new(StringComparer.Ordinal);
+
+    internal IReadOnlyDictionary<string, string>? EffectiveCustomMessages => _customMessages ?? _readOnlyCustomMessages;
+    internal IReadOnlyDictionary<string, string>? EffectiveCustomAttributes => _customAttributes ?? _readOnlyCustomAttributes;
 
     /// <summary>
     /// Leaves array keys without their own rules out of <see cref="Validated"/> (Laravel's factory default: true).
@@ -112,16 +156,18 @@ public sealed partial class Validator
     public ValidationArray Data => _data;
 
     /// <summary>The messages of the last run; runs the validation when it has not run yet.</summary>
-    public MessageBag Errors => _messages ?? RunAndGetMessages();
+    public MessageBag Errors
+    {
+        get
+        {
+            if (!_hasRun)
+                Passes();
+            return _messages ??= new MessageBag();
+        }
+    }
 
     /// <summary>The failed rules by attribute, with their parameters.</summary>
-    public IReadOnlyDictionary<string, Dictionary<string, string[]>> Failed => _failedRules;
-
-    private MessageBag RunAndGetMessages()
-    {
-        Passes();
-        return _messages!;
-    }
+    public IReadOnlyDictionary<string, Dictionary<string, string[]>> Failed => _failedRules ?? EmptyFailedRules;
 
     /// <summary>Stops at the first attribute that fails (Laravel's <c>stopOnFirstFailure()</c>).</summary>
     public Validator StopOnFirstFailure(bool stop = true)
@@ -133,7 +179,7 @@ public sealed partial class Validator
     /// <summary>Runs <paramref name="callback"/> after the rules, to add more failures (Laravel's <c>after()</c>).</summary>
     public Validator After(Action<Validator> callback)
     {
-        _after.Add(callback);
+        (_after ??= []).Add(callback);
         return this;
     }
 
@@ -147,42 +193,86 @@ public sealed partial class Validator
     /// <summary>Runs the rules; true when nothing failed.</summary>
     public bool Passes()
     {
-        _messages = new MessageBag();
-        _distinctValues = new(StringComparer.Ordinal);
-        _inArrayValues = new(StringComparer.Ordinal);
-        _regexBudget = RegexBudget.Start();
-        _failedRules = new(StringComparer.Ordinal);
+        _hasRun = true;
+        _messages = null;
+        _distinctValues?.Clear();
+        _inArrayValues?.Clear();
+        _failedRules?.Clear();
+        _regexBudget = RegexBudget.Observed.Value is not null ? RegexBudget.Start() : null;
 
-        // PHP iterates a copy of the rules: removals during the loop do not change it.
-        foreach (var (attribute, rules) in _rules.Snapshot())
+        if (_plan is { } plan)
         {
-            if (ShouldBeExcluded(attribute))
+            var attrs = plan.Attributes;
+            for (var i = 0; i < attrs.Length; i++)
             {
-                RemoveAttribute(attribute);
-                continue;
+                ref readonly var attr = ref attrs[i];
+                if (plan.HasExcludeRules && ShouldBeExcluded(attr.Attribute))
+                {
+                    RemoveAttribute(attr.Attribute);
+                    continue;
+                }
+                if (_stopOnFirstFailure && _messages is { IsEmpty: false })
+                    break;
+                var rules = attr.Rules;
+                for (var j = 0; j < rules.Length; j++)
+                {
+                    ValidatePlannedAttribute(in attr, rules[j]);
+                    if (plan.HasExcludeRules && ShouldBeExcluded(attr.Attribute))
+                        break;
+                    if (ShouldStopValidatingPlanned(in attr))
+                        break;
+                }
             }
-            if (_stopOnFirstFailure && !_messages.IsEmpty)
-                break;
-            foreach (var rule in rules)
+
+            if (plan.HasExcludeRules && _excludeAttributes is { Count: > 0 })
             {
-                ValidateAttribute(attribute, rule);
+                for (var i = 0; i < attrs.Length; i++)
+                {
+                    if (ShouldBeExcluded(attrs[i].Attribute))
+                        RemoveAttribute(attrs[i].Attribute);
+                }
+            }
+        }
+        else if (_rules is { } ruleTable)
+        {
+            // PHP iterates a copy of the rules: removals during the loop do not change it.
+            var snapshot = ruleTable.Snapshot();
+            foreach (var (attribute, rules) in snapshot)
+            {
                 if (ShouldBeExcluded(attribute))
+                {
+                    RemoveAttribute(attribute);
+                    continue;
+                }
+                if (_stopOnFirstFailure && _messages is { IsEmpty: false })
                     break;
-                if (ShouldStopValidating(attribute))
-                    break;
+                foreach (var rule in rules)
+                {
+                    ValidateAttribute(attribute, rule);
+                    if (ShouldBeExcluded(attribute))
+                        break;
+                    if (ShouldStopValidating(attribute))
+                        break;
+                }
+            }
+
+            if (_excludeAttributes is { Count: > 0 })
+            {
+                foreach (var (attribute, _) in ruleTable.Snapshot())
+                {
+                    if (ShouldBeExcluded(attribute))
+                        RemoveAttribute(attribute);
+                }
             }
         }
 
-        foreach (var (attribute, _) in _rules.Snapshot())
+        if (_after is { Count: > 0 } afterList)
         {
-            if (ShouldBeExcluded(attribute))
-                RemoveAttribute(attribute);
+            foreach (var after in afterList)
+                after(this);
         }
 
-        foreach (var after in _after)
-            after(this);
-
-        return _messages.IsEmpty;
+        return _messages is null || _messages.IsEmpty;
     }
 
     /// <summary>True when a rule failed.</summary>
@@ -210,19 +300,44 @@ public sealed partial class Validator
     /// </summary>
     public ValidationArray Validated()
     {
-        if (_messages is null)
+        if (!_hasRun)
             Passes();
-        if (!_messages!.IsEmpty)
+        if (_messages is { IsEmpty: false })
             throw new ValidationException(this);
 
         var results = new ValidationArray();
         // Every key that some longer rule key extends ("a" and "a.b" for "a.b.c"), built once: Laravel's
         // Str::startsWith($ruleKey, "$key.") over every rule key, in O(total key length).
         HashSet<string>? parents = null;
+        if (_plan is { } plan)
+        {
+            if (ExcludeUnvalidatedArrayKeys)
+            {
+                foreach (var attr in plan.Attributes)
+                {
+                    var k = attr.Attribute;
+                    for (var dot = k.IndexOf('.'); dot >= 0; dot = k.IndexOf('.', dot + 1))
+                    {
+                        if (dot < k.Length - 1)
+                            (parents ??= new HashSet<string>(StringComparer.Ordinal)).Add(k[..dot]);
+                    }
+                }
+            }
+            foreach (var attr in plan.Attributes)
+            {
+                var value = Arr.DataGet(_data, attr.Attribute, Arr.Missing);
+                if (parents is not null && attr.HasArrayOrList && value is not null && parents.Contains(attr.Attribute))
+                    continue;
+                if (!ReferenceEquals(value, Arr.Missing))
+                    Arr.Set(results, attr.Attribute, value);
+            }
+            return ReplacePlaceholders(results);
+        }
+
         if (ExcludeUnvalidatedArrayKeys)
         {
             parents = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var k in _rules.Keys)
+            foreach (var k in _rules!.Keys)
             {
                 for (var dot = k.IndexOf('.'); dot >= 0; dot = k.IndexOf('.', dot + 1))
                 {
@@ -231,7 +346,7 @@ public sealed partial class Validator
                 }
             }
         }
-        foreach (var (key, rules) in _rules.Snapshot())
+        foreach (var (key, rules) in _rules!.Snapshot())
         {
             var value = Arr.DataGet(_data, key, Arr.Missing);
             if (parents is not null &&
@@ -251,13 +366,15 @@ public sealed partial class Validator
     /// <summary>The attributes without messages (Laravel's <c>valid()</c>).</summary>
     public ValidationArray Valid()
     {
-        if (_messages is null)
+        if (!_hasRun)
             Passes();
-        var failed = _messages!.Keys.Select(static k => k.Split('.')[0]).ToHashSet(StringComparer.Ordinal);
-        var result = new ValidationArray();
+        HashSet<string>? failed = null;
+        if (_messages is { IsEmpty: false })
+            failed = _messages.Keys.Select(static k => k.Split('.')[0]).ToHashSet(StringComparer.Ordinal);
+        var result = new ValidationArray(_data.Count);
         foreach (var (key, value) in _data)
         {
-            if (!failed.Contains(key))
+            if (failed is null || !failed.Contains(key))
                 result.Set(key, value);
         }
         return result;
@@ -270,10 +387,15 @@ public sealed partial class Validator
     /// </summary>
     public Validator Sometimes(string attribute, RuleList rules, Func<ValidationInput, object?, bool> callback)
     {
+        MaterializeRulesFromPlan();
         var payload = new ValidationInput(_data);
         var exploded = ExplodeRuleList([new(attribute, rules)], out var implicitAttributes);
-        foreach (var (key, list) in implicitAttributes)
-            _implicitAttributes.TryAdd(key, list);
+        if (implicitAttributes.Count > 0)
+        {
+            _implicitAttributes ??= new(StringComparer.Ordinal);
+            foreach (var (key, list) in implicitAttributes)
+                _implicitAttributes.TryAdd(key, list);
+        }
         _primaryAttributes = null;
         foreach (var (ruleKey, ruleValue) in exploded)
         {
@@ -309,6 +431,7 @@ public sealed partial class Validator
         if (info?.Has(RuleFlags.Dependent) == true)
             parameters = parameters.Select(static p => p.Replace(DotPlaceholder, ".", StringComparison.Ordinal)).ToArray();
         _messages.Add(attribute, MakeReplacements(GetMessage(withPlaceholders, studly), attribute, studly, parameters));
+        _failedRules ??= new(StringComparer.Ordinal);
         if (!_failedRules.TryGetValue(attribute, out var failed))
             _failedRules[attribute] = failed = new(StringComparer.Ordinal);
         failed[studly] = parameters;
@@ -327,26 +450,38 @@ public sealed partial class Validator
     /// <summary>A validator for nested rules (<c>File</c>, <c>Email</c>, <c>Password</c>) over the same data and messages.</summary>
     internal Validator CreateChild(RuleSet rules)
     {
-        var child = new Validator(new ValidationArray(), rules, CustomMessages, CustomAttributes, Messages, Services)
+        var child = new Validator(new ValidationArray(), rules, EffectiveCustomMessages, EffectiveCustomAttributes, Messages, Services)
         {
             _presenceVerifier = _presenceVerifier,
         };
         // Same data, placeholders kept (Laravel passes $this->data).
         child._data = _data;
+        child._dataOwned = _dataOwned;
         child.SetRules(rules);
         return child;
     }
 
     // ------------------------------------------------------------------------------------------------ rules setup
 
+    private void MaterializeRulesFromPlan()
+    {
+        if (_plan is not { } plan)
+            return;
+        _plan = null;
+        _rules ??= new RuleTable();
+        foreach (var attr in plan.Attributes)
+            _rules.Append(attr.Attribute, [.. attr.Rules]);
+    }
+
     /// <summary>Replaces the rules (Laravel's <c>setRules</c>).</summary>
     public Validator SetRules(RuleSet rules)
     {
+        _plan = null;
         _initialRules = rules;
-        _rules.Clear();
-        _implicitAttributes.Clear();
+        (_rules ??= new RuleTable()).Clear();
+        _implicitAttributes?.Clear();
         _primaryAttributes = null;
-        var encoded = new List<KeyValuePair<string, RuleList>>();
+        var encoded = new List<KeyValuePair<string, RuleList>>(rules.Count);
         foreach (var (key, value) in rules)
             encoded.Add(new(EncodeAttributeWithPlaceholder(key), value));
         AddRules(encoded);
@@ -359,7 +494,8 @@ public sealed partial class Validator
     /// </summary>
     public Validator FilterRules(Func<string, bool> keep)
     {
-        foreach (var key in _rules.Keys.ToList())
+        MaterializeRulesFromPlan();
+        foreach (var key in _rules!.Keys.ToList())
         {
             if (!keep(ReplacePlaceholderInString(key)))
                 _rules.Remove(key);
@@ -372,17 +508,21 @@ public sealed partial class Validator
         var exploded = Explode(FilterConditionalRules(rules), out var implicitAttributes);
         foreach (var (key, list) in exploded)
             AddExplodedRules(key, list);
-        foreach (var (key, list) in implicitAttributes)
+        if (implicitAttributes.Count > 0)
         {
-            if (_implicitAttributes.TryGetValue(key, out var existing))
-                existing.AddRange(list);
-            else
-                _implicitAttributes[key] = list;
+            _implicitAttributes ??= new(StringComparer.Ordinal);
+            foreach (var (key, list) in implicitAttributes)
+            {
+                if (_implicitAttributes.TryGetValue(key, out var existing))
+                    existing.AddRange(list);
+                else
+                    _implicitAttributes[key] = list;
+            }
         }
         _primaryAttributes = null;
     }
 
-    private void AddExplodedRules(string key, List<ParsedRule> rules) => _rules.Append(key, rules);
+    private void AddExplodedRules(string key, List<ParsedRule> rules) => (_rules ??= new RuleTable()).Append(key, rules);
 
     // ValidationRuleParser::filterConditionalRules.
     private List<KeyValuePair<string, List<object>>> FilterConditionalRules(List<KeyValuePair<string, RuleList>> rules)
@@ -637,10 +777,84 @@ public sealed partial class Validator
         return Arr.Has(_data, attribute) || IsImplicit(rule);
     }
 
+    private void ValidatePlannedAttribute(in CompiledAttributePlan attr, ParsedRule rule)
+    {
+        _currentRule = rule;
+        if (rule.Name.Length == 0)
+            return;
+
+        var attribute = attr.Attribute;
+        var parameters = rule.Parameters;
+        if (rule.Info!.Has(RuleFlags.Dependent))
+            parameters = ReplaceDotInParameters(parameters);
+
+        var value = GetValue(attribute);
+
+        if (value is ValidationFile { IsValid: false } && attr.HasFileOrImplicit)
+        {
+            AddFailure(attribute, "Uploaded", []);
+            return;
+        }
+
+        var validatable = rule.Info.Has(RuleFlags.Exclude) || IsValidatablePlanned(in attr, rule, value);
+        if (validatable && !ValidateBuiltIn(rule.Name, attribute, value, parameters))
+            AddFailure(attribute, rule.Name, parameters);
+    }
+
+    private bool IsValidatablePlanned(in CompiledAttributePlan attr, ParsedRule rule, object? value)
+    {
+        var isImplicit = rule.Info!.Has(RuleFlags.Implicit);
+        if (value is string text && RuleSyntax.PhpTrim(text).Length == 0)
+        {
+            if (!isImplicit)
+                return false;
+        }
+        else if (!isImplicit && !Arr.Has(_data, attr.Attribute))
+        {
+            return false;
+        }
+
+        if (attr.HasSometimes && !PassesOptionalCheckCore(attr.Attribute))
+            return false;
+
+        if (!isImplicit && attr.HasNullable && Arr.Get(_data, attr.Attribute, 0L) is null)
+            return false;
+
+        if (rule.Name is "Unique" or "Exists" && _messages is not null && _messages.Has(attr.Attribute))
+            return false;
+
+        return true;
+    }
+
+    private bool ShouldStopValidatingPlanned(in CompiledAttributePlan attr)
+    {
+        if (attr.HasBail)
+            return _messages is not null && _messages.Has(attr.CleanAttribute);
+        if (_failedRules is not null && _failedRules.TryGetValue(attr.CleanAttribute, out var failed))
+        {
+            if (failed.ContainsKey("Uploaded"))
+                return true;
+            if (attr.HasImplicit)
+            {
+                foreach (var key in failed.Keys)
+                {
+                    if (IsImplicitName(key))
+                        return true;
+                }
+            }
+        }
+        return false;
+    }
+
     private bool PassesOptionalCheck(string attribute)
     {
         if (!HasRule(attribute, "Sometimes"))
             return true;
+        return PassesOptionalCheckCore(attribute);
+    }
+
+    private bool PassesOptionalCheckCore(string attribute)
+    {
         var data = WildcardData.InitializeAndGatherData(attribute, _data);
         return data.Exists(p => p.Key == attribute) || _data.ContainsKey(attribute);
     }
@@ -653,14 +867,14 @@ public sealed partial class Validator
     }
 
     private bool HasNotFailedPreviousRuleIfPresenceRule(ParsedRule rule, string attribute)
-        => rule.Name is not ("Unique" or "Exists") || !_messages!.Has(attribute);
+        => rule.Name is not ("Unique" or "Exists") || _messages is null || !_messages.Has(attribute);
 
     private bool ShouldStopValidating(string attribute)
     {
         var cleaned = ReplacePlaceholderInString(attribute);
         if (HasRule(attribute, "Bail"))
-            return _messages!.Has(cleaned);
-        if (_failedRules.TryGetValue(cleaned, out var failed))
+            return _messages is not null && _messages.Has(cleaned);
+        if (_failedRules is not null && _failedRules.TryGetValue(cleaned, out var failed))
         {
             if (failed.ContainsKey("Uploaded"))
                 return true;
@@ -679,7 +893,7 @@ public sealed partial class Validator
     private bool ShouldBeExcluded(string attribute)
     {
         // The attribute, or one of its dot prefixes, was excluded: O(attribute length), not O(excluded count).
-        if (_excludeAttributes.Count == 0)
+        if (_excludeAttributes is null || _excludeAttributes.Count == 0)
             return false;
         if (_excludeAttributes.Contains(attribute))
             return true;
@@ -693,15 +907,20 @@ public sealed partial class Validator
 
     private void ExcludeAttribute(string attribute)
     {
-        _excludeAttributes.Add(attribute);
+        (_excludeAttributes ??= new(StringComparer.Ordinal)).Add(attribute);
     }
 
     private void RemoveAttribute(string attribute)
     {
+        if (!_dataOwned)
+        {
+            _data = _data.Clone();
+            _dataOwned = true;
+        }
+        MaterializeRulesFromPlan();
         Arr.Forget(_data, attribute);
-        _rules.Remove(attribute);
-        if (_inArrayValues.Count > 0)
-            _inArrayValues.Clear();
+        _rules?.Remove(attribute);
+        _inArrayValues?.Clear();
     }
 
     private void ValidateUsingCustomRule(string attribute, object? value, Rule rule)
@@ -740,13 +959,15 @@ public sealed partial class Validator
             return;
 
         var ruleClass = RuleClass(rule);
+        _failedRules ??= new(StringComparer.Ordinal);
         if (!_failedRules.TryGetValue(originalAttribute, out var failedRules))
             _failedRules[originalAttribute] = failedRules = new(StringComparer.Ordinal);
         failedRules[ruleClass] = [];
         var local = GetFromLocalArray(originalAttribute, ruleClass);
         IEnumerable<string> lines = local is not null ? [local] : messages.Count > 0 ? messages : [ruleClass];
+        _messages ??= new MessageBag();
         foreach (var message in lines)
-            _messages!.Add(originalAttribute, MakeReplacements(message, originalAttribute, ruleClass, []));
+            _messages.Add(originalAttribute, MakeReplacements(message, originalAttribute, ruleClass, []));
     }
 
     // The class name a custom message can name (Laravel: the rule's class; built-in rule objects by their Laravel name).
@@ -769,7 +990,21 @@ public sealed partial class Validator
     /// <summary>True when <paramref name="attribute"/> has one of the rules named (studly: <c>Nullable</c>).</summary>
     public bool HasRule(string attribute, params ReadOnlySpan<string> rules)
     {
-        if (!_rules.TryGet(attribute, out var list))
+        if (_plan is { } plan)
+        {
+            if (!plan.TryGetAttribute(attribute, out var attr))
+                return false;
+            foreach (var rule in attr.Rules)
+            {
+                foreach (var name in rules)
+                {
+                    if (rule.Name == name)
+                        return true;
+                }
+            }
+            return false;
+        }
+        if (_rules is null || !_rules.TryGet(attribute, out var list))
             return false;
         foreach (var rule in list)
         {
@@ -784,7 +1019,18 @@ public sealed partial class Validator
 
     private bool HasRule(string attribute, Func<string, bool> predicate)
     {
-        if (!_rules.TryGet(attribute, out var list))
+        if (_plan is { } plan)
+        {
+            if (!plan.TryGetAttribute(attribute, out var attr))
+                return false;
+            foreach (var rule in attr.Rules)
+            {
+                if (predicate(rule.Name))
+                    return true;
+            }
+            return false;
+        }
+        if (_rules is null || !_rules.TryGet(attribute, out var list))
             return false;
         foreach (var rule in list)
         {
@@ -796,7 +1042,18 @@ public sealed partial class Validator
 
     private ParsedRule? GetRule(string attribute, string name)
     {
-        if (!_rules.TryGet(attribute, out var list))
+        if (_plan is { } plan)
+        {
+            if (!plan.TryGetAttribute(attribute, out var attr))
+                return null;
+            foreach (var rule in attr.Rules)
+            {
+                if (rule.Name == name)
+                    return rule;
+            }
+            return null;
+        }
+        if (_rules is null || !_rules.TryGet(attribute, out var list))
             return null;
         foreach (var rule in list)
         {
@@ -807,14 +1064,27 @@ public sealed partial class Validator
     }
 
     private bool HasNumericRule(string attribute)
-        => HasRule(attribute, "Numeric", "Integer", "Decimal") || (_addedNumericRules.Count > 0 && HasRule(attribute, _addedNumericRules.Contains));
+    {
+        if (_plan is { } plan && plan.TryGetAttribute(attribute, out var attr))
+            return attr.HasNumeric || (_addedNumericRules is { Count: > 0 } && HasRule(attribute, _addedNumericRules.Contains));
+        return HasRule(attribute, "Numeric", "Integer", "Decimal") || (_addedNumericRules is { Count: > 0 } && HasRule(attribute, _addedNumericRules.Contains));
+    }
 
     /// <summary>The expanded rule keys (Laravel's <c>getRules()</c>), with their rule names.</summary>
     public IReadOnlyList<KeyValuePair<string, IReadOnlyList<string>>> GetRules()
-        => _rules.Snapshot().Select(static r => new KeyValuePair<string, IReadOnlyList<string>>(r.Key, r.Value.Select(static p => p.Source).ToList())).ToList();
+    {
+        if (_plan is { } plan)
+        {
+            var result = new List<KeyValuePair<string, IReadOnlyList<string>>>(plan.Attributes.Length);
+            foreach (var attr in plan.Attributes)
+                result.Add(new(attr.Attribute, attr.Rules.Select(static p => p.Source).ToList()));
+            return result;
+        }
+        return _rules!.Snapshot().Select(static r => new KeyValuePair<string, IReadOnlyList<string>>(r.Key, r.Value.Select(static p => p.Source).ToList())).ToList();
+    }
 
     private string GetPrimaryAttribute(string attribute)
-        => PrimaryAttributes().TryGetValue(attribute, out var unparsed) ? unparsed : attribute;
+        => _implicitAttributes is { Count: > 0 } && PrimaryAttributes().TryGetValue(attribute, out var unparsed) ? unparsed : attribute;
 
     // The reverse of _implicitAttributes (expanded key -> first wildcard key that produced it), built when first needed
     // after a change: Laravel's linear search per attribute, in O(1).
@@ -823,16 +1093,19 @@ public sealed partial class Validator
         if (_primaryAttributes is { } built)
             return built;
         built = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var (unparsed, parsed) in _implicitAttributes)
+        if (_implicitAttributes is not null)
         {
-            foreach (var key in parsed)
-                built.TryAdd(key, unparsed);
+            foreach (var (unparsed, parsed) in _implicitAttributes)
+            {
+                foreach (var key in parsed)
+                    built.TryAdd(key, unparsed);
+            }
         }
         return _primaryAttributes = built;
     }
 
     /// <summary>True when <paramref name="attribute"/> was expanded from a wildcard key.</summary>
-    private bool IsImplicitAttribute(string attribute) => PrimaryAttributes().ContainsKey(attribute);
+    private bool IsImplicitAttribute(string attribute) => _implicitAttributes is { Count: > 0 } && PrimaryAttributes().ContainsKey(attribute);
 
     private List<string>? GetExplicitKeys(string attribute)
     {
@@ -900,7 +1173,18 @@ public sealed partial class Validator
             ? value.Replace(DotPlaceholder, ".", StringComparison.Ordinal).Replace(AsteriskPlaceholder, "*", StringComparison.Ordinal)
             : value;
 
-    private static ValidationArray ParseData(ValidationArray data)
+    private static ValidationArray ParseData(ValidationArray data, out bool cloned)
+    {
+        if (!data.HasDotOrAsteriskKey())
+        {
+            cloned = false;
+            return data;
+        }
+        cloned = true;
+        return ParseDataCore(data);
+    }
+
+    private static ValidationArray ParseDataCore(ValidationArray data)
     {
         var parsed = new ValidationArray(data.Count);
         foreach (var (key, value) in data)
@@ -908,13 +1192,15 @@ public sealed partial class Validator
             var encoded = key.Contains('.') || key.Contains('*')
                 ? key.Replace(".", DotPlaceholder, StringComparison.Ordinal).Replace("*", AsteriskPlaceholder, StringComparison.Ordinal)
                 : key;
-            parsed.Set(encoded, value is ValidationArray nested ? ParseData(nested) : value);
+            parsed.Set(encoded, value is ValidationArray nested ? ParseDataCore(nested) : value);
         }
         return parsed;
     }
 
     internal static ValidationArray ReplacePlaceholders(ValidationArray data)
     {
+        if (!data.HasPlaceholderKey())
+            return data;
         var original = new ValidationArray(data.Count);
         foreach (var (key, value) in data)
             original.Set(ReplacePlaceholderInString(key), value is ValidationArray nested ? ReplacePlaceholders(nested) : value);

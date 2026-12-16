@@ -27,7 +27,7 @@ public sealed partial class Validator
             return line;
         if (ExtensionMessages.TryGetValue(lowerRule, out var extensionMessage))
             return extensionMessage;
-        return GetFromLocalArray(attribute, lowerRule, FallbackMessages) ?? key;
+        return (_fallbackMessages is { Count: > 0 } ? GetFromLocalArray(attribute, lowerRule, _fallbackMessages) : null) ?? key;
     }
 
     private string? GetInlineMessage(string attribute, string rule)
@@ -44,19 +44,38 @@ public sealed partial class Validator
     }
 
     // FormatsMessages::getFromLocalArray: "attribute.rule", "rule", "attribute", then "attribute.shortRule".
-    private string? GetFromLocalArray(string attribute, string lowerRule, Dictionary<string, string>? source = null)
+    private string? GetFromLocalArray(string attribute, string lowerRule, IReadOnlyDictionary<string, string>? source = null)
     {
-        source ??= CustomMessages;
-        if (source.Count == 0)
+        source ??= EffectiveCustomMessages;
+        if (source is null || source.Count == 0)
             return null;
-        var keys = new List<string>(4) { attribute + "." + lowerRule, lowerRule, attribute };
+        var hasWildcards = false;
+        foreach (var k in source.Keys)
+        {
+            if (k.Contains('*'))
+            {
+                hasWildcards = true;
+                break;
+            }
+        }
+        var attrRule = attribute + "." + lowerRule;
+        if (!hasWildcards)
+        {
+            if (source.TryGetValue(attrRule, out var m1)) return m1;
+            if (source.TryGetValue(lowerRule, out var m2)) return m2;
+            if (source.TryGetValue(attribute, out var m3)) return m3;
+            if (GetAttributeType(attribute) != "file")
+            {
+                var shortKey = ShortRuleKey(attribute, lowerRule);
+                if (shortKey != attrRule && source.TryGetValue(shortKey, out var m4))
+                    return m4;
+            }
+            return null;
+        }
+        var keys = new List<string>(4) { attrRule, lowerRule, attribute };
         if (GetAttributeType(attribute) != "file")
         {
-            var basename = lowerRule;
-            var cut = Math.Max(basename.LastIndexOf('\\'), Math.Max(basename.LastIndexOf('.'), basename.LastIndexOf('+')));
-            if (cut >= 0 && char.IsUpper(basename[cut + 1 < basename.Length ? cut + 1 : cut]))
-                basename = basename[(cut + 1)..];
-            var shortRule = attribute + "." + RuleSyntax.Snake(basename);
+            var shortRule = ShortRuleKey(attribute, lowerRule);
             if (!keys.Contains(shortRule))
                 keys.Add(shortRule);
         }
@@ -77,6 +96,15 @@ public sealed partial class Validator
         return null;
     }
 
+    private static string ShortRuleKey(string attribute, string lowerRule)
+    {
+        var basename = lowerRule;
+        var cut = Math.Max(basename.LastIndexOf('\\'), Math.Max(basename.LastIndexOf('.'), basename.LastIndexOf('+')));
+        if (cut >= 0 && char.IsUpper(basename[cut + 1 < basename.Length ? cut + 1 : cut]))
+            basename = basename[(cut + 1)..];
+        return attribute + "." + RuleSyntax.Snake(basename);
+    }
+
     // FormatsMessages::getAttributeType.
     private string GetAttributeType(string attribute)
     {
@@ -90,6 +118,12 @@ public sealed partial class Validator
     // FormatsMessages::makeReplacements.
     private string MakeReplacements(string message, string attribute, string rule, string[] parameters)
     {
+        if (!message.Contains(':'))
+        {
+            if (Extensions.TryGetValue(rule, out var ext) && ext.Replacer is { } extReplacer)
+                return extReplacer(message, attribute, RuleSyntax.Snake(rule), parameters, this);
+            return message;
+        }
         var displayable = ReplaceOrdinalPositionPlaceholder(ReplacePositionPlaceholder(ReplaceIndexPlaceholder(GetDisplayableAttribute(attribute), attribute), attribute), attribute);
         var values = new List<KeyValuePair<string, string>>(4)
         {
@@ -124,15 +158,16 @@ public sealed partial class Validator
     public string GetDisplayableAttribute(string attribute)
     {
         var primary = GetPrimaryAttribute(attribute);
+        var customAttributes = EffectiveCustomAttributes;
         var expected = attribute != primary ? new[] { attribute, primary } : [attribute];
         foreach (var name in expected)
         {
-            if (AttributeFromLocalArray(name, CustomAttributes) is { Length: > 0 } inline)
+            if (customAttributes is { Count: > 0 } && AttributeFromLocalArray(name, customAttributes) is { Length: > 0 } inline)
                 return inline;
             if (AttributeFromTranslations(name) is { Length: > 0 } translated)
                 return translated;
         }
-        if (_implicitAttributes.ContainsKey(primary))
+        if (_implicitAttributes is not null && _implicitAttributes.ContainsKey(primary))
             return ImplicitAttributesFormatter is { } formatter ? formatter(attribute) : attribute;
         return RuleSyntax.Snake(attribute).Replace('_', ' ');
     }
@@ -145,7 +180,7 @@ public sealed partial class Validator
         return lines.Count == 0 ? null : AttributeFromLocalArray(name, lines);
     }
 
-    private static string? AttributeFromLocalArray(string attribute, Dictionary<string, string> source)
+    private static string? AttributeFromLocalArray(string attribute, IReadOnlyDictionary<string, string> source)
     {
         if (source.TryGetValue(attribute, out var direct))
             return direct;
@@ -199,7 +234,7 @@ public sealed partial class Validator
     /// <summary>A value as messages show it (Laravel's <c>getDisplayableValue</c>).</summary>
     public string GetDisplayableValue(string attribute, object? value)
     {
-        if (value is not ValidationArray && CustomValues.TryGetValue(attribute, out var names) && names.TryGetValue(Php.ToString(value), out var custom))
+        if (value is not ValidationArray && _customValues is not null && _customValues.TryGetValue(attribute, out var names) && names.TryGetValue(Php.ToString(value), out var custom))
             return custom;
         if (value is ValidationArray)
             return "array";

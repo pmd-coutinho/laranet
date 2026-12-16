@@ -118,6 +118,22 @@ public abstract class Template
     /// <summary><c>trans_choice("messages.apples", count)</c>: the pluralized line, with <c>:count</c> replaced.</summary>
     protected static string trans_choice(string key, long number, params ReadOnlySpan<(string Name, object? Value)> replace) => CurrentEnvironment.Lang.Choice(key, number, replace);
 
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    protected static void __write_lang(ref HtmlWriter writer, string key, params ReadOnlySpan<(string Name, object? Value)> replace)
+        => CurrentEnvironment.Lang.WriteGetTo(ref writer, key, replace);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    protected static void __write_choice(ref HtmlWriter writer, string key, long number, params ReadOnlySpan<(string Name, object? Value)> replace)
+        => CurrentEnvironment.Lang.WriteChoiceTo(ref writer, key, number, replace);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    protected static void __write_choice(ref HtmlWriter writer, string key, double number, params ReadOnlySpan<(string Name, object? Value)> replace)
+        => CurrentEnvironment.Lang.WriteChoiceTo(ref writer, key, number, replace);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    protected static void __write_choice(ref HtmlWriter writer, string key, System.Collections.ICollection items, params ReadOnlySpan<(string Name, object? Value)> replace)
+        => CurrentEnvironment.Lang.WriteChoiceTo(ref writer, key, items, replace);
+
     /// <inheritdoc cref="trans_choice(string, long, ReadOnlySpan{ValueTuple{string, object}})"/>
     protected static string trans_choice(string key, double number, params ReadOnlySpan<(string Name, object? Value)> replace) => CurrentEnvironment.Lang.Choice(key, number, replace);
 

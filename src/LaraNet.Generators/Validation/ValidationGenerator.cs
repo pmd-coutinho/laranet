@@ -559,7 +559,7 @@ public sealed class ValidationGenerator : IIncrementalGenerator
                 var typeName = shape.Type.ToDisplayString(FqnPlain);
                 text.Append("        private static global::LaraNet.Core.Validation.ValidationArray ").Append(_methods[shape.Type])
                     .Append('(').Append(typeName).Append(" value)\n        {\n");
-                text.Append("            var data = new global::LaraNet.Core.Validation.ValidationArray();\n");
+                text.Append("            var data = new global::LaraNet.Core.Validation.ValidationArray(").Append(shape.Members.Count.ToString(CultureInfo.InvariantCulture)).Append(");\n");
                 foreach (var member in shape.Members)
                 {
                     text.Append("            ").Append(Data).Append(".Set(data, ")

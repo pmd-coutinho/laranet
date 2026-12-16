@@ -1,6 +1,7 @@
 // Ported from CssToInlineStyles (tijsverkoyen/css-to-inline-styles), BSD 3-Clause License,
 // Copyright (c) Tijs Verkoyen. All rights reserved.
 // See THIRD-PARTY-NOTICES.md.
+using System.Collections.Concurrent;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -13,14 +14,108 @@ namespace LaraNet.Mail.Rendering;
 /// </summary>
 internal static partial class CssInliner
 {
+    private const int MaxCachedStylesheets = 64;
+    private static readonly ConcurrentDictionary<string, CompiledStylesheet> StylesheetCache = new(StringComparer.Ordinal);
+    private static readonly CompiledStylesheet EmptyStylesheet = new([], []);
+
     public static string Convert(string html, string? css)
     {
         var document = LibxmlHtmlParser.Parse(html);
-        var rules = GetRules(GetCssFromStyleTags(html), []);
-        if (css is not null)
-            rules = GetRules(css, rules);
-        Inline(document, rules);
+        var styleCss = html.Contains("<style", StringComparison.OrdinalIgnoreCase) ? GetCssFromStyleTags(html) : string.Empty;
+        var styleSheet = styleCss.Length == 0 ? EmptyStylesheet : GetOrCompileStylesheet(styleCss);
+        var themeSheet = string.IsNullOrEmpty(css) ? EmptyStylesheet : GetOrCompileStylesheet(css);
+
+        CompiledCssRule[] sorted;
+        if (styleSheet.Rules.Length == 0)
+        {
+            sorted = themeSheet.Sorted;
+        }
+        else if (themeSheet.Rules.Length == 0)
+        {
+            sorted = styleSheet.Sorted;
+        }
+        else
+        {
+            sorted = MergeAndSort(styleSheet.Rules, themeSheet.Rules);
+        }
+
+        Inline(document, sorted);
         return LibxmlHtmlWriter.WriteDocument(document);
+    }
+
+    private static CompiledStylesheet GetOrCompileStylesheet(string css)
+    {
+        if (StylesheetCache.TryGetValue(css, out var cached))
+            return cached;
+        var parsed = GetRules(css, []);
+        var compiled = new List<CompiledCssRule>(parsed.Count);
+        foreach (var rule in parsed)
+        {
+            CssSelector? selector;
+            try
+            {
+                selector = CssSelector.Parse(rule.Selector);
+            }
+            catch (CssSelectorException)
+            {
+                selector = null;
+            }
+            if (selector is not null)
+                compiled.Add(new CompiledCssRule(selector, rule.Properties.ToArray(), rule.Specificity, rule.Order));
+        }
+        var rulesArray = compiled.ToArray();
+        var sortedArray = SortCompiled(rulesArray);
+        var sheet = new CompiledStylesheet(rulesArray, sortedArray);
+        // Keyed by the CSS text: the theme and each mailable's <style> blocks, which the application's templates fix.
+        // A full cache starts over rather than stop caching, so it stays bounded either way.
+        if (StylesheetCache.Count >= MaxCachedStylesheets)
+            StylesheetCache.Clear();
+        StylesheetCache.TryAdd(css, sheet);
+        return sheet;
+    }
+
+    private static CompiledCssRule[] MergeAndSort(CompiledCssRule[] first, CompiledCssRule[] second)
+    {
+        var combined = new CompiledCssRule[first.Length + second.Length];
+        Array.Copy(first, 0, combined, 0, first.Length);
+        Array.Copy(second, 0, combined, first.Length, second.Length);
+        return SortCompiled(combined);
+    }
+
+    private static CompiledCssRule[] SortCompiled(CompiledCssRule[] rules)
+    {
+        if (rules.Length <= 1)
+            return rules;
+        // usort is stable since PHP 8: equal rules keep their original order.
+        var indexed = new (CompiledCssRule Rule, int Index)[rules.Length];
+        for (var i = 0; i < rules.Length; i++)
+            indexed[i] = (rules[i], i);
+        Array.Sort(indexed, static (a, b) =>
+        {
+            var spec = a.Rule.Specificity.CompareTo(b.Rule.Specificity);
+            if (spec != 0)
+                return spec;
+            var ord = a.Rule.Order - b.Rule.Order;
+            return ord != 0 ? ord : a.Index - b.Index;
+        });
+        var sorted = new CompiledCssRule[rules.Length];
+        for (var i = 0; i < rules.Length; i++)
+            sorted[i] = indexed[i].Rule;
+        return sorted;
+    }
+
+    private sealed class CompiledStylesheet(CompiledCssRule[] rules, CompiledCssRule[] sorted)
+    {
+        public readonly CompiledCssRule[] Rules = rules;
+        public readonly CompiledCssRule[] Sorted = sorted;
+    }
+
+    private sealed class CompiledCssRule(CssSelector selector, CssProperty[] properties, Specificity specificity, int order)
+    {
+        public readonly CssSelector Selector = selector;
+        public readonly CssProperty[] Properties = properties;
+        public readonly Specificity Specificity = specificity;
+        public readonly int Order = order;
     }
 
     // ------------------------------------------------------------------------------------------- Css\Processor
@@ -119,62 +214,56 @@ internal static partial class CssInliner
 
     // ------------------------------------------------------------------------------------------- inlining
 
-    private static void Inline(LxNode document, List<CssRule> rules)
+    private static void Inline(LxNode document, CompiledCssRule[] sorted)
     {
-        if (rules.Count == 0)
+        if (sorted.Length == 0)
             return;
-        // usort is stable since PHP 8: equal rules keep their order.
-        var sorted = rules
-            .Select((rule, index) => (rule, index))
-            .OrderBy(x => x.rule, Comparer<CssRule>.Create(static (a, b) =>
-            {
-                var value = a.Specificity.CompareTo(b.Specificity);
-                return value != 0 ? value : a.Order - b.Order;
-            }))
-            .ThenBy(x => x.index)
-            .Select(x => x.rule)
-            .ToList();
 
         var storage = new Dictionary<LxNode, List<CssProperty>>(ReferenceEqualityComparer.Instance);
         var insertion = new List<LxNode>();
-        List<LxNode>? all = null;
-        foreach (var rule in sorted)
+        var all = document.Descendants().ToList();
+        for (var r = 0; r < sorted.Length; r++)
         {
-            CssSelector selector;
-            try
+            var rule = sorted[r];
+            var selector = rule.Selector;
+            var properties = rule.Properties;
+            for (var e = 0; e < all.Count; e++)
             {
-                selector = CssSelector.Parse(rule.Selector);
-            }
-            catch (CssSelectorException)
-            {
-                continue;
-            }
-            all ??= document.Descendants().ToList();
-            foreach (var element in all)
-            {
+                var element = all[e];
                 if (!selector.Matches(element))
                     continue;
                 if (!storage.TryGetValue(element, out var existing))
                 {
-                    existing = [];
+                    existing = new List<CssProperty>(properties.Length);
+                    storage[element] = existing;
                     insertion.Add(element);
                 }
-                storage[element] = Calculate(rule.Properties, existing);
+                CalculateInPlace(properties, existing);
             }
         }
-        foreach (var element in insertion)
-            InlineOnElement(element, storage[element]);
+        var sb = new StringBuilder(256);
+        for (var i = 0; i < insertion.Count; i++)
+        {
+            var element = insertion[i];
+            InlineOnElement(element, storage[element], sb);
+        }
     }
 
-    /// <summary>calculatePropertiesToBeApplied: an ordered map by property name.</summary>
-    private static List<CssProperty> Calculate(List<CssProperty> properties, List<CssProperty> css)
+    /// <summary>calculatePropertiesToBeApplied: an ordered map by property name, updated in place.</summary>
+    private static void CalculateInPlace(CssProperty[] properties, List<CssProperty> result)
     {
-        if (properties.Count == 0)
-            return css;
-        var result = new List<CssProperty>(css);
-        foreach (var property in properties)
+        for (var i = 0; i < properties.Length; i++)
         {
-            var index = result.FindIndex(p => p.Name == property.Name);
+            var property = properties[i];
+            var index = -1;
+            for (var j = 0; j < result.Count; j++)
+            {
+                if (result[j].Name == property.Name)
+                {
+                    index = j;
+                    break;
+                }
+            }
             if (index < 0)
             {
                 result.Add(property);
@@ -192,30 +281,71 @@ internal static partial class CssInliner
                 result.Add(property);
             }
         }
-        return result;
     }
 
-    private static void InlineOnElement(LxNode element, List<CssProperty> properties)
+    private static void InlineOnElement(LxNode element, List<CssProperty> properties, StringBuilder sb)
     {
         if (properties.Count == 0)
             return;
-        var inline = new List<CssProperty>();
-        foreach (var property in ConvertToProperties(SplitIntoSeparateProperties(element.GetAttribute("style") ?? string.Empty), default))
+        var existingStyle = element.GetAttribute("style");
+        sb.Clear();
+        if (string.IsNullOrEmpty(existingStyle))
         {
-            var index = inline.FindIndex(p => p.Name == property.Name);
+            for (var i = 0; i < properties.Count; i++)
+            {
+                if (i > 0)
+                    sb.Append(' ');
+                sb.Append(properties[i].Formatted);
+            }
+            element.SetAttribute("style", sb.ToString());
+            return;
+        }
+
+        var inline = new List<CssProperty>();
+        foreach (var property in ConvertToProperties(SplitIntoSeparateProperties(existingStyle), default))
+        {
+            var index = -1;
+            for (var j = 0; j < inline.Count; j++)
+            {
+                if (inline[j].Name == property.Name)
+                {
+                    index = j;
+                    break;
+                }
+            }
             if (index >= 0)
                 inline[index] = property;
             else
                 inline.Add(property);
         }
-        var merged = new List<CssProperty>();
-        foreach (var property in properties)
+
+        var written = 0;
+        for (var i = 0; i < properties.Count; i++)
         {
-            if (inline.All(p => p.Name != property.Name))
-                merged.Add(property);
+            var property = properties[i];
+            var overridden = false;
+            for (var j = 0; j < inline.Count; j++)
+            {
+                if (inline[j].Name == property.Name)
+                {
+                    overridden = true;
+                    break;
+                }
+            }
+            if (!overridden)
+            {
+                if (written++ > 0)
+                    sb.Append(' ');
+                sb.Append(property.Formatted);
+            }
         }
-        merged.AddRange(inline);
-        element.SetAttribute("style", string.Join(" ", merged.Select(static p => p.Name + ": " + p.Value + ";")));
+        for (var j = 0; j < inline.Count; j++)
+        {
+            if (written++ > 0)
+                sb.Append(' ');
+            sb.Append(inline[j].Formatted);
+        }
+        element.SetAttribute("style", sb.ToString());
     }
 
     // ------------------------------------------------------------------------------------------- regexes
@@ -264,7 +394,9 @@ internal readonly record struct Specificity(int A, int B, int C)
 
 internal sealed record CssProperty(string Name, string Value, Specificity Specificity)
 {
-    public bool IsImportant => Value.Contains("!important", StringComparison.OrdinalIgnoreCase);
+    public bool IsImportant { get; } = Value.Contains("!important", StringComparison.OrdinalIgnoreCase);
+
+    public string Formatted { get; } = Name + ": " + Value + ";";
 }
 
 internal sealed record CssRule(string Selector, List<CssProperty> Properties, Specificity Specificity, int Order);

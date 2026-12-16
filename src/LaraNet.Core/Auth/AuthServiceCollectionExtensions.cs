@@ -34,6 +34,7 @@ public static class AuthenticationServiceCollectionExtensions
         services.AddHashing();
         services.AddAppKey();
         services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton(static sp => new SingletonUserProviders(sp.GetRequiredService<AuthOptions>(), sp));
         services.TryAddSingleton<Authenticate>();
         services.TryAddSingleton<RedirectIfAuthenticated>();
         services.TryAddSingleton(AuthenticateSessionPassword.Instance);

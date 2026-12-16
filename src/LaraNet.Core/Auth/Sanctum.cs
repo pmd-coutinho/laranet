@@ -199,7 +199,11 @@ public sealed class PersonalAccessTokens(IPersonalAccessTokenStore store, AuthOp
         if (!long.TryParse(token.AsSpan(0, bar), NumberStyles.None, CultureInfo.InvariantCulture, out var id))
             return null;
         var instance = await store.FindAsync(id, ct).ConfigureAwait(false);
-        return instance is not null && FixedTime.AreEqual(instance.Token, TokenGuard.Sha256(token[(bar + 1)..])) ? instance : null;
+        if (instance is null)
+            return null;
+        Span<byte> hashHex = stackalloc byte[64];
+        TokenGuard.WriteSha256HexUtf8(token.AsSpan(bar + 1), hashHex);
+        return FixedTime.AreEqualUtf8(instance.Token, hashHex) ? instance : null;
     }
 }
 
@@ -236,7 +240,7 @@ internal static class SanctumGuard
             return null;
         (user as IHasApiTokens)?.WithAccessToken(accessToken);
         request.SetItem(TokenItemKey, accessToken);
-        auth.Dispatch(() => new TokenAuthenticated(accessToken));
+        auth.Dispatch(accessToken, static t => new TokenAuthenticated(t));
         if (auth.Options.Sanctum.TrackLastUsedAt)
             await tokens.Store.UpdateLastUsedAtAsync(accessToken.Id, now, request.Aborted).ConfigureAwait(false);
         return user;
@@ -261,6 +265,44 @@ internal static class SanctumGuard
     private static bool IsValidAccessToken(PersonalAccessToken token, SanctumOptions options, DateTimeOffset now)
         => (options.Expiration is not { } minutes || token.CreatedAt > now.AddMinutes(-minutes))
            && (token.ExpiresAt is not { } expires || expires > now);
+}
+
+/// <summary>Dedicated Sanctum guard instance: avoids closure allocation of <see cref="RequestGuard"/>.</summary>
+internal sealed class SanctumRequestGuard(GuardDefinition definition, IUserProvider? provider, AuthManager auth) : IGuard
+{
+    private object? _user;
+    private bool _resolved;
+
+    public string Name => definition.Name;
+    public IUserProvider? Provider => provider;
+    public bool HasUser => _user is not null;
+
+    public async ValueTask<object?> UserAsync()
+    {
+        if (_user is not null || _resolved)
+            return _user;
+        _resolved = true;
+        _user = await SanctumGuard.AuthenticateAsync(auth, definition, auth.Request, provider).ConfigureAwait(false);
+        if (_user is not null)
+            auth.OnUser(this, _user);
+        return _user;
+    }
+
+    public async ValueTask<bool> ValidateAsync(IReadOnlyDictionary<string, string?> credentials)
+        => await SanctumGuard.AuthenticateAsync(auth, definition, auth.Request, provider).ConfigureAwait(false) is not null;
+
+    public void SetUser(object user)
+    {
+        _user = user ?? throw new ArgumentNullException(nameof(user));
+        _resolved = true;
+        auth.OnUser(this, user);
+    }
+
+    public void ForgetUser()
+    {
+        _user = null;
+        auth.OnUser(this, null);
+    }
 }
 
 public static class AccessTokenRequestExtensions

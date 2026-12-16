@@ -53,10 +53,10 @@ public sealed class SessionGuard : IStatefulGuard
     private CancellationToken Aborted => Request.Aborted;
 
     /// <summary><c>getName()</c>: the session key that holds the user's identifier, <c>login_web_59ba...</c>.</summary>
-    public string SessionKey => "login_" + Name + "_" + ClassHash;
+    public string SessionKey => _definition.SessionKey;
 
     /// <summary><c>getRecallerName()</c>: the remember cookie, <c>remember_web_59ba...</c>.</summary>
-    public string RecallerName => "remember_" + Name + "_" + ClassHash;
+    public string RecallerName => _definition.RecallerName;
 
     /// <summary>
     /// The default session guard's user ID as stored in the session (<c>login_web_&lt;sha1&gt;</c>), without loading the
@@ -72,11 +72,11 @@ public sealed class SessionGuard : IStatefulGuard
         var options = request.Services?.GetService(typeof(AuthOptions)) as AuthOptions;
         if (options is null || !options.Guards.TryGetValue(options.DefaultGuard, out var guard) || guard.Driver != GuardDrivers.Session)
             return null;
-        return request.Session().Get("login_" + guard.Name + "_" + ClassHash);
+        return request.Session().Get(guard.SessionKey);
     }
 
     /// <summary>The session key of the password hash <c>AuthenticateSession</c> checks: <c>password_hash_web</c>.</summary>
-    public string PasswordHashKey => "password_hash_" + Name;
+    public string PasswordHashKey => _definition.PasswordHashKey;
 
     private TimeSpan RememberDuration => _definition.Remember ?? DefaultRememberDuration;
 
@@ -94,7 +94,7 @@ public sealed class SessionGuard : IStatefulGuard
         {
             _user = user;
             _auth.OnUser(this, user);
-            _auth.Dispatch(() => new Authenticated(Name, user));
+            _auth.Dispatch(Name, user, static (n, u) => new Authenticated(n, u));
         }
 
         if (_user is null && Recaller() is { } recaller)
@@ -104,8 +104,7 @@ public sealed class SessionGuard : IStatefulGuard
             {
                 UpdateSession(Provider.GetAuthIdentifier(_user));
                 _auth.OnUser(this, _user);
-                var recalled = _user;
-                _auth.Dispatch(() => new Login(Name, recalled, true));
+                _auth.Dispatch(Name, _user, static (n, u) => new Login(n, u, true));
             }
         }
         return _user;
@@ -206,7 +205,7 @@ public sealed class SessionGuard : IStatefulGuard
             QueueRecallerCookie(user);
         }
 
-        _auth.Dispatch(() => new Login(Name, user, remember));
+        _auth.Dispatch(Name, user, remember, static (n, u, r) => new Login(n, u, r));
         SetUser(user);
     }
 
@@ -220,7 +219,7 @@ public sealed class SessionGuard : IStatefulGuard
         ClearUserDataFromStorage();
         if (_user is not null && !string.IsNullOrEmpty(Provider.GetRememberToken(_user)))
             await CycleRememberTokenAsync(_user).ConfigureAwait(false);
-        _auth.Dispatch(() => new Logout(Name, user));
+        _auth.Dispatch(Name, user, static (n, u) => new Logout(n, u));
         _user = null;
         _loggedOut = true;
         _auth.OnUser(this, null);
@@ -231,7 +230,7 @@ public sealed class SessionGuard : IStatefulGuard
     {
         var user = await UserAsync().ConfigureAwait(false);
         ClearUserDataFromStorage();
-        _auth.Dispatch(() => new CurrentDeviceLogout(Name, user));
+        _auth.Dispatch(Name, user, static (n, u) => new CurrentDeviceLogout(n, u));
         _user = null;
         _loggedOut = true;
         _auth.OnUser(this, null);
@@ -257,7 +256,7 @@ public sealed class SessionGuard : IStatefulGuard
         // when the route does not run that middleware.
         if (Provider.GetAuthPassword(user) is { Length: > 0 } hash)
             Request.Session().Put(PasswordHashKey, HashPasswordForCookie(hash));
-        _auth.Dispatch(() => new OtherDeviceLogout(Name, user));
+        _auth.Dispatch(Name, user, static (n, u) => new OtherDeviceLogout(n, u));
     }
 
     public void SetUser(object user)
@@ -266,7 +265,7 @@ public sealed class SessionGuard : IStatefulGuard
         _user = user;
         _loggedOut = false;
         _auth.OnUser(this, user);
-        _auth.Dispatch(() => new Authenticated(Name, user));
+        _auth.Dispatch(Name, user, static (n, u) => new Authenticated(n, u));
     }
 
     public void ForgetUser()
@@ -335,7 +334,7 @@ public sealed class SessionGuard : IStatefulGuard
         }
         var validated = await Provider.ValidateCredentialsAsync(user, credentials, Aborted).ConfigureAwait(false);
         if (validated)
-            _auth.Dispatch(() => new Validated(Name, user!));
+            _auth.Dispatch(Name, user!, static (n, u) => new Validated(n, u));
         return validated;
     }
 
@@ -434,10 +433,31 @@ public sealed class SessionGuard : IStatefulGuard
     }
 
     private bool HasQueuedRecaller()
-        => Request.WebState?.QueuedCookies?.Exists(c => c.StartsWith(RecallerName + "=", StringComparison.Ordinal)) == true;
+    {
+        var cookies = Request.WebState?.QueuedCookies;
+        if (cookies is null)
+            return false;
+        var prefix = _definition.RecallerCookiePrefix;
+        for (var i = 0; i < cookies.Count; i++)
+        {
+            if (cookies[i].StartsWith(prefix, StringComparison.Ordinal))
+                return true;
+        }
+        return false;
+    }
 
     private void UnqueueRecaller()
-        => Request.WebState?.QueuedCookies?.RemoveAll(c => c.StartsWith(RecallerName + "=", StringComparison.Ordinal));
+    {
+        var cookies = Request.WebState?.QueuedCookies;
+        if (cookies is null)
+            return;
+        var prefix = _definition.RecallerCookiePrefix;
+        for (var i = cookies.Count - 1; i >= 0; i--)
+        {
+            if (cookies[i].StartsWith(prefix, StringComparison.Ordinal))
+                cookies.RemoveAt(i);
+        }
+    }
 }
 
 /// <summary>Laravel's <c>Recaller</c>: the remember cookie's <c>id|token|hash</c>.</summary>

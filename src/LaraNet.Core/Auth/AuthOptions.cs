@@ -11,6 +11,7 @@ public sealed class AuthOptions
 {
     private readonly Dictionary<string, GuardDefinition> _guards = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Func<IServiceProvider, IUserProvider>> _providers = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Func<IServiceProvider, IUserProvider>> _singletonProviders = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Func<GuardContext, IGuard>> _drivers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, PasswordBrokerDefinition> _passwords = new(StringComparer.Ordinal);
 
@@ -113,8 +114,43 @@ public sealed class AuthOptions
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
         _providers[name] = factory ?? throw new ArgumentNullException(nameof(factory));
+        _singletonProviders.Remove(name);
         return this;
     }
+
+    /// <summary>
+    /// A named user provider that is one shared instance for the whole application: it must be stateless and
+    /// thread-safe, since concurrent requests use it.
+    /// </summary>
+    public AuthOptions Provider(string name, IUserProvider provider)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        ArgumentNullException.ThrowIfNull(provider);
+        _providers[name] = _ => provider;
+        _singletonProviders.Remove(name);
+        return this;
+    }
+
+    /// <summary>
+    /// A named user provider built once for the whole application, the first time a request needs it. The factory
+    /// gets the application's root service provider, never a request's: build the provider from singleton services
+    /// only (a hasher, a data source), and keep it stateless and thread-safe, since concurrent requests share it. A
+    /// provider that needs scoped services, such as a <c>DbContext</c>, belongs in
+    /// <see cref="Provider(string, Func{IServiceProvider, IUserProvider})"/>.
+    /// </summary>
+    public AuthOptions SingletonProvider(string name, Func<IServiceProvider, IUserProvider> factory)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        ArgumentNullException.ThrowIfNull(factory);
+        _singletonProviders[name] = factory;
+        _providers[name] = sp => (sp.GetService(typeof(SingletonUserProviders)) as SingletonUserProviders
+                                  ?? throw new InvalidOperationException("SingletonProvider needs services.AddAuth(...)."))
+            .Get(name);
+        return this;
+    }
+
+    internal Func<IServiceProvider, IUserProvider>? SingletonProviderFactory(string name)
+        => _singletonProviders.TryGetValue(name, out var factory) ? factory : null;
 
     /// <summary>True when a provider has this name.</summary>
     public bool HasProvider(string name) => _providers.ContainsKey(name);
@@ -178,6 +214,16 @@ public sealed record GuardDefinition(string Name, string Driver, string? Provide
 
     /// <summary>Token guard: store and compare SHA-256 hashes (<c>hash</c>).</summary>
     public bool Hash { get; init; }
+
+    private string? _sessionKey;
+    private string? _recallerName;
+    private string? _recallerCookiePrefix;
+    private string? _passwordHashKey;
+
+    internal string SessionKey => _sessionKey ??= "login_" + Name + "_" + SessionGuard.ClassHash;
+    internal string RecallerName => _recallerName ??= "remember_" + Name + "_" + SessionGuard.ClassHash;
+    internal string RecallerCookiePrefix => _recallerCookiePrefix ??= RecallerName + "=";
+    internal string PasswordHashKey => _passwordHashKey ??= "password_hash_" + Name;
 }
 
 /// <summary>What a custom guard driver gets (<see cref="AuthOptions.Extend"/>).</summary>

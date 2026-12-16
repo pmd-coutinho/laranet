@@ -138,12 +138,18 @@ public sealed class HtmlWriter
     {
         if (value is null)
             return;
+        Write(value.AsSpan());
+    }
+
+    internal void Write(ReadOnlySpan<char> span)
+    {
+        if (span.IsEmpty)
+            return;
         if (_securedMarkdown)
         {
-            WriteMarkdownSecured(value);
+            WriteMarkdownSecured(span);
             return;
         }
-        var span = value.AsSpan();
         while (!span.IsEmpty)
         {
             var special = span.IndexOfAny(HtmlSpecialChars);
@@ -156,7 +162,7 @@ public sealed class HtmlWriter
         }
     }
 
-    private void WriteMarkdownSecured(string value)
+    private void WriteMarkdownSecured(ReadOnlySpan<char> value)
     {
         var escaped = new System.Text.StringBuilder(value.Length + 8);
         foreach (var c in value)

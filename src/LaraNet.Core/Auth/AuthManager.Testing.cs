@@ -43,5 +43,10 @@ public sealed partial class AuthManager
     }
 
     /// <summary>The guard this request built under <paramref name="name"/>, or null when it built none.</summary>
-    internal IGuard? BuiltGuard(string name) => _guards.GetValueOrDefault(name);
+    internal IGuard? BuiltGuard(string name)
+    {
+        if (_guard0 is not null && string.Equals(_guard0Name, name, StringComparison.Ordinal))
+            return _guard0;
+        return _overflowGuards?.GetValueOrDefault(name);
+    }
 }

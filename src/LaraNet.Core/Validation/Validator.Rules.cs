@@ -92,6 +92,10 @@ public sealed partial class Validator
             case "BeforeOrEqual":
                 return CompareDates(attribute, value, p, "<=");
             case "Between":
+                if (TryCompareIntSize(attribute, value, out var betweenSize) &&
+                    long.TryParse(p[0], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var betweenLo) &&
+                    long.TryParse(p[1], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var betweenHi))
+                    return betweenSize >= betweenLo && betweenSize <= betweenHi;
                 return CompareSize(attribute, value, () => SizeOf(attribute, value), n => n.CompareTo(Number(p[0])) >= 0 && n.CompareTo(Number(p[1])) <= 0);
             case "Boolean":
                 return p.Length > 0 && p[0] == "strict"
@@ -191,9 +195,9 @@ public sealed partial class Validator
                 {
                     if (inArray.Any(static i => i.Value is ValidationArray))
                         return false;
-                    return inArray.All(i => p.Contains(Php.ToString(i.Value)));
+                    return inArray.All(i => Array.IndexOf(p, Php.ToString(i.Value)) >= 0);
                 }
-                return value is not ValidationArray && p.Contains(Php.ToString(value));
+                return value is not ValidationArray && Array.IndexOf(p, Php.ToString(value)) >= 0;
             case "InArray":
                 return ValidateInArray(value, p[0]);
             case "InArrayKeys":
@@ -219,6 +223,9 @@ public sealed partial class Validator
             case "Max":
                 if (value is ValidationFile { IsValid: false })
                     return false;
+                if (TryCompareIntSize(attribute, value, out var maxSize) &&
+                    long.TryParse(p[0], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var maxLimit))
+                    return maxSize <= maxLimit;
                 return CompareSize(attribute, value, () => SizeOf(attribute, value), n => n.CompareTo(Number(p[0])) <= 0);
             case "MaxDigits":
                 return (value is string || Php.IsNumeric(value)) && OnlyDigits(value) && Php.ToString(value).Length <= Php.ToDouble(p[0]);
@@ -228,6 +235,9 @@ public sealed partial class Validator
                 return value is ValidationFile { IsValid: true } typed && !ShouldBlockPhpUpload(typed, p) && typed.Path.Length > 0 &&
                        (p.Contains(typed.MimeType) || p.Contains(typed.MimeType.Split('/')[0] + "/*"));
             case "Min":
+                if (TryCompareIntSize(attribute, value, out var minSize) &&
+                    long.TryParse(p[0], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var minLimit))
+                    return minSize >= minLimit;
                 return CompareSize(attribute, value, () => SizeOf(attribute, value), n => n.CompareTo(Number(p[0])) >= 0);
             case "MinDigits":
                 return (value is string || Php.IsNumeric(value)) && OnlyDigits(value) && Php.ToString(value).Length >= Php.ToDouble(p[0]);
@@ -252,10 +262,10 @@ public sealed partial class Validator
                 return true;
             case "NotRegex":
                 // preg_match(...) === 0: a match that hits the backtracking limit (false) fails.
-                return (value is string || Php.IsNumeric(value)) && PcreRegex.Get(p[0]).Match(Php.ToString(value), _regexBudget) == 0;
+                return (value is string || Php.IsNumeric(value)) && PcreRegex.Get(p[0]).Match(Php.ToString(value), RegexBudgetInstance) == 0;
             case "Regex":
                 // preg_match(...) > 0.
-                return (value is string || Php.IsNumeric(value)) && PcreRegex.Get(p[0]).Match(Php.ToString(value), _regexBudget) == 1;
+                return (value is string || Php.IsNumeric(value)) && PcreRegex.Get(p[0]).Match(Php.ToString(value), RegexBudgetInstance) == 1;
             case "Numeric":
                 return !(p.Length > 0 && p[0] == "strict" && value is string) && Php.IsNumeric(value);
             case "Present":
@@ -311,6 +321,9 @@ public sealed partial class Validator
             case "Same":
                 return Php.StrictEquals(value, Arr.Get(_data, p[0]));
             case "Size":
+                if (TryCompareIntSize(attribute, value, out var eqSize) &&
+                    long.TryParse(p[0], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var eqTarget))
+                    return eqSize == eqTarget;
                 return CompareSize(attribute, value, () => SizeOf(attribute, value), n => n.CompareTo(Number(p[0])) == 0);
             case "StartsWith":
                 return (value is string || Php.IsNumeric(value)) && p.Any(s => s.Length > 0 && Php.ToString(value).StartsWith(s, StringComparison.Ordinal));
@@ -323,7 +336,7 @@ public sealed partial class Validator
             case "Unique":
                 return ValidateUnique(attribute, value, p);
             case "Url":
-                return value is string url && UrlValidation.IsUrl(url, p, _regexBudget);
+                return value is string url && UrlValidation.IsUrl(url, p, RegexBudgetInstance);
             case "Uuid":
                 return value is string uuid && UuidValidation.IsUuid(uuid, p.Length == 1 ? p[0] : null);
             default:
@@ -372,7 +385,7 @@ public sealed partial class Validator
     {
         var other = Arr.Get(_data, parameters[0]);
         var values = new object?[parameters.Length - 1];
-        var toBoolean = other is bool || (_rules.TryGet(parameters[0], out var rules) && rules.Any(static r => r.Source == "boolean"));
+        var toBoolean = other is bool || HasRule(parameters[0], "Boolean");
         for (var i = 1; i < parameters.Length; i++)
         {
             object? v = parameters[i];
@@ -428,6 +441,27 @@ public sealed partial class Validator
         return BigNumber.TryParse(text, out var number) && compare(number);
     }
 
+    private bool TryCompareIntSize(string attribute, object? value, out long size)
+    {
+        if (value is string text && !HasNumericRule(attribute))
+        {
+            size = Php.MbStrlen(text);
+            return true;
+        }
+        if (value is ValidationArray array && !HasNumericRule(attribute))
+        {
+            size = array.Count;
+            return true;
+        }
+        if (value is long l && HasNumericRule(attribute))
+        {
+            size = l;
+            return true;
+        }
+        size = 0;
+        return false;
+    }
+
     /// <summary>Laravel's <c>getSize</c>: the number, the item count, kilobytes, or the character count.</summary>
     private string SizeOf(string attribute, object? value)
     {
@@ -473,7 +507,7 @@ public sealed partial class Validator
     {
         var compared = GetValue(parameter);
         if (Php.IsNumeric(GetValue(attribute)))
-            _addedNumericRules.Add(rule);
+            (_addedNumericRules ??= new(StringComparer.Ordinal)).Add(rule);
 
         if (compared is null && Php.IsNumeric(value) && Php.IsNumericString(parameter))
             return CompareSize(attribute, value, () => SizeOf(attribute, value), n => accept(n.CompareTo(Number(parameter))));
@@ -615,6 +649,7 @@ public sealed partial class Validator
     {
         // Built once per run and parameter (Laravel rebuilds it per attribute): in_array over n items is then O(1)
         // per item instead of O(n). A removal from the data (exclude_*) drops the cache.
+        _inArrayValues ??= new(StringComparer.Ordinal);
         if (!_inArrayValues.TryGetValue(other, out var index))
         {
             var explicitPath = WildcardData.LeadingExplicitAttributePath(other);
@@ -635,6 +670,7 @@ public sealed partial class Validator
             : ValueComparison.Loose;
         var primary = GetPrimaryAttribute(attribute);
         var cacheKey = primary + "\0" + comparison.ToString();
+        _distinctValues ??= new(StringComparer.Ordinal);
         if (!_distinctValues.TryGetValue(cacheKey, out var index))
         {
             var attributeData = WildcardData.ExtractDataFromPath(WildcardData.LeadingExplicitAttributePath(primary), _data);

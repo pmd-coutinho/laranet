@@ -188,14 +188,38 @@ public sealed class InMemoryUserProvider<TUser> : UserProvider<TUser> where TUse
 
     public override ValueTask<TUser?> RetrieveByCredentialsAsync(IReadOnlyDictionary<string, string?> credentials, CancellationToken ct = default)
     {
-        var lookup = LookupCredentials(credentials).ToArray();
-        if (lookup.Length == 0)
-            return ValueTask.FromResult<TUser?>(null);
-        foreach (var user in _users.Values)
+        if (credentials is SingleCredentialDictionary single)
         {
-            var all = true;
-            foreach (var (key, value) in lookup)
+            if (single.Key.Contains("password", StringComparison.Ordinal))
+                return ValueTask.FromResult<TUser?>(null);
+            foreach (var pair in _users)
             {
+                if (string.Equals(_credentialValue(pair.Value, single.Key), single.Value, StringComparison.Ordinal))
+                    return ValueTask.FromResult<TUser?>(_copy(pair.Value));
+            }
+            return ValueTask.FromResult<TUser?>(null);
+        }
+
+        var hasLookup = false;
+        foreach (var pair in credentials)
+        {
+            if (!pair.Key.Contains("password", StringComparison.Ordinal))
+            {
+                hasLookup = true;
+                break;
+            }
+        }
+        if (!hasLookup)
+            return ValueTask.FromResult<TUser?>(null);
+
+        foreach (var pair in _users)
+        {
+            var user = pair.Value;
+            var all = true;
+            foreach (var (key, value) in credentials)
+            {
+                if (key.Contains("password", StringComparison.Ordinal))
+                    continue;
                 if (!string.Equals(_credentialValue(user, key), value, StringComparison.Ordinal))
                 {
                     all = false;
@@ -228,8 +252,33 @@ public static class FixedTime
     {
         if (known is null || user is null)
             return false;
-        var a = System.Text.Encoding.UTF8.GetBytes(known);
-        var b = System.Text.Encoding.UTF8.GetBytes(user);
-        return System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(a, b);
+        var maxA = System.Text.Encoding.UTF8.GetMaxByteCount(known.Length);
+        var maxB = System.Text.Encoding.UTF8.GetMaxByteCount(user.Length);
+        if (maxA <= 256 && maxB <= 256)
+        {
+            Span<byte> a = stackalloc byte[256];
+            Span<byte> b = stackalloc byte[256];
+            var lenA = System.Text.Encoding.UTF8.GetBytes(known, a);
+            var lenB = System.Text.Encoding.UTF8.GetBytes(user, b);
+            return System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(a[..lenA], b[..lenB]);
+        }
+        return System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
+            System.Text.Encoding.UTF8.GetBytes(known),
+            System.Text.Encoding.UTF8.GetBytes(user));
+    }
+
+    internal static bool AreEqualUtf8(string? known, ReadOnlySpan<byte> userUtf8)
+    {
+        if (known is null)
+            return false;
+        var maxKnown = System.Text.Encoding.UTF8.GetMaxByteCount(known.Length);
+        if (maxKnown <= 256)
+        {
+            Span<byte> a = stackalloc byte[256];
+            var lenA = System.Text.Encoding.UTF8.GetBytes(known, a);
+            return System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(a[..lenA], userUtf8);
+        }
+        return System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
+            System.Text.Encoding.UTF8.GetBytes(known), userUtf8);
     }
 }

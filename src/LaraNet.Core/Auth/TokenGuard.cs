@@ -1,3 +1,5 @@
+using System.Collections;
+using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using System.Text;
 using LaraNet.Core.Http;
@@ -38,7 +40,7 @@ public sealed class TokenGuard : IGuard
         if (!string.IsNullOrEmpty(token))
         {
             _user = await Provider.RetrieveByCredentialsAsync(
-                Credentials.Of((_definition.StorageKey, _definition.Hash ? Sha256(token) : token)), _auth.Request.Aborted).ConfigureAwait(false);
+                new SingleCredentialDictionary(_definition.StorageKey, _definition.Hash ? Sha256(token) : token), _auth.Request.Aborted).ConfigureAwait(false);
             if (_user is not null)
                 _auth.OnUser(this, _user);
         }
@@ -60,7 +62,7 @@ public sealed class TokenGuard : IGuard
     {
         if (!credentials.TryGetValue(_definition.InputKey, out var token) || string.IsNullOrEmpty(token))
             return false;
-        return await Provider.RetrieveByCredentialsAsync(Credentials.Of((_definition.StorageKey, token)), _auth.Request.Aborted).ConfigureAwait(false) is not null;
+        return await Provider.RetrieveByCredentialsAsync(new SingleCredentialDictionary(_definition.StorageKey, token), _auth.Request.Aborted).ConfigureAwait(false) is not null;
     }
 
     public void SetUser(object user)
@@ -75,7 +77,91 @@ public sealed class TokenGuard : IGuard
         _auth.OnUser(this, null);
     }
 
-    internal static string Sha256(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+    internal static string Sha256(string value) => Sha256(value.AsSpan());
+
+    internal static string Sha256(ReadOnlySpan<char> value)
+    {
+        Span<byte> hash = stackalloc byte[32];
+        var maxBytes = Encoding.UTF8.GetMaxByteCount(value.Length);
+        if (maxBytes <= 256)
+        {
+            Span<byte> utf8 = stackalloc byte[256];
+            var written = Encoding.UTF8.GetBytes(value, utf8);
+            SHA256.HashData(utf8[..written], hash);
+            CryptographicOperations.ZeroMemory(utf8[..written]); // the plaintext token
+        }
+        else
+        {
+            var rented = System.Buffers.ArrayPool<byte>.Shared.Rent(maxBytes);
+            try
+            {
+                var written = Encoding.UTF8.GetBytes(value, rented);
+                SHA256.HashData(rented.AsSpan(0, written), hash);
+            }
+            finally
+            {
+                // The buffer held the plaintext token: clear it before another renter can read it.
+                System.Buffers.ArrayPool<byte>.Shared.Return(rented, clearArray: true);
+            }
+        }
+        return Convert.ToHexStringLower(hash);
+    }
+
+    internal static void WriteSha256HexUtf8(ReadOnlySpan<char> value, Span<byte> destination64)
+    {
+        Span<byte> hash = stackalloc byte[32];
+        var maxBytes = Encoding.UTF8.GetMaxByteCount(value.Length);
+        if (maxBytes <= 256)
+        {
+            Span<byte> utf8 = stackalloc byte[256];
+            var written = Encoding.UTF8.GetBytes(value, utf8);
+            SHA256.HashData(utf8[..written], hash);
+            CryptographicOperations.ZeroMemory(utf8[..written]); // the plaintext token
+        }
+        else
+        {
+            var rented = System.Buffers.ArrayPool<byte>.Shared.Rent(maxBytes);
+            try
+            {
+                var written = Encoding.UTF8.GetBytes(value, rented);
+                SHA256.HashData(rented.AsSpan(0, written), hash);
+            }
+            finally
+            {
+                // The buffer held the plaintext token: clear it before another renter can read it.
+                System.Buffers.ArrayPool<byte>.Shared.Return(rented, clearArray: true);
+            }
+        }
+        Convert.TryToHexStringLower(hash, destination64, out _);
+    }
+}
+
+/// <summary>Single-entry credential dictionary for token guards: avoids params-array and Dictionary allocations.</summary>
+internal sealed class SingleCredentialDictionary(string key, string? value) : IReadOnlyDictionary<string, string?>
+{
+    internal string Key => key;
+    internal string? Value => value;
+
+    public string? this[string k] => string.Equals(k, key, StringComparison.Ordinal) ? value : throw new KeyNotFoundException(k);
+    public IEnumerable<string> Keys => [key];
+    public IEnumerable<string?> Values => [value];
+    public int Count => 1;
+    public bool ContainsKey(string k) => string.Equals(k, key, StringComparison.Ordinal);
+    public bool TryGetValue(string k, [MaybeNullWhen(false)] out string? v)
+    {
+        if (string.Equals(k, key, StringComparison.Ordinal))
+        {
+            v = value;
+            return true;
+        }
+        v = null;
+        return false;
+    }
+    public IEnumerator<KeyValuePair<string, string?>> GetEnumerator()
+    {
+        yield return new KeyValuePair<string, string?>(key, value);
+    }
+    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 }
 
 /// <summary>
