@@ -71,7 +71,7 @@ released.
 
 ## 3. The cached post list against the uncached one (HTTP)
 
-[`scripts/run-backlog-suite.sh`](../../../../scripts/run-backlog-suite.sh) with `SUITE=cache LAST_RUN=3`: the
+[`scripts/bench/run-backlog-suite.sh`](../../../../scripts/bench/run-backlog-suite.sh) with `SUITE=cache LAST_RUN=3`: the
 PoC.App Release build with `LARANET_CACHE_STORE=null` (every request queries) against `array`, signed in with the
 cookie session store, 32 workers, a pool of 32, 5 s warmup and 10 s of load, 3 interleaved runs (run 2 reversed).
 The pages were checked identical. Summary: [`summary.md`](summary.md) (`python3 benchmarks/summarize_backlog.py
