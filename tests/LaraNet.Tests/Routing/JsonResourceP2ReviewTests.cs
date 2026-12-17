@@ -319,6 +319,43 @@ public class JsonResourceP2ReviewTests
         Assert.Equal(legacy, json);
     }
 
+    [Fact]
+    public async Task DynamicKeysBeyondCacheCapacity_AndInlineOverflowOverwrites_MatchTheOracle()
+    {
+        var req = Request.Create("GET", "/");
+
+        // Exercise > 2,000 unique dynamic keys (larger than the bounded PropertyNameCache) and
+        // inline -> overflow -> indexed transitions with overwrites in every tier.
+        var obj = new ResourceObject();
+        var legacyObj = new LegacyResourceObject();
+        for (var i = 0; i < 2_200; i++)
+        {
+            var key = $"dyn_{i}_\"<>";
+            obj.Add(key, i);
+            legacyObj.Add(key, i);
+        }
+        // Overwrite an inline key (index 2), an overflow key (index 7), and an indexed key (index 1000).
+        obj.Add("dyn_2_\"<>", -2).Add("dyn_7_\"<>", -7).Add("dyn_1000_\"<>", -1000);
+        legacyObj.Add("dyn_2_\"<>", -2).Add("dyn_7_\"<>", -7).Add("dyn_1000_\"<>", -1000);
+
+        var json = await RenderAsync(new DelegateResource(_ => obj).ToResponse(req));
+        var legacy = await RenderAsync(new LegacyDelegate(() => legacyObj).ToResponse(req));
+        Assert.Equal(legacy, json);
+
+        // Also exercise compact JsonResource options transitions in every order.
+        var r1 = await RenderAsync(new DelegateResource(_ => new ResourceObject().Add("id", 1))
+            .Additional(new JsonObject { ["meta"] = "a" }).Wrap("item").ToResponse(req));
+        Assert.Equal("""{"item":{"id":1},"meta":"a"}""", r1);
+
+        var r2 = await RenderAsync(new DelegateResource(_ => new ResourceObject().Add("id", 1))
+            .Wrap("item").Additional(new JsonObject { ["meta"] = "a" }).WithoutWrapping().ToResponse(req));
+        Assert.Equal("""{"data":{"id":1},"meta":"a"}""", r2);
+
+        var r3 = await RenderAsync(new DelegateResource(_ => new ResourceObject().Add("id", 1))
+            .WithoutWrapping().Additional(new JsonObject { ["meta"] = "a" }).Wrap("post").ToResponse(req));
+        Assert.Equal("""{"post":{"id":1},"meta":"a"}""", r3);
+    }
+
     private sealed class LegacyDelegate(Func<LegacyResourceObject> build) : LegacyJsonResource<int>(0)
     {
         protected override LegacyResourceObject ToArray(Request request) => build();

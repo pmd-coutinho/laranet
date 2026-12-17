@@ -314,7 +314,9 @@ static Scenario[] BuildScenarios(RunnerOptions options)
             "/api/v1/posts/bench-draft-000001/publish",
             null,
             200,
-            CommandsPerRequest: 5)); // SELECT + BEGIN + UPDATE + INSERT + COMMIT
+            // SELECT + BEGIN + UPDATE + INSERT + COMMIT, plus the job INSERT that M16 added: the notification row's
+            // created observer queues DeliverPublicationNotification inside the publish transaction.
+            CommandsPerRequest: 6));
     }
 
     if (options.Suite == "policy")

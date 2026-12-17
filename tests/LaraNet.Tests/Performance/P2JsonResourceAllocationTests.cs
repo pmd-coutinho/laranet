@@ -139,10 +139,11 @@ public sealed partial class P2JsonResourceAllocationTests(ITestOutputHelper outp
         output.WriteLine($"M21 collection-100: DTO={dtoBytes} B, ResourceCollection={resBytes} B, delta={delta:+#;-#;0} B, conditional-100={condBytes} B");
 
         // Measured 2026-12-17 (Release, Linux x64): the JsonNode-tree path allocated 121,736 B (conditional 262,536 B);
-        // the direct Utf8JsonWriter path allocates 34,016 B (conditional 72,416 B) against 6,248 B for the DTO. The rest
-        // is each item's own ResourceObject and its entry array, which application code may keep, so they are not pooled.
-        Assert.True(resBytes <= 40_960, $"100-item ResourceCollection allocated {resBytes} B (expected <= 40,960 B; the JsonNode tree took 121,736 B).");
-        Assert.True(delta <= 32_768, $"100-item ResourceCollection delta over DTO was {delta} B (expected <= 32,768 B; the JsonNode tree added 115,488 B).");
-        Assert.True(condBytes <= 81_920, $"100-item conditional ResourceCollection allocated {condBytes} B (expected <= 81,920 B; the JsonNode tree took 262,536 B).");
+        // the initial direct Utf8JsonWriter path (01babac) allocated 34,016 B (conditional 72,416 B); inline ResourceObject
+        // entries, compact JsonResource options and reference-typed ResourceCollection storage bring this to 20,512 B
+        // (+14,264 B over the 6,248 B DTO; conditional 60,512 B). Each item still owns its ResourceObject without pooling.
+        Assert.True(resBytes <= 24_576, $"100-item ResourceCollection allocated {resBytes} B (expected <= 24,576 B; 01babac took 34,016 B, JsonNode tree took 121,736 B).");
+        Assert.True(delta <= 18_432, $"100-item ResourceCollection delta over DTO was {delta} B (expected <= 18,432 B; 01babac added 27,768 B, JsonNode tree added 115,488 B).");
+        Assert.True(condBytes <= 65_536, $"100-item conditional ResourceCollection allocated {condBytes} B (expected <= 65,536 B; 01babac took 72,416 B, JsonNode tree took 262,536 B).");
     }
 }

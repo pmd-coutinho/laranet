@@ -6,6 +6,89 @@ using System.Text.Json.Nodes;
 namespace LaraNet.Core.Http.Resources;
 
 /// <summary>
+/// A bounded cache of encoded property names, so the same key is not escaped and transcoded again for every item.
+/// </summary>
+/// <remarks>
+/// Slots are found by the key's identity hash, so a hit costs one reference comparison. That suits literal keys, which
+/// are the same instance on every request. A key is encoded and cached only when the same instance is seen a second
+/// time: keys built per request (from a dictionary or a database row) are new instances each time, so they are written
+/// as plain strings, allocate nothing and do not push out the hot keys. Each slot holds either a candidate key (seen
+/// once) or an immutable <see cref="Entry"/>, published whole, so a reader never sees one key with another's encoding.
+/// Long keys and keys with surrogates are never cached. The table is fixed: at most 1,024 short keys are kept.
+/// </remarks>
+internal static class PropertyNameCache
+{
+    private sealed class Entry(string key, JsonEncodedText encoded)
+    {
+        public readonly string Key = key;
+        public readonly JsonEncodedText Encoded = encoded;
+        // Set on a hit, cleared by a miss that wanted the slot: a hot key survives, a cold one is replaced.
+        public bool Hot;
+    }
+
+    internal const int MaxKeyLength = 64;
+    private const int Size = 1024;
+    private const int Mask = Size - 1;
+    private static readonly object?[] Table = new object?[Size];
+
+    public static readonly JsonEncodedText DataKey = JsonEncodedText.Encode("data");
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool TryGet(string key, out JsonEncodedText encoded)
+    {
+        var slot = RuntimeHelpers.GetHashCode(key) & Mask;
+        if (Volatile.Read(ref Table[slot]) is Entry entry && ReferenceEquals(entry.Key, key))
+        {
+            if (!entry.Hot)
+                entry.Hot = true;
+            encoded = entry.Encoded;
+            return true;
+        }
+        return TryGetSlow(key, slot, out encoded);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool TryGetSlow(string key, int slot, out JsonEncodedText encoded)
+    {
+        var other = (slot + 1) & Mask;
+        var first = Volatile.Read(ref Table[slot]);
+        var second = Volatile.Read(ref Table[other]);
+        if (second is Entry hit && ReferenceEquals(hit.Key, key))
+        {
+            if (!hit.Hot)
+                hit.Hot = true;
+            encoded = hit.Encoded;
+            return true;
+        }
+
+        encoded = default;
+        // JsonEncodedText.Encode rejects lone surrogates, so the writer escapes those keys itself, as before.
+        if (key.Length > MaxKeyLength || key.AsSpan().ContainsAnyInRange('\uD800', '\uDFFF'))
+            return false;
+
+        // Second sighting of this instance: encode it once and keep it.
+        if (ReferenceEquals(first, key) || ReferenceEquals(second, key))
+        {
+            encoded = JsonEncodedText.Encode(key);
+            Volatile.Write(ref Table[ReferenceEquals(first, key) ? slot : other], new Entry(key, encoded));
+            return true;
+        }
+
+        // First sighting: remember the instance in a free, candidate or cold slot. A hot entry gets a second chance.
+        if (first is not Entry || !((Entry)first).Hot)
+            Volatile.Write(ref Table[slot], key);
+        else if (second is not Entry || !((Entry)second).Hot)
+            Volatile.Write(ref Table[other], key);
+        else
+        {
+            ((Entry)first).Hot = false;
+            ((Entry)second).Hot = false;
+        }
+        return false;
+    }
+}
+
+/// <summary>
 /// One field or list entry: a 16-byte tagged value. Primitives keep their bits, so no JsonNode is built for them.
 /// A JsonNode is a private copy taken when it was added. A nested ResourceObject or ResourceArray is kept by reference.
 /// </summary>
@@ -40,6 +123,7 @@ internal readonly struct ResourceValue
     public static ResourceValue From(decimal value) => new(value);
     public static ResourceValue From(ResourceObject? value) => new(value);
     public static ResourceValue From(ResourceArray? value) => new(value);
+    public static ResourceValue From(ResourceItems value) => new(value);
 
     /// <summary>Copies the node, so changing it after Add does not change the resource (the original M21 behaviour).</summary>
     public static ResourceValue Copy(JsonNode? value) => new(value?.DeepClone());
@@ -77,54 +161,61 @@ internal readonly struct ResourceValue
 
     public void WriteProperty(Utf8JsonWriter writer, string key)
     {
-        var r = _ref;
-        if (r is null)
+        if (!PropertyNameCache.TryGet(key, out var name))
         {
-            writer.WriteNull(key);
+            writer.WritePropertyName(key);
+            WriteValue(writer);
             return;
         }
+
+        var r = _ref;
         if (r is string s)
         {
-            writer.WriteString(key, s);
+            writer.WriteString(name, s);
+            return;
+        }
+        if (r is null)
+        {
+            writer.WriteNull(name);
             return;
         }
         if (ReferenceEquals(r, Int32Marker))
         {
-            writer.WriteNumber(key, (int)_bits);
-            return;
-        }
-        if (ReferenceEquals(r, Int64Marker))
-        {
-            writer.WriteNumber(key, _bits);
+            writer.WriteNumber(name, (int)_bits);
             return;
         }
         if (ReferenceEquals(r, BoolMarker))
         {
-            writer.WriteBoolean(key, _bits != 0);
+            writer.WriteBoolean(name, _bits != 0);
+            return;
+        }
+        if (ReferenceEquals(r, Int64Marker))
+        {
+            writer.WriteNumber(name, _bits);
             return;
         }
         if (ReferenceEquals(r, DoubleMarker))
         {
-            writer.WriteNumber(key, BitConverter.Int64BitsToDouble(_bits));
+            writer.WriteNumber(name, BitConverter.Int64BitsToDouble(_bits));
             return;
         }
         if (ReferenceEquals(r, UInt64Marker))
         {
-            writer.WriteNumber(key, unchecked((ulong)_bits));
+            writer.WriteNumber(name, unchecked((ulong)_bits));
             return;
         }
         if (ReferenceEquals(r, FloatMarker))
         {
-            writer.WriteNumber(key, BitConverter.Int32BitsToSingle((int)_bits));
+            writer.WriteNumber(name, BitConverter.Int32BitsToSingle((int)_bits));
             return;
         }
         if (r is decimal d)
         {
-            writer.WriteNumber(key, d);
+            writer.WriteNumber(name, d);
             return;
         }
 
-        writer.WritePropertyName(key);
+        writer.WritePropertyName(name);
         WriteComplex(writer, r);
     }
 
@@ -184,6 +275,8 @@ internal readonly struct ResourceValue
     {
         if (reference is ResourceObject obj)
             obj.WriteTo(writer);
+        else if (reference is ResourceItems items)
+            items.WriteTo(writer);
         else if (reference is ResourceArray arr)
             arr.WriteTo(writer);
         else
@@ -203,6 +296,7 @@ internal readonly struct ResourceValue
         if (ReferenceEquals(r, FloatMarker)) return JsonValue.Create(BitConverter.Int32BitsToSingle((int)_bits));
         if (r is decimal d) return JsonValue.Create(d);
         if (r is ResourceObject obj) return obj.ToJson();
+        if (r is ResourceItems items) return items.ToJson();
         if (r is ResourceArray arr) return arr.ToJson();
         return ((JsonNode)r).DeepClone();
     }
@@ -215,38 +309,74 @@ internal readonly struct ResourceValue
 /// </remarks>
 public sealed class ResourceObject
 {
+    private const int InlineCapacity = 5;
+
     internal struct Entry(string key, ResourceValue value)
     {
         public string Key = key;
         public ResourceValue Value = value;
     }
 
-    private Entry[]? _entries;
-    private Dictionary<string, int>? _index;
+    [InlineArray(InlineCapacity)]
+    private struct InlineEntries
+    {
+        private Entry _first;
+    }
+
+    private sealed class IndexedOverflow(Entry[] entries, Dictionary<string, int> index)
+    {
+        public Entry[] Entries = entries;
+        public readonly Dictionary<string, int> Index = index;
+    }
+
+    private InlineEntries _inline;
+    // Null for <= InlineCapacity entries, Entry[] for InlineCapacity+1..16, or IndexedOverflow for > 16.
+    private object? _overflow;
     private int _count;
 
     internal JsonObject Fields => ToJson();
+
+    private Entry[]? GetOverflowEntries()
+        => _overflow is Entry[] arr ? arr : (_overflow as IndexedOverflow)?.Entries;
 
     /// <summary>A detached snapshot suitable for nesting in any JSON object or array.</summary>
     public JsonObject ToJson()
     {
         var obj = new JsonObject();
-        var entries = _entries;
         var count = _count;
-        for (var i = 0; i < count; i++)
-            obj[entries![i].Key] = entries[i].Value.ToJsonNode();
+        var inlineCount = Math.Min(count, InlineCapacity);
+        for (var i = 0; i < inlineCount; i++)
+        {
+            ref var entry = ref _inline[i];
+            obj[entry.Key] = entry.Value.ToJsonNode();
+        }
+        if (count > InlineCapacity)
+        {
+            var overflow = GetOverflowEntries()!;
+            var extra = count - InlineCapacity;
+            for (var i = 0; i < extra; i++)
+                obj[overflow[i].Key] = overflow[i].Value.ToJsonNode();
+        }
         return obj;
     }
 
     internal bool ContainsKey(string key)
     {
-        if (_index is not null)
-            return _index.ContainsKey(key);
-        var entries = _entries;
+        if (_overflow is IndexedOverflow indexed)
+            return indexed.Index.ContainsKey(key);
         var count = _count;
-        for (var i = 0; i < count; i++)
-            if (string.Equals(entries![i].Key, key, StringComparison.Ordinal))
+        var inlineCount = Math.Min(count, InlineCapacity);
+        for (var i = 0; i < inlineCount; i++)
+            if (string.Equals(_inline[i].Key, key, StringComparison.Ordinal))
                 return true;
+        if (count > InlineCapacity)
+        {
+            var overflow = (Entry[])_overflow!;
+            var extra = count - InlineCapacity;
+            for (var i = 0; i < extra; i++)
+                if (string.Equals(overflow[i].Key, key, StringComparison.Ordinal))
+                    return true;
+        }
         return false;
     }
 
@@ -259,51 +389,113 @@ public sealed class ResourceObject
 
     internal void WriteEntriesTo(Utf8JsonWriter writer)
     {
-        var entries = _entries;
         var count = _count;
-        for (var i = 0; i < count; i++)
-            entries![i].Value.WriteProperty(writer, entries[i].Key);
+        var inlineCount = Math.Min(count, InlineCapacity);
+        for (var i = 0; i < inlineCount; i++)
+        {
+            ref var entry = ref _inline[i];
+            entry.Value.WriteProperty(writer, entry.Key);
+        }
+        if (count > InlineCapacity)
+        {
+            var overflow = GetOverflowEntries()!;
+            var extra = count - InlineCapacity;
+            for (var i = 0; i < extra; i++)
+                overflow[i].Value.WriteProperty(writer, overflow[i].Key);
+        }
     }
 
     private ResourceObject SetEntry(string key, ResourceValue value)
     {
-        if (_index is not null)
+        var count = _count;
+        if (_overflow is IndexedOverflow indexed)
         {
-            if (_index.TryGetValue(key, out var existing))
+            if (indexed.Index.TryGetValue(key, out var existing))
             {
-                _entries![existing].Value = value;
+                if (existing < InlineCapacity)
+                    _inline[existing].Value = value;
+                else
+                    indexed.Entries[existing - InlineCapacity].Value = value;
                 return this;
             }
         }
         else
         {
-            var entries = _entries;
-            var count = _count;
-            for (var i = 0; i < count; i++)
+            var inlineCount = Math.Min(count, InlineCapacity);
+            for (var i = 0; i < inlineCount; i++)
             {
-                if (string.Equals(entries![i].Key, key, StringComparison.Ordinal))
+                ref var entry = ref _inline[i];
+                if (string.Equals(entry.Key, key, StringComparison.Ordinal))
                 {
-                    entries[i].Value = value;
+                    entry.Value = value;
                     return this;
+                }
+            }
+            if (count > InlineCapacity)
+            {
+                var overflow = (Entry[])_overflow!;
+                var extra = count - InlineCapacity;
+                for (var i = 0; i < extra; i++)
+                {
+                    if (string.Equals(overflow[i].Key, key, StringComparison.Ordinal))
+                    {
+                        overflow[i].Value = value;
+                        return this;
+                    }
                 }
             }
         }
 
-        if (_entries is null || _count == _entries.Length)
-            Array.Resize(ref _entries, _entries is null ? 8 : _entries.Length * 2);
+        if (count < InlineCapacity)
+        {
+            _inline[count] = new Entry(key, value);
+            _count = count + 1;
+            return this;
+        }
 
-        var slot = _count++;
-        _entries[slot] = new Entry(key, value);
-        if (_index is not null)
-            _index[key] = slot;
-        else if (_count > 16)
+        AddOverflowEntry(key, value, count);
+        return this;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void AddOverflowEntry(string key, ResourceValue value, int count)
+    {
+        var extraIndex = count - InlineCapacity;
+        if (_overflow is IndexedOverflow indexed)
+        {
+            if (extraIndex == indexed.Entries.Length)
+                Array.Resize(ref indexed.Entries, indexed.Entries.Length * 2);
+            indexed.Entries[extraIndex] = new Entry(key, value);
+            indexed.Index[key] = count;
+            _count = count + 1;
+            return;
+        }
+
+        var entries = (Entry[]?)_overflow;
+        if (entries is null)
+        {
+            entries = new Entry[4];
+            _overflow = entries;
+        }
+        else if (extraIndex == entries.Length)
+        {
+            Array.Resize(ref entries, entries.Length * 2);
+            _overflow = entries;
+        }
+
+        entries[extraIndex] = new Entry(key, value);
+        _count = count + 1;
+
+        if (_count > 16)
         {
             var index = new Dictionary<string, int>(_count * 2, StringComparer.Ordinal);
-            for (var i = 0; i < _count; i++)
-                index[_entries[i].Key] = i;
-            _index = index;
+            for (var i = 0; i < InlineCapacity; i++)
+                index[_inline[i].Key] = i;
+            var extraCount = _count - InlineCapacity;
+            for (var i = 0; i < extraCount; i++)
+                index[entries[i].Key] = InlineCapacity + i;
+            _overflow = new IndexedOverflow(entries, index);
         }
-        return this;
     }
 
     // string? wins over the other reference and nullable overloads, so Add("key", null) still compiles.
@@ -441,10 +633,20 @@ public sealed class ResourceObject
         if (condition)
         {
             var merged = fields();
-            var entries = merged._entries;
             var count = merged._count;
-            for (var i = 0; i < count; i++)
-                SetEntry(entries![i].Key, entries[i].Value);
+            var inlineCount = Math.Min(count, InlineCapacity);
+            for (var i = 0; i < inlineCount; i++)
+            {
+                ref var entry = ref merged._inline[i];
+                SetEntry(entry.Key, entry.Value);
+            }
+            if (count > InlineCapacity)
+            {
+                var overflow = merged.GetOverflowEntries()!;
+                var extra = count - InlineCapacity;
+                for (var i = 0; i < extra; i++)
+                    SetEntry(overflow[i].Key, overflow[i].Value);
+            }
         }
         return this;
     }
@@ -619,7 +821,12 @@ internal sealed class ResourcePayload
         writer.WriteStartObject();
         if (_wrapKey is not null)
         {
-            writer.WritePropertyName(_wrapKey);
+            if (ReferenceEquals(_wrapKey, "data"))
+                writer.WritePropertyName(PropertyNameCache.DataKey);
+            else if (PropertyNameCache.TryGet(_wrapKey, out var encodedWrap))
+                writer.WritePropertyName(encodedWrap);
+            else
+                writer.WritePropertyName(_wrapKey);
             _data.WriteValue(writer);
         }
         else
@@ -629,7 +836,10 @@ internal sealed class ResourcePayload
         {
             foreach (var (key, value) in _extras)
             {
-                writer.WritePropertyName(key);
+                if (PropertyNameCache.TryGet(key, out var encodedKey))
+                    writer.WritePropertyName(encodedKey);
+                else
+                    writer.WritePropertyName(key);
                 ResourceValue.WriteNode(writer, value);
             }
         }
@@ -652,14 +862,105 @@ internal sealed class ResourcePayload
     }
 }
 
+/// <summary>
+/// Backing storage for a shaped <see cref="ResourceCollection"/>: holds 8-byte item references
+/// (<see cref="ResourceObject"/>, <see cref="ResourceItems"/>, <see cref="ResourceArray"/>, <see cref="JsonNode"/>, or null)
+/// instead of 16-byte <see cref="ResourceValue"/> entries.
+/// </summary>
+internal sealed class ResourceItems(object?[] items, int count)
+{
+    public void WriteTo(Utf8JsonWriter writer)
+    {
+        writer.WriteStartArray();
+        var arr = items;
+        var n = count;
+        for (var i = 0; i < n; i++)
+        {
+            var item = arr[i];
+            if (item is ResourceObject obj)
+                obj.WriteTo(writer);
+            else if (item is null)
+                writer.WriteNullValue();
+            else if (item is ResourceItems nested)
+                nested.WriteTo(writer);
+            else if (item is ResourceArray list)
+                list.WriteTo(writer);
+            else
+                ((JsonNode)item).WriteTo(writer);
+        }
+        writer.WriteEndArray();
+    }
+
+    public JsonArray ToJson()
+    {
+        var result = new JsonArray();
+        var arr = items;
+        var n = count;
+        for (var i = 0; i < n; i++)
+        {
+            var item = arr[i];
+            result.Add(item switch
+            {
+                ResourceObject obj => obj.ToJson(),
+                null => null,
+                ResourceItems nested => nested.ToJson(),
+                ResourceArray list => list.ToJson(),
+                _ => ((JsonNode)item).DeepClone()
+            });
+        }
+        return result;
+    }
+}
+
 public abstract class JsonResource
 {
-    private string? _wrap = "data";
-    private JsonObject? _additional;
+    private sealed class CustomOptions(string? wrap, JsonObject? additional)
+    {
+        public string? Wrap = wrap;
+        public JsonObject? Additional = additional;
+    }
 
-    public JsonResource Wrap(string key) { _wrap = key; return this; }
-    public JsonResource WithoutWrapping() { _wrap = null; return this; }
-    public JsonResource Additional(JsonObject fields) { _additional = fields; return this; }
+    private static readonly object NoWrapSentinel = new();
+
+    // Null means default wrap ("data") and no additional fields, keeping JsonResource<T> at 32 bytes.
+    private object? _options;
+
+    public JsonResource Wrap(string key)
+    {
+        var wrap = key is null ? NoWrapSentinel : (object)key;
+        if (_options is null or string || ReferenceEquals(_options, NoWrapSentinel))
+            _options = wrap;
+        else if (_options is JsonObject additional)
+            _options = new CustomOptions(key, additional);
+        else
+            ((CustomOptions)_options).Wrap = key;
+        return this;
+    }
+
+    public JsonResource WithoutWrapping()
+    {
+        if (_options is null or string || ReferenceEquals(_options, NoWrapSentinel))
+            _options = NoWrapSentinel;
+        else if (_options is JsonObject additional)
+            _options = new CustomOptions(null, additional);
+        else
+            ((CustomOptions)_options).Wrap = null;
+        return this;
+    }
+
+    public JsonResource Additional(JsonObject fields)
+    {
+        if (_options is null or JsonObject)
+            _options = fields;
+        else if (_options is string wrap)
+            _options = new CustomOptions(wrap, fields);
+        else if (ReferenceEquals(_options, NoWrapSentinel))
+            _options = new CustomOptions(null, fields);
+        else
+            ((CustomOptions)_options).Additional = fields;
+        return this;
+    }
+
     protected virtual JsonObject? With(Request request) => null;
     protected virtual Response WithResponse(Request request, Response response) => response;
     public abstract JsonNode Resolve(Request request);
@@ -671,17 +972,49 @@ public abstract class JsonResource
     public Response ToResponse(Request request)
         => WithResponse(request, Response.JsonResource(Shape(request)));
 
+    /// <summary>The resolved data as a reference object, without a JsonNode tree when the resource can give one.</summary>
+    internal virtual object? ResolveObject(Request request) => Resolve(request);
+
     /// <summary>The resolved data, without a JsonNode tree when the resource can give one.</summary>
     internal virtual ResourceValue ResolveValue(Request request) => ResourceValue.Own(Resolve(request));
 
     private ResourcePayload Shape(Request request)
     {
+        string? wrap;
+        JsonObject? additional;
+        var opts = _options;
+        if (opts is null)
+        {
+            wrap = "data";
+            additional = null;
+        }
+        else if (opts is string w)
+        {
+            wrap = w;
+            additional = null;
+        }
+        else if (ReferenceEquals(opts, NoWrapSentinel))
+        {
+            wrap = null;
+            additional = null;
+        }
+        else if (opts is JsonObject a)
+        {
+            wrap = "data";
+            additional = a;
+        }
+        else
+        {
+            var custom = (CustomOptions)opts;
+            wrap = custom.Wrap;
+            additional = custom.Additional;
+        }
+
         var data = ResolveValue(request);
         var with = With(request);
-        var additional = _additional;
         var hasExtra = with is { Count: > 0 } || additional is { Count: > 0 };
-        var shouldWrap = (_wrap != null && !data.ContainsKey(_wrap)) || (_wrap == null && hasExtra);
-        var wrapKey = shouldWrap ? _wrap ?? "data" : null;
+        var shouldWrap = (wrap != null && !data.ContainsKey(wrap)) || (wrap == null && hasExtra);
+        var wrapKey = shouldWrap ? wrap ?? "data" : null;
         if (!hasExtra)
             return new ResourcePayload(data, wrapKey, null);
 
@@ -740,6 +1073,7 @@ public abstract class JsonResource<T>(T model) : JsonResource
     protected T Model => model;
     protected abstract ResourceObject ToArray(Request request);
     public sealed override JsonNode Resolve(Request request) => ToArray(request).ToJson();
+    internal sealed override object? ResolveObject(Request request) => ToArray(request);
     internal sealed override ResourceValue ResolveValue(Request request) => ResourceValue.From(ToArray(request));
 }
 
@@ -752,11 +1086,25 @@ public class ResourceCollection(IEnumerable<JsonResource> items) : JsonResource
     public sealed override JsonNode Resolve(Request request)
         => new JsonArray(items.Select(item => item.Resolve(request)).ToArray());
 
-    internal sealed override ResourceValue ResolveValue(Request request)
+    internal sealed override object? ResolveObject(Request request) => ResolveItems(request);
+
+    internal sealed override ResourceValue ResolveValue(Request request) => ResourceValue.From(ResolveItems(request));
+
+    private ResourceItems ResolveItems(Request request)
     {
-        var list = new ResourceArray(items.TryGetNonEnumeratedCount(out var count) ? count : 0);
+        object?[]? buffer = null;
+        var count = 0;
+        if (items.TryGetNonEnumeratedCount(out var known) && known > 0)
+            buffer = new object?[known];
+
         foreach (var item in items)
-            list.AddValue(item.ResolveValue(request));
-        return ResourceValue.From(list);
+        {
+            if (buffer is null)
+                buffer = new object?[4];
+            else if (count == buffer.Length)
+                Array.Resize(ref buffer, buffer.Length < 64 ? buffer.Length * 4 : buffer.Length * 2);
+            buffer[count++] = item.ResolveObject(request);
+        }
+        return new ResourceItems(buffer ?? [], count);
     }
 }
