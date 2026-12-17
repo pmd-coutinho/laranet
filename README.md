@@ -57,10 +57,12 @@ Each milestone is benchmarked against the closest .NET (or Laravel) equivalent u
 | Auth guards (M17) | a hand-written bearer check | token guard 0.94×, Sanctum-style guard 1.45×; session pages about 3 KB per request more | **Revise** |
 | Broadcasting (M12) | Laravel Reverb | latency P50 0.44×, P99 0.61×, but 2.18× Reverb's memory per connection | **Revise** |
 | Cache `remember` miss (M13) | `HybridCache` | 1.43–1.66× the time | **Revise** |
-| S3 uploads of 16 MiB and 64 MiB (M20) | AWS SDK `PutObjectAsync` and `TransferUtility` | 16 MiB: 183% / P99 0.56× vs `PutObjectAsync`, 223% / P99 0.45× vs `TransferUtility`; 64 MiB: 201% / P99 0.50× vs `PutObjectAsync`, 248% / P99 0.38× vs `TransferUtility` | Kept for S3 uploads |
+| S3 uploads of 16 MiB and 64 MiB (M20) | AWS SDK `PutObjectAsync` and `TransferUtility` | 16 MiB: 183% / P99 0.56× vs `PutObjectAsync`, 223% / P99 0.45× vs `TransferUtility`; 64 MiB: 201% / P99 0.50× vs `PutObjectAsync`, 248% / P99 0.38× vs `TransferUtility` | Kept for S3 uploads¹ |
 | File uploads of 4 MiB (M20) | `IFormFile.CopyToAsync` | 93.4% throughput, P99 1.02×, +503 KB/op (`SocketTransportFactory` missing `PinnedBlockMemoryPool`) | **Revise** |
 | Route matching, 350+ resource routes & existing HTTP routes (M21) | Pre-M21 router (`c1ccb00`) | 1.01–1.05× match time (0 B); HTTP 98.2–100.0% throughput, P99 0.96–1.06× | Kept for routing |
 | `JsonResource` API resources (M21) | Plain source-generated DTO | single/conditional HTTP 97.4–98.4% throughput, P99 1.01–1.02×; 100-item collection 69.3% throughput, P99 2.43× (2.65× BDN time) | **Revise** |
+
+¹ Measured against a local MinIO. Against `PutObjectAsync`, most of the gain comes from sending parts concurrently, as Laravel's uploader does, where `PutObjectAsync` sends one request; it is not a faster client. `TransferUtility` was given the same threshold, part size and concurrency, but measured slower; the cause has not been investigated. Against real S3 over a network, expect smaller differences.
 
 The Native AOT build's throughput under load has not been measured yet. Each row links to its evidence through the [ROADMAP](ROADMAP.md) status table, and the raw results are under [`docs/evidence/`](docs/evidence/README.md).
 
