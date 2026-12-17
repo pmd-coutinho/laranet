@@ -1,0 +1,14 @@
+=== Pre-run load (S3) 2026-12-17T09:15:05Z ===
+{ 6.75 9.26 6.96 }
+  PID  %CPU    RSS COMM
+  438  35.6  60784 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer
+10798  31.1  87616 /Applications/Orca.app/Contents/Frameworks/Orca Helper.app/Contents/MacOS/Orca Helper
+10875  12.6 360976 /Applications/Orca.app/Contents/Frameworks/Orca Helper (Renderer).app/Contents/MacOS/Orca Helper (Renderer)
+11321   1.8 215360 /Applications/Antigravity.app/Contents/Resources/bin/language_server
+15024   1.8 269760 /Users/pedrocoutinho/.local/bin/agy
+  573   1.3  39616 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN
+10767   0.4 369616 /Applications/Orca.app/Contents/MacOS/Orca
+  857   0.3  82848 /Applications/Vicinae.app/Contents/MacOS/Vicinae
+  452   0.3   2064 /usr/libexec/clocksyncd
+  460   0.2  13072 /usr/libexec/airportd
+ 1659   0.2  48928 /Library/SystemExtensions/7E5ACFC2-F211-49AE-8DDE-6114DE5FF414/io.tailscale.ipn.macsys.network-extension.systemextension/Contents/MacOS/io.tailscale.ipn.macsys.network-extension

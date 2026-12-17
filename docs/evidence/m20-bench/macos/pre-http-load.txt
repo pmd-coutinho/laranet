@@ -1,0 +1,14 @@
+=== Pre-run load (HTTP) 2026-12-17T09:10:54Z ===
+{ 2.94 3.59 4.30 }
+  PID  %CPU    RSS COMM
+  438  47.0  56688 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer
+10875  42.3 360640 /Applications/Orca.app/Contents/Frameworks/Orca Helper (Renderer).app/Contents/MacOS/Orca Helper (Renderer)
+24598  14.8  22464 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mdworker_shared
+24628  14.4  19712 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mdworker_shared
+24616  14.2  20800 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mdworker_shared
+24627  11.5  15184 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mdworker_shared
+10798  11.3  88880 /Applications/Orca.app/Contents/Frameworks/Orca Helper.app/Contents/MacOS/Orca Helper
+24559   9.6 182032 /Users/pedrocoutinho/.local/bin/agy
+24413   9.5  24688 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mdworker_shared
+24411   8.7  22496 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mdworker_shared
+  573   6.6  39568 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN

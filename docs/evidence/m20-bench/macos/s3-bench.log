@@ -1,0 +1,48 @@
+
+=== S3 Pair 1/3 (order: laranet -> awssdk) ===
+  P1 laranet  s3-put-1m        698,3 MiB/s ( 698,3 op/s)  P50=  5,41ms P99=  9,61ms  alloc=  227,6 KB/op  RSS=145,7 MiB
+  P1 laranet  s3-get-1m       1189,5 MiB/s (1189,5 op/s)  P50=  3,29ms P99=  5,04ms  alloc=   30,4 KB/op  RSS=156,1 MiB
+  P1 laranet  s3-put-16m       290,8 MiB/s (  18,2 op/s)  P50= 54,92ms P99= 55,99ms  alloc= 1533,9 KB/op  RSS=174,1 MiB
+  P1 laranet  s3-get-16m      2157,1 MiB/s ( 134,8 op/s)  P50=  7,07ms P99=  9,01ms  alloc=   36,0 KB/op  RSS=174,2 MiB
+  P1 awssdk   s3-put-1m        740,2 MiB/s ( 740,2 op/s)  P50=  5,16ms P99= 10,15ms  alloc=  226,6 KB/op  RSS=179,2 MiB
+  P1 awssdk   s3-get-1m       1196,7 MiB/s (1196,7 op/s)  P50=  3,28ms P99=  4,95ms  alloc=   30,2 KB/op  RSS=162,9 MiB
+  P1 awssdk   s3-put-16m       360,6 MiB/s (  22,5 op/s)  P50= 44,33ms P99= 44,86ms  alloc=  713,1 KB/op  RSS=172,7 MiB
+  P1 awssdk   s3-get-16m      2145,0 MiB/s ( 134,1 op/s)  P50=  7,44ms P99=  8,38ms  alloc=   34,0 KB/op  RSS=172,7 MiB
+
+=== S3 Pair 2/3 (order: awssdk -> laranet) ===
+  P2 awssdk   s3-put-1m        719,4 MiB/s ( 719,4 op/s)  P50=  5,31ms P99= 10,04ms  alloc=  226,6 KB/op  RSS=162,8 MiB
+  P2 awssdk   s3-get-1m       1196,4 MiB/s (1196,4 op/s)  P50=  3,28ms P99=  4,86ms  alloc=   30,2 KB/op  RSS=161,9 MiB
+  P2 awssdk   s3-put-16m       349,5 MiB/s (  21,8 op/s)  P50= 43,73ms P99= 56,94ms  alloc=  711,0 KB/op  RSS=172,2 MiB
+  P2 awssdk   s3-get-16m      2165,2 MiB/s ( 135,3 op/s)  P50=  7,14ms P99=  8,16ms  alloc=   36,0 KB/op  RSS=172,5 MiB
+  P2 laranet  s3-put-1m        741,4 MiB/s ( 741,4 op/s)  P50=  5,19ms P99=  9,63ms  alloc=  227,5 KB/op  RSS=174,1 MiB
+  P2 laranet  s3-get-1m       1192,4 MiB/s (1192,4 op/s)  P50=  3,29ms P99=  4,98ms  alloc=   30,4 KB/op  RSS=173,3 MiB
+  P2 laranet  s3-put-16m       293,1 MiB/s (  18,3 op/s)  P50= 53,99ms P99= 61,10ms  alloc= 1532,8 KB/op  RSS=183,3 MiB
+  P2 laranet  s3-get-16m      2125,3 MiB/s ( 132,8 op/s)  P50=  7,17ms P99=  9,36ms  alloc=   36,0 KB/op  RSS=183,3 MiB
+
+=== S3 Pair 3/3 (order: laranet -> awssdk) ===
+  P3 laranet  s3-put-1m        742,0 MiB/s ( 742,0 op/s)  P50=  5,17ms P99=  9,92ms  alloc=  227,5 KB/op  RSS=183,8 MiB
+  P3 laranet  s3-get-1m       1185,9 MiB/s (1185,9 op/s)  P50=  3,28ms P99=  5,47ms  alloc=   30,4 KB/op  RSS=182,4 MiB
+  P3 laranet  s3-put-16m       299,1 MiB/s (  18,7 op/s)  P50= 53,39ms P99= 54,62ms  alloc= 1532,6 KB/op  RSS=188,4 MiB
+  P3 laranet  s3-get-16m      2120,4 MiB/s ( 132,5 op/s)  P50=  7,38ms P99=  8,35ms  alloc=   36,7 KB/op  RSS=188,4 MiB
+  P3 awssdk   s3-put-1m        728,5 MiB/s ( 728,5 op/s)  P50=  5,26ms P99= 10,03ms  alloc=  226,6 KB/op  RSS=187,9 MiB
+  P3 awssdk   s3-get-1m       1181,6 MiB/s (1181,6 op/s)  P50=  3,28ms P99=  5,49ms  alloc=   30,2 KB/op  RSS=188,1 MiB
+  P3 awssdk   s3-put-16m       355,7 MiB/s (  22,2 op/s)  P50= 44,23ms P99= 48,02ms  alloc=  711,7 KB/op  RSS=188,2 MiB
+  P3 awssdk   s3-get-16m      2172,3 MiB/s ( 135,8 op/s)  P50=  7,21ms P99=  8,26ms  alloc=   36,0 KB/op  RSS=188,2 MiB
+
+=== S3 Memory scaling check (1 MB to 1 GB) ===
+  laranet  s3-put-stream    1MB    time=    6,3ms  alloc=  0,31 MiB  RSS= 188,5 MiB  gcHeap= 45,4 MiB
+  laranet  s3-get-stream    1MB    time=    3,4ms  alloc=  0,03 MiB  RSS= 188,5 MiB  gcHeap= 37,4 MiB
+  laranet  s3-put-stream    16MB   time=   54,5ms  alloc=  1,56 MiB  RSS= 188,5 MiB  gcHeap= 38,1 MiB
+  laranet  s3-get-stream    16MB   time=    9,3ms  alloc=  0,04 MiB  RSS= 188,5 MiB  gcHeap= 36,4 MiB
+  laranet  s3-put-stream    128MB  time=  403,5ms  alloc= 10,27 MiB  RSS= 188,6 MiB  gcHeap= 46,9 MiB
+  laranet  s3-get-stream    128MB  time=   57,5ms  alloc=  0,12 MiB  RSS= 188,6 MiB  gcHeap= 36,8 MiB
+  laranet  s3-put-stream    1GB    time= 3237,4ms  alloc= 88,55 MiB  RSS= 193,1 MiB  gcHeap= 52,0 MiB
+  laranet  s3-get-stream    1GB    time=  439,9ms  alloc=  0,67 MiB  RSS= 193,1 MiB  gcHeap= 45,5 MiB
+
+=== S3 Paired Summary (median of paired LaraNet S3Disk / AWS SDK ratios) ===
+  s3-put-1m      throughput=101,9%  P50=0,98x  P99=0,96x  allocDelta=+0,9 KB/op
+  s3-get-1m      throughput=99,7%  P50=1,00x  P99=1,02x  allocDelta=+0,3 KB/op
+  s3-put-16m     throughput=83,9%  P50=1,23x  P99=1,14x  allocDelta=+820,9 KB/op
+  s3-get-16m     throughput=98,2%  P50=1,00x  P99=1,07x  allocDelta=+0,6 KB/op
+
+Wrote docs/evidence/m20-bench/macos/s3-results.json
