@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -129,12 +130,14 @@ public sealed class SmtpReviewM18Tests
     [Fact]
     public async Task M3_the_timeout_limits_each_read_not_the_whole_send()
     {
-        // Every reply comes after 700 ms: the send takes several seconds, longer than the 1 second timeout.
-        await using var server = FakeSmtp.Start(replyDelay: TimeSpan.FromMilliseconds(700));
-        await using var transport = Transport(server, timeout: 1);
-        var started = DateTime.UtcNow;
+        // Five replies (EHLO, MAIL, RCPT, DATA and the end of the data) each come after 1 second, so the send takes at
+        // least 5 seconds, longer than the 3 second timeout. Each read still has 2 seconds to spare: a 2-core CI runner
+        // once made a 700 ms reply miss a 1 second timeout.
+        await using var server = FakeSmtp.Start(replyDelay: TimeSpan.FromSeconds(1));
+        await using var transport = Transport(server, timeout: 3);
+        var started = Stopwatch.StartNew();
         await transport.SendAsync(Message());
-        Assert.True(DateTime.UtcNow - started > TimeSpan.FromSeconds(2));
+        Assert.True(started.Elapsed > TimeSpan.FromSeconds(3), $"the send took {started.Elapsed}, not longer than the timeout");
         Assert.Single(server.Data);
     }
 

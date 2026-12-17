@@ -31,6 +31,15 @@ internal static class PropertyNameCache
     private const int Mask = Size - 1;
     private static readonly object?[] Table = new object?[Size];
 
+    // Not ContainsAnyInRange: on .NET 10.0.16 its precompiled char code allocates 96 B a call until the JIT tiers it
+    // up, which put 96 B on every uncached key of a warming application. SearchValues allocates nothing.
+    private static readonly SearchValues<char> Surrogates = SearchValues.Create(
+        string.Create(0xE000 - 0xD800, 0, static (chars, _) =>
+        {
+            for (var i = 0; i < chars.Length; i++)
+                chars[i] = (char)(0xD800 + i);
+        }));
+
     public static readonly JsonEncodedText DataKey = JsonEncodedText.Encode("data");
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -63,7 +72,7 @@ internal static class PropertyNameCache
 
         encoded = default;
         // JsonEncodedText.Encode rejects lone surrogates, so the writer escapes those keys itself, as before.
-        if (key.Length > MaxKeyLength || key.AsSpan().ContainsAnyInRange('\uD800', '\uDFFF'))
+        if (key.Length > MaxKeyLength || key.AsSpan().ContainsAny(Surrogates))
             return false;
 
         // Second sighting of this instance: encode it once and keep it.
