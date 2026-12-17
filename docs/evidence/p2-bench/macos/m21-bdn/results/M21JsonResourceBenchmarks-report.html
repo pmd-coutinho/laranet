@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8' />
+<title>M21JsonResourceBenchmarks-20261217-145543</title>
+
+<style type="text/css">
+	table { border-collapse: collapse; display: block; width: 100%; overflow: auto; }
+	td, th { padding: 6px 13px; border: 1px solid #ddd; text-align: right; }
+	tr { background-color: #fff; border-top: 1px solid #ccc; }
+	tr:nth-child(even) { background: #f8f8f8; }
+</style>
+</head>
+<body>
+<pre><code>
+BenchmarkDotNet v0.14.0, macOS 27.2.1 (26B131) [Darwin 27.2.0]
+Apple M1 Pro, 1 CPU, 10 logical and 10 physical cores
+.NET SDK 10.0.405
+  [Host]   : .NET 10.0.16 (10.0.1626.57010), Arm64 RyuJIT AdvSIMD
+  ShortRun : .NET 10.0.16 (10.0.1626.57010), Arm64 RyuJIT AdvSIMD
+</code></pre>
+<pre><code>Job=ShortRun  IterationCount=10  LaunchCount=1  
+WarmupCount=3  
+</code></pre>
+
+<table>
+<thead><tr><th>Method                  </th><th>Mean </th><th>Error</th><th>StdDev</th><th>Gen0</th><th>Gen1</th><th>Allocated</th>
+</tr>
+</thead><tbody><tr><td>Single_PlainDto</td><td>199.9 ns</td><td>0.91 ns</td><td>0.54 ns</td><td>0.0355</td><td>-</td><td>224 B</td>
+</tr><tr><td>Single_JsonResource</td><td>288.5 ns</td><td>4.09 ns</td><td>2.70 ns</td><td>0.0801</td><td>-</td><td>504 B</td>
+</tr><tr><td>Collection100_PlainDto</td><td>12,211.2 ns</td><td>20.65 ns</td><td>13.66 ns</td><td>0.9918</td><td>0.0153</td><td>6248 B</td>
+</tr><tr><td>Collection100_JsonResource</td><td>17,200.0 ns</td><td>63.87 ns</td><td>42.24 ns</td><td>5.4016</td><td>0.4578</td><td>34016 B</td>
+</tr><tr><td>Conditional_Admin_PlainDto</td><td>267.5 ns</td><td>0.64 ns</td><td>0.38 ns</td><td>0.0391</td><td>-</td><td>248 B</td>
+</tr><tr><td>Conditional_Admin_JsonResource</td><td>419.2 ns</td><td>2.93 ns</td><td>1.94 ns</td><td>0.1311</td><td>-</td><td>824 B</td>
+</tr><tr><td>Conditional_Guest_PlainDto</td><td>201.4 ns</td><td>1.66 ns</td><td>1.10 ns</td><td>0.0393</td><td>-</td><td>248 B</td>
+</tr><tr><td>Conditional_Guest_JsonResource</td><td>287.4 ns</td><td>3.45 ns</td><td>2.28 ns</td><td>0.0901</td><td>-</td><td>568 B</td>
+</tr></tbody></table>
+</body>
+</html>

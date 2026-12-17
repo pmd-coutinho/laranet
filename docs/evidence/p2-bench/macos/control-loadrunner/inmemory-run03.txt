@@ -1,0 +1,31 @@
+# backlog-ab inmemory | started 2026-12-17T15:06:54Z runner-rev 4d97009 current 4d97009 base a82defa load 20.29 21.68 14.25 runner-cpus unpinned server-cpus unpinned
+=== LaraNet PoC Sustained Load Benchmark ===
+Suite: inmemory | Order: LaraNet PoC (current build) -> LaraNet PoC (base build)
+Concurrency: 64 | Warmup: 3s | Duration: 8s per scenario
+
+--- Starting LaraNet PoC (current build) on port 18080 ---
+WARNING: APP_KEY is not set. A random key is used for this process (local environment): signed URLs and remember-me cookies stop working when it restarts. Set APP_KEY before deploying.
+LaraNet listening on all interfaces, port 18080: http://localhost:18080 (Press Ctrl+C to stop)
+  LaraNet PoC (current build) passed all response checks.
+  Running Scenario 1 (GET /health) (warmup 3s + load 8s)... 121,855 req/s | P99=1.91ms | 336 B/req | GC=4/1/0 | GC pause=3.17ms | err=0
+  Running Scenario 2 (GET /api/v1/users/42) (warmup 3s + load 8s)... 119,597 req/s | P99=1.96ms | 664 B/req | GC=9/0/0 | GC pause=8.26ms | err=0
+  Running Scenario 3 (POST /api/v1/users + 3 MW) (warmup 3s + load 8s)... 113,643 req/s | P99=2.00ms | 1,088 B/req | GC=12/0/0 | GC pause=11.25ms | err=0
+--- Starting LaraNet PoC (base build) on port 18081 ---
+WARNING: APP_KEY is not set. A random key is used for this process (local environment): signed URLs and remember-me cookies stop working when it restarts. Set APP_KEY before deploying.
+LaraNet listening on all interfaces, port 18081: http://localhost:18081 (Press Ctrl+C to stop)
+  LaraNet PoC (base build) passed all response checks.
+  Running Scenario 1 (GET /health) (warmup 3s + load 8s)... 120,683 req/s | P99=1.99ms | 360 B/req | GC=5/1/0 | GC pause=4.10ms | err=0
+  Running Scenario 2 (GET /api/v1/users/42) (warmup 3s + load 8s)... 117,795 req/s | P99=2.06ms | 688 B/req | GC=8/0/0 | GC pause=8.36ms | err=0
+  Running Scenario 3 (POST /api/v1/users + 3 MW) (warmup 3s + load 8s)... 112,360 req/s | P99=2.02ms | 1,112 B/req | GC=13/0/0 | GC pause=10.78ms | err=0
+
+=== SIDE-BY-SIDE COMPARISON ===
+
+| Scenario | Engine | Req/sec | Current/Base | P50 (ms) | P95 (ms) | P99 (ms) | P99 Ratio | Alloc/Req (B) | Alloc Delta | GC (G0/G1/G2) | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|
+| Scenario 1 (GET /health) | Base build | 120,683 | baseline | 0.49 | 0.73 | 1.99 | baseline | 360 | baseline | 5/1/0 | 0 |
+| Scenario 1 (GET /health) | **Current build** | **121,855** | **101.0%** | 0.49 | 0.72 | 1.91 | 0.961x | 336 | -24 B (-6.7%) | 4/1/0 | 0 |
+| Scenario 2 (GET /api/v1/users/42) | Base build | 117,795 | baseline | 0.51 | 0.75 | 2.06 | baseline | 688 | baseline | 8/0/0 | 0 |
+| Scenario 2 (GET /api/v1/users/42) | **Current build** | **119,597** | **101.5%** | 0.50 | 0.75 | 1.96 | 0.950x | 664 | -24 B (-3.5%) | 9/0/0 | 0 |
+| Scenario 3 (POST /api/v1/users + 3 MW) | Base build | 112,360 | baseline | 0.53 | 0.83 | 2.02 | baseline | 1,112 | baseline | 13/0/0 | 0 |
+| Scenario 3 (POST /api/v1/users + 3 MW) | **Current build** | **113,643** | **101.1%** | 0.52 | 0.85 | 2.00 | 0.990x | 1,088 | -24 B (-2.2%) | 12/0/0 | 0 |
+# exit 0 finished 2026-12-17T15:08:00Z

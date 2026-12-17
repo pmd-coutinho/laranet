@@ -1,0 +1,19 @@
+=== 2026-12-17T14:52:41Z ===
+14:52  up 6 days, 50 mins, 2 users, load averages: 3.45 2.81 2.06
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=24969315)	100%; charged; 0:00 remaining present: true
+ %CPU %MEM   PID COMM
+  2.6  0.6   438 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer
+  1.5  2.4 11331 /Applications/Antigravity.app/Contents/Frameworks/Antigravity Helper (Renderer).app/Contents/MacOS/Antigravity Helper (Renderer)
+  1.4  0.5 11292 /Applications/Antigravity.app/Contents/Frameworks/Antigravity Helper.app/Contents/MacOS/Antigravity Helper
+  0.6  0.3 11337 /Applications/Passenger.app/Contents/MacOS/Passenger
+  0.3  0.5 68190 /Applications/Passenger.app/Contents/MacOS/Passenger
+  0.2  0.2   573 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN
+  0.2  0.0   452 /usr/libexec/clocksyncd
+  0.2  0.2   702 /System/Library/CoreServices/ControlCenter.app/Contents/MacOS/ControlCenter
+  0.1  2.0 10767 /Applications/Orca.app/Contents/MacOS/Orca
+  0.1  0.6   857 /Applications/Vicinae.app/Contents/MacOS/Vicinae
+  0.1  0.0   434 /usr/libexec/corebrightnessd
+  0.0  0.0 68184 /Applications/Orca.app/Contents/MacOS/orca-provider-exec
+  0.0  0.0 67201 /usr/libexec/ASPCarryLog
+  0.0  0.3 66769 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent
