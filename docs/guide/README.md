@@ -9,6 +9,7 @@ How to use each part of LaraNet, in the order of Laravel's documentation. Each p
 
 ## The basics
 
+- [Resource controllers, API resources and streaming responses](resources.md)
 - [Routing and controllers](routing.md): attribute routes, the source generator, build and startup diagnostics, `--routes`, route model binding.
 - [Middleware](middleware.md)
 - [Requests and responses](requests-and-responses.md)

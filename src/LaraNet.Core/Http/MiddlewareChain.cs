@@ -25,7 +25,9 @@ public static class MiddlewareChain
             var factory = factories[i];
             var next = pipeline;
             // M19: TestingHooks.On is false outside tests (two static reads per middleware) and the constant false in trimmed output.
-            pipeline = request => TestingHooks.On && TestingHooks.Skips(request, factory)
+            var type = MiddlewareFactory.TypeOf(factory);
+            pipeline = request => (type != null && request.CurrentRoute?.ExcludedMiddleware?.Contains(type) == true)
+                || (TestingHooks.On && TestingHooks.Skips(request, factory))
                 ? next(request)
                 : factory(request.Services).HandleAsync(request, next);
         }

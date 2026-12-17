@@ -806,14 +806,14 @@ public sealed class BrowserM9Tests
         Assert.Equal(["web PUT POST"], seen);
 
         using (var api = await browser.PostFormAsync("/m9/api/thing", [new("_method", "PUT")]))
-            Assert.Equal(HttpStatusCode.NotFound, api.StatusCode); // never routed to the API's PUT
+            Assert.Equal(HttpStatusCode.MethodNotAllowed, api.StatusCode); // never routed to the API's PUT
         foreach (var method in new[] { "GET", "POST", "OPTIONS", "TRACE", "put,put" })
         {
             using var other = await browser.PostFormAsync("/m9/thing", [new("_method", method)]);
-            Assert.Equal(HttpStatusCode.NotFound, other.StatusCode);
+            Assert.Equal(HttpStatusCode.MethodNotAllowed, other.StatusCode);
         }
         using (var viaGet = await browser.GetAsync("/m9/thing?_method=PUT"))
-            Assert.Equal(HttpStatusCode.NotFound, viaGet.StatusCode);
+            Assert.Equal(HttpStatusCode.MethodNotAllowed, viaGet.StatusCode);
         Assert.Single(seen);
     }
 

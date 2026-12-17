@@ -434,7 +434,7 @@ public sealed class DeveloperExperienceM61Tests
             "RouteAuthorization.TryGetUser<global::User>",
             "GetRequiredService<global::IIssues>()",
             "FormRequest.CheckContentType(request)",
-            "IRouteModelBinder<global::Issue, int>>()",
+            "RouteBinding.BindAsync<global::Issue, int>(",
             "var authz0 = services.GetRequiredService<global::LaraNet.Core.Auth.IResourcePolicy<global::User, global::Issue>>().Authorize(user0, p2, \"update\");",
             "if (!authz0.IsAllowed) return global::LaraNet.Core.Auth.RouteAuthorization.Denied(services, request, authz0);",
             "controller.Update(p0, p1, p2, user0)",

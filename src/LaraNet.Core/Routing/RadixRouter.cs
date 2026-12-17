@@ -27,46 +27,177 @@ public sealed class RadixRouter : IRouter
     private readonly RadixTree _deleteTree = new();
     private Dictionary<string, RadixTree>? _otherTrees;
     private readonly List<RouteEndpoint> _endpoints = [];
+    private Dictionary<string, RouteParameterConstraint>? _globalPatterns;
+    private RouteEndpoint? _fallbackEndpoint;
+    private List<(string Prefix, RouteEndpoint Endpoint)>? _groupFallbacks;
+    private List<RouteEndpoint>? _lastBatch;
 
     public IReadOnlyList<RouteEndpoint> Endpoints => _endpoints;
 
+    internal IReadOnlyList<RouteEndpoint> LastMappedEndpoints =>
+        _lastBatch is not null ? _lastBatch : (_endpoints.Count > 0 ? [_endpoints[^1]] : []);
+
+    internal void SetLastBatch(List<RouteEndpoint> endpoints) => _lastBatch = endpoints;
+
     /// <summary>Set by ApplicationBuilder.Build(args) under --routes: template binding errors are collected here instead of thrown.</summary>
     internal List<string>? DeferredValidationErrors { get; set; }
+
+    /// <summary>Registers a global parameter regex constraint (Laravel's <c>Route::pattern</c>).</summary>
+    public void Pattern(string parameterName, string regex)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(parameterName);
+        var constraint = RouteParameterConstraint.FromRegex(regex);
+        _globalPatterns ??= new Dictionary<string, RouteParameterConstraint>(StringComparer.OrdinalIgnoreCase);
+        _globalPatterns[parameterName] = constraint;
+    }
+
+    /// <summary>Registers the fallback endpoint (Laravel's <c>Route::fallback</c>).</summary>
+    public RouteEndpoint SetFallback(RouteHandler handler, params Func<IServiceProvider, IMiddleware>[] middlewares)
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        var endpoint = new RouteEndpoint("GET", "/{fallbackPlaceholder}", handler, middlewares)
+        {
+            IsFallback = true
+        };
+        RegisterFallback(endpoint);
+        _fallbackEndpoint = endpoint;
+        _lastBatch = [endpoint];
+        return endpoint;
+    }
+
+    internal RouteEndpoint GroupFallback(string prefix, RouteHandler handler, Func<IServiceProvider, IMiddleware>[] middlewares)
+    {
+        if (string.IsNullOrEmpty(prefix) || prefix == "/") return SetFallback(handler, middlewares);
+        var endpoint = new RouteEndpoint("GET", prefix + "/{fallbackPlaceholder}", handler, middlewares) { IsFallback = true };
+        RegisterFallback(endpoint);
+        (_groupFallbacks ??= []).Add((prefix.TrimEnd('/') + "/", endpoint));
+        _lastBatch = [endpoint];
+        return endpoint;
+    }
+
+    private void RegisterFallback(RouteEndpoint endpoint)
+    {
+        RouteBindingValidator.Validate(endpoint.Method, endpoint.Template, endpoint.Handler, endpoint);
+        _endpoints.Add(endpoint);
+    }
+
+    internal RouteMatch MatchFallback(string path)
+    {
+        var fallback = FindFallback(path);
+        if (fallback == null) return default;
+        var start = fallback.Template.Length - "{fallbackPlaceholder}".Length;
+        var values = new RouteValues(path);
+        values.Add("fallbackPlaceholder", start, path.Length - start);
+        return new RouteMatch(fallback, values);
+    }
+
+    private RouteEndpoint? FindFallback(string path)
+    {
+        if (_groupFallbacks != null)
+            foreach (var (prefix, endpoint) in _groupFallbacks)
+                if (path.StartsWith(prefix, StringComparison.Ordinal)) return endpoint;
+        return _fallbackEndpoint;
+    }
 
     public void Map(string method, string template, RouteHandler handler, params Func<IServiceProvider, IMiddleware>[] middlewares)
     {
         var normalizedMethod = method.ToUpperInvariant();
         var normalizedTemplate = NormalizeTemplate(template);
+        var endpoint = new RouteEndpoint(normalizedMethod, normalizedTemplate, handler, middlewares);
         if (DeferredValidationErrors is null)
         {
-            RouteBindingValidator.Validate(normalizedMethod, normalizedTemplate, handler);
+            RouteBindingValidator.Validate(normalizedMethod, normalizedTemplate, handler, endpoint);
         }
         else
         {
             // Build(args) with --routes: keep the error and map the route anyway, so the listing shows it.
             try
             {
-                RouteBindingValidator.Validate(normalizedMethod, normalizedTemplate, handler);
+                RouteBindingValidator.Validate(normalizedMethod, normalizedTemplate, handler, endpoint);
             }
             catch (InvalidOperationException error)
             {
                 DeferredValidationErrors.Add(error.Message);
             }
         }
-        var endpoint = new RouteEndpoint(normalizedMethod, normalizedTemplate, handler, middlewares);
-        _endpoints.Add(endpoint);
-
         var tree = GetOrCreateTree(normalizedMethod);
-        tree.Insert(normalizedTemplate, endpoint);
+        // Laravel keys routes by method and URI (binding fields stripped), so a re-registration replaces the earlier
+        // route whatever constraints either carries. Fluent constraints arrive after Map, so the replacement happens here.
+        var key = RouteKey(normalizedTemplate);
+        for (var i = _endpoints.Count - 1; i >= 0; i--)
+        {
+            var existing = _endpoints[i];
+            if (existing.IsFallback || existing.Method != normalizedMethod || RouteKey(existing.Template) != key)
+                continue;
+            tree.Remove(existing);
+            _endpoints.RemoveAt(i);
+        }
+        tree.Insert(normalizedTemplate, endpoint, _globalPatterns);
+        _endpoints.Add(endpoint);
+        _lastBatch = null;
     }
 
     public RouteMatch Match(string method, string path)
     {
         var tree = GetTreeFast(method);
-        if (tree is null)
-            return default;
+        var match = tree is null ? default : tree.Match(path);
+        if (!match.IsMatch && string.Equals(method, "HEAD", StringComparison.OrdinalIgnoreCase))
+            match = _getTree.Match(path);
+        return match;
+    }
 
-        return tree.Match(path);
+    /// <summary>
+    /// Checks all registered HTTP method trees for <paramref name="path"/> and builds Laravel's <c>Allow</c> header
+    /// in canonical verb order (<c>GET, HEAD, POST, PUT, PATCH, DELETE</c> + any other registered methods).
+    /// Returns <see langword="null"/> if no route matches <paramref name="path"/> under any method.
+    /// Called only on route miss (405 / OPTIONS), never on the hot path.
+    /// </summary>
+    internal string? GetAllowedMethods(string path, bool includeSpaces)
+    {
+        // Canonical order matches Laravel's Router::$verbs: GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS
+        var hasGet = FindFallback(path) is not null || _getTree.Match(path).IsMatch;
+        var hasHead = hasGet || (_otherTrees is not null && _otherTrees.TryGetValue("HEAD", out var headTree) && headTree.Match(path).IsMatch);
+        var hasPost = _postTree.Match(path).IsMatch;
+        var hasPut = _putTree.Match(path).IsMatch;
+        var hasPatch = _patchTree.Match(path).IsMatch;
+        var hasDelete = _deleteTree.Match(path).IsMatch;
+
+        List<string>? extra = null;
+        if (_otherTrees is not null)
+        {
+            foreach (var (verb, tree) in _otherTrees)
+            {
+                if (string.Equals(verb, "HEAD", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (tree.Match(path).IsMatch)
+                    (extra ??= []).Add(verb);
+            }
+        }
+
+        if (!hasGet && !hasHead && !hasPost && !hasPut && !hasPatch && !hasDelete && extra is null)
+            return null;
+
+        var sep = includeSpaces ? ", " : ",";
+        var sb = new System.Text.StringBuilder(32);
+        void AppendVerb(string verb)
+        {
+            if (sb.Length > 0) sb.Append(sep);
+            sb.Append(verb);
+        }
+
+        if (hasGet) AppendVerb("GET");
+        if (hasHead) AppendVerb("HEAD");
+        if (hasPost) AppendVerb("POST");
+        if (hasPut) AppendVerb("PUT");
+        if (hasPatch) AppendVerb("PATCH");
+        if (hasDelete) AppendVerb("DELETE");
+        if (extra is not null)
+        {
+            foreach (var verb in extra)
+                AppendVerb(verb);
+        }
+
+        return sb.ToString();
     }
 
     public IRouter Get(string template, RouteHandler handler, params Func<IServiceProvider, IMiddleware>[] middlewares)
@@ -135,6 +266,24 @@ public sealed class RadixRouter : IRouter
         };
     }
 
+    /// <summary>The route's identity as Laravel's route collection keys it: the URI with <c>:field</c> or <c>:type</c> removed from each parameter.</summary>
+    private static string RouteKey(string template)
+    {
+        if (template.IndexOf(':') < 0) return template;
+        var sb = new System.Text.StringBuilder(template.Length);
+        var inParam = false;
+        var skipping = false;
+        foreach (var c in template)
+        {
+            if (c == '{') inParam = true;
+            else if (c == '}') inParam = skipping = false;
+            else if (c == '?' && inParam) skipping = false;
+            else if (c == ':' && inParam) skipping = true;
+            if (!skipping) sb.Append(c);
+        }
+        return sb.ToString();
+    }
+
     private static string NormalizeTemplate(string template)
     {
         if (string.IsNullOrWhiteSpace(template) || template == "/")
@@ -154,10 +303,96 @@ public sealed class RadixRouter : IRouter
     {
         private readonly RadixNode _root = new(string.Empty);
 
-        public void Insert(string template, RouteEndpoint endpoint)
+        public void Insert(string template, RouteEndpoint endpoint, Dictionary<string, RouteParameterConstraint>? globalPatterns)
         {
             var tokens = Tokenize(template);
+
+            // Record custom binding fields ({post:slug}) and apply global patterns.
+            var paramIndex = 0;
+            for (var i = 0; i < tokens.Count; i++)
+            {
+                var token = tokens[i];
+                if (!token.IsParam) continue;
+                if (token.BindingField is not null)
+                {
+                    if (!endpoint.HasModel(token.Text))
+                        throw new FormatException($"Unknown constraint ':{token.BindingField}' on '{token.Text}'. Binding fields require a generated route model.");
+                    endpoint.SetBindingField(token.Text, token.BindingField);
+                    // Laravel auto-scopes bindings when a child (2nd+) parameter declares a custom binding key.
+                    if (paramIndex > 0 && endpoint.ScopeBindingsEnabled is null)
+                        endpoint.ScopeBindingsEnabled = true;
+                }
+                if (globalPatterns is not null && globalPatterns.TryGetValue(token.Text, out var pattern))
+                    endpoint.SetConstraint(token.Text, pattern);
+                paramIndex++;
+            }
+
+            // Expand optional trailing segments at registration time so match time stays O(L) and 0-allocation.
+            // For example, /archive/{year?}/{month?} inserts /archive, /archive/{year}, and /archive/{year}/{month}.
+            var firstOptional = -1;
+            for (var i = 0; i < tokens.Count; i++)
+            {
+                if (tokens[i].IsParam && tokens[i].IsOptional)
+                {
+                    firstOptional = i;
+                    break;
+                }
+            }
+
+            if (firstOptional < 0)
+            {
+                InsertTokens(_root, tokens, 0, endpoint);
+                return;
+            }
+
+            for (int i = firstOptional; i < tokens.Count; i++)
+                if ((i - firstOptional) % 2 == 0 ? !tokens[i].IsOptional : tokens[i].Text != "/")
+                    throw new FormatException("Optional route parameters must be trailing segments.");
+
+            // Insert full template first, then each shorter prefix where an optional parameter (and its preceding '/') is omitted.
             InsertTokens(_root, tokens, 0, endpoint);
+            for (var cut = tokens.Count - 1; cut >= firstOptional; cut--)
+            {
+                if (!(tokens[cut].IsParam && tokens[cut].IsOptional))
+                    continue;
+                var prefixTokens = TrimTrailingSlash(tokens, cut);
+                InsertTokens(_root, prefixTokens, 0, endpoint);
+            }
+        }
+
+        /// <summary>Removes every reference to <paramref name="endpoint"/>, including optional-segment expansions. Registration time only.</summary>
+        public void Remove(RouteEndpoint endpoint) => RemoveFrom(_root, endpoint);
+
+        private static void RemoveFrom(RadixNode node, RouteEndpoint endpoint)
+        {
+            node.RemoveEndpoint(endpoint);
+            if (node.StaticChildren is not null)
+                foreach (var child in node.StaticChildren) RemoveFrom(child, endpoint);
+            if (node.ParamChildren is not null)
+                foreach (var child in node.ParamChildren) RemoveFrom(child, endpoint);
+        }
+
+        private static List<RouteToken> TrimTrailingSlash(List<RouteToken> tokens, int count)
+        {
+            var result = new List<RouteToken>(count);
+            for (var i = 0; i < count; i++)
+                result.Add(tokens[i]);
+
+            if (result.Count > 0 && !result[^1].IsParam)
+            {
+                var last = result[^1];
+                if (last.Text == "/")
+                {
+                    if (result.Count == 1)
+                        return result; // Keep root "/"
+                    result.RemoveAt(result.Count - 1);
+                }
+                else if (last.Text.EndsWith('/'))
+                {
+                    result[^1] = last with { Text = last.Text[..^1] };
+                }
+            }
+            return result;
         }
 
         public RouteMatch Match(string path)
@@ -183,7 +418,7 @@ public sealed class RadixRouter : IRouter
             ref RouteValues values)
         {
             if (pos == end)
-                return node.Endpoint;
+                return MatchEndpointAtLeaf(node, values);
 
             // 1. Static children take priority over parameterized children
             var staticChildren = node.StaticChildren;
@@ -232,6 +467,13 @@ public sealed class RadixRouter : IRouter
                         snapshot.Add(paramChild.ParamName!, segStart, segLen);
 
                         var matched = MatchNode(paramChild, path, segEnd, end, ref snapshot);
+                        if (matched is null && segEnd < end && paramChild.Constraint == RouteParamConstraint.None)
+                        {
+                            // Only a terminal parameter with an explicit regex may consume slashes.
+                            snapshot = values;
+                            snapshot.Add(paramChild.ParamName!, segStart, end - segStart);
+                            matched = MatchEndpointAtLeaf(paramChild, snapshot, paramChild.ParamName);
+                        }
                         if (matched is not null)
                         {
                             values = snapshot;
@@ -256,11 +498,30 @@ public sealed class RadixRouter : IRouter
             };
         }
 
+        private static RouteEndpoint? MatchEndpointAtLeaf(RadixNode node, in RouteValues values, string? catchAll = null)
+        {
+            var endpoint = node.Endpoint;
+            if (endpoint != null && (catchAll == null || endpoint.HasRegex(catchAll)) && (!endpoint.HasConstraints || endpoint.SatisfiesConstraints(values)))
+                return endpoint;
+            var extra = node.ExtraEndpoints;
+            if (extra is not null)
+            {
+                for (var i = extra.Length - 1; i >= 0; i--)
+                {
+                    var candidate = extra[i];
+                    if ((catchAll == null || candidate.HasRegex(catchAll)) && (!candidate.HasConstraints || candidate.SatisfiesConstraints(values)))
+                        return candidate;
+                }
+            }
+
+            return null;
+        }
+
         private static void InsertTokens(RadixNode current, List<RouteToken> tokens, int index, RouteEndpoint endpoint)
         {
             if (index == tokens.Count)
             {
-                current.Endpoint = endpoint;
+                current.SetEndpoint(endpoint);
                 return;
             }
 
@@ -292,12 +553,14 @@ public sealed class RadixRouter : IRouter
                         var splitChild = new RadixNode(child.Prefix[lcp..])
                         {
                             Endpoint = child.Endpoint,
+                            ExtraEndpoints = child.ExtraEndpoints,
                             StaticChildren = child.StaticChildren,
                             ParamChildren = child.ParamChildren
                         };
 
                         child.Prefix = child.Prefix[..lcp];
                         child.Endpoint = null;
+                        child.ExtraEndpoints = null;
                         child.StaticChildren = [splitChild];
                         child.ParamChildren = null;
                     }
@@ -337,13 +600,13 @@ public sealed class RadixRouter : IRouter
                 var openBrace = template.IndexOf('{', i);
                 if (openBrace < 0)
                 {
-                    tokens.Add(new RouteToken(template[i..], false, RouteParamConstraint.None));
+                    tokens.Add(new RouteToken(template[i..], false, RouteParamConstraint.None, false, null));
                     break;
                 }
 
                 if (openBrace > i)
                 {
-                    tokens.Add(new RouteToken(template[i..openBrace], false, RouteParamConstraint.None));
+                    tokens.Add(new RouteToken(template[i..openBrace], false, RouteParamConstraint.None, false, null));
                 }
 
                 var closeBrace = template.IndexOf('}', openBrace + 1);
@@ -351,41 +614,56 @@ public sealed class RadixRouter : IRouter
                     throw new FormatException($"Unclosed route parameter brace in template '{template}'.");
 
                 var inner = template.AsSpan(openBrace + 1, closeBrace - openBrace - 1);
+                var isOptional = inner.EndsWith("?");
+                if (isOptional) inner = inner[..^1];
                 var colonIdx = inner.IndexOf(':');
-                string paramName;
-                RouteParamConstraint constraint;
+                ReadOnlySpan<char> nameSpan;
+                RouteParamConstraint constraint = RouteParamConstraint.None;
+                string? bindingField = null;
 
                 if (colonIdx >= 0)
                 {
-                    paramName = new string(inner[..colonIdx]);
-                    var constraintText = inner[(colonIdx + 1)..];
-                    constraint = ParseConstraint(constraintText, template);
+                    nameSpan = inner[..colonIdx];
+                    var afterColon = inner[(colonIdx + 1)..];
+                    if (TryParseBuiltInConstraint(afterColon, out var parsedConstraint))
+                    {
+                        constraint = parsedConstraint;
+                    }
+                    else
+                    {
+                        // Custom model binding key such as {post:slug}
+                        if (afterColon.IsEmpty)
+                            throw new FormatException($"Empty constraint or binding key in template '{template}'.");
+                        bindingField = new string(afterColon);
+                    }
                 }
                 else
                 {
-                    paramName = new string(inner);
-                    constraint = RouteParamConstraint.None;
+                    nameSpan = inner;
                 }
 
-                tokens.Add(new RouteToken(paramName, true, constraint));
+                if (nameSpan.IsEmpty)
+                    throw new FormatException($"Empty route parameter name in template '{template}'.");
+
+                tokens.Add(new RouteToken(new string(nameSpan), true, constraint, isOptional, bindingField));
                 i = closeBrace + 1;
             }
 
             return tokens;
         }
 
-        private static RouteParamConstraint ParseConstraint(ReadOnlySpan<char> constraint, string template)
+        private static bool TryParseBuiltInConstraint(ReadOnlySpan<char> constraint, out RouteParamConstraint parsed)
         {
-            if (constraint.Equals("int", StringComparison.OrdinalIgnoreCase)) return RouteParamConstraint.Int;
-            if (constraint.Equals("long", StringComparison.OrdinalIgnoreCase)) return RouteParamConstraint.Long;
-            if (constraint.Equals("guid", StringComparison.OrdinalIgnoreCase)) return RouteParamConstraint.Guid;
-            if (constraint.Equals("string", StringComparison.OrdinalIgnoreCase)) return RouteParamConstraint.None;
-
-            throw new NotSupportedException($"Unsupported route constraint ':{constraint}' in template '{template}'.");
+            if (constraint.Equals("int", StringComparison.OrdinalIgnoreCase)) { parsed = RouteParamConstraint.Int; return true; }
+            if (constraint.Equals("long", StringComparison.OrdinalIgnoreCase)) { parsed = RouteParamConstraint.Long; return true; }
+            if (constraint.Equals("guid", StringComparison.OrdinalIgnoreCase)) { parsed = RouteParamConstraint.Guid; return true; }
+            if (constraint.Equals("string", StringComparison.OrdinalIgnoreCase)) { parsed = RouteParamConstraint.None; return true; }
+            parsed = RouteParamConstraint.None;
+            return false;
         }
     }
 
-    private readonly record struct RouteToken(string Text, bool IsParam, RouteParamConstraint Constraint);
+    private readonly record struct RouteToken(string Text, bool IsParam, RouteParamConstraint Constraint, bool IsOptional, string? BindingField);
 
     private sealed class RadixNode
     {
@@ -393,12 +671,56 @@ public sealed class RadixRouter : IRouter
         public string? ParamName;
         public RouteParamConstraint Constraint;
         public RouteEndpoint? Endpoint;
+        public RouteEndpoint[]? ExtraEndpoints;
         public RadixNode[]? StaticChildren;
         public RadixNode[]? ParamChildren;
 
         public RadixNode(string prefix)
         {
             Prefix = prefix;
+        }
+
+        public void SetEndpoint(RouteEndpoint endpoint)
+        {
+            if (Endpoint is null)
+            {
+                Endpoint = endpoint;
+                return;
+            }
+            if (ReferenceEquals(Endpoint, endpoint))
+                return;
+
+            // Keep earlier endpoints in registration order for fluent constraints added after mapping.
+            if (ExtraEndpoints is null)
+            {
+                ExtraEndpoints = [Endpoint];
+            }
+            else
+            {
+                var next = new RouteEndpoint[ExtraEndpoints.Length + 1];
+                Array.Copy(ExtraEndpoints, next, ExtraEndpoints.Length);
+                next[^1] = Endpoint;
+                ExtraEndpoints = next;
+            }
+            Endpoint = endpoint;
+        }
+
+        public void RemoveEndpoint(RouteEndpoint endpoint)
+        {
+            if (ExtraEndpoints is not null && Array.IndexOf(ExtraEndpoints, endpoint) >= 0)
+            {
+                var kept = Array.FindAll(ExtraEndpoints, e => !ReferenceEquals(e, endpoint));
+                ExtraEndpoints = kept.Length == 0 ? null : kept;
+            }
+            if (!ReferenceEquals(Endpoint, endpoint))
+                return;
+            if (ExtraEndpoints is null)
+            {
+                Endpoint = null;
+                return;
+            }
+            Endpoint = ExtraEndpoints[^1];
+            ExtraEndpoints = ExtraEndpoints.Length == 1 ? null : ExtraEndpoints[..^1];
         }
 
         public void AddStaticChild(RadixNode child)

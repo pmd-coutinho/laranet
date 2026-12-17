@@ -30,7 +30,11 @@ public sealed class DeleteAttribute(string template) : RouteAttribute("DELETE", 
 /// </summary>
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = true)]
 public sealed class MiddlewareAttribute<TMiddleware> : Attribute
-    where TMiddleware : class, IMiddleware;
+    where TMiddleware : class, IMiddleware
+{
+    public string[] Only { get; init; } = [];
+    public string[] Except { get; init; } = [];
+}
 
 /// <summary>
 /// Marks an action parameter to be deserialized from the JSON request body.

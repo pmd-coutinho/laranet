@@ -78,7 +78,8 @@ public sealed class LaraNetDataUnitTests
         })
         {
             var response = await app.Kernel.HandleAsync(Request.Create(method, path), default);
-            Assert.Equal(404, response.StatusCode);
+            Assert.Equal(path == "/api/v1/posts" ? 405 : 404, response.StatusCode);
+            if (response.StatusCode == 405) Assert.Equal("POST", response.GetHeader("Allow"));
         }
 
         var lookup = await app.Kernel.HandleAsync(Request.Create("GET", "/api/v1/posts/hello-laranet"), default);

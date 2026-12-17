@@ -96,6 +96,8 @@ public sealed record RouteDescription
 {
     public required string Method { get; init; }
     public required string Template { get; init; }
+    public bool IsFallback { get; init; }
+    public string? ResourceAction { get; init; }
 
     /// <summary>True when the handler is a generated dispatcher. Otherwise only the method, template and middleware are known.</summary>
     public required bool IsGenerated { get; init; }
@@ -171,6 +173,7 @@ public static class RouteListing
                 {
                     Method = endpoint.Method,
                     Template = endpoint.Template,
+                    IsFallback = endpoint.IsFallback,
                     IsGenerated = false,
                     Handler = DescribeHandler(method),
                     Middleware = middleware,
@@ -181,7 +184,7 @@ public static class RouteListing
                 continue;
             }
 
-            middleware.AddRange(action.Middleware.Select(t =>
+            middleware.AddRange(action.Middleware.Where(t => endpoint.ExcludedMiddleware?.Contains(t) != true).Select(t =>
                 new RouteMiddlewareDescription(RouteMiddlewareStage.Attribute, t, TypeName(t), lookup.Find(t))));
 
             var parameters = method.GetCustomAttributes<RouteParameterAttribute>(inherit: false)
@@ -204,6 +207,8 @@ public static class RouteListing
             {
                 Method = endpoint.Method,
                 Template = endpoint.Template,
+                IsFallback = endpoint.IsFallback,
+                ResourceAction = endpoint.ActionName,
                 IsGenerated = true,
                 Handler = $"{TypeName(action.Controller)}.{action.Method}",
                 Middleware = middleware,
@@ -229,6 +234,8 @@ public static class RouteListing
         {
             sb.AppendLine();
             sb.Append(route.Method).Append(' ').Append(route.Template).Append("  ->  ").Append(route.Handler);
+            if (route.IsFallback) sb.Append(" (fallback)");
+            if (route.ResourceAction != null) sb.Append(" (resource ").Append(route.ResourceAction).Append(')');
             if (!route.IsGenerated)
                 sb.Append(" (not generated)");
             sb.AppendLine();

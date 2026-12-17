@@ -242,7 +242,7 @@ public sealed class RouteDiagnosticsM6Tests
 
         Assert.Empty(diagnostics);
         Assert.Contains("[global::LaraNet.Core.Routing.RouteValueBinding(\"id\", \"IssueController.Show\", \"/issues/{id:int}\")]", source);
-        Assert.Contains("[global::LaraNet.Core.Routing.RouteValueBinding(\"issue\", \"IssueController.Raw\", \"/issues/{ISSUE:int}/raw\")]", source);
+        Assert.Contains("[global::LaraNet.Core.Routing.RouteValueBinding(\"issue\", \"IssueController.Raw\", \"/issues/{ISSUE:int}/raw\", ModelType = typeof(global::Issue))]", source);
         Assert.Contains("if (!request.RouteValues.TryGetInt(\"id\", out var p0)) return new ValueTask<Response>(MissingModel);", source);
         Assert.Contains("if (!request.RouteValues.TryGetInt(\"issue\", out var p0Key)) return MissingModel;", source);
     }
@@ -358,7 +358,7 @@ public sealed class RouteDiagnosticsM6Tests
         Assert.Equal("ok", allowed.GetHeader("X-Auth"));
     }
 
-    private static (ImmutableArray<Diagnostic> Diagnostics, string Source) RunGenerator(string code)
+    internal static (ImmutableArray<Diagnostic> Diagnostics, string Source) RunGenerator(string code)
     {
         var references = AppDomain.CurrentDomain.GetAssemblies()
             .Where(static a => !a.IsDynamic && !string.IsNullOrEmpty(a.Location))

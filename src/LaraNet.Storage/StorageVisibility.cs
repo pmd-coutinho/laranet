@@ -28,13 +28,6 @@ public sealed class StorageWriteOptions
 /// <summary>Result of <see cref="IStorageDisk.TemporaryUploadUrl"/>: the presigned PUT URL and the headers the client must send.</summary>
 public sealed record TemporaryUploadUrl(string Url, IReadOnlyDictionary<string, string> Headers);
 
-/// <summary>Base exception for storage failures when a disk has <see cref="DiskOptions.Throw"/> enabled.</summary>
-public class StorageException : IOException
-{
-    public StorageException(string message) : base(message) { }
-    public StorageException(string message, Exception innerException) : base(message, innerException) { }
-}
-
 /// <summary>Thrown when a path attempts to escape the disk root (traversal, symlink escape, NUL byte, or invalid root).</summary>
 public sealed class StoragePathTraversalException : StorageException
 {

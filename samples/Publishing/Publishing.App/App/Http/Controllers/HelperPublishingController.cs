@@ -9,6 +9,8 @@ using Publishing.Data;
 
 namespace Publishing.App.App.Http.Controllers;
 
+// This sample selects either direct or helper implementations at startup.
+[ExplicitRoutes]
 public sealed class HelperPublishingController
 {
     private static readonly ErrorResponse AlreadyPublishedError = new("Post is already published.");

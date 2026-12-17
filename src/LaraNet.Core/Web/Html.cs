@@ -23,7 +23,10 @@ public static class Html
 /// <summary>The HTML error pages web routes show. Register your own to replace the defaults.</summary>
 public interface IHtmlErrorPages
 {
-    /// <summary>The page for <paramref name="statusCode"/>. <paramref name="message"/> is the framework's error text, when there is one.</summary>
+    /// <summary>
+    /// The page for <paramref name="statusCode"/>. <paramref name="message"/> is the framework's error text, when there is one.
+    /// It may contain request data, such as the path in a 405 message: HTML-encode it before writing it into a page.
+    /// </summary>
     Response Render(int statusCode, Request request, string? message);
 }
 

@@ -55,7 +55,7 @@ public sealed class ViewErrorPages : IHtmlErrorPages
 services.Replace(ServiceDescriptor.Singleton<IHtmlErrorPages, ViewErrorPages>());   // after services.AddWeb()
 ```
 
-`ErrorPage` has `StatusCode`, `Title` ("Forbidden", "Page Expired", ...) and `Message`. For a 500 the message is always "Something went wrong on our side.", whatever the exception said. Keep the error view free of the app layout's session and auth: a 404 for a URL that matches no route is rendered outside the web group, without a session, and a 500 must still render when the layout itself is what failed.
+`ErrorPage` has `StatusCode`, `Title` ("Forbidden", "Page Expired", ...) and `Message`. The message can contain request data, such as the request path in a 405 message: `{{ }}` encodes it, so never write it with `{!! !!}` or into a raw response. For a 500 the message is always "Something went wrong on our side.", whatever the exception said. Keep the error view free of the app layout's session and auth: a 404 for a URL that matches no route is rendered outside the web group, without a session, and a 500 must still render when the layout itself is what failed.
 
 ### Development loop
 

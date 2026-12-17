@@ -13,7 +13,7 @@ namespace LaraNet.Core.Http;
 /// Cached/shared singleton responses should call <see cref="Freeze"/> so middleware header mutations
 /// transparently clone instead of mutating the shared instance.
 /// </summary>
-public sealed class Response
+public sealed partial class Response
 {
     private static readonly JsonSerializerOptions DefaultJsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -369,6 +369,13 @@ public sealed class Response
                 if (ReferenceEquals(kv.Key, SetCookieKey))
                     httpResponse.Headers.Append(SetCookieKey, kv.Value);
             }
+        }
+
+        if (_kind != BodyKind.Custom && HttpMethods.IsHead(httpResponse.HttpContext.Request.Method))
+        {
+            if (_kind == BodyKind.Text) httpResponse.ContentLength = Encoding.UTF8.GetByteCount(_text!);
+            if (_kind == BodyKind.Utf8Bytes) httpResponse.ContentLength = _utf8Bytes.Length;
+            return Task.CompletedTask;
         }
 
         switch (_kind)

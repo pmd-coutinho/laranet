@@ -129,6 +129,7 @@ public sealed class HttpKernel : IHttpKernel
 
     private ValueTask<Response> DispatchMatchedRouteAsync(Request request)
     {
+        RouteParameterConstraint.BeginRequest();
         // A form POST may carry _method. Only checked when the application has web routes, with two string
         // comparisons that allocate nothing, so a JSON API request pays nothing measurable.
         if (_hasWebRoutes && request.Raw is { } raw && request.Method == "POST" &&
@@ -139,6 +140,7 @@ public sealed class HttpKernel : IHttpKernel
         if (!match.IsMatch)
             return DispatchUnmatchedAsync(request);
 
+        request.CurrentRoute = match.Endpoint;
         request.RouteValues = match.Values;
         return match.Endpoint!.Pipeline(request);
     }
@@ -168,6 +170,7 @@ public sealed class HttpKernel : IHttpKernel
                 _router.Match(method, request.Path) is { IsMatch: true } spoofed && spoofed.Endpoint!.IsWeb)
             {
                 request.OverrideMethod(method);
+                request.CurrentRoute = spoofed.Endpoint;
                 request.RouteValues = spoofed.Values;
                 return await spoofed.Endpoint.Pipeline(request).ConfigureAwait(false);
             }
@@ -175,6 +178,7 @@ public sealed class HttpKernel : IHttpKernel
 
         if (!post.IsMatch)
             return await DispatchUnmatchedAsync(request).ConfigureAwait(false);
+        request.CurrentRoute = post.Endpoint;
         request.RouteValues = post.Values;
         return await post.Endpoint!.Pipeline(request).ConfigureAwait(false);
     }
@@ -198,7 +202,7 @@ public sealed class HttpKernel : IHttpKernel
     /// </summary>
     private ValueTask<Response> DispatchUnmatchedAsync(Request request)
     {
-        if (_unmatched.Length == 0 && !_hasWebRoutes)
+        if (_unmatched.Length == 0 && !_hasWebRoutes && _router is not RadixRouter)
             return ValueTask.FromResult(CachedNotFound);
         return DispatchUnmatchedSlowAsync(request);
     }
@@ -209,6 +213,26 @@ public sealed class HttpKernel : IHttpKernel
         {
             if (await handler.TryHandleAsync(request).ConfigureAwait(false) is { } handled)
                 return handled;
+        }
+
+        if (_router is RadixRouter radix)
+        {
+            if (request.Method is "GET" or "HEAD" && radix.MatchFallback(request.Path) is { Endpoint: { } fallback } match)
+            {
+                request.CurrentRoute = fallback;
+                request.RouteValues = match.Values;
+                return await fallback.Pipeline(request).ConfigureAwait(false);
+            }
+            if (radix.GetAllowedMethods(request.Path, request.Method != "OPTIONS") is { } allow)
+            {
+                if (request.Method == "OPTIONS") return Response.Empty(200).WithHeader("Allow", allow);
+                var path = request.Path == "/" ? "/" : request.Path.Trim('/');
+                var message = $"The {request.Method} method is not supported for route {path}. Supported methods: {allow}.";
+                var response = _hasWebRoutes && Web.WebRequests.AcceptsHtml(request) && !Web.WebRequests.ExpectsJson(request)
+                    ? await Web.HtmlErrorPagesExtensions.RenderPageAsync(request.Services.GetRequiredService<Web.IHtmlErrorPages>(), 405, request, message).ConfigureAwait(false)
+                    : Response.Json(new System.Text.Json.Nodes.JsonObject { ["message"] = message }, JsonEncodingOptions.Default, 405);
+                return response.WithHeader("Allow", allow);
+            }
         }
 
         if (_hasWebRoutes && request.Method is "GET" or "HEAD" && Web.WebRequests.AcceptsHtml(request))

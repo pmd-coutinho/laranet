@@ -164,12 +164,13 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
+
         var methodCandidates = context.SyntaxProvider
             .CreateSyntaxProvider(
-                predicate: static (node, _) => node is MethodDeclarationSyntax m && m.AttributeLists.Count > 0,
-                transform: static (ctx, _) => ExtractEndpoints(ctx))
-            .Where(static res => res is not null)
-            .Select(static (res, _) => res!.Value)
+                predicate: static (node, _) => node is MethodDeclarationSyntax { AttributeLists.Count: > 0 }
+                    or ClassDeclarationSyntax { AttributeLists.Count: > 0 },
+                transform: static (ctx, _) => ExtractRoutes(ctx))
+            .SelectMany(static (results, _) => results)
             .WithTrackingName(TrackingNames.Endpoints);
 
         var jsonContextCandidates = context.SyntaxProvider
@@ -224,13 +225,14 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
         var builder = ImmutableArray.CreateBuilder<ConventionService>();
         foreach (var iface in type.AllInterfaces)
         {
-            if (iface.TypeArguments.Length != 2)
+            if (iface.TypeArguments.Length is not (2 or 3))
                 continue;
 
             var definition = iface.OriginalDefinition.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
             var kind = definition switch
             {
-                BinderInterfaceFqn => ConventionKind.Binder,
+                BinderInterfaceFqn or "global::LaraNet.Core.Routing.IKeyedRouteModelBinder<TModel, TKey>"
+                    or "global::LaraNet.Core.Routing.IScopedRouteModelBinder<TParent, TChild, TKey>" => ConventionKind.Binder,
                 PolicyInterfaceFqn => ConventionKind.Policy,
                 _ => (ConventionKind?)null
             };
@@ -241,7 +243,7 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
                 kind.Value,
                 iface.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
                 implementationFqn,
-                iface.TypeArguments[kind == ConventionKind.Binder ? 0 : 1].WithNullableAnnotation(NullableAnnotation.NotAnnotated)
+                iface.TypeArguments[kind == ConventionKind.Binder && iface.TypeArguments.Length == 2 ? 0 : 1].WithNullableAnnotation(NullableAnnotation.NotAnnotated)
                     .ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
                 registrable,
                 LocationInfo.From(type.Locations.FirstOrDefault() ?? Location.None),
@@ -336,31 +338,14 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
         return true;
     }
 
-    private static ExtractionResult? ExtractEndpoints(GeneratorSyntaxContext ctx)
+    private static ExtractionResult ExtractEndpoints(GeneratorSyntaxContext ctx, MethodDeclarationSyntax methodSyntax,
+        IMethodSymbol methodSymbol, INamedTypeSymbol controllerType, List<Mapping> mappings)
     {
-        if (ctx.Node is not MethodDeclarationSyntax methodSyntax)
-            return null;
-
-        if (ctx.SemanticModel.GetDeclaredSymbol(methodSyntax) is not IMethodSymbol methodSymbol)
-            return null;
-
-        var routeAttrBase = ctx.SemanticModel.Compilation.GetTypeByMetadataName(RouteAttributeFqn);
-        if (routeAttrBase is null)
-            return null;
-
-        var routeAttrs = methodSymbol.GetAttributes()
-            .Where(a => a.AttributeClass is not null && InheritsFromOrEquals(a.AttributeClass, routeAttrBase))
-            .ToList();
-
-        if (routeAttrs.Count == 0)
-            return null;
-
         var diagnostics = new List<DiagnosticInfo>();
         var endpoints = new List<EndpointModel>();
         // Endpoints that are not generated (an invalid [Can]) but still report LN005/LN007, so one rename is fixed in one pass.
         var diagnosticOnlyEndpoints = new List<EndpointModel>();
 
-        var controllerType = methodSymbol.ContainingType;
         var controllerFqn = controllerType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
         var controllerShortName = controllerType.Name;
         var methodName = methodSymbol.Name;
@@ -385,8 +370,8 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
         var middlewares = new List<string>();
         if (middlewareAttrDef is not null)
         {
-            CollectMiddlewares(controllerType.GetAttributes(), middlewareAttrDef, middlewares);
-            CollectMiddlewares(methodSymbol.GetAttributes(), middlewareAttrDef, middlewares);
+            CollectMiddlewares(controllerType.GetAttributes().Where(a => Includes(a, ActionOf(methodName))).ToImmutableArray(), middlewareAttrDef, middlewares);
+            CollectMiddlewares(methodSymbol.GetAttributes().Where(a => Includes(a, ActionOf(methodName))).ToImmutableArray(), middlewareAttrDef, middlewares);
         }
 
         var fromBodyAttrDef = ctx.SemanticModel.Compilation.GetTypeByMetadataName(FromBodyAttributeFqn);
@@ -394,9 +379,10 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
         var policyChecks = ExtractPolicyChecks(methodSymbol, methodSyntax, controllerShortName, methodName, diagnostics);
         var queryObjects = ExtractQueryObjects(methodSymbol, methodSyntax, controllerShortName, methodName, fromBodyAttrDef, formRequest, diagnostics);
 
-        foreach (var attr in routeAttrs)
+        foreach (var mapping in mappings)
         {
-            var (httpMethod, template) = ExtractMethodAndTemplate(attr);
+            var httpMethod = mapping.Verb;
+            var template = mapping.Path;
             if (!TryParseTemplateParams(template, out var routeParams, out var templateError))
             {
                 diagnostics.Add(new DiagnosticInfo(
@@ -528,7 +514,12 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
 
                 if (routeParams.TryGetValue(param.Name, out var constraint))
                 {
-                    var routeBindingKind = ClassifyRouteParam(nonNullType, constraint);
+                    if (nonNullType is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable)
+                    {
+                        nonNullType = nullable.TypeArguments[0];
+                        paramTypeFqn = nonNullType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+                    }
+                    var routeBindingKind = nonNullType.TypeKind == TypeKind.Enum ? ParamSource.RouteEnum : ClassifyRouteParam(nonNullType, constraint);
                     if (routeBindingKind == ParamSource.Invalid)
                     {
                         diagnostics.Add(new DiagnosticInfo(
@@ -543,7 +534,10 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
                         continue;
                     }
 
-                    paramBindings.Add(new ParamBinding(param.Name, paramTypeFqn, routeBindingKind, param.Name, isNullable));
+                    paramBindings.Add(new ParamBinding(param.Name, paramTypeFqn, routeBindingKind, param.Name, isNullable,
+                        DefaultValue: param.HasExplicitDefaultValue && param.ExplicitDefaultValue != null
+                            ? SymbolDisplay.FormatPrimitive(param.ExplicitDefaultValue, true, false) : null,
+                        Field: constraint == "field"));
                     continue;
                 }
 
@@ -571,6 +565,25 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
 
             if (hasParamError)
                 continue;
+            if (routeParams.Any(pair => pair.Value == "field" && !paramBindings.Any(b => b.Field &&
+                IsModel(b.Source) && string.Equals(b.RouteKey, pair.Key, StringComparison.OrdinalIgnoreCase))))
+            {
+                diagnostics.Add(new DiagnosticInfo(DiagnosticKind.InvalidRouteTemplate, methodSyntax.Identifier.GetLocation(),
+                    template, controllerShortName, methodName, "Custom fields require a route model parameter.", ""));
+                continue;
+            }
+
+            // A scoped member may never fall back to an unscoped lookup just because
+            // the action omitted its parent or declared the models in reverse order.
+            if (mapping.Scoped && paramBindings.Where(p => IsModel(p.Source)).Any(p =>
+                routeParams.Keys.TakeWhile(k => !string.Equals(k, p.RouteKey, StringComparison.OrdinalIgnoreCase))
+                    .Any(k => !paramBindings.TakeWhile(b => b.Name != p.Name).Any(b => IsModel(b.Source)
+                        && string.Equals(b.RouteKey, k, StringComparison.OrdinalIgnoreCase)))))
+            {
+                diagnostics.Add(new DiagnosticInfo(DiagnosticKind.InvalidRouteTemplate, methodSyntax.Identifier.GetLocation(),
+                    template, controllerShortName, methodName, "Bind scoped parent models before their children.", ""));
+                continue;
+            }
 
             // A template value nothing reads usually means a parameter was renamed on one side only.
             // EmitAll decides between LN005 (a DI parameter has a route model binder) and LN007.
@@ -590,7 +603,7 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
                 methodSymbol.ToDisplayString(MethodKeyFormat),
                 LocationInfo.From(methodSyntax.Identifier.GetLocation()),
                 unboundRouteParams,
-                policyChecks ?? ImmutableArray<PolicyCheck>.Empty));
+                policyChecks ?? ImmutableArray<PolicyCheck>.Empty, mapping, HasAttribute(controllerType, "global::LaraNet.Core.Routing.ExplicitRoutesAttribute")));
         }
 
         // All route attributes of a method share one dispatcher, built from the first template.
@@ -824,7 +837,7 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
                 "int" => ParamSource.RouteModelInt,
                 "long" => ParamSource.RouteModelLong,
                 "guid" => ParamSource.RouteModelGuid,
-                "" or "string" => ParamSource.RouteModelString,
+                "" or "string" or "field" => ParamSource.RouteModelString,
                 _ => ParamSource.Invalid
             };
         }
@@ -853,7 +866,7 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
                 return false;
             }
 
-            var inner = template.Substring(open + 1, close - open - 1);
+            var inner = template.Substring(open + 1, close - open - 1).TrimEnd('?');
             if (string.IsNullOrWhiteSpace(inner))
             {
                 error = "Empty route parameter '{}'.";
@@ -869,8 +882,8 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
                 constraint = inner.Substring(colon + 1).ToLowerInvariant();
                 if (constraint is not ("int" or "long" or "guid" or "string"))
                 {
-                    error = $"Unsupported constraint ':{constraint}'. Supported: int, long, guid, string.";
-                    return false;
+                    if (constraint.Length == 0) { error = "Empty binding field"; return false; }
+                    constraint = "field";
                 }
             }
             else
@@ -919,6 +932,8 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
 
                 var descriptor = d.Kind switch
                 {
+                    DiagnosticKind.AbsentAction => AbsentAction,
+                    DiagnosticKind.InvalidMissing => InvalidMissing,
                     DiagnosticKind.InvalidRouteTemplate => InvalidRouteTemplateDiagnostic,
                     DiagnosticKind.InvalidReturnType => InvalidReturnTypeDiagnostic,
                     DiagnosticKind.RouteParamTypeMismatch => RouteParamTypeMismatchDiagnostic,
@@ -934,6 +949,7 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
 
                 object[] args = d.Kind switch
                 {
+                    DiagnosticKind.AbsentAction or DiagnosticKind.InvalidMissing => [d.Arg0, d.Arg1, d.Arg2],
                     DiagnosticKind.InvalidRouteTemplate => [d.Arg0, d.Arg1, d.Arg2, d.Arg3],
                     DiagnosticKind.InvalidReturnType => [d.Arg0, d.Arg1, d.Arg2],
                     DiagnosticKind.RouteParamTypeMismatch => [d.Arg0, d.Arg1, d.Arg2, d.Arg3, d.Arg4],
@@ -975,6 +991,30 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
                 }
             }
         }
+
+        if (reporting)
+        {
+            var seen = new Dictionary<string, EndpointModel>(StringComparer.Ordinal);
+            foreach (var e in allEndpoints)
+            {
+                if (e.ExplicitOnly) continue;
+                foreach (var key in MatchKeys(e.HttpMethod, e.Template))
+                {
+                    if (seen.TryGetValue(key, out var other))
+                    {
+                        spc.ReportDiagnostic(Diagnostic.Create(RouteClash, e.Location.ToLocation(), e.HttpMethod, e.Template, other.MethodKey));
+                        break;
+                    }
+                    seen.Add(key, e);
+                }
+            }
+        }
+
+        // A dispatcher shared with an explicit verb must never downgrade a scoped declaration.
+        var scopedMethods = new HashSet<string>(allEndpoints.Where(e => e.Mapping.Scoped).Select(e => e.MethodKey));
+        for (var i = 0; i < allEndpoints.Count; i++)
+            if (scopedMethods.Contains(allEndpoints[i].MethodKey))
+                allEndpoints[i] = allEndpoints[i] with { Mapping = allEndpoints[i].Mapping with { Scoped = true } };
 
         // Every dispatcher name must belong to one method. Drop the endpoints of a colliding
         // method instead of silently routing them to another action's dispatcher.
@@ -1087,14 +1127,23 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
                 var sourceTemplate = SymbolDisplay.FormatLiteral(ep.Template, true);
                 var bindingAttributes = ep.Parameters
                     .Where(static p => !string.IsNullOrEmpty(p.RouteKey))
-                    .Select(p => $"    [global::LaraNet.Core.Routing.RouteValueBinding({SymbolDisplay.FormatLiteral(p.RouteKey, true)}, {actionName}, {sourceTemplate})]")
+                    .Select(p => $"    [global::LaraNet.Core.Routing.RouteValueBinding({SymbolDisplay.FormatLiteral(p.RouteKey, true)}, {actionName}, {sourceTemplate}{(IsModel(p.Source) ? $", ModelType = typeof({p.TypeFqn})" : "")})]")
                     .ToList();
                 // Everything the dispatcher resolves from DI, checked once when the application is built.
-                foreach (var p in ep.Parameters)
+                for (var position = 0; position < ep.Parameters.Length; position++)
                 {
-                    var required = p.Source == ParamSource.Service ? p.TypeFqn : BinderServiceFqn(p);
-                    if (required is not null)
-                        bindingAttributes.Add($"    [global::LaraNet.Core.Routing.RequiresService(typeof({required}), {SymbolDisplay.FormatLiteral(p.Name, true)}, {actionName})]");
+                    var p = ep.Parameters[position];
+                    var required = RequiredService(ep, position);
+                    if (required is null) continue;
+                    var alternatives = "";
+                    if (IsModel(p.Source) && !ep.Mapping.Scoped)
+                    {
+                        var scoped = RequiredService(ep, position, true);
+                        var unscoped = RequiredService(ep, position, false);
+                        if (scoped != unscoped)
+                            alternatives = $", ScopedBinder = typeof({scoped}), UnscopedBinder = typeof({unscoped})";
+                    }
+                    bindingAttributes.Add($"    [global::LaraNet.Core.Routing.RequiresService(typeof({required}), {SymbolDisplay.FormatLiteral(p.Name, true)}, {actionName}{alternatives})]");
                 }
                 foreach (var check in ep.Policies)
                 {
@@ -1178,35 +1227,42 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
                             break;
                         // A value that does not parse (an unconstrained {id} receiving "abc") is a miss: 404, not 500.
                         case ParamSource.RouteInt:
-                            sb.AppendLine($"        if (!request.RouteValues.TryGetInt({SymbolDisplay.FormatLiteral(p.RouteKey, true)}, out var {localVar})) return {missing};");
-                            argNames.Add(localVar);
-                            break;
                         case ParamSource.RouteLong:
-                            sb.AppendLine($"        if (!request.RouteValues.TryGetLong({SymbolDisplay.FormatLiteral(p.RouteKey, true)}, out var {localVar})) return {missing};");
-                            argNames.Add(localVar);
-                            break;
                         case ParamSource.RouteGuid:
-                            sb.AppendLine($"        if (!request.RouteValues.TryGetGuid({SymbolDisplay.FormatLiteral(p.RouteKey, true)}, out var {localVar})) return {missing};");
-                            argNames.Add(localVar);
-                            break;
+                        case ParamSource.RouteEnum:
                         case ParamSource.RouteString:
-                            sb.AppendLine($"        if (request.RouteValues.GetString({SymbolDisplay.FormatLiteral(p.RouteKey, true)}) is not {{ }} {localVar}) return {missing};");
-                            argNames.Add(localVar);
+                            var key = SymbolDisplay.FormatLiteral(p.RouteKey, true);
+                            var raw = $"request.RouteParam({key})";
+                            var optional = p.IsNullable || p.DefaultValue != null;
+                            if (p.Source == ParamSource.RouteString)
+                            {
+                                sb.AppendLine($"        var {localVar} = {raw};");
+                                if (!optional) sb.AppendLine($"        if ({localVar} is null) return {missing};");
+                                argNames.Add(p.DefaultValue == null ? localVar : $"{localVar} ?? {p.DefaultValue}");
+                            }
+                            else
+                            {
+                                var parse = p.Source == ParamSource.RouteEnum
+                                    ? $"RouteBinding.TryBindEnum<{p.TypeFqn}>({raw}, out var {localVar})"
+                                    : $"request.RouteValues.TryGet{p.Source.ToString().Substring(5)}({key}, out var {localVar})";
+                                sb.AppendLine($"        if (!{parse}{(optional ? $" && {raw} != null" : "")}) return {missing};");
+                                argNames.Add(optional ? $"{raw} == null ? {p.DefaultValue ?? "null"} : {localVar}" : localVar);
+                            }
                             break;
                         case ParamSource.RouteModelInt:
-                            EmitRouteModelBinding(sb, localVar, p, $"if (!request.RouteValues.TryGetInt({SymbolDisplay.FormatLiteral(p.RouteKey, true)}, out var {localVar}Key)) return {missing};");
+                            EmitRouteModelBinding(sb, localVar, p, ep, idx, $"if (!request.RouteValues.TryGetInt({SymbolDisplay.FormatLiteral(p.RouteKey, true)}, out var {localVar}Key)) return {missing};");
                             argNames.Add(localVar);
                             break;
                         case ParamSource.RouteModelLong:
-                            EmitRouteModelBinding(sb, localVar, p, $"if (!request.RouteValues.TryGetLong({SymbolDisplay.FormatLiteral(p.RouteKey, true)}, out var {localVar}Key)) return {missing};");
+                            EmitRouteModelBinding(sb, localVar, p, ep, idx, $"if (!request.RouteValues.TryGetLong({SymbolDisplay.FormatLiteral(p.RouteKey, true)}, out var {localVar}Key)) return {missing};");
                             argNames.Add(localVar);
                             break;
                         case ParamSource.RouteModelGuid:
-                            EmitRouteModelBinding(sb, localVar, p, $"if (!request.RouteValues.TryGetGuid({SymbolDisplay.FormatLiteral(p.RouteKey, true)}, out var {localVar}Key)) return {missing};");
+                            EmitRouteModelBinding(sb, localVar, p, ep, idx, $"if (!request.RouteValues.TryGetGuid({SymbolDisplay.FormatLiteral(p.RouteKey, true)}, out var {localVar}Key)) return {missing};");
                             argNames.Add(localVar);
                             break;
                         case ParamSource.RouteModelString:
-                            EmitRouteModelBinding(sb, localVar, p, $"if (request.RouteValues.GetString({SymbolDisplay.FormatLiteral(p.RouteKey, true)}) is not {{ }} {localVar}Key) return {missing};");
+                            EmitRouteModelBinding(sb, localVar, p, ep, idx, $"if (request.RouteValues.GetString({SymbolDisplay.FormatLiteral(p.RouteKey, true)}) is not {{ }} {localVar}Key) return {missing};");
                             argNames.Add(localVar);
                             break;
                         case ParamSource.Body:
@@ -1408,7 +1464,7 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
         sb.AppendLine("    public static void MapRoutes(IRouter router)");
         sb.AppendLine("    {");
 
-        foreach (var ep in allEndpoints)
+        foreach (var ep in allEndpoints.Where(e => !e.ExplicitOnly))
         {
             var httpMethodLiteral = SymbolDisplay.FormatLiteral(ep.HttpMethod, quote: true);
             var templateLiteral = SymbolDisplay.FormatLiteral(ep.Template, quote: true);
@@ -1416,6 +1472,13 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
 
             // Attribute middleware is part of the dispatcher itself.
             sb.AppendLine($"        router.Map({httpMethodLiteral}, {templateLiteral}, {dispatcherRef});");
+            if (ep.Mapping.Name is { } name)
+            {
+                var map = ep.Mapping;
+                var callback = map.Missing == null || !SyntaxFacts.IsValidIdentifier(map.Missing)
+                    ? "null" : ep.ControllerFqn + "." + map.Missing;
+                sb.AppendLine($"        router.ConfigureResource({SymbolDisplay.FormatLiteral(name, true)}, {SymbolDisplay.FormatLiteral(map.Action!, true)}, {map.Scoped.ToString().ToLowerInvariant()}, {map.Trashed.ToString().ToLowerInvariant()}, {callback});");
+            }
         }
 
         sb.AppendLine("    }");
@@ -1440,7 +1503,7 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
             var named = new List<string>();
             if (!string.IsNullOrEmpty(p.RouteKey))
                 named.Add($"RouteKey = {SymbolDisplay.FormatLiteral(p.RouteKey, true)}");
-            if ((p.Source == ParamSource.Service ? p.TypeFqn : BinderServiceFqn(p)) is { } service)
+            if (RequiredService(ep, i) is { } service)
                 named.Add($"Service = typeof({service})");
             if (p.IsNullable)
                 named.Add("IsNullable = true");
@@ -1543,26 +1606,48 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
         }
     }
 
-    private static void EmitRouteModelBinding(
-        StringBuilder sb,
-        string localVar,
-        ParamBinding p,
-        string keyStatement)
+    private static string? RequiredService(EndpointModel ep, int index, bool? scope = null)
     {
-        var keyTypeFqn = p.Source switch
+        var p = ep.Parameters[index];
+        if (p.Source == ParamSource.Service) return p.TypeFqn;
+        if (!IsModel(p.Source)) return null;
+        var parent = index - 1;
+        while (parent >= 0 && !IsModel(ep.Parameters[parent].Source)) parent--;
+        if (parent >= 0 && (scope ?? (ep.Mapping.Scoped || p.Field)))
+            return $"global::LaraNet.Core.Routing.IScopedRouteModelBinder<{ep.Parameters[parent].TypeFqn}, {p.TypeFqn}, {KeyType(p)}>";
+        return p.Field ? $"global::LaraNet.Core.Routing.IKeyedRouteModelBinder<{p.TypeFqn}, string>" : BinderServiceFqn(p);
+    }
+
+    private static bool IsModel(ParamSource source) => source is ParamSource.RouteModelInt or ParamSource.RouteModelLong
+        or ParamSource.RouteModelGuid or ParamSource.RouteModelString;
+
+    private static string KeyType(ParamBinding p) => p.Source switch
         {
             ParamSource.RouteModelInt => "int",
             ParamSource.RouteModelLong => "long",
             ParamSource.RouteModelGuid => "global::System.Guid",
             _ => "string"
         };
+
+    private static void EmitRouteModelBinding(
+        StringBuilder sb,
+        string localVar,
+        ParamBinding p,
+        EndpointModel ep, int index, string keyStatement)
+    {
+        var keyTypeFqn = KeyType(p);
         sb.AppendLine($"        {keyStatement}");
-        sb.AppendLine($"        var {localVar}Binder = services.GetRequiredService<global::LaraNet.Core.Routing.IRouteModelBinder<{p.TypeFqn}, {keyTypeFqn}>>();");
-        sb.AppendLine($"        var {localVar} = await {localVar}Binder.BindAsync({localVar}Key, request.Aborted).ConfigureAwait(false);");
+        var parent = index - 1;
+        while (parent >= 0 && !IsModel(ep.Parameters[parent].Source)) parent--;
+        var hasParent = parent >= 0;
+        var resolver = hasParent ? $"RouteBinding.ResolveChildAsync<{ep.Parameters[parent].TypeFqn}, {p.TypeFqn}, {keyTypeFqn}>(p{parent}, "
+            : $"RouteBinding.BindAsync<{p.TypeFqn}, {keyTypeFqn}>(";
+        var forceScope = hasParent && ep.Mapping.Scoped ? ", forceScope: true" : "";
+        var keyLiteral = SymbolDisplay.FormatLiteral(p.RouteKey, true);
+        sb.AppendLine($"        var ({localVar}, {localVar}Missing) = await {resolver}request, {localVar}Key, {keyLiteral}{forceScope}).ConfigureAwait(false);");
         if (!p.IsNullable)
-        {
-            sb.AppendLine($"        if ({localVar} is null) return ({localVar}Binder.NotFoundResponse ?? MissingModel).Freeze();");
-        }
+            sb.AppendLine($"        if ({localVar} is null) return await RouteBinding.MissingResponseAsync(request, {localVar}Missing ?? MissingModel).ConfigureAwait(false);");
+        sb.AppendLine($"        if (RouteBinding.AuthorizeBound(request, {keyLiteral}, {localVar}) is {{ }} {localVar}Denied) return {localVar}Denied;");
     }
 
     private enum ReturnKind : byte { Invalid, Response, TaskOfResponse, ValueTaskOfResponse }
@@ -1576,6 +1661,7 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
         RouteLong,
         RouteGuid,
         RouteString,
+        RouteEnum,
         RouteModelInt,
         RouteModelLong,
         RouteModelGuid,
@@ -1588,6 +1674,7 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
 
     private enum DiagnosticKind : byte
     {
+        AbsentAction, InvalidMissing,
         InvalidRouteTemplate,
         InvalidReturnType,
         RouteParamTypeMismatch,
@@ -1726,7 +1813,7 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
     private readonly record struct JsonTypeInfoEntry(string TargetTypeFqn, string JsonTypeInfoExpression);
 
     private readonly record struct ParamBinding(string Name, string TypeFqn, ParamSource Source, string RouteKey, bool IsNullable, bool IsForm = false,
-        EquatableArray<FormRequiredMember> RequiredMembers = default, QueryObject? Query = null);
+        EquatableArray<FormRequiredMember> RequiredMembers = default, QueryObject? Query = null, string? DefaultValue = null, bool Field = false);
 
     private readonly record struct EndpointModel(
         string HttpMethod,
@@ -1740,7 +1827,7 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
         string MethodKey,
         LocationInfo Location,
         EquatableArray<string> UnboundRouteParams,
-        EquatableArray<PolicyCheck> Policies);
+        EquatableArray<PolicyCheck> Policies, Mapping Mapping, bool ExplicitOnly);
 
     /// <summary>One [Can&lt;TUser&gt;] check: the policy is IResourcePolicy&lt;UserTypeFqn, ResourceTypeFqn&gt;.</summary>
     private readonly record struct PolicyCheck(string UserTypeFqn, string Ability, int ParameterIndex, string ResourceTypeFqn);

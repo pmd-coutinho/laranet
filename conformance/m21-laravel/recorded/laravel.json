@@ -1,0 +1,1139 @@
+{
+    "laravel": "v12.77.0",
+    "php": "8.4.28",
+    "method_handling": [
+        {
+            "method": "GET",
+            "uri": "/articles",
+            "status": 200,
+            "allow": null,
+            "body": "list"
+        },
+        {
+            "method": "HEAD",
+            "uri": "/articles",
+            "status": 200,
+            "allow": null,
+            "body": ""
+        },
+        {
+            "method": "OPTIONS",
+            "uri": "/articles",
+            "status": 200,
+            "allow": "GET,HEAD,POST",
+            "body": ""
+        },
+        {
+            "method": "DELETE",
+            "uri": "/articles",
+            "status": 405,
+            "allow": "GET, HEAD, POST",
+            "body": "{\"message\":\"The DELETE method is not supported for route articles. Supported methods: GET, HEAD, POST.\"}"
+        },
+        {
+            "method": "PUT",
+            "uri": "/articles",
+            "status": 405,
+            "allow": "GET, HEAD, POST",
+            "body": "{\"message\":\"The PUT method is not supported for route articles. Supported methods: GET, HEAD, POST.\"}"
+        },
+        {
+            "method": "GET",
+            "uri": "/only-get",
+            "status": 200,
+            "allow": null,
+            "body": "hello"
+        },
+        {
+            "method": "HEAD",
+            "uri": "/only-get",
+            "status": 200,
+            "allow": null,
+            "body": ""
+        },
+        {
+            "method": "POST",
+            "uri": "/only-get",
+            "status": 405,
+            "allow": "GET, HEAD",
+            "body": "{\"message\":\"The POST method is not supported for route only-get. Supported methods: GET, HEAD.\"}"
+        },
+        {
+            "method": "OPTIONS",
+            "uri": "/only-get",
+            "status": 200,
+            "allow": "GET,HEAD",
+            "body": ""
+        },
+        {
+            "method": "GET",
+            "uri": "/only-put",
+            "status": 405,
+            "allow": "PUT",
+            "body": "{\"message\":\"The GET method is not supported for route only-put. Supported methods: PUT.\"}"
+        },
+        {
+            "method": "HEAD",
+            "uri": "/only-put",
+            "status": 405,
+            "allow": "PUT",
+            "body": ""
+        },
+        {
+            "method": "OPTIONS",
+            "uri": "/only-put",
+            "status": 200,
+            "allow": "PUT",
+            "body": ""
+        },
+        {
+            "method": "POST",
+            "uri": "/multi/42",
+            "status": 405,
+            "allow": "GET, HEAD, PATCH, DELETE",
+            "body": "{\"message\":\"The POST method is not supported for route multi\\/42. Supported methods: GET, HEAD, PATCH, DELETE.\"}"
+        },
+        {
+            "method": "OPTIONS",
+            "uri": "/multi/42",
+            "status": 200,
+            "allow": "GET,HEAD,PATCH,DELETE",
+            "body": ""
+        },
+        {
+            "method": "HEAD",
+            "uri": "/multi/42",
+            "status": 200,
+            "allow": null,
+            "body": ""
+        },
+        {
+            "method": "OPTIONS",
+            "uri": "/custom-options",
+            "status": 200,
+            "allow": null,
+            "body": "custom-opt"
+        },
+        {
+            "method": "GET",
+            "uri": "/missing",
+            "status": 404,
+            "allow": null,
+            "body": null
+        },
+        {
+            "method": "OPTIONS",
+            "uri": "/missing",
+            "status": 404,
+            "allow": null,
+            "body": null
+        },
+        {
+            "method": "HEAD",
+            "uri": "/missing",
+            "status": 404,
+            "allow": null,
+            "body": null
+        }
+    ],
+    "optional_and_constraints": [
+        {
+            "uri": "/docs/a/b/c",
+            "status": 200,
+            "body": "docs:a/b/c"
+        },
+        {
+            "uri": "/users",
+            "status": 200,
+            "body": "user:guest"
+        },
+        {
+            "uri": "/users/alice",
+            "status": 200,
+            "body": "user:alice"
+        },
+        {
+            "uri": "/archive",
+            "status": 200,
+            "body": "archive:all/00"
+        },
+        {
+            "uri": "/archive/2026",
+            "status": 200,
+            "body": "archive:2026/00"
+        },
+        {
+            "uri": "/archive/2026/12",
+            "status": 200,
+            "body": "archive:2026/12"
+        },
+        {
+            "uri": "/num/123",
+            "status": 200,
+            "body": "num:123"
+        },
+        {
+            "uri": "/num/abc",
+            "status": 404,
+            "body": null
+        },
+        {
+            "uri": "/num/12a",
+            "status": 404,
+            "body": null
+        },
+        {
+            "uri": "/alpha/abcXYZ",
+            "status": 200,
+            "body": "alpha:abcXYZ"
+        },
+        {
+            "uri": "/alpha/abc123",
+            "status": 404,
+            "body": null
+        },
+        {
+            "uri": "/alnum/abc123",
+            "status": 200,
+            "body": "alnum:abc123"
+        },
+        {
+            "uri": "/alnum/abc-123",
+            "status": 404,
+            "body": null
+        },
+        {
+            "uri": "/uuid/550e8400-e29b-41d4-a716-446655440000",
+            "status": 200,
+            "body": "uuid:550e8400-e29b-41d4-a716-446655440000"
+        },
+        {
+            "uri": "/uuid/not-a-uuid",
+            "status": 404,
+            "body": null
+        },
+        {
+            "uri": "/ulid/01ARZ3NDEKTSV4RRFFQ69G5FAV",
+            "status": 200,
+            "body": "ulid:01ARZ3NDEKTSV4RRFFQ69G5FAV"
+        },
+        {
+            "uri": "/ulid/01ARZ3NDEKTSV4RRFFQ69G5FA",
+            "status": 404,
+            "body": null
+        },
+        {
+            "uri": "/ulid/01ARZ3NDEKTSV4RRFFQ69G5FAI",
+            "status": 404,
+            "body": null
+        },
+        {
+            "uri": "/in/movie",
+            "status": 200,
+            "body": "in:movie"
+        },
+        {
+            "uri": "/in/song",
+            "status": 200,
+            "body": "in:song"
+        },
+        {
+            "uri": "/in/book",
+            "status": 404,
+            "body": null
+        },
+        {
+            "uri": "/regex/hello-world-1",
+            "status": 200,
+            "body": "regex:hello-world-1"
+        },
+        {
+            "uri": "/regex/Hello_World",
+            "status": 404,
+            "body": null
+        },
+        {
+            "uri": "/global/99",
+            "status": 200,
+            "body": "global:99"
+        },
+        {
+            "uri": "/global/abc",
+            "status": 404,
+            "body": null
+        }
+    ],
+    "fallback_and_redirects": [
+        {
+            "method": "GET",
+            "uri": "/home",
+            "status": 200,
+            "location": null,
+            "body": "home"
+        },
+        {
+            "method": "GET",
+            "uri": "/here",
+            "status": 302,
+            "location": "/there",
+            "body": "<!DOCTYPE html>\n<html>\n    <head>\n        <meta charset=\"UTF-8\" />\n        <meta http-equiv=\"refresh\" content=\"0;url='/there'\" />\n\n        <title>Redirecting to /there</title>\n    </head>\n    <body>\n        Redirecting to <a href=\"/there\">/there</a>.\n    </body>\n</html>"
+        },
+        {
+            "method": "POST",
+            "uri": "/here",
+            "status": 302,
+            "location": "/there",
+            "body": "<!DOCTYPE html>\n<html>\n    <head>\n        <meta charset=\"UTF-8\" />\n        <meta http-equiv=\"refresh\" content=\"0;url='/there'\" />\n\n        <title>Redirecting to /there</title>\n    </head>\n    <body>\n        Redirecting to <a href=\"/there\">/there</a>.\n    </body>\n</html>"
+        },
+        {
+            "method": "GET",
+            "uri": "/here-307",
+            "status": 307,
+            "location": "/there",
+            "body": "<!DOCTYPE html>\n<html>\n    <head>\n        <meta charset=\"UTF-8\" />\n        <meta http-equiv=\"refresh\" content=\"0;url='/there'\" />\n\n        <title>Redirecting to /there</title>\n    </head>\n    <body>\n        Redirecting to <a href=\"/there\">/there</a>.\n    </body>\n</html>"
+        },
+        {
+            "method": "GET",
+            "uri": "/old",
+            "status": 301,
+            "location": "/new",
+            "body": "<!DOCTYPE html>\n<html>\n    <head>\n        <meta charset=\"UTF-8\" />\n        <meta http-equiv=\"refresh\" content=\"0;url='/new'\" />\n\n        <title>Redirecting to /new</title>\n    </head>\n    <body>\n        Redirecting to <a href=\"/new\">/new</a>.\n    </body>\n</html>"
+        },
+        {
+            "method": "GET",
+            "uri": "/does-not-exist",
+            "status": 404,
+            "location": null,
+            "body": "fallback-body"
+        },
+        {
+            "method": "HEAD",
+            "uri": "/does-not-exist",
+            "status": 404,
+            "location": null,
+            "body": ""
+        },
+        {
+            "method": "POST",
+            "uri": "/does-not-exist",
+            "status": 405,
+            "location": null,
+            "body": "{\"message\":\"The POST method is not supported for route does-not-exist. Supported methods: GET, HEAD.\"}"
+        }
+    ],
+    "singular": {
+        "movies": "movie",
+        "statuses": "status",
+        "addresses": "address",
+        "boxes": "box",
+        "buses": "bus",
+        "heroes": "hero",
+        "news": "news",
+        "series": "series",
+        "status": "status",
+        "process": "process",
+        "people": "person",
+        "children": "child",
+        "indices": "index",
+        "categories": "category",
+        "men": "man",
+        "women": "woman",
+        "matrices": "matrix",
+        "diagnoses": "diagnosis",
+        "quizzes": "quiz",
+        "mice": "mouse",
+        "teeth": "tooth",
+        "geese": "goose",
+        "shoes": "shoe",
+        "churches": "church",
+        "analyses": "analysis",
+        "tomatoes": "tomato",
+        "menus": "menu",
+        "aircraft": "aircraft",
+        "sheep": "sheep",
+        "fish": "fish",
+        "data": "data",
+        "media": "medium",
+        "oxen": "ox",
+        "cookies": "cookie",
+        "axes": "axe",
+        "potatoes": "potato",
+        "criteria": "criterion",
+        "alumni": "alumnus",
+        "lives": "life",
+        "knives": "knife",
+        "leaves": "leaf",
+        "cities": "city",
+        "octopuses": "octopus",
+        "users": "user",
+        "photo-comments": "photo-comment",
+        "Movies": "Movie",
+        "STATUSES": "STATUS"
+    },
+    "resources": {
+        "resource": [
+            {
+                "methods": [
+                    "GET",
+                    "HEAD"
+                ],
+                "uri": "photos",
+                "name": "photos.index",
+                "action": "index"
+            },
+            {
+                "methods": [
+                    "GET",
+                    "HEAD"
+                ],
+                "uri": "photos/create",
+                "name": "photos.create",
+                "action": "create"
+            },
+            {
+                "methods": [
+                    "POST"
+                ],
+                "uri": "photos",
+                "name": "photos.store",
+                "action": "store"
+            },
+            {
+                "methods": [
+                    "GET",
+                    "HEAD"
+                ],
+                "uri": "photos/{photo}",
+                "name": "photos.show",
+                "action": "show"
+            },
+            {
+                "methods": [
+                    "GET",
+                    "HEAD"
+                ],
+                "uri": "photos/{photo}/edit",
+                "name": "photos.edit",
+                "action": "edit"
+            },
+            {
+                "methods": [
+                    "PUT",
+                    "PATCH"
+                ],
+                "uri": "photos/{photo}",
+                "name": "photos.update",
+                "action": "update"
+            },
+            {
+                "methods": [
+                    "DELETE"
+                ],
+                "uri": "photos/{photo}",
+                "name": "photos.destroy",
+                "action": "destroy"
+            }
+        ],
+        "apiResource": [
+            {
+                "methods": [
+                    "GET",
+                    "HEAD"
+                ],
+                "uri": "photos",
+                "name": "photos.index",
+                "action": "index"
+            },
+            {
+                "methods": [
+                    "POST"
+                ],
+                "uri": "photos",
+                "name": "photos.store",
+                "action": "store"
+            },
+            {
+                "methods": [
+                    "GET",
+                    "HEAD"
+                ],
+                "uri": "photos/{photo}",
+                "name": "photos.show",
+                "action": "show"
+            },
+            {
+                "methods": [
+                    "PUT",
+                    "PATCH"
+                ],
+                "uri": "photos/{photo}",
+                "name": "photos.update",
+                "action": "update"
+            },
+            {
+                "methods": [
+                    "DELETE"
+                ],
+                "uri": "photos/{photo}",
+                "name": "photos.destroy",
+                "action": "destroy"
+            }
+        ],
+        "nested": [
+            {
+                "methods": [
+                    "GET",
+                    "HEAD"
+                ],
+                "uri": "photos/{photo}/comments",
+                "name": "photos.comments.index",
+                "action": "index"
+            },
+            {
+                "methods": [
+                    "GET",
+                    "HEAD"
+                ],
+                "uri": "photos/{photo}/comments/create",
+                "name": "photos.comments.create",
+                "action": "create"
+            },
+            {
+                "methods": [
+                    "POST"
+                ],
+                "uri": "photos/{photo}/comments",
+                "name": "photos.comments.store",
+                "action": "store"
+            },
+            {
+                "methods": [
+                    "GET",
+                    "HEAD"
+                ],
+                "uri": "photos/{photo}/comments/{comment}",
+                "name": "photos.comments.show",
+                "action": "show"
+            },
+            {
+                "methods": [
+                    "GET",
+                    "HEAD"
+                ],
+                "uri": "photos/{photo}/comments/{comment}/edit",
+                "name": "photos.comments.edit",
+                "action": "edit"
+            },
+            {
+                "methods": [
+                    "PUT",
+                    "PATCH"
+                ],
+                "uri": "photos/{photo}/comments/{comment}",
+                "name": "photos.comments.update",
+                "action": "update"
+            },
+            {
+                "methods": [
+                    "DELETE"
+                ],
+                "uri": "photos/{photo}/comments/{comment}",
+                "name": "photos.comments.destroy",
+                "action": "destroy"
+            }
+        ],
+        "nested_api": [
+            {
+                "methods": [
+                    "GET",
+                    "HEAD"
+                ],
+                "uri": "photos/{photo}/comments",
+                "name": "photos.comments.index",
+                "action": "index"
+            },
+            {
+                "methods": [
+                    "POST"
+                ],
+                "uri": "photos/{photo}/comments",
+                "name": "photos.comments.store",
+                "action": "store"
+            },
+            {
+                "methods": [
+                    "GET",
+                    "HEAD"
+                ],
+                "uri": "photos/{photo}/comments/{comment}",
+                "name": "photos.comments.show",
+                "action": "show"
+            },
+            {
+                "methods": [
+                    "PUT",
+                    "PATCH"
+                ],
+                "uri": "photos/{photo}/comments/{comment}",
+                "name": "photos.comments.update",
+                "action": "update"
+            },
+            {
+                "methods": [
+                    "DELETE"
+                ],
+                "uri": "photos/{photo}/comments/{comment}",
+                "name": "photos.comments.destroy",
+                "action": "destroy"
+            }
+        ],
+        "shallow": [
+            {
+                "methods": [
+                    "GET",
+                    "HEAD"
+                ],
+                "uri": "photos/{photo}/comments",
+                "name": "photos.comments.index",
+                "action": "index"
+            },
+            {
+                "methods": [
+                    "GET",
+                    "HEAD"
+                ],
+                "uri": "photos/{photo}/comments/create",
+                "name": "photos.comments.create",
+                "action": "create"
+            },
+            {
+                "methods": [
+                    "POST"
+                ],
+                "uri": "photos/{photo}/comments",
+                "name": "photos.comments.store",
+                "action": "store"
+            },
+            {
+                "methods": [
+                    "GET",
+                    "HEAD"
+                ],
+                "uri": "comments/{comment}",
+                "name": "comments.show",
+                "action": "show"
+            },
+            {
+                "methods": [
+                    "GET",
+                    "HEAD"
+                ],
+                "uri": "comments/{comment}/edit",
+                "name": "comments.edit",
+                "action": "edit"
+            },
+            {
+                "methods": [
+                    "PUT",
+                    "PATCH"
+                ],
+                "uri": "comments/{comment}",
+                "name": "comments.update",
+                "action": "update"
+            },
+            {
+                "methods": [
+                    "DELETE"
+                ],
+                "uri": "comments/{comment}",
+                "name": "comments.destroy",
+                "action": "destroy"
+            }
+        ],
+        "shallow_api": [
+            {
+                "methods": [
+                    "GET",
+                    "HEAD"
+                ],
+                "uri": "photos/{photo}/comments",
+                "name": "photos.comments.index",
+                "action": "index"
+            },
+            {
+                "methods": [
+                    "POST"
+                ],
+                "uri": "photos/{photo}/comments",
+                "name": "photos.comments.store",
+                "action": "store"
+            },
+            {
+                "methods": [
+                    "GET",
+                    "HEAD"
+                ],
+                "uri": "comments/{comment}",
+                "name": "comments.show",
+                "action": "show"
+            },
+            {
+                "methods": [
+                    "PUT",
+                    "PATCH"
+                ],
+                "uri": "comments/{comment}",
+                "name": "comments.update",
+                "action": "update"
+            },
+            {
+                "methods": [
+                    "DELETE"
+                ],
+                "uri": "comments/{comment}",
+                "name": "comments.destroy",
+                "action": "destroy"
+            }
+        ],
+        "only": [
+            {
+                "methods": [
+                    "GET",
+                    "HEAD"
+                ],
+                "uri": "photos",
+                "name": "photos.index",
+                "action": "index"
+            },
+            {
+                "methods": [
+                    "GET",
+                    "HEAD"
+                ],
+                "uri": "photos/{photo}",
+                "name": "photos.show",
+                "action": "show"
+            }
+        ],
+        "except": [
+            {
+                "methods": [
+                    "GET",
+                    "HEAD"
+                ],
+                "uri": "photos",
+                "name": "photos.index",
+                "action": "index"
+            },
+            {
+                "methods": [
+                    "GET",
+                    "HEAD"
+                ],
+                "uri": "photos/{photo}",
+                "name": "photos.show",
+                "action": "show"
+            },
+            {
+                "methods": [
+                    "GET",
+                    "HEAD"
+                ],
+                "uri": "photos/{photo}/edit",
+                "name": "photos.edit",
+                "action": "edit"
+            }
+        ],
+        "names": [
+            {
+                "methods": [
+                    "GET",
+                    "HEAD"
+                ],
+                "uri": "photos",
+                "name": "photos.index",
+                "action": "index"
+            },
+            {
+                "methods": [
+                    "GET",
+                    "HEAD"
+                ],
+                "uri": "photos/create",
+                "name": "photos.build",
+                "action": "create"
+            }
+        ],
+        "parameters": [
+            {
+                "methods": [
+                    "GET",
+                    "HEAD"
+                ],
+                "uri": "users/{admin_user}",
+                "name": "users.show",
+                "action": "show"
+            },
+            {
+                "methods": [
+                    "PUT",
+                    "PATCH"
+                ],
+                "uri": "users/{admin_user}",
+                "name": "users.update",
+                "action": "update"
+            }
+        ],
+        "singleton": [
+            {
+                "methods": [
+                    "GET",
+                    "HEAD"
+                ],
+                "uri": "profile",
+                "name": "profile.show",
+                "action": "show"
+            },
+            {
+                "methods": [
+                    "GET",
+                    "HEAD"
+                ],
+                "uri": "profile/edit",
+                "name": "profile.edit",
+                "action": "edit"
+            },
+            {
+                "methods": [
+                    "PUT",
+                    "PATCH"
+                ],
+                "uri": "profile",
+                "name": "profile.update",
+                "action": "update"
+            }
+        ],
+        "singleton_creatable": [
+            {
+                "methods": [
+                    "GET",
+                    "HEAD"
+                ],
+                "uri": "profile",
+                "name": "profile.show",
+                "action": "show"
+            },
+            {
+                "methods": [
+                    "GET",
+                    "HEAD"
+                ],
+                "uri": "profile/edit",
+                "name": "profile.edit",
+                "action": "edit"
+            },
+            {
+                "methods": [
+                    "PUT",
+                    "PATCH"
+                ],
+                "uri": "profile",
+                "name": "profile.update",
+                "action": "update"
+            },
+            {
+                "methods": [
+                    "GET",
+                    "HEAD"
+                ],
+                "uri": "profile/create",
+                "name": "profile.create",
+                "action": "create"
+            },
+            {
+                "methods": [
+                    "POST"
+                ],
+                "uri": "profile",
+                "name": "profile.store",
+                "action": "store"
+            },
+            {
+                "methods": [
+                    "DELETE"
+                ],
+                "uri": "profile",
+                "name": "profile.destroy",
+                "action": "destroy"
+            }
+        ],
+        "singleton_destroyable": [
+            {
+                "methods": [
+                    "GET",
+                    "HEAD"
+                ],
+                "uri": "profile",
+                "name": "profile.show",
+                "action": "show"
+            },
+            {
+                "methods": [
+                    "GET",
+                    "HEAD"
+                ],
+                "uri": "profile/edit",
+                "name": "profile.edit",
+                "action": "edit"
+            },
+            {
+                "methods": [
+                    "PUT",
+                    "PATCH"
+                ],
+                "uri": "profile",
+                "name": "profile.update",
+                "action": "update"
+            },
+            {
+                "methods": [
+                    "DELETE"
+                ],
+                "uri": "profile",
+                "name": "profile.destroy",
+                "action": "destroy"
+            }
+        ],
+        "apiSingleton": [
+            {
+                "methods": [
+                    "GET",
+                    "HEAD"
+                ],
+                "uri": "profile",
+                "name": "profile.show",
+                "action": "show"
+            },
+            {
+                "methods": [
+                    "PUT",
+                    "PATCH"
+                ],
+                "uri": "profile",
+                "name": "profile.update",
+                "action": "update"
+            }
+        ],
+        "apiSingleton_creatable": [
+            {
+                "methods": [
+                    "GET",
+                    "HEAD"
+                ],
+                "uri": "profile",
+                "name": "profile.show",
+                "action": "show"
+            },
+            {
+                "methods": [
+                    "PUT",
+                    "PATCH"
+                ],
+                "uri": "profile",
+                "name": "profile.update",
+                "action": "update"
+            },
+            {
+                "methods": [
+                    "POST"
+                ],
+                "uri": "profile",
+                "name": "profile.store",
+                "action": "store"
+            },
+            {
+                "methods": [
+                    "DELETE"
+                ],
+                "uri": "profile",
+                "name": "profile.destroy",
+                "action": "destroy"
+            }
+        ],
+        "nested_singleton": [
+            {
+                "methods": [
+                    "GET",
+                    "HEAD"
+                ],
+                "uri": "photos/{photo}/thumbnail",
+                "name": "photos.thumbnail.show",
+                "action": "show"
+            },
+            {
+                "methods": [
+                    "GET",
+                    "HEAD"
+                ],
+                "uri": "photos/{photo}/thumbnail/edit",
+                "name": "photos.thumbnail.edit",
+                "action": "edit"
+            },
+            {
+                "methods": [
+                    "PUT",
+                    "PATCH"
+                ],
+                "uri": "photos/{photo}/thumbnail",
+                "name": "photos.thumbnail.update",
+                "action": "update"
+            }
+        ]
+    },
+    "json_resources": {
+        "nested": {
+            "data": {
+                "meta": {
+                    "list": [
+                        null,
+                        1,
+                        2,
+                        {
+                            "name": "nested",
+                            "flag": true
+                        }
+                    ]
+                }
+            }
+        },
+        "single_admin": {
+            "data": {
+                "id": 1,
+                "name": "Alice",
+                "secret": "top-secret",
+                "fallback_secret": "yes",
+                "lazy": "computed",
+                "nickname": "ali",
+                "role": "admin",
+                "level": 99
+            },
+            "meta": {
+                "version": "1.0"
+            }
+        },
+        "single_regular": {
+            "data": {
+                "id": 2,
+                "name": "Bob",
+                "fallback_secret": "no"
+            },
+            "meta": {
+                "version": "1.0"
+            }
+        },
+        "single_additional": {
+            "data": {
+                "id": 2,
+                "name": "Bob",
+                "fallback_secret": "no"
+            },
+            "meta": {
+                "version": "1.0"
+            },
+            "extra": {
+                "source": "api"
+            }
+        },
+        "collection": {
+            "data": [
+                {
+                    "id": 1,
+                    "name": "Alice",
+                    "secret": "top-secret",
+                    "fallback_secret": "yes",
+                    "lazy": "computed",
+                    "nickname": "ali",
+                    "role": "admin",
+                    "level": 99
+                },
+                {
+                    "id": 2,
+                    "name": "Bob",
+                    "fallback_secret": "no"
+                }
+            ],
+            "meta": {
+                "total": 2
+            }
+        },
+        "custom_wrap": {
+            "user": {
+                "id": 1
+            }
+        },
+        "unwrapped_single_with_meta": {
+            "data": {
+                "id": 2,
+                "name": "Bob",
+                "fallback_secret": "no"
+            },
+            "meta": {
+                "version": "1.0"
+            }
+        },
+        "unwrapped_single": {
+            "id": 2,
+            "name": "Bob"
+        },
+        "unwrapped_collection": [
+            {
+                "id": 1,
+                "name": "Alice",
+                "secret": "top-secret",
+                "fallback_secret": "yes",
+                "lazy": "computed",
+                "nickname": "ali",
+                "role": "admin",
+                "level": 99
+            },
+            {
+                "id": 2,
+                "name": "Bob",
+                "fallback_secret": "no"
+            }
+        ]
+    },
+    "json_options": {
+        "default": "{\"url\":\"https:\\/\\/example.com\\/a\\/b\",\"unicode\":\"caf\\u00e9 \\u65e5\\u672c\\u8a9e\",\"html\":\"<script>&'\\\"<\\/script>\",\"zero_float\":1,\"list\":[\"a\",\"b\"]}",
+        "pretty": "{\n    \"url\": \"https:\\/\\/example.com\\/a\\/b\",\n    \"unicode\": \"caf\\u00e9 \\u65e5\\u672c\\u8a9e\",\n    \"html\": \"<script>&'\\\"<\\/script>\",\n    \"zero_float\": 1,\n    \"list\": [\n        \"a\",\n        \"b\"\n    ]\n}",
+        "unescaped_slashes": "{\"url\":\"https://example.com/a/b\",\"unicode\":\"caf\\u00e9 \\u65e5\\u672c\\u8a9e\",\"html\":\"<script>&'\\\"</script>\",\"zero_float\":1,\"list\":[\"a\",\"b\"]}",
+        "unescaped_unicode": "{\"url\":\"https:\\/\\/example.com\\/a\\/b\",\"unicode\":\"café 日本語\",\"html\":\"<script>&'\\\"<\\/script>\",\"zero_float\":1,\"list\":[\"a\",\"b\"]}",
+        "unescaped_both": "{\"url\":\"https://example.com/a/b\",\"unicode\":\"café 日本語\",\"html\":\"<script>&'\\\"</script>\",\"zero_float\":1,\"list\":[\"a\",\"b\"]}",
+        "force_object": "{\"url\":\"https:\\/\\/example.com\\/a\\/b\",\"unicode\":\"caf\\u00e9 \\u65e5\\u672c\\u8a9e\",\"html\":\"<script>&'\\\"<\\/script>\",\"zero_float\":1,\"list\":{\"0\":\"a\",\"1\":\"b\"}}",
+        "preserve_zero_fraction": "{\"url\":\"https:\\/\\/example.com\\/a\\/b\",\"unicode\":\"caf\\u00e9 \\u65e5\\u672c\\u8a9e\",\"html\":\"<script>&'\\\"<\\/script>\",\"zero_float\":1.0,\"list\":[\"a\",\"b\"]}",
+        "hex_all": "{\"url\":\"https:\\/\\/example.com\\/a\\/b\",\"unicode\":\"caf\\u00e9 \\u65e5\\u672c\\u8a9e\",\"html\":\"\\u003Cscript\\u003E\\u0026\\u0027\\u0022\\u003C\\/script\\u003E\",\"zero_float\":1,\"list\":[\"a\",\"b\"]}"
+    },
+    "event_stream": {
+        "default": {
+            "status": 200,
+            "content_type": "text/event-stream",
+            "cache_control": "no-cache, private",
+            "x_accel_buffering": "no",
+            "body": "event: update\ndata: hello world\n\nevent: update\ndata: plain string\n\nevent: json\ndata: {\"a\":1}\n\nevent: update\ndata: </stream>\n\n"
+        },
+        "custom_end": {
+            "status": 200,
+            "content_type": "text/event-stream",
+            "cache_control": "no-cache, private",
+            "x_accel_buffering": "no",
+            "body": "event: ping\ndata: ok\n\nevent: done\ndata: bye\n\n"
+        },
+        "no_end": {
+            "status": 200,
+            "content_type": "text/event-stream",
+            "cache_control": "no-cache, private",
+            "x_accel_buffering": "no",
+            "body": "event: msg\ndata: only\n\n"
+        }
+    }
+}

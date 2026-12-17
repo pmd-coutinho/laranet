@@ -106,7 +106,7 @@ public sealed class ApiAdoptionM19Tests
             .WithProviders(p => p.Add(new AppServiceProvider(null)))
             .WithRoutes(routes => routes.Load<ApiRoutes>()));
         (await app.WithToken(AuthorTokens.ForAuthor(1)).PutJsonAsync("/api/v1/posts/draft-welcome", new JsonObject { ["title"] = "New", ["body"] = "Body" }))
-            .AssertNotFound();
+            .AssertStatus(405);
     }
 
     /// <summary>MiddlewareAndKernelTests.KernelCatchesUnhandledExceptionsAndReturns500</summary>

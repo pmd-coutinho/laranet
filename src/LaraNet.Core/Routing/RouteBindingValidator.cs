@@ -15,6 +15,8 @@ public sealed class RouteValueBindingAttribute(string name, string action, strin
     /// <summary>The route parameter name the dispatcher reads (case-insensitive).</summary>
     public string Name { get; } = name;
 
+    public Type? ModelType { get; set; }
+
     /// <summary>The controller action, for example <c>IssueController.Update</c>.</summary>
     public string Action { get; } = action;
 
@@ -34,6 +36,17 @@ public sealed class RequiresServiceAttribute(Type serviceType, string parameter,
     /// <summary>The service the dispatcher resolves with GetRequiredService.</summary>
     public Type ServiceType { get; } = serviceType;
 
+    // Generated closed types let startup validation follow the final fluent scope setting.
+    public Type? ScopedBinder { get; init; }
+    public Type? UnscopedBinder { get; init; }
+
+    internal Type For(RouteEndpoint endpoint) => endpoint.ScopeBindingsEnabled switch
+    {
+        true when ScopedBinder != null => ScopedBinder,
+        false when UnscopedBinder != null => UnscopedBinder,
+        _ => ServiceType
+    };
+
     /// <summary>The action parameter, or <c>(controller)</c> / <c>(middleware)</c>.</summary>
     public string Parameter { get; } = parameter;
 
@@ -49,6 +62,9 @@ public static class RouteBindingValidator
 {
     /// <summary>Throws <see cref="InvalidOperationException"/> with a fix-it message when the template and handler disagree.</summary>
     public static void Validate(string method, string template, RouteHandler handler)
+        => Validate(method, template, handler, null);
+
+    internal static void Validate(string method, string template, RouteHandler handler, RouteEndpoint? endpoint)
     {
         ArgumentNullException.ThrowIfNull(handler);
 
@@ -57,6 +73,8 @@ public static class RouteBindingValidator
         List<string>? templateParams = null;
         foreach (var binding in bindings)
         {
+            if (endpoint != null && binding.ModelType != null)
+                (endpoint.ModelTypes ??= new(StringComparer.OrdinalIgnoreCase))[binding.Name] = binding.ModelType;
             templateParams ??= ParameterNames(template);
             if (templateParams.Contains(binding.Name, StringComparer.OrdinalIgnoreCase))
                 continue;
@@ -80,7 +98,7 @@ public static class RouteBindingValidator
             var close = template.IndexOf('}', i + 1);
             if (close < 0)
                 break;
-            var inner = template.AsSpan(i + 1, close - i - 1);
+            var inner = template.AsSpan(i + 1, close - i - 1).TrimEnd('?');
             var colon = inner.IndexOf(':');
             names.Add(new string(colon >= 0 ? inner[..colon] : inner));
             i = close + 1;
@@ -105,9 +123,12 @@ public static class RouteBindingValidator
         {
             foreach (var required in endpoint.Handler.Method.GetCustomAttributes<RequiresServiceAttribute>(inherit: false))
             {
-                if (isService.IsService(required.ServiceType) || !seen.Add((required.ServiceType, required.Parameter, required.Action)))
+                if (required.Parameter == "(middleware)" && endpoint.ExcludedMiddleware?.Contains(required.ServiceType) == true) continue;
+                var type = required.For(endpoint);
+                if (isService.IsService(type) || !seen.Add((type, required.Parameter, required.Action)))
                     continue;
-                problems.Add($"  {endpoint.Method} {endpoint.Template} ({required.Action}): {Describe(required, ConventionCandidates(endpoint, required.ServiceType))}");
+                var resolved = new RequiresServiceAttribute(type, required.Parameter, required.Action);
+                problems.Add($"  {endpoint.Method} {endpoint.Template} ({required.Action}): {Describe(resolved, ConventionCandidates(endpoint, type))}");
             }
         }
 

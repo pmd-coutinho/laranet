@@ -201,7 +201,8 @@ public sealed class AccessPolicyM4UnitTests
             });
 
         var resp = await app.Kernel.HandleAsync(req, CancellationToken.None);
-        Assert.Equal(404, resp.StatusCode);
+        Assert.Equal(405, resp.StatusCode);
+        Assert.Equal("GET, HEAD", resp.GetHeader("Allow"));
     }
 
     [Fact]

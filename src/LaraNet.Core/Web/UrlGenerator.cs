@@ -38,9 +38,18 @@ public sealed class UrlGenerator
             path.Append(template[..open]);
             var close = template[open..].IndexOf('}') + open;
             var parameter = template[(open + 1)..close];
+            var optional = parameter.EndsWith("?");
+            parameter = parameter.TrimEnd('?');
             var colon = parameter.IndexOf(':');
             var key = (colon >= 0 ? parameter[..colon] : parameter).ToString();
             var index = Array.FindIndex(values, v => string.Equals(v.Name, key, StringComparison.Ordinal));
+            if (optional && (index < 0 || string.IsNullOrEmpty(values[index].Value)))
+            {
+                if (index >= 0) used[index] = true;
+                if (path.Length > 1 && path[^1] == '/') path.Length--;
+                template = template[(close + 1)..];
+                continue;
+            }
             if (index < 0 || string.IsNullOrEmpty(values[index].Value))
                 throw new InvalidOperationException($"Route '{name}' ({endpoint.Template}) needs a value for '{key}'.");
             used[index] = true;
@@ -78,7 +87,7 @@ public sealed class UrlGenerator
         {
             if (endpoint.Name is not { } name)
                 continue;
-            if (names.TryGetValue(name, out var other))
+            if (names.TryGetValue(name, out var other) && (other.Template != endpoint.Template || other.Handler != endpoint.Handler || other.Method == endpoint.Method))
                 throw new InvalidOperationException(
                     $"Two routes are named '{name}': {other.Method} {other.Template} and {endpoint.Method} {endpoint.Template}. Route names must be unique.");
             names[name] = endpoint;

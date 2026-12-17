@@ -49,6 +49,8 @@ public sealed class Request
     /// <summary>The HTTP method the client sent, before <c>_method</c> spoofing.</summary>
     public string RealMethod => _realMethod ?? _method;
     public string Path => _path;
+    internal List<(string Name, Func<object?, Response?> Check)>? PendingPolicies;
+    public RouteEndpoint? CurrentRoute { get; internal set; }
     public RouteValues RouteValues { get; internal set; }
     public IServiceProvider Services { get; internal set; } = default!;
     public CancellationToken Aborted { get; private set; }
@@ -91,6 +93,8 @@ public sealed class Request
         Raw = null;
         _method = string.Empty;
         _path = string.Empty;
+        CurrentRoute = null;
+        PendingPolicies = null;
         RouteValues = default;
         Services = default!;
         Aborted = default;
@@ -189,7 +193,7 @@ public sealed class Request
         return Microsoft.Extensions.Primitives.StringValues.Empty;
     }
 
-    public string? RouteParam(string name) => RouteValues.GetString(name);
+    public string? RouteParam(string name) => RouteValues.GetString(name) ?? CurrentRoute?.DefaultValues?.GetValueOrDefault(name);
     public int RouteInt(string name) => RouteValues.GetInt(name);
     public long RouteLong(string name) => RouteValues.GetLong(name);
     public Guid RouteGuid(string name) => RouteValues.GetGuid(name);

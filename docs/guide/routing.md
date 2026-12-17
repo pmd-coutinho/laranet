@@ -1,5 +1,7 @@
 # Routing and controllers
 
+See [resource controllers and responses](resources.md) for optional parameters, constraints, generated resource tables, keyed and scoped binding, and streaming.
+
 ## Controllers and the source generator
 
 Mark a public method with `[Get]`, `[Post]`, `[Put]`, `[Patch]` or `[Delete]` (or `[Route("METHOD", "/template")]`). The generator emits two internal static classes into the `LaraNet.Generated` namespace of your project. A project without route attributes emits neither, and each project only sees its own:

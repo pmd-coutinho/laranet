@@ -55,10 +55,10 @@ public sealed partial class InProcessParityM19Tests
         var cases = new List<(string Name, string Method, string Target, List<KeyValuePair<string, string>> Headers, byte[] Body)>
         {
             ("health", "GET", "/health", [], []),
-            ("HEAD (no HEAD route) 404", "HEAD", "/health", [], []),
+            ("implicit HEAD", "HEAD", "/health", [], []),
             ("API 404", "GET", "/api/v1/nothing-here", [new("Accept", "application/json")], []),
             ("web 404", "GET", "/nothing-here", [new("Accept", Html)], []),
-            ("wrong method 404", "DELETE", "/health", [], []),
+            ("wrong method", "DELETE", "/health", [], []),
             ("user JSON", "GET", "/api/v1/users/1", [new("Accept", "application/json")], []),
             ("route model binding JSON", "GET", "/api/v1/posts/hello-laranet", [new("Accept", "application/json")], []),
             ("escaped path and query", "GET", "/api/v1/posts/hello%2Dlaranet?x=%2F&y=a+b", [new("Accept", "application/json")], []),
@@ -127,7 +127,7 @@ public sealed partial class InProcessParityM19Tests
         // Every other response was compared byte for byte; these are the ones that start a session.
         Assert.Equal(2, regenerated);
         Assert.Equal(
-            "health: 200|HEAD (no HEAD route) 404: 404|API 404: 404|web 404: 404|wrong method 404: 404|user JSON: 200|" +
+            "health: 200|implicit HEAD: 200|API 404: 404|web 404: 404|wrong method: 405|user JSON: 200|" +
             "route model binding JSON: 200|escaped path and query: 200|invalid JSON 400: 400|wrong media type 415: 415|" +
             "validation 422: 422|unknown model 404: 404|new session (login page): 200|login page: 200|home page: 200|" +
             "CSRF 419: 419|failed login redirects back: 302|login redirects home: 302|validation redirect (web): 302|" +
