@@ -164,8 +164,77 @@ public sealed class ValidationGenerator : IIncrementalGenerator
 
             var shapes = new ShapeBuilder(ctx.SemanticModel.Compilation);
             var root = shapes.Of(type);
-            var converter = new ConverterWriter(type).Write(root);
+            var constantRules = declaresRules && HasConstantRules(ctx.SemanticModel, rules, ct);
+            var converter = new ConverterWriter(type).Write(root, constantRules);
             return new FormModel(converter, new EquatableArray<DiagnosticModel>(diagnostics));
+        }
+
+        // P4: true when Rules() always returns the same rules, so the runtime may compile them once and stop calling
+        // Rules(): its body is `=> new() { [...] = ... }` or a lone `return new RuleSet { ... };`, every key is a
+        // constant string, and every value is a constant string or a collection expression of constant strings and
+        // Rule.In / Rule.NotIn calls with constant arguments. Anything else (a field, a call, a condition) keeps the
+        // per-request Rules() call, as Laravel's rules() runs on every request.
+        internal static bool HasConstantRules(SemanticModel model, IMethodSymbol rules, CancellationToken ct)
+        {
+            if (rules.IsStatic || rules.DeclaringSyntaxReferences.Length != 1 ||
+                rules.DeclaringSyntaxReferences[0].GetSyntax(ct) is not MethodDeclarationSyntax method ||
+                method.SyntaxTree != model.SyntaxTree)
+                return false;
+            var returned = method.ExpressionBody?.Expression;
+            if (returned is null && method.Body is { Statements.Count: 1 } body && body.Statements[0] is ReturnStatementSyntax { Expression: { } expression })
+                returned = expression;
+            if (returned is not BaseObjectCreationExpressionSyntax { Initializer: { } initializer } creation ||
+                creation.ArgumentList is { Arguments.Count: > 0 } ||
+                !initializer.IsKind(SyntaxKind.ObjectInitializerExpression) ||
+                !IsFrameworkType(model.GetTypeInfo(creation, ct).Type, "LaraNet.Core.Validation.RuleSet"))
+                return false;
+            foreach (var entry in initializer.Expressions)
+            {
+                if (entry is not AssignmentExpressionSyntax { Left: ImplicitElementAccessSyntax { ArgumentList.Arguments.Count: 1 } access, Right: var value } ||
+                    !IsConstantString(model, access.ArgumentList.Arguments[0].Expression, ct) ||
+                    !IsConstantRuleList(model, value, ct))
+                    return false;
+            }
+            return true;
+        }
+
+        // The framework's own type, not one of the same name declared in the application (which the compiler prefers
+        // to the imported one, with only warning CS0436): its Rule.In could read anything.
+        private static bool IsFrameworkType(ITypeSymbol? type, string name)
+            => type is not null && type.ToDisplayString() == name && type.ContainingAssembly?.Name == "LaraNet.Core";
+
+        private static bool IsConstantString(SemanticModel model, ExpressionSyntax expression, CancellationToken ct)
+            => model.GetConstantValue(expression, ct) is { HasValue: true, Value: string };
+
+        private static bool IsConstantRuleList(SemanticModel model, ExpressionSyntax value, CancellationToken ct)
+        {
+            if (IsConstantString(model, value, ct))
+                return true;
+            if (value is not CollectionExpressionSyntax collection)
+                return false;
+            foreach (var element in collection.Elements)
+            {
+                if (element is not ExpressionElementSyntax { Expression: var item } ||
+                    !(IsConstantString(model, item, ct) || IsConstantInRule(model, item, ct)))
+                    return false;
+            }
+            return true;
+        }
+
+        private static bool IsConstantInRule(SemanticModel model, ExpressionSyntax expression, CancellationToken ct)
+        {
+            if (expression is not InvocationExpressionSyntax invocation ||
+                model.GetSymbolInfo(invocation, ct).Symbol is not IMethodSymbol { IsStatic: true, Name: "In" or "NotIn" } called ||
+                !IsFrameworkType(called.ContainingType, "LaraNet.Core.Validation.Rule") ||
+                invocation.ArgumentList.Arguments.Count == 0)
+                return false;
+            foreach (var argument in invocation.ArgumentList.Arguments)
+            {
+                if (argument.NameColon is not null || !argument.RefKindKeyword.IsKind(SyntaxKind.None) ||
+                    model.GetConstantValue(argument.Expression, ct) is not { HasValue: true, Value: not null })
+                    return false;
+            }
+            return true;
         }
 
         private static readonly string[] ValidationMembers =
@@ -548,11 +617,12 @@ public sealed class ValidationGenerator : IIncrementalGenerator
             _prefix = "Convert_" + name;
         }
 
-        public string Write(Shape root)
+        public string Write(Shape root, bool constantRules = false)
         {
             var text = new StringBuilder();
             var rootMethod = MethodFor(root);
-            text.Append("            ").Append(Data).Append(".Register<").Append(_form.ToDisplayString(FqnPlain)).Append(">(").Append(rootMethod).Append(");\n");
+            text.Append("            ").Append(Data).Append(".Register<").Append(_form.ToDisplayString(FqnPlain)).Append(">(").Append(rootMethod)
+                .Append(constantRules ? ", constantRules: true);\n" : ");\n");
             while (_pending.Count > 0)
             {
                 var shape = _pending.Dequeue();

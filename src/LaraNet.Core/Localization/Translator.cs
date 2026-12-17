@@ -89,12 +89,43 @@ public sealed class Translator
         _useDefaultSelector = Selector.GetType() == typeof(MessageSelector);
     }
 
-    /// <summary>Clears cached parsed plural forms and placeholder templates.</summary>
+    /// <summary>Clears cached parsed plural forms, placeholder templates and validation lines.</summary>
     internal void ClearCaches()
     {
         _choiceCache.Clear();
         _colonCache.Clear();
+        _localeCaches.Clear();
         Selector.ClearCache();
+    }
+
+    // P4: per-locale data derived from the (immutable) catalog, such as M15's flattened validation.custom and
+    // validation.attributes lines. Only locales the catalog has are kept, so the cache is bounded by the catalog and
+    // never by what requests send; with a custom locale resolver (determineLocalesUsing) nothing is kept.
+    private readonly ConcurrentDictionary<(string Locale, Type Kind), object> _localeCaches = new();
+
+    /// <summary>
+    /// The value <paramref name="build"/> derives from this translator's lines in <paramref name="locale"/>, built
+    /// once per locale (and again after <see cref="ClearCaches"/>).
+    /// </summary>
+    internal T LocaleCache<T>(string locale, Func<Translator, string, T> build) where T : class
+    {
+        if (_determineLocales is not null || !CatalogHasLocale(locale))
+            return build(this, locale);
+        if (_localeCaches.TryGetValue((locale, typeof(T)), out var cached))
+            return (T)cached;
+        var built = build(this, locale);
+        return (T)_localeCaches.GetOrAdd((locale, typeof(T)), built);
+    }
+
+    private bool CatalogHasLocale(string locale)
+    {
+        var locales = Catalog.Locales;
+        for (var i = 0; i < locales.Count; i++)
+        {
+            if (string.Equals(locales[i], locale, StringComparison.Ordinal))
+                return true;
+        }
+        return false;
     }
 
     /// <summary>The lines.</summary>

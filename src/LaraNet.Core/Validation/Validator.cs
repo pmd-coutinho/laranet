@@ -33,16 +33,13 @@ public sealed partial class Validator
 
     private ValidationArray _data;
     private bool _dataOwned;
-    private RuleSet? _initialRules;
     private CompiledRulePlan? _plan;
     private RuleTable? _rules;
     private Dictionary<string, List<string>>? _implicitAttributes;
     private Dictionary<string, string>? _primaryAttributes;
     private Dictionary<string, Dictionary<string, string[]>>? _failedRules;
-    private HashSet<string>? _excludeAttributes;
-    private List<Action<Validator>>? _after;
-    private Dictionary<string, ValueIndex>? _distinctValues;
-    private Dictionary<string, ValueIndex?>? _inArrayValues;
+    // P4: the state most runs never touch lives in one object made on first use, so a validator is smaller.
+    private RareState? _rare;
 
     // The regex time of one run (review V1-1): shared by every backtracking regex, not_regex and url match.
     private RegexBudget? _regexBudget;
@@ -50,17 +47,28 @@ public sealed partial class Validator
     private MessageBag? _messages;
     private bool _hasRun;
     private bool _stopOnFirstFailure;
-    private IPresenceVerifier? _presenceVerifier;
     private ParsedRule? _currentRule;
-    // Laravel's $numericRules grows when gt/gte/lt/lte meet a numeric value (shouldBeNumeric), for the validator's life.
-    private HashSet<string>? _addedNumericRules;
 
     private readonly IReadOnlyDictionary<string, string>? _readOnlyCustomMessages;
-    private Dictionary<string, string>? _customMessages;
     private readonly IReadOnlyDictionary<string, string>? _readOnlyCustomAttributes;
-    private Dictionary<string, string>? _customAttributes;
-    private Dictionary<string, Dictionary<string, string>>? _customValues;
-    private Dictionary<string, string>? _fallbackMessages;
+
+    private sealed class RareState
+    {
+        public HashSet<string>? ExcludeAttributes;
+        public List<Action<Validator>>? After;
+        public Dictionary<string, ValueIndex>? DistinctValues;
+        public Dictionary<string, ValueIndex?>? InArrayValues;
+        public IPresenceVerifier? PresenceVerifier;
+        // Laravel's $numericRules grows when gt/gte/lt/lte meet a numeric value (shouldBeNumeric), for the validator's life.
+        public HashSet<string>? AddedNumericRules;
+        public Dictionary<string, string>? CustomMessages;
+        public Dictionary<string, string>? CustomAttributes;
+        public Dictionary<string, Dictionary<string, string>>? CustomValues;
+        public Dictionary<string, string>? FallbackMessages;
+        public Func<string, string>? ImplicitAttributesFormatter;
+    }
+
+    private RareState Rare => _rare ??= new RareState();
 
     /// <summary>
     /// A validator over <paramref name="data"/>. Prefer <see cref="Make(ValidationArray, RuleSet, IReadOnlyDictionary{string, string}?, IReadOnlyDictionary{string, string}?, ValidationMessages?, IServiceProvider?)"/>.
@@ -80,7 +88,6 @@ public sealed partial class Validator
         _readOnlyCustomMessages = messages;
         _readOnlyCustomAttributes = attributes;
         _data = ParseData(data, out _dataOwned);
-        _initialRules = rules;
         SetRules(rules);
     }
 
@@ -127,22 +134,22 @@ public sealed partial class Validator
 
     /// <summary>Messages by <c>attribute.rule</c>, <c>rule</c> or <c>attribute</c> (Laravel's <c>messages()</c>).</summary>
     public Dictionary<string, string> CustomMessages
-        => _customMessages ??= _readOnlyCustomMessages is null ? new(StringComparer.Ordinal) : new(_readOnlyCustomMessages, StringComparer.Ordinal);
+        => Rare.CustomMessages ??= _readOnlyCustomMessages is null ? new(StringComparer.Ordinal) : new(_readOnlyCustomMessages, StringComparer.Ordinal);
 
     /// <summary>Display names by attribute (Laravel's <c>attributes()</c>).</summary>
     public Dictionary<string, string> CustomAttributes
-        => _customAttributes ??= _readOnlyCustomAttributes is null ? new(StringComparer.Ordinal) : new(_readOnlyCustomAttributes, StringComparer.Ordinal);
+        => Rare.CustomAttributes ??= _readOnlyCustomAttributes is null ? new(StringComparer.Ordinal) : new(_readOnlyCustomAttributes, StringComparer.Ordinal);
 
     /// <summary>Display names of values by attribute, for <c>:input</c>, <c>:value</c> and <c>:values</c>.</summary>
     public Dictionary<string, Dictionary<string, string>> CustomValues
-        => _customValues ??= new(StringComparer.Ordinal);
+        => Rare.CustomValues ??= new(StringComparer.Ordinal);
 
     /// <summary>Messages used when no other is found (Laravel's <c>setFallbackMessages</c>).</summary>
     public Dictionary<string, string> FallbackMessages
-        => _fallbackMessages ??= new(StringComparer.Ordinal);
+        => Rare.FallbackMessages ??= new(StringComparer.Ordinal);
 
-    internal IReadOnlyDictionary<string, string>? EffectiveCustomMessages => _customMessages ?? _readOnlyCustomMessages;
-    internal IReadOnlyDictionary<string, string>? EffectiveCustomAttributes => _customAttributes ?? _readOnlyCustomAttributes;
+    internal IReadOnlyDictionary<string, string>? EffectiveCustomMessages => _rare?.CustomMessages ?? _readOnlyCustomMessages;
+    internal IReadOnlyDictionary<string, string>? EffectiveCustomAttributes => _rare?.CustomAttributes ?? _readOnlyCustomAttributes;
 
     /// <summary>
     /// Leaves array keys without their own rules out of <see cref="Validated"/> (Laravel's factory default: true).
@@ -150,7 +157,11 @@ public sealed partial class Validator
     public bool ExcludeUnvalidatedArrayKeys { get; set; } = true;
 
     /// <summary>Formats the display name of an attribute expanded from a wildcard (<c>items.0.name</c>).</summary>
-    public Func<string, string>? ImplicitAttributesFormatter { get; set; }
+    public Func<string, string>? ImplicitAttributesFormatter
+    {
+        get => _rare?.ImplicitAttributesFormatter;
+        set => Rare.ImplicitAttributesFormatter = value;
+    }
 
     /// <summary>The data under validation (keys with <c>.</c> or <c>*</c> hold placeholders).</summary>
     public ValidationArray Data => _data;
@@ -179,12 +190,12 @@ public sealed partial class Validator
     /// <summary>Runs <paramref name="callback"/> after the rules, to add more failures (Laravel's <c>after()</c>).</summary>
     public Validator After(Action<Validator> callback)
     {
-        (_after ??= []).Add(callback);
+        (Rare.After ??= []).Add(callback);
         return this;
     }
 
     /// <summary>The verifier for <c>exists</c> and <c>unique</c>.</summary>
-    public void SetPresenceVerifier(IPresenceVerifier verifier) => _presenceVerifier = verifier;
+    public void SetPresenceVerifier(IPresenceVerifier verifier) => Rare.PresenceVerifier = verifier;
 
     internal T? GetService<T>() where T : class => Services?.GetService(typeof(T)) as T;
 
@@ -195,8 +206,8 @@ public sealed partial class Validator
     {
         _hasRun = true;
         _messages = null;
-        _distinctValues?.Clear();
-        _inArrayValues?.Clear();
+        _rare?.DistinctValues?.Clear();
+        _rare?.InArrayValues?.Clear();
         _failedRules?.Clear();
         _regexBudget = RegexBudget.Observed.Value is not null ? RegexBudget.Start() : null;
 
@@ -224,7 +235,7 @@ public sealed partial class Validator
                 }
             }
 
-            if (plan.HasExcludeRules && _excludeAttributes is { Count: > 0 })
+            if (plan.HasExcludeRules && _rare?.ExcludeAttributes is { Count: > 0 })
             {
                 for (var i = 0; i < attrs.Length; i++)
                 {
@@ -256,7 +267,7 @@ public sealed partial class Validator
                 }
             }
 
-            if (_excludeAttributes is { Count: > 0 })
+            if (_rare?.ExcludeAttributes is { Count: > 0 })
             {
                 foreach (var (attribute, _) in ruleTable.Snapshot())
                 {
@@ -266,7 +277,7 @@ public sealed partial class Validator
             }
         }
 
-        if (_after is { Count: > 0 } afterList)
+        if (_rare?.After is { Count: > 0 } afterList)
         {
             foreach (var after in afterList)
                 after(this);
@@ -441,7 +452,8 @@ public sealed partial class Validator
     // stays as is). A snake-cased built-in name is matched to its studly form so its replacer and size type apply.
     private static string NormalizeFailureRule(string rule)
     {
-        if (rule.Contains('.'))
+        // A built-in studly name (the validator's own failures) is already normalized (P4: Studly allocated).
+        if (rule.Contains('.') || RuleCatalog.TryGet(rule, out _))
             return rule;
         var studly = RuleSyntax.Studly(rule);
         return RuleCatalog.TryGet(studly, out _) ? studly : rule;
@@ -450,10 +462,9 @@ public sealed partial class Validator
     /// <summary>A validator for nested rules (<c>File</c>, <c>Email</c>, <c>Password</c>) over the same data and messages.</summary>
     internal Validator CreateChild(RuleSet rules)
     {
-        var child = new Validator(new ValidationArray(), rules, EffectiveCustomMessages, EffectiveCustomAttributes, Messages, Services)
-        {
-            _presenceVerifier = _presenceVerifier,
-        };
+        var child = new Validator(new ValidationArray(), rules, EffectiveCustomMessages, EffectiveCustomAttributes, Messages, Services);
+        if (_rare?.PresenceVerifier is { } verifier)
+            child.Rare.PresenceVerifier = verifier;
         // Same data, placeholders kept (Laravel passes $this->data).
         child._data = _data;
         child._dataOwned = _dataOwned;
@@ -477,7 +488,6 @@ public sealed partial class Validator
     public Validator SetRules(RuleSet rules)
     {
         _plan = null;
-        _initialRules = rules;
         (_rules ??= new RuleTable()).Clear();
         _implicitAttributes?.Clear();
         _primaryAttributes = null;
@@ -817,7 +827,7 @@ public sealed partial class Validator
         if (attr.HasSometimes && !PassesOptionalCheckCore(attr.Attribute))
             return false;
 
-        if (!isImplicit && attr.HasNullable && Arr.Get(_data, attr.Attribute, 0L) is null)
+        if (!isImplicit && attr.HasNullable && Arr.Get(_data, attr.Attribute, Arr.Missing) is null)
             return false;
 
         if (rule.Name is "Unique" or "Exists" && _messages is not null && _messages.Has(attr.Attribute))
@@ -836,7 +846,7 @@ public sealed partial class Validator
                 return true;
             if (attr.HasImplicit)
             {
-                foreach (var key in failed.Keys)
+                foreach (var (key, _) in failed)
                 {
                     if (IsImplicitName(key))
                         return true;
@@ -863,7 +873,7 @@ public sealed partial class Validator
     {
         if (IsImplicit(rule) || !HasRule(attribute, "Nullable"))
             return true;
-        return Arr.Get(_data, attribute, 0L) is not null;
+        return Arr.Get(_data, attribute, Arr.Missing) is not null;
     }
 
     private bool HasNotFailedPreviousRuleIfPresenceRule(ParsedRule rule, string attribute)
@@ -880,7 +890,7 @@ public sealed partial class Validator
                 return true;
             if (HasRule(attribute, static name => IsImplicitName(name)))
             {
-                foreach (var key in failed.Keys)
+                foreach (var (key, _) in failed)
                 {
                     if (IsImplicitName(key))
                         return true;
@@ -893,13 +903,13 @@ public sealed partial class Validator
     private bool ShouldBeExcluded(string attribute)
     {
         // The attribute, or one of its dot prefixes, was excluded: O(attribute length), not O(excluded count).
-        if (_excludeAttributes is null || _excludeAttributes.Count == 0)
+        if (_rare?.ExcludeAttributes is not { Count: > 0 } excluded)
             return false;
-        if (_excludeAttributes.Contains(attribute))
+        if (excluded.Contains(attribute))
             return true;
         for (var dot = attribute.IndexOf('.'); dot >= 0; dot = attribute.IndexOf('.', dot + 1))
         {
-            if (_excludeAttributes.Contains(attribute[..dot]))
+            if (excluded.Contains(attribute[..dot]))
                 return true;
         }
         return false;
@@ -907,7 +917,7 @@ public sealed partial class Validator
 
     private void ExcludeAttribute(string attribute)
     {
-        (_excludeAttributes ??= new(StringComparer.Ordinal)).Add(attribute);
+        (Rare.ExcludeAttributes ??= new(StringComparer.Ordinal)).Add(attribute);
     }
 
     private void RemoveAttribute(string attribute)
@@ -920,7 +930,7 @@ public sealed partial class Validator
         MaterializeRulesFromPlan();
         Arr.Forget(_data, attribute);
         _rules?.Remove(attribute);
-        _inArrayValues?.Clear();
+        _rare?.InArrayValues?.Clear();
     }
 
     private void ValidateUsingCustomRule(string attribute, object? value, Rule rule)
@@ -1066,8 +1076,8 @@ public sealed partial class Validator
     private bool HasNumericRule(string attribute)
     {
         if (_plan is { } plan && plan.TryGetAttribute(attribute, out var attr))
-            return attr.HasNumeric || (_addedNumericRules is { Count: > 0 } && HasRule(attribute, _addedNumericRules.Contains));
-        return HasRule(attribute, "Numeric", "Integer", "Decimal") || (_addedNumericRules is { Count: > 0 } && HasRule(attribute, _addedNumericRules.Contains));
+            return attr.HasNumeric || (_rare?.AddedNumericRules is { Count: > 0 } added && HasRule(attribute, added.Contains));
+        return HasRule(attribute, "Numeric", "Integer", "Decimal") || (_rare?.AddedNumericRules is { Count: > 0 } addedRules && HasRule(attribute, addedRules.Contains));
     }
 
     /// <summary>The expanded rule keys (Laravel's <c>getRules()</c>), with their rule names.</summary>

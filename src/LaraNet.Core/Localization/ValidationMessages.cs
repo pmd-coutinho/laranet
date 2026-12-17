@@ -116,9 +116,31 @@ public readonly struct ValidationMessages
     /// </summary>
     internal string? CustomLine(string attribute, string lowerRule, string? type) => Custom(attribute, lowerRule, type);
 
-    /// <summary>M15: <c>validation.attributes</c> flattened with dots, for wildcard attribute names.</summary>
-    internal IEnumerable<(string Key, string Value)> AttributeLines()
-        => Translator.GetGroup("validation.attributes", Locale) is { } attributes ? Dot(attributes, string.Empty) : [];
+    /// <summary>
+    /// M15: <c>validation.attributes</c> flattened with dots (the first line of a key wins), for wildcard attribute
+    /// names; built once per translator and locale (P4).
+    /// </summary>
+    internal IReadOnlyDictionary<string, string> AttributeLines()
+        => Translator.LocaleCache(Locale, static (translator, locale) => new FlatLines(translator, locale)).Attributes;
+
+    // The validation.custom and validation.attributes lines of one locale, flattened with dots: they depend only on
+    // the translator's immutable catalog, so the translator keeps them per locale (Translator.LocaleCache).
+    private sealed class FlatLines
+    {
+        public readonly (string Key, string Value)[]? Custom;
+        public readonly Dictionary<string, string> Attributes = new(StringComparer.Ordinal);
+
+        public FlatLines(Translator translator, string locale)
+        {
+            if (translator.GetGroup("validation.custom", locale) is { } custom)
+                Custom = [.. Dot(custom, string.Empty)];
+            if (translator.GetGroup("validation.attributes", locale) is { } attributes)
+            {
+                foreach (var (key, value) in Dot(attributes, string.Empty))
+                    Attributes.TryAdd(key, value);
+            }
+        }
+    }
 
     private string? Line(string key)
     {
@@ -141,7 +163,7 @@ public readonly struct ValidationMessages
     private string? Custom(string attribute, string lowerRule, string? type)
     {
         var shortKey = attribute + "." + lowerRule;
-        IReadOnlyDictionary<string, object>? custom = null;
+        (string Key, string Value)[]? custom = null;
         var customRead = false;
         for (var pass = type is null ? 1 : 0; pass < 2; pass++)
         {
@@ -150,13 +172,14 @@ public readonly struct ValidationMessages
                 return exact;
             if (!customRead)
             {
-                custom = Translator.GetGroup("validation.custom", Locale);
+                // Flattened once per translator and locale (P4), in the same order as flattening the group each time.
+                custom = Translator.LocaleCache(Locale, static (translator, locale) => new FlatLines(translator, locale)).Custom;
                 customRead = true;
             }
             if (custom is null)
                 continue;
             // getWildcardCustomMessages: the custom lines, flattened with dots, matched with '*' as a wildcard.
-            foreach (var (flatKey, message) in Dot(custom, string.Empty))
+            foreach (var (flatKey, message) in custom)
             {
                 if (flatKey == search || flatKey.Contains('*') && StrIs(flatKey, search))
                     return message;

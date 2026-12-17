@@ -445,13 +445,17 @@ internal static class Php
         var builder = (StringBuilder?)null;
         var i = 0;
         var copied = 0;
+        // Indexed, not foreach: enumerating the interface boxed an enumerator at every position of the text (P4).
+        var count = pairs.Count;
         while (i < text.Length)
         {
             var bestLength = 0;
             string? replacement = null;
-            foreach (var (from, to) in pairs)
+            var c = text[i];
+            for (var k = 0; k < count; k++)
             {
-                if (from.Length > bestLength && from.Length <= text.Length - i && string.CompareOrdinal(text, i, from, 0, from.Length) == 0)
+                var (from, to) = pairs[k];
+                if (from.Length > bestLength && from.Length <= text.Length - i && from[0] == c && string.CompareOrdinal(text, i, from, 0, from.Length) == 0)
                 {
                     bestLength = from.Length;
                     replacement = to;

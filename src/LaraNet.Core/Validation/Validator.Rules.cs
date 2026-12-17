@@ -82,7 +82,7 @@ public sealed partial class Validator
                     ? OnlyAscii(Php.ToString(value), numbers: true, dash: false)
                     : OnlyUnicode(Php.ToString(value), numbers: true, dash: false));
             case "Array":
-                return value is ValidationArray array && (p.Length == 0 || array.Keys.All(k => p.Contains(k)));
+                return value is ValidationArray array && (p.Length == 0 || AllKeysIn(array, p));
             case "Ascii":
                 return value is string ascii && ascii.All(static c => c < 128);
             case "Bail" or "Nullable" or "Sometimes":
@@ -96,7 +96,7 @@ public sealed partial class Validator
                     long.TryParse(p[0], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var betweenLo) &&
                     long.TryParse(p[1], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var betweenHi))
                     return betweenSize >= betweenLo && betweenSize <= betweenHi;
-                return CompareSize(attribute, value, () => SizeOf(attribute, value), n => n.CompareTo(Number(p[0])) >= 0 && n.CompareTo(Number(p[1])) <= 0);
+                return TrySize(attribute, value, out var betweenNumber) && betweenNumber.CompareTo(Number(p[0])) >= 0 && betweenNumber.CompareTo(Number(p[1])) <= 0;
             case "Boolean":
                 return p.Length > 0 && p[0] == "strict"
                     ? value is bool
@@ -104,9 +104,9 @@ public sealed partial class Validator
             case "Confirmed":
                 return Php.StrictEquals(value, Arr.Get(_data, p.Length > 0 ? p[0] : attribute + "_confirmation"));
             case "Contains":
-                return value is ValidationArray contains && p.All(parameter => Php.InArray(parameter, contains.Select(static i => i.Value), strict: false));
+                return value is ValidationArray contains && ContainsAll(contains, p);
             case "DoesntContain":
-                return value is ValidationArray doesnt && !p.Any(parameter => Php.InArray(parameter, doesnt.Select(static i => i.Value), strict: false));
+                return value is ValidationArray doesnt && !ContainsAny(doesnt, p);
             case "CurrentPassword":
                 return (GetService<ICurrentPasswordVerifier>() ?? throw new InvalidOperationException("The current_password rule needs an ICurrentPasswordVerifier service."))
                     .Check(value, p.Length > 0 ? p[0] : null);
@@ -145,15 +145,15 @@ public sealed partial class Validator
             case "Distinct":
                 return ValidateDistinct(attribute, value, p);
             case "DoesntEndWith":
-                return (value is string || Php.IsNumeric(value)) && !p.Any(s => s.Length > 0 && Php.ToString(value).EndsWith(s, StringComparison.Ordinal));
+                return (value is string || Php.IsNumeric(value)) && !HasAffix(Php.ToString(value), p, suffix: true);
             case "DoesntStartWith":
-                return (value is string || Php.IsNumeric(value)) && !p.Any(s => s.Length > 0 && Php.ToString(value).StartsWith(s, StringComparison.Ordinal));
+                return (value is string || Php.IsNumeric(value)) && !HasAffix(Php.ToString(value), p, suffix: false);
             case "Email":
                 return value is string email && EmailValidation.IsValid(email, p, this);
             case "Encoding":
                 return ValidateEncoding(value, p[0]);
             case "EndsWith":
-                return (value is string || Php.IsNumeric(value)) && p.Any(s => s.Length > 0 && Php.ToString(value).EndsWith(s, StringComparison.Ordinal));
+                return (value is string || Php.IsNumeric(value)) && HasAffix(Php.ToString(value), p, suffix: true);
             case "Exclude":
                 return false;
             case "ExcludeIf":
@@ -195,7 +195,7 @@ public sealed partial class Validator
                 {
                     if (inArray.Any(static i => i.Value is ValidationArray))
                         return false;
-                    return inArray.All(i => Array.IndexOf(p, Php.ToString(i.Value)) >= 0);
+                    return AllValuesIn(inArray, p);
                 }
                 return value is not ValidationArray && Array.IndexOf(p, Php.ToString(value)) >= 0;
             case "InArray":
@@ -226,7 +226,7 @@ public sealed partial class Validator
                 if (TryCompareIntSize(attribute, value, out var maxSize) &&
                     long.TryParse(p[0], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var maxLimit))
                     return maxSize <= maxLimit;
-                return CompareSize(attribute, value, () => SizeOf(attribute, value), n => n.CompareTo(Number(p[0])) <= 0);
+                return TrySize(attribute, value, out var maxNumber) && maxNumber.CompareTo(Number(p[0])) <= 0;
             case "MaxDigits":
                 return (value is string || Php.IsNumeric(value)) && OnlyDigits(value) && Php.ToString(value).Length <= Php.ToDouble(p[0]);
             case "Mimes":
@@ -238,7 +238,7 @@ public sealed partial class Validator
                 if (TryCompareIntSize(attribute, value, out var minSize) &&
                     long.TryParse(p[0], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var minLimit))
                     return minSize >= minLimit;
-                return CompareSize(attribute, value, () => SizeOf(attribute, value), n => n.CompareTo(Number(p[0])) >= 0);
+                return TrySize(attribute, value, out var minNumber) && minNumber.CompareTo(Number(p[0])) >= 0;
             case "MinDigits":
                 return (value is string || Php.IsNumeric(value)) && OnlyDigits(value) && Php.ToString(value).Length >= Php.ToDouble(p[0]);
             case "Missing":
@@ -324,9 +324,9 @@ public sealed partial class Validator
                 if (TryCompareIntSize(attribute, value, out var eqSize) &&
                     long.TryParse(p[0], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var eqTarget))
                     return eqSize == eqTarget;
-                return CompareSize(attribute, value, () => SizeOf(attribute, value), n => n.CompareTo(Number(p[0])) == 0);
+                return TrySize(attribute, value, out var sizeNumber) && sizeNumber.CompareTo(Number(p[0])) == 0;
             case "StartsWith":
-                return (value is string || Php.IsNumeric(value)) && p.Any(s => s.Length > 0 && Php.ToString(value).StartsWith(s, StringComparison.Ordinal));
+                return (value is string || Php.IsNumeric(value)) && HasAffix(Php.ToString(value), p, suffix: false);
             case "String":
                 return value is string;
             case "Timezone":
@@ -426,19 +426,73 @@ public sealed partial class Validator
 
     private static BigNumber Number(string parameter) => BigNumber.Parse(RuleSyntax.PhpTrim(parameter));
 
-    // try { BigNumber::of(getSize())->compare(...) } catch (MathException) { return false; }
-    private static bool CompareSize(string attribute, object? value, Func<string> size, Func<BigNumber, bool> compare)
+    // try { BigNumber::of(getSize())->compare(...) } catch (MathException) { return false; }: the size, when it is a
+    // number. The comparison runs at the call site, so no closure is allocated on each ValidateBuiltIn call (P4).
+    private bool TrySize(string attribute, object? value, out BigNumber number)
     {
         string text;
         try
         {
-            text = size();
+            text = SizeOf(attribute, value);
         }
         catch (ExponentOutOfRangeException)
         {
+            number = default;
             return false;
         }
-        return BigNumber.TryParse(text, out var number) && compare(number);
+        return BigNumber.TryParse(text, out number);
+    }
+
+    // The helpers below keep lambdas out of ValidateBuiltIn: a lambda that captures its parameters makes the compiler
+    // allocate the closure on entry to the method, for every rule, whichever case runs (P4).
+    private static bool AllKeysIn(ValidationArray array, string[] p)
+    {
+        foreach (var key in array.Keys)
+        {
+            if (!p.Contains(key))
+                return false;
+        }
+        return true;
+    }
+
+    private static bool ContainsAll(ValidationArray array, string[] p)
+    {
+        foreach (var parameter in p)
+        {
+            if (!Php.InArray(parameter, array.Select(static i => i.Value), strict: false))
+                return false;
+        }
+        return true;
+    }
+
+    private static bool ContainsAny(ValidationArray array, string[] p)
+    {
+        foreach (var parameter in p)
+        {
+            if (Php.InArray(parameter, array.Select(static i => i.Value), strict: false))
+                return true;
+        }
+        return false;
+    }
+
+    private static bool HasAffix(string text, string[] p, bool suffix)
+    {
+        foreach (var s in p)
+        {
+            if (s.Length > 0 && (suffix ? text.EndsWith(s, StringComparison.Ordinal) : text.StartsWith(s, StringComparison.Ordinal)))
+                return true;
+        }
+        return false;
+    }
+
+    private static bool AllValuesIn(ValidationArray array, string[] p)
+    {
+        foreach (var item in array)
+        {
+            if (Array.IndexOf(p, Php.ToString(item.Value)) < 0)
+                return false;
+        }
+        return true;
     }
 
     private bool TryCompareIntSize(string attribute, object? value, out long size)
@@ -507,10 +561,10 @@ public sealed partial class Validator
     {
         var compared = GetValue(parameter);
         if (Php.IsNumeric(GetValue(attribute)))
-            (_addedNumericRules ??= new(StringComparer.Ordinal)).Add(rule);
+            (Rare.AddedNumericRules ??= new(StringComparer.Ordinal)).Add(rule);
 
         if (compared is null && Php.IsNumeric(value) && Php.IsNumericString(parameter))
-            return CompareSize(attribute, value, () => SizeOf(attribute, value), n => accept(n.CompareTo(Number(parameter))));
+            return TrySize(attribute, value, out var otherNumber) && accept(otherNumber.CompareTo(Number(parameter)));
         if (Php.IsNumericString(parameter))
             return false;
         if (HasNumericRule(attribute) && Php.IsNumeric(value) && Php.IsNumeric(compared))
@@ -649,8 +703,8 @@ public sealed partial class Validator
     {
         // Built once per run and parameter (Laravel rebuilds it per attribute): in_array over n items is then O(1)
         // per item instead of O(n). A removal from the data (exclude_*) drops the cache.
-        _inArrayValues ??= new(StringComparer.Ordinal);
-        if (!_inArrayValues.TryGetValue(other, out var index))
+        var inArrayValues = Rare.InArrayValues ??= new(StringComparer.Ordinal);
+        if (!inArrayValues.TryGetValue(other, out var index))
         {
             var explicitPath = WildcardData.LeadingExplicitAttributePath(other);
             var attributeData = WildcardData.ExtractDataFromPath(explicitPath, _data);
@@ -658,7 +712,7 @@ public sealed partial class Validator
                 ? Arr.Dot(array).Where(pair => Arr.StrIs(other, pair.Key)).ToList()
                 : null;
             index = values is null ? null : new ValueIndex(values, ValueComparison.Loose);
-            _inArrayValues[other] = index;
+            inArrayValues[other] = index;
         }
         return index is not null && index.Contains(value);
     }
@@ -670,14 +724,14 @@ public sealed partial class Validator
             : ValueComparison.Loose;
         var primary = GetPrimaryAttribute(attribute);
         var cacheKey = primary + "\0" + comparison.ToString();
-        _distinctValues ??= new(StringComparer.Ordinal);
-        if (!_distinctValues.TryGetValue(cacheKey, out var index))
+        var distinctValues = Rare.DistinctValues ??= new(StringComparer.Ordinal);
+        if (!distinctValues.TryGetValue(cacheKey, out var index))
         {
             var attributeData = WildcardData.ExtractDataFromPath(WildcardData.LeadingExplicitAttributePath(primary), _data);
             var values = attributeData is ValidationArray array
                 ? Arr.Dot(array).Where(pair => WildcardKey.Matches(primary, pair.Key, emptySegment: true)).ToList()
                 : [];
-            _distinctValues[cacheKey] = index = new ValueIndex(values, comparison);
+            distinctValues[cacheKey] = index = new ValueIndex(values, comparison);
         }
         return !index.Contains(value, skipKey: attribute);
     }
@@ -916,7 +970,7 @@ public sealed partial class Validator
     // ----------------------------------------------------------------------------------------------- database
 
     private IPresenceVerifier GetPresenceVerifier()
-        => _presenceVerifier ?? GetService<IPresenceVerifier>() ?? throw new InvalidOperationException("Presence verifier has not been set.");
+        => _rare?.PresenceVerifier ?? GetService<IPresenceVerifier>() ?? throw new InvalidOperationException("Presence verifier has not been set.");
 
     private static (string? Connection, string Table) ParseTable(string table)
     {

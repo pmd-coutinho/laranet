@@ -231,3 +231,93 @@ is the likely fix.
 
 **Verdict: revise.** Validation does not stay within the comparison rules against the hand-written checks: +6.25 KB
 and up to 1.14× P99 per request, and 18× FluentValidation's time on the same rules.
+
+## 2026-12-17 · P4: validation cost (revise item)
+
+P1 (`4c7ada8`) left a passing `CreateIssueRequest` at 1,720 B and the policy suite's validated `PUT` at about +3.2 KB per
+request over the hand-written `Validate()` it replaced (macOS). P4 profiled what was left: allocations by type (the
+runtime's allocation events) over `FormValidation.Run`, and bytes per request through the kernel for the same `PUT`
+with the rules and with the hand-written check.
+
+**What was left, and why.**
+
+- **The HTTP path never used P1's compiled plan.** Generated dispatchers validate through `LocalizedValidation.Run`,
+  which called the dynamic path (`RunRules`): the rule table, its snapshot, the exploded rules and an input clone on
+  every request. That was almost all of the +3.3 KB.
+- **Closures on every rule.** `ValidateBuiltIn` had lambdas in a few `case` branches (`between`, `max`, `min`,
+  `size`, `starts_with`...) that captured its parameters, so the compiler allocated two closure objects on entry for
+  every rule run, whatever rule it was (36% of a passing run).
+- **`Rules()` itself.** The form's `RuleSet` (its lists, `Rule.In`) is 616 B, built on every call to be compared with
+  the plan.
+- **On failure:** `Php.Strtr` enumerated its pairs through the interface at every character of the message (a boxed
+  enumerator per position, half of the failing bytes); every message went through the whole placeholder pipeline
+  even with no placeholder in it (a custom "must be one of: low, normal, high" has a colon), lower-casing three
+  copies of the message; `validation.attributes` was flattened into a new dictionary per message; and rule names were
+  snake- and studly-cased again for every failure.
+- A boxed `0L` per `nullable` check, and a `Validator` object of about 230 B, most of it fields few runs touch.
+
+**What changed.** No rule, message or ordering changed; the conformance recordings and every validation test pass
+unchanged.
+
+- `LocalizedValidation.Run` goes through `FormValidation.RunWithRules`, which takes the compiled plan (Precognition's
+  `Validate-Only` still takes the dynamic path, as before).
+- **Constant rules, decided at build time.** The generator marks a form whose `Rules()` is a `RuleSet` literal of
+  compile-time constants: `=> new() { ["key"] = ... }` (or a lone `return`), with constant string keys, and values
+  that are constant strings or collection expressions of constant strings and `Rule.In` / `Rule.NotIn` with constant
+  arguments. It registers such a form with `constantRules: true`, and once its plan is compiled the runtime uses it
+  without calling `Rules()` again. Anything else (a field, even `static readonly`, a call, a condition, a lambda rule,
+  more than one statement) keeps the per-request call. This differs from what P1's review rejected (M2): that version
+  cached the output of any `Rules()` that did not read instance state, so rules read from a static or an `AsyncLocal`
+  (the tenant, the clock) froze. A C# constant cannot change, so calling such a `Rules()` again could only return the
+  same rules. An inherited or overriding `Rules()` is never constant for the derived type (the plan is looked up by
+  the exact form type), and `RuleSet` and `Rule.In` count only when they are the framework's own types, not
+  application types of the same name.
+- `ValidateBuiltIn` has no capturing lambdas: size comparisons go through `TrySize`, the list checks through small
+  static helpers.
+- `Php.Strtr` indexes its pairs. `MakeReplacements` returns a message without a `:letter` placeholder as it is (every
+  replacement starts with one; `dimensions`, whose keys come from the rule, keeps the full path); the index and
+  position checks compare case-insensitively instead of lower-casing copies; the attribute tokens are static.
+- The flattened `validation.custom` and `validation.attributes` lines are cached per translator and locale
+  (`Translator.LocaleCache`): only for locales the catalog has, so requests cannot grow it; not at all with a custom
+  locale resolver; and `Translator.ClearCaches` drops them. The catalog is immutable, so a new catalog means a new
+  translator and a new cache.
+- Built-in rule names use the catalog's snake case; `AddFailure` skips `Studly` for a built-in name; `nullable` uses
+  the shared `Arr.Missing` sentinel; the rarely used validator state (exclusions, after hooks, custom values,
+  fallback messages, the presence verifier and so on) lives in one object made on first use, and a dead field
+  (`_initialRules`) is gone.
+
+**Figures** (bytes per operation on one Linux harness, `P4ValidationAllocationTests`; BenchmarkDotNet `ValidationBenchmarks`
+under `taskset -c 0-7`, short runs, Linux timings indicative only):
+
+| Check | Before (`87d4303`) | After |
+|---|---:|---:|
+| `CreateIssueRequest` passing | 630 ns, 1,720 B | **284 ns, 304 B** |
+| `CreateIssueRequest` failing | 9,624 ns, 12,216 B | **675 ns, 1,752 B** |
+| FluentValidation (same run), passing / failing | 128 ns, 600 B / 551 ns, 2,384 B | 113 ns, 600 B / 522 ns, 2,384 B |
+| DataAnnotations (same run), passing / failing | 556 ns, 1,840 B / 1,460 ns, 2,544 B | 498 ns, 1,840 B / 742 ns, 2,544 B |
+| Validated `PUT` through the kernel, over the hand-written check | +3,312 B (1,624 → 4,936 B) | **+320 B** (1,624 → 1,944 B) |
+
+Passing validation is now 2.5× FluentValidation's time with half its allocation (was 4.9×); failing is 1.29× its time
+with less allocation (was 17×), and slightly faster than DataAnnotations in this run. The HTTP figure is within the 512 B keep criterion;
+the 320 B left is the validator itself (about 140 B) and the converted input (about 160 B).
+
+**Tests.** `P4ValidationAllocationTests` (Release only, in the `P1Allocation` collection): passing ≤ 512 B, failing
+≤ 3,000 B, and the validated `PUT` within 512 B of the hand-written twin; all three fail on `87d4303` (1,720 B,
+12,328 B and +3,312 B). `ValidationConstantRulesP4Tests`: which `Rules()` bodies the generator marks constant and
+which it does not; a constant form reuses its plan with the same messages; a varying form still calls `Rules()` every
+time and follows a change; rules and after hooks added in `WithValidator` apply on every run without leaking into the
+shared plan; the line cache per translator and locale, a locale the catalog lacks (not cached, falls back), and
+`ClearCaches`.
+
+**Review.** An independent review tried to fool the generator with adversarial `Rules()` bodies: rule objects
+(`Rule.Unique(...)->Ignore($id)`), conditions on fields, the clock or the form, `sometimes`/`required_if`, spreads,
+named arguments, interpolation of a non-constant, a member that hides but does not implement `IFormRequest.Rules`,
+overrides either way, partial methods, and an application class named `LaraNet.Core.Validation.Rule`. Only the last
+one was marked constant: the generator matched `Rule` and `RuleSet` by name, and the compiler prefers an application
+type of that name over the imported one, so its `In()` could have returned anything. The generator now also checks
+that they come from `LaraNet.Core`. The review also added tests of `Php.Strtr` against PHP's own `strtr` outputs
+(longest key first, overlapping keys, empty keys, surrogate pairs). It found no fault in the line cache, the message
+fast path or the rest.
+
+**Pending:** the macOS rerun (BenchmarkDotNet and the LoadRunner `policy` suite, paired against `87d4303`) in the next
+benchmark round; until then M15 stays "revise".

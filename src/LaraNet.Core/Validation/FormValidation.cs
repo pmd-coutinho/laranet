@@ -34,15 +34,46 @@ public static class FormValidation
     public static Dictionary<string, string[]>? Run(IFormRequest form, ValidationMessages messages, Request? request = null)
     {
         ArgumentNullException.ThrowIfNull(form);
-        // Rules() runs on every call, as Laravel calls rules() on every request: rules built from the current tenant,
-        // the clock or configuration follow it. Only the compiled form of the exact rules returned is reused.
+        // P4: a form whose Rules() the generator proved constant (literal keys and rule strings only) reuses its plan
+        // without building the same RuleSet again.
+        if (!IsPrecognitiveValidateOnly(request) && FormValidationData.TryGetConstantPlan(form, out var constantConvert, out var constantPlan))
+            return RunPlan(form, constantConvert, constantPlan, messages, request);
+        // Otherwise Rules() runs on every call, as Laravel calls rules() on every request: rules built from the current
+        // tenant, the clock or configuration follow it. Only the compiled form of the exact rules returned is reused.
         var rules = form.Rules();
         if (rules is null)
             return HandWritten(form, messages);
-        var precog = request is not null && Web.Precognition.IsGuarded(request) && request.Header("Precognition-Validate-Only") is not null;
-        if (!precog && FormValidationData.TryGetPlan(form, rules, out var convert, out var plan))
+        return RunWithRules(form, rules, messages, request);
+    }
+
+    /// <summary>
+    /// <see cref="Run"/> once <c>Rules()</c> has run: the compiled plan of these exact rules when there is one, else
+    /// the dynamic path. The dispatchers' localized validation comes here too (P4: it used the dynamic path only).
+    /// </summary>
+    internal static Dictionary<string, string[]>? RunWithRules(IFormRequest form, RuleSet rules, ValidationMessages messages, Request? request)
+    {
+        if (!IsPrecognitiveValidateOnly(request) && FormValidationData.TryGetPlan(form, rules, out var convert, out var plan))
             return RunPlan(form, convert, plan, messages, request);
         return RunRules(form, rules, messages, request);
+    }
+
+    // A precognitive request that validates only some keys filters the rules, so it never takes a plan.
+    internal static bool IsPrecognitiveValidateOnly(Request? request)
+        => request is not null && Web.Precognition.IsGuarded(request) && request.Header("Precognition-Validate-Only") is not null;
+
+    /// <summary>
+    /// The localized validation of generated dispatchers (<see cref="LocalizedValidation.Run"/>): the constant plan
+    /// when the form has one, with <paramref name="messages"/> built only then; false to take the general path.
+    /// </summary>
+    internal static bool TryRunConstant(IFormRequest form, Request request, Func<Request, ValidationMessages> messages, out Dictionary<string, string[]>? errors)
+    {
+        if (!IsPrecognitiveValidateOnly(request) && FormValidationData.TryGetConstantPlan(form, out var convert, out var plan))
+        {
+            errors = RunPlan(form, convert, plan, messages(request), request);
+            return true;
+        }
+        errors = null;
+        return false;
     }
 
     private static Dictionary<string, string[]>? RunPlan(IFormRequest form, Func<object, ValidationArray> convert, CompiledRulePlan plan, ValidationMessages messages, Request? request)
@@ -151,7 +182,7 @@ public static class FormValidation
 /// </summary>
 public static class FormValidationData
 {
-    private sealed class Entry(Func<object, ValidationArray> convert)
+    private sealed class Entry(Func<object, ValidationArray> convert, bool constantRules)
     {
         public readonly Func<object, ValidationArray> Convert = convert;
         // The plans compiled for this form's rule sets, newest first. Each plan is reused only for the exact rules it
@@ -160,6 +191,10 @@ public static class FormValidationData
         // Set when a rule set of this form could not be compiled (wildcards, conditional or object rules): the form
         // keeps the dynamic path, which gives the same results.
         public volatile bool NotPlannable;
+        // P4: the generator proved that Rules() always returns the same rules (a RuleSet literal of constants), so once
+        // compiled, this plan is used without calling Rules() again.
+        public readonly bool ConstantRules = constantRules;
+        public volatile CompiledRulePlan? ConstantPlan;
     }
 
     // A form whose Rules() varies (per tenant, per day) keeps this many plans; another variant replaces the oldest.
@@ -169,10 +204,31 @@ public static class FormValidationData
 
     /// <summary>Registers the conversion of <typeparamref name="T"/> (generated code calls this).</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public static void Register<T>(Func<T, ValidationArray> convert) where T : class
+    public static void Register<T>(Func<T, ValidationArray> convert) where T : class => Register(convert, constantRules: false);
+
+    /// <summary>
+    /// Registers the conversion of <typeparamref name="T"/> (generated code calls this). <paramref name="constantRules"/>
+    /// is true when the generator proved that <typeparamref name="T"/>'s <c>Rules()</c> returns a RuleSet literal of
+    /// constants only, so its compiled plan is reused without calling <c>Rules()</c> on every run.
+    /// </summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static void Register<T>(Func<T, ValidationArray> convert, bool constantRules) where T : class
     {
         ArgumentNullException.ThrowIfNull(convert);
-        Converters[typeof(T)] = new Entry(value => convert((T)value));
+        Converters[typeof(T)] = new Entry(value => convert((T)value), constantRules);
+    }
+
+    internal static bool TryGetConstantPlan(IFormRequest form, out Func<object, ValidationArray> convert, [NotNullWhen(true)] out CompiledRulePlan? plan)
+    {
+        if (Converters.TryGetValue(form.GetType(), out var entry) && entry.ConstantPlan is { } constant)
+        {
+            convert = entry.Convert;
+            plan = constant;
+            return true;
+        }
+        convert = default!;
+        plan = null;
+        return false;
     }
 
     internal static bool TryGetPlan(IFormRequest form, RuleSet rules, out Func<object, ValidationArray> convert, [NotNullWhen(true)] out CompiledRulePlan? plan)
@@ -188,6 +244,8 @@ public static class FormValidationData
             if (candidate.Matches(rules))
             {
                 plan = candidate;
+                if (entry.ConstantRules)
+                    entry.ConstantPlan = candidate;
                 return true;
             }
         }
@@ -196,6 +254,8 @@ public static class FormValidationData
             entry.NotPlannable = true;
             return false;
         }
+        if (entry.ConstantRules)
+            entry.ConstantPlan = compiled;
         // Racing threads may each add a plan; any of them is correct for the rules it matches.
         var next = new CompiledRulePlan[Math.Min(plans.Length + 1, MaxPlansPerForm)];
         next[0] = compiled;
