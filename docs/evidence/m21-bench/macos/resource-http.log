@@ -1,0 +1,33 @@
+Verified byte-identical JSON for single (123 bytes)
+Verified byte-identical JSON for collection-100 (9436 bytes)
+Verified byte-identical JSON for conditional-admin (200 bytes)
+
+=== Resource HTTP Pair 1/3 (order: res -> dto) ===
+  P1 res  single              103536.4 req/s  P50= 0.28ms P99= 1.52ms  alloc=    1856 B/req  GC=15/0/0
+  P1 res  collection-100       42022.2 req/s  P50= 0.58ms P99= 3.72ms  alloc=  117125 B/req  GC=388/114/0
+  P1 res  conditional-admin   103741.1 req/s  P50= 0.28ms P99= 1.52ms  alloc=    3241 B/req  GC=27/1/0
+  P1 dto  single              107613.9 req/s  P50= 0.27ms P99= 1.47ms  alloc=     376 B/req  GC=4/1/0
+  P1 dto  collection-100       63497.4 req/s  P50= 0.40ms P99= 1.49ms  alloc=    6473 B/req  GC=33/1/0
+  P1 dto  conditional-admin   106605.1 req/s  P50= 0.27ms P99= 1.47ms  alloc=     496 B/req  GC=4/0/0
+
+=== Resource HTTP Pair 2/3 (order: dto -> res) ===
+  P2 dto  single              108121.4 req/s  P50= 0.27ms P99= 1.42ms  alloc=     376 B/req  GC=4/1/0
+  P2 dto  collection-100       63237.7 req/s  P50= 0.41ms P99= 1.49ms  alloc=    6473 B/req  GC=32/1/1
+  P2 dto  conditional-admin   104739.4 req/s  P50= 0.28ms P99= 1.45ms  alloc=     496 B/req  GC=4/0/0
+  P2 res  single              105290.9 req/s  P50= 0.28ms P99= 1.44ms  alloc=    1857 B/req  GC=15/1/0
+  P2 res  collection-100       43811.8 req/s  P50= 0.55ms P99= 3.62ms  alloc=  117128 B/req  GC=405/115/0
+  P2 res  conditional-admin   103023.7 req/s  P50= 0.28ms P99= 1.48ms  alloc=    3240 B/req  GC=26/0/0
+
+=== Resource HTTP Pair 3/3 (order: res -> dto) ===
+  P3 res  single              105161.1 req/s  P50= 0.28ms P99= 1.45ms  alloc=    1857 B/req  GC=15/0/0
+  P3 res  collection-100       43041.8 req/s  P50= 0.56ms P99= 3.66ms  alloc=  117133 B/req  GC=398/113/0
+  P3 res  conditional-admin   103807.2 req/s  P50= 0.28ms P99= 1.48ms  alloc=    3185 B/req  GC=27/0/0
+  P3 dto  single              105102.5 req/s  P50= 0.28ms P99= 1.47ms  alloc=     376 B/req  GC=4/1/0
+  P3 dto  collection-100       61348.1 req/s  P50= 0.42ms P99= 1.51ms  alloc=    6473 B/req  GC=32/0/0
+  P3 dto  conditional-admin   104331.3 req/s  P50= 0.28ms P99= 1.47ms  alloc=     496 B/req  GC=4/0/0
+
+=== JsonResource vs Plain DTO HTTP Paired Summary (median of paired res / dto ratios) ===
+  single             throughput=97.4% (96.2–100.1%)  P50=1.02x  P99=1.01x  allocDelta=+1480 B/req
+  collection-100     throughput=69.3% (66.2–70.2%)  P50=1.36x  P99=2.43x  allocDelta=+110655 B/req
+  conditional-admin  throughput=98.4% (97.3–99.5%)  P50=1.01x  P99=1.02x  allocDelta=+2744 B/req
+Wrote docs/evidence/m21-bench/macos/resource-http-results.json

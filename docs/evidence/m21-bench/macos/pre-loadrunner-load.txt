@@ -1,0 +1,19 @@
+Thu Dec 17 12:19:50 UTC 2026
+12:19  up 5 days, 22:17, 1 user, load averages: 20.68 12.60 8.20
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=24969315)	80%; AC attached; not charging present: true
+  PID  %CPU %MEM COMM
+11292  36.5  0.5 /Applications/Antigravity.app/Contents/Frameworks/Antigravity Helper.app/Contents/MacOS/Antigravity Helper
+11331  32.0  5.6 /Applications/Antigravity.app/Contents/Frameworks/Antigravity Helper (Renderer).app/Contents/MacOS/Antigravity Helper (Renderer)
+  438  27.9  0.7 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer
+10993  22.2  1.0 /Applications/Orca.app/Contents/Frameworks/Orca Helper.app/Contents/MacOS/Orca Helper
+49716  17.1  1.8 /Users/pedrocoutinho/.local/bin/agy
+10767   5.4  2.0 /Applications/Orca.app/Contents/MacOS/Orca
+  573   2.4  0.2 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN
+49719   1.0  0.4 /Applications/Passenger.app/Contents/MacOS/Passenger
+ 1659   0.4  0.3 /Library/SystemExtensions/7E5ACFC2-F211-49AE-8DDE-6114DE5FF414/io.tailscale.ipn.macsys.network-extension.systemextension/Contents/MacOS/io.tailscale.ipn.macsys.network-extension
+11337   0.4  0.3 /Applications/Passenger.app/Contents/MacOS/Passenger
+  419   0.3  0.1 /usr/libexec/dasd
+  857   0.3  0.5 /Applications/Vicinae.app/Contents/MacOS/Vicinae
+  702   0.2  0.2 /System/Library/CoreServices/ControlCenter.app/Contents/MacOS/ControlCenter
+  452   0.2  0.0 /usr/libexec/clocksyncd
