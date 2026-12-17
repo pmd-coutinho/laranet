@@ -52,7 +52,7 @@ Each milestone is benchmarked against the closest .NET (or Laravel) equivalent u
 | Server-rendered pages (M10) | Razor Pages | 101.6–133.4% throughput, P99 0.74–0.93× | Kept |
 | Queue dispatch on the request path (M16) | Hangfire, same PostgreSQL | 0.20× the time and allocation; 4.5× the jobs per second | Kept |
 | Translations (M14, after the P1 fixes) | `IStringLocalizer` and `.resx` | plural lookups 0.81–0.83× the time | Kept |
-| File downloads (M20) | `Results.File` | 115–122% throughput, P99 0.86–0.90× | Kept for downloads |
+| File downloads (M20) | `Results.File` | 96.5–106.5% throughput, P99 0.83–0.84× | Kept for downloads |
 | Validation (M15) | FluentValidation, and hand-written checks | 4.25× FluentValidation's time; about 3.2 KB per request more than hand-written checks | **Revise** |
 | Auth guards (M17) | a hand-written bearer check | token guard 0.94×, Sanctum-style guard 1.45×; session pages about 3 KB per request more | **Revise** |
 | Broadcasting (M12) | Laravel Reverb | latency P50 0.44×, P99 0.61×, but 2.18× Reverb's memory per connection | **Revise** |
@@ -60,7 +60,7 @@ Each milestone is benchmarked against the closest .NET (or Laravel) equivalent u
 | S3 uploads of 16 MiB and 64 MiB (M20) | AWS SDK `PutObjectAsync` and `TransferUtility` | 16 MiB: 183% / P99 0.56× vs `PutObjectAsync`, 223% / P99 0.45× vs `TransferUtility`; 64 MiB: 201% / P99 0.50× vs `PutObjectAsync`, 248% / P99 0.38× vs `TransferUtility` | Kept for S3 uploads¹ |
 | File uploads of 4 MiB (M20) | `IFormFile.CopyToAsync` | 94.3% throughput, P99 1.00× (+14.8 KB/op, down from +503 KB/op) | Kept |
 | Route matching, 350+ resource routes & existing HTTP routes (M21) | Pre-M21 router (`c1ccb00`) | 1.01–1.05× match time (0 B); HTTP 98.2–100.0% throughput, P99 0.96–1.06× | Kept for routing |
-| `JsonResource` API resources (M21) | Plain source-generated DTO | single/conditional HTTP 100.2–100.7% throughput, P99 1.00–1.02×; 100-item collection 92.8% throughput, P99 1.14× (1.41× BDN time, +27.8 KB/req) | **Revise** |
+| `JsonResource` API resources (M21) | Plain source-generated DTO | single/conditional HTTP 99.5–99.6% throughput, P99 1.01–1.02×; 100-item collection 98.1% throughput, P99 1.07× (1.02× BDN time, +14.3 KB/req) | Kept |
 
 ¹ Measured against a local MinIO. Against `PutObjectAsync`, most of the gain comes from sending parts concurrently, as Laravel's uploader does, where `PutObjectAsync` sends one request; it is not a faster client. `TransferUtility` was given the same threshold, part size and concurrency, but measured slower; the cause has not been investigated. Against real S3 over a network, expect smaller differences.
 
@@ -92,7 +92,7 @@ None of this makes the code production-proven. It means the claims in this repos
 LaraNet is an experimental feasibility project, not a released or production-ready framework: its APIs may change without notice, the packages are built locally, and nothing runs in production yet. Every milestone so far ends with a [decision record](docs/decisions/) and has benchmarks, run or scheduled, against ASP.NET Core Minimal API under fixed [comparison rules](ROADMAP.md#comparison-rules).
 
 - **Done:** the HTTP runtime and its benchmarks (M0–M7), browser foundations and Blade-style views (M9–M10), full Inertia v3 with Vue (M11), broadcasting with a Reverb-compatible websocket server (M12), and Laravel parity for cache, localization, validation, queues and events, authentication, mail and notifications, testing helpers, and file storage (M13–M20). M21 adds routing, resource controllers and API resources.
-- **Pending:** none for M12–M21. All M12–M21 benchmarks have run on macOS, followed by two rounds of performance fixes (P1 and P2). M14, M16, M18 and M20 are kept; M12, M13, M15, M17 and M21 (`JsonResource` 100-item collection P99 1.14×) still have revise items, each for a reason given in the [ROADMAP](ROADMAP.md).
+- **Pending:** none for M12–M21. All M12–M21 benchmarks have run on macOS, followed by three rounds of performance fixes (P1–P3). M14, M16, M18, M20 and M21 are kept; M12, M13, M15 and M17 still have revise items, each for a reason given in the [ROADMAP](ROADMAP.md).
 - **Next:** Artisan and configuration, database developer experience, the HTTP client and error handling, the request layer, helpers, and a starter kit with a usability test (M22–M27); then the pilot and Laravel's first-party packages.
 
 The [ROADMAP](ROADMAP.md) has the status of every milestone, and the [parity report](docs/parity/overview.md) rates each Laravel area against LaraNet and ranks the biggest gaps.

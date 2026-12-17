@@ -1,0 +1,17 @@
+Thu Dec 17 16:41:26 UTC 2026
+16:41  up 6 days,  2:38, 2 users, load averages: 6.23 4.08 2.71
+  PID  %CPU %MEM COMM
+  438  50.2  0.5 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer
+10767  15.5  2.3 /Applications/Orca.app/Contents/MacOS/Orca
+10875   3.2  1.8 /Applications/Orca.app/Contents/Frameworks/Orca Helper (Renderer).app/Contents/MacOS/Orca Helper (Renderer)
+  573   1.2  0.2 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN
+  407   0.7  0.0 /usr/libexec/opendirectoryd
+  432   0.4  0.0 /usr/sbin/notifyd
+  570   0.4  0.6 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mds_stores
+  365   0.4  0.2 /usr/libexec/logd
+    1   0.3  0.1 /sbin/launchd
+ 1659   0.3  0.3 /Library/SystemExtensions/7E5ACFC2-F211-49AE-8DDE-6114DE5FF414/io.tailscale.ipn.macsys.network-extension.systemextension/Contents/MacOS/io.tailscale.ipn.macsys.network-extension
+  857   0.3  0.5 /Applications/Vicinae.app/Contents/MacOS/Vicinae
+  406   0.3  0.0 /usr/libexec/xprotectd
+  370   0.3  0.0 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/FSEvents.framework/Versions/A/Support/fseventsd
+  452   0.2  0.0 /usr/libexec/clocksyncd

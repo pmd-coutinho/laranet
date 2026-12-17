@@ -1,0 +1,17 @@
+Thu Dec 17 16:44:04 UTC 2026
+16:44  up 6 days,  2:41, 2 users, load averages: 18.80 11.56 6.08
+  PID  %CPU %MEM COMM
+  438  49.9  0.5 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer
+75594  20.9  1.3 /Users/pedrocoutinho/.local/bin/agy
+10767   2.6  2.5 /Applications/Orca.app/Contents/MacOS/Orca
+  573   2.2  0.2 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN
+74943   2.1  1.6 /Users/pedrocoutinho/.local/bin/agy
+  691   1.7  0.1 /usr/libexec/trustd
+ 1659   1.0  0.3 /Library/SystemExtensions/7E5ACFC2-F211-49AE-8DDE-6114DE5FF414/io.tailscale.ipn.macsys.network-extension.systemextension/Contents/MacOS/io.tailscale.ipn.macsys.network-extension
+  471   0.8  0.0 /usr/sbin/mDNSResponder
+  395   0.7  0.2 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mds
+11337   0.6  0.4 /Applications/Passenger.app/Contents/MacOS/Passenger
+  570   0.5  0.4 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mds_stores
+  712   0.4  0.2 /System/Library/CoreServices/Finder.app/Contents/MacOS/Finder
+  464   0.4  0.0 /usr/libexec/symptomsd
+  857   0.4  0.5 /Applications/Vicinae.app/Contents/MacOS/Vicinae

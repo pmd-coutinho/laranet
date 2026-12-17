@@ -1,0 +1,58 @@
+Preparing benchmark files (1MB, 16MB, 128MB, 1GB)...
+
+=== Pair 1/3 (order: laranet -> aspnet) ===
+  P1 laranet  download-local-16m    6937,7 MiB/s ( 433,6 req/s)  P50= 18,50ms P99= 24,58ms  alloc=  219,9 KB/op  peakRSS=163,7 MiB  GC=8/0/0
+  P1 laranet  download-public-16m   6418,7 MiB/s ( 401,2 req/s)  P50= 20,15ms P99= 24,58ms  alloc=  218,6 KB/op  peakRSS=165,4 MiB  GC=8/0/0
+  P1 laranet  upload-local-4m       1011,6 MiB/s ( 252,9 req/s)  P50= 15,34ms P99= 30,11ms  alloc=  103,0 KB/op  peakRSS=180,1 MiB  GC=2/0/0
+  P1 aspnet   download-local-16m    6513,4 MiB/s ( 407,1 req/s)  P50= 18,91ms P99= 30,13ms  alloc=  139,6 KB/op  peakRSS=173,8 MiB  GC=4/1/0
+  P1 aspnet   download-public-16m   6652,1 MiB/s ( 415,8 req/s)  P50= 18,34ms P99= 29,38ms  alloc=  141,0 KB/op  peakRSS=174,9 MiB  GC=5/0/0
+  P1 aspnet   upload-local-4m       1080,1 MiB/s ( 270,0 req/s)  P50= 14,39ms P99= 26,47ms  alloc=   88,3 KB/op  peakRSS=189,4 MiB  GC=2/0/0
+
+=== Pair 2/3 (order: aspnet -> laranet) ===
+  P2 aspnet   download-local-16m    6764,9 MiB/s ( 422,8 req/s)  P50= 18,33ms P99= 27,91ms  alloc=  139,7 KB/op  peakRSS=174,3 MiB  GC=5/1/0
+  P2 aspnet   download-public-16m   6826,7 MiB/s ( 426,7 req/s)  P50= 18,12ms P99= 28,11ms  alloc=  140,0 KB/op  peakRSS=175,0 MiB  GC=5/0/0
+  P2 aspnet   upload-local-4m       1083,7 MiB/s ( 270,9 req/s)  P50= 14,27ms P99= 26,87ms  alloc=   88,3 KB/op  peakRSS=189,6 MiB  GC=1/0/0
+  P2 laranet  download-local-16m    6884,8 MiB/s ( 430,3 req/s)  P50= 19,03ms P99= 24,78ms  alloc=  219,4 KB/op  peakRSS=163,7 MiB  GC=8/0/0
+  P2 laranet  download-public-16m   6566,5 MiB/s ( 410,4 req/s)  P50= 19,78ms P99= 23,98ms  alloc=  216,9 KB/op  peakRSS=165,0 MiB  GC=8/0/0
+  P2 laranet  upload-local-4m       1022,7 MiB/s ( 255,7 req/s)  P50= 15,14ms P99= 28,69ms  alloc=  103,1 KB/op  peakRSS=179,9 MiB  GC=2/0/0
+
+=== Pair 3/3 (order: laranet -> aspnet) ===
+  P3 laranet  download-local-16m    7178,0 MiB/s ( 448,6 req/s)  P50= 17,63ms P99= 24,13ms  alloc=  219,6 KB/op  peakRSS=163,7 MiB  GC=8/0/0
+  P3 laranet  download-public-16m   6645,0 MiB/s ( 415,3 req/s)  P50= 19,29ms P99= 24,58ms  alloc=  217,4 KB/op  peakRSS=164,8 MiB  GC=7/0/0
+  P3 laranet  upload-local-4m       1004,0 MiB/s ( 251,0 req/s)  P50= 15,46ms P99= 28,03ms  alloc=  103,2 KB/op  peakRSS=180,0 MiB  GC=2/0/0
+  P3 aspnet   download-local-16m    6642,3 MiB/s ( 415,1 req/s)  P50= 18,71ms P99= 29,17ms  alloc=  135,3 KB/op  peakRSS=174,6 MiB  GC=4/1/0
+  P3 aspnet   download-public-16m   6724,7 MiB/s ( 420,3 req/s)  P50= 17,97ms P99= 30,15ms  alloc=  138,7 KB/op  peakRSS=175,8 MiB  GC=5/0/0
+  P3 aspnet   upload-local-4m       1088,9 MiB/s ( 272,2 req/s)  P50= 14,27ms P99= 26,90ms  alloc=   88,2 KB/op  peakRSS=193,1 MiB  GC=2/0/0
+
+=== Memory scaling check (1 MB to 1 GB) ===
+  laranet  download-local   1MB    time=    1,2ms  alloc=  0,04 MiB  peakRSS=  75,2 MiB  gcHeap=  0,9 MiB
+  laranet  download-public  1MB    time=    1,0ms  alloc=  0,09 MiB  peakRSS=  75,4 MiB  gcHeap=  1,0 MiB
+  laranet  download-local   16MB   time=   11,3ms  alloc=  0,22 MiB  peakRSS=  75,6 MiB  gcHeap=  1,2 MiB
+  laranet  download-public  16MB   time=   11,3ms  alloc=  0,22 MiB  peakRSS=  75,8 MiB  gcHeap=  1,4 MiB
+  laranet  download-local   128MB  time=   79,7ms  alloc=  1,71 MiB  peakRSS=  78,6 MiB  gcHeap=  3,2 MiB
+  laranet  download-public  128MB  time=   86,8ms  alloc=  1,61 MiB  peakRSS=  80,2 MiB  gcHeap=  4,8 MiB
+  laranet  download-local   1GB    time=  671,3ms  alloc= 12,89 MiB  peakRSS=  93,8 MiB  gcHeap= 17,7 MiB
+  laranet  download-public  1GB    time=  537,8ms  alloc= 12,89 MiB  peakRSS= 108,5 MiB  gcHeap= 30,7 MiB
+  laranet  upload-http      1MB    time=   37,6ms  alloc=  1,30 MiB  peakRSS= 112,0 MiB  gcHeap= 32,0 MiB
+  laranet  upload-http      16MB   time=   33,0ms  alloc=  0,42 MiB  peakRSS= 112,5 MiB  gcHeap= 32,4 MiB
+  aspnet   download-local   1MB    time=    1,1ms  alloc=  0,04 MiB  peakRSS=  86,8 MiB  gcHeap=  1,5 MiB
+  aspnet   download-public  1MB    time=    1,0ms  alloc=  0,02 MiB  peakRSS=  86,8 MiB  gcHeap=  1,5 MiB
+  aspnet   download-local   16MB   time=   13,0ms  alloc=  0,13 MiB  peakRSS=  87,0 MiB  gcHeap=  1,7 MiB
+  aspnet   download-public  16MB   time=   12,7ms  alloc=  0,13 MiB  peakRSS=  87,1 MiB  gcHeap=  1,8 MiB
+  aspnet   download-local   128MB  time=   84,9ms  alloc=  0,87 MiB  peakRSS=  88,0 MiB  gcHeap=  2,7 MiB
+  aspnet   download-public  128MB  time=   81,1ms  alloc=  0,83 MiB  peakRSS=  88,9 MiB  gcHeap=  3,6 MiB
+  aspnet   download-local   1GB    time=  721,4ms  alloc=  4,07 MiB  peakRSS=  94,4 MiB  gcHeap=  7,6 MiB
+  aspnet   download-public  1GB    time=  679,0ms  alloc=  4,69 MiB  peakRSS= 100,6 MiB  gcHeap= 12,4 MiB
+  aspnet   upload-http      1MB    time=   13,1ms  alloc=  1,30 MiB  peakRSS= 102,3 MiB  gcHeap= 13,7 MiB
+  aspnet   upload-http      16MB   time=   32,5ms  alloc=  0,50 MiB  peakRSS= 102,9 MiB  gcHeap= 14,2 MiB
+  laranet  disk-put-stream  1MB    time=    7,4ms  alloc=  0,07 MiB  RSS= 184,2 MiB  gcHeap=  9,4 MiB
+  laranet  disk-put-stream  16MB   time=    4,2ms  alloc=  0,09 MiB  RSS= 184,2 MiB  gcHeap=  9,0 MiB
+  laranet  disk-put-stream  128MB  time=   27,8ms  alloc=  0,28 MiB  RSS= 184,2 MiB  gcHeap=  8,6 MiB
+  laranet  disk-put-stream  1GB    time=  216,9ms  alloc=  1,81 MiB  RSS= 184,2 MiB  gcHeap= 10,2 MiB
+
+=== HTTP Paired Summary (median of paired LaraNet / ASP.NET Core ratios) ===
+  download-local-16m   throughput=106,5%  P50=0,98x  P99=0,83x  allocDelta=+80,3 KB/op
+  download-public-16m  throughput=96,5%  P50=1,09x  P99=0,84x  allocDelta=+77,7 KB/op
+  upload-local-4m      throughput=93,7%  P50=1,07x  P99=1,07x  allocDelta=+14,8 KB/op
+
+Wrote docs/evidence/p3-bench/macos/m20-download/main-a1e9098/http-results.json
