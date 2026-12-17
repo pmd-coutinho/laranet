@@ -139,6 +139,30 @@ public sealed class S3DiskOptions : DiskOptions
     /// visibility then comes from bucket policy and <c>Public</c> writes or SetVisibility(Public) fail visibly.
     /// </summary>
     public bool UseAcls { get; set; }
+
+    /// <summary>
+    /// Size in bytes from which a stream of known length is uploaded in parts; a smaller one is sent with a single
+    /// <c>PutObject</c>. Defaults to 16 MiB, Laravel's value through Flysystem and the AWS PHP SDK
+    /// (<c>Aws\S3\ObjectUploader::DEFAULT_MULTIPART_THRESHOLD</c> = 16,777,216, compared with <c>&gt;=</c>).
+    /// A stream of unknown length ignores the threshold, as <c>ObjectUploader::requiresMultipart</c> does: LaraNet
+    /// reads one 5 MiB part, sends less than that with a single <c>PutObject</c>, and uploads 5 MiB or more in parts.
+    /// </summary>
+    public long MultipartThresholdBytes { get; set; } = 16L * 1024 * 1024;
+
+    /// <summary>
+    /// Maximum number of multipart <c>UploadPart</c> requests in flight at once. Defaults to 3, the AWS PHP SDK's
+    /// <c>Aws\S3\ObjectUploader::$defaults['concurrency']</c>. <see cref="MultipartMaxBufferedBytes"/> can lower
+    /// the number actually in flight when parts are large.
+    /// </summary>
+    public int MultipartConcurrency { get; set; } = 3;
+
+    /// <summary>
+    /// Most bytes of pooled part buffers one multipart upload holds at once: the parts in flight plus the part being
+    /// read. Defaults to 64 MiB, which is (3 + 1) × 16 MiB: the default concurrency keeps all three parts in flight
+    /// while parts are at most 16 MiB. Larger parts lower the number in flight so the budget holds, but one part is
+    /// always allowed, so a single part larger than the budget is uploaded on its own. At least 5 MiB.
+    /// </summary>
+    public long MultipartMaxBufferedBytes { get; set; } = 64L * 1024 * 1024;
 }
 
 /// <summary>Configuration for a <c>scoped</c> disk that prefixes another configured disk.</summary>

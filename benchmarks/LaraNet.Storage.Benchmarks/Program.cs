@@ -5,6 +5,7 @@ using System.Text.Json;
 using Amazon.Runtime;
 using Amazon.S3;
 using Amazon.S3.Model;
+using Amazon.S3.Transfer;
 using LaraNet.Core.Hosting;
 using LaraNet.Core.Http;
 using LaraNet.Core.Routing;
@@ -419,6 +420,17 @@ static async Task RunS3BenchAsync(int runs, string outDir)
         new Random(456).NextBytes(payload16m);
         await s3Disk.PutAsync("seed-16m.bin", payload16m);
 
+        var payload64m = new byte[64 * 1024 * 1024];
+        new Random(789).NextBytes(payload64m);
+
+        // The AWS SDK's own multipart path, configured as S3Disk's defaults (Laravel's: 16 MiB threshold, 5 MiB
+        // parts, 3 parts in flight), so puts at or above the threshold also have a like-for-like reference.
+        using var transfer = new TransferUtility(rawClient, new TransferUtilityConfig
+        {
+            ConcurrentServiceRequests = 3,
+            MinSizeBeforePartUpload = 16L * 1024 * 1024,
+        });
+
         var results = new List<S3WorkloadResult>();
         using var proc = Process.GetCurrentProcess();
 
@@ -469,31 +481,7 @@ static async Task RunS3BenchAsync(int runs, string outDir)
                 results.Add(rGet1);
                 PrintS3Result(rGet1);
 
-                // 3. S3 PUT 16 MB (multipart in S3Disk vs direct multipart/PutObject, 12 ops sequential)
-                var rPut16 = await MeasureS3FixedOpsAsync(impl, "s3-put-16m", pair, 16 * 1024 * 1024, warmupOps: 2, measureOps: 12, async idx =>
-                {
-                    var objKey = $"put16m/{impl}-{idx % 4}.bin";
-                    if (impl == "laranet")
-                    {
-                        using var ms = new MemoryStream(payload16m, writable: false);
-                        await s3Disk.PutAsync(objKey, ms);
-                    }
-                    else
-                    {
-                        using var ms = new MemoryStream(payload16m, writable: false);
-                        await rawClient.PutObjectAsync(new PutObjectRequest
-                        {
-                            BucketName = bucket,
-                            Key = objKey,
-                            InputStream = ms,
-                            AutoCloseStream = false,
-                        });
-                    }
-                });
-                results.Add(rPut16);
-                PrintS3Result(rPut16);
-
-                // 4. S3 GET 16 MB (12 ops sequential)
+                // 3. S3 GET 16 MB (12 ops sequential)
                 var rGet16 = await MeasureS3FixedOpsAsync(impl, "s3-get-16m", pair, 16 * 1024 * 1024, warmupOps: 2, measureOps: 12, async _ =>
                 {
                     if (impl == "laranet")
@@ -509,6 +497,50 @@ static async Task RunS3BenchAsync(int runs, string outDir)
                 });
                 results.Add(rGet16);
                 PrintS3Result(rGet16);
+            }
+
+            // 4-5. S3 PUT 16 MB and 64 MB, at or above the multipart threshold: S3Disk's concurrent multipart (4 and
+            // 13 parts) against a direct single PutObjectAsync ("awssdk") and TransferUtility ("awsxfer"). 12 ops
+            // sequential each; the order of the three rotates with the pair.
+            var largeOrder = new[] { "laranet", "awssdk", "awsxfer" };
+            largeOrder = [.. largeOrder.Skip((pair - 1) % 3), .. largeOrder.Take((pair - 1) % 3)];
+            foreach (var (workload, payload) in new[] { ("s3-put-16m", payload16m), ("s3-put-64m", payload64m) })
+            {
+                foreach (var impl in largeOrder)
+                {
+                    var rPut = await MeasureS3FixedOpsAsync(impl, workload, pair, payload.Length, warmupOps: 2, measureOps: 12, async idx =>
+                    {
+                        var objKey = $"{workload}/{impl}-{idx % 4}.bin";
+                        using var ms = new MemoryStream(payload, writable: false);
+                        switch (impl)
+                        {
+                            case "laranet":
+                                await s3Disk.PutAsync(objKey, ms);
+                                break;
+                            case "awssdk":
+                                await rawClient.PutObjectAsync(new PutObjectRequest
+                                {
+                                    BucketName = bucket,
+                                    Key = objKey,
+                                    InputStream = ms,
+                                    AutoCloseStream = false,
+                                });
+                                break;
+                            default:
+                                await transfer.UploadAsync(new TransferUtilityUploadRequest
+                                {
+                                    BucketName = bucket,
+                                    Key = objKey,
+                                    InputStream = ms,
+                                    PartSize = 5L * 1024 * 1024,
+                                    AutoCloseStream = false,
+                                });
+                                break;
+                        }
+                    });
+                    results.Add(rPut);
+                    PrintS3Result(rPut);
+                }
             }
         }
 
@@ -930,23 +962,30 @@ static void PrintHttpSummary(List<HttpWorkloadResult> results)
 static void PrintS3Summary(List<S3WorkloadResult> results)
 {
     Console.WriteLine("\n=== S3 Paired Summary (median of paired LaraNet S3Disk / AWS SDK ratios) ===");
+    Console.WriteLine("  awssdk = direct PutObjectAsync/GetObjectAsync; awsxfer = TransferUtility (16 MiB threshold, 5 MiB parts, 3 in flight)");
     foreach (var wl in results.Select(r => r.Workload).Distinct())
     {
-        var pairs = results.Where(r => r.Workload == wl).GroupBy(r => r.Pair).OrderBy(g => g.Key);
-        var tRatios = new List<double>();
-        var p50Ratios = new List<double>();
-        var p99Ratios = new List<double>();
-        var allocDeltas = new List<double>();
-        foreach (var g in pairs)
+        foreach (var reference in new[] { "awssdk", "awsxfer" })
         {
-            var l = g.First(x => x.Impl == "laranet");
-            var a = g.First(x => x.Impl == "awssdk");
-            tRatios.Add(l.MiBPerSec / a.MiBPerSec);
-            p50Ratios.Add(l.P50Ms / a.P50Ms);
-            p99Ratios.Add(l.P99Ms / a.P99Ms);
-            allocDeltas.Add(l.AllocBytesPerOp - a.AllocBytesPerOp);
+            var pairs = results.Where(r => r.Workload == wl).GroupBy(r => r.Pair).OrderBy(g => g.Key)
+                .Where(g => g.Any(x => x.Impl == reference)).ToList();
+            if (pairs.Count == 0)
+                continue;
+            var tRatios = new List<double>();
+            var p50Ratios = new List<double>();
+            var p99Ratios = new List<double>();
+            var allocDeltas = new List<double>();
+            foreach (var g in pairs)
+            {
+                var l = g.First(x => x.Impl == "laranet");
+                var a = g.First(x => x.Impl == reference);
+                tRatios.Add(l.MiBPerSec / a.MiBPerSec);
+                p50Ratios.Add(l.P50Ms / a.P50Ms);
+                p99Ratios.Add(l.P99Ms / a.P99Ms);
+                allocDeltas.Add(l.AllocBytesPerOp - a.AllocBytesPerOp);
+            }
+            Console.WriteLine($"  {wl,-14} vs {reference,-7} throughput={Median(tRatios) * 100:F1}%  P50={Median(p50Ratios):F2}x  P99={Median(p99Ratios):F2}x  allocDelta={Median(allocDeltas) / 1024.0:+0.0;-0.0} KB/op");
         }
-        Console.WriteLine($"  {wl,-14} throughput={Median(tRatios) * 100:F1}%  P50={Median(p50Ratios):F2}x  P99={Median(p99Ratios):F2}x  allocDelta={Median(allocDeltas) / 1024.0:+0.0;-0.0} KB/op");
     }
 }
 

@@ -34,6 +34,10 @@ services.AddStorage(storage =>
         o.Bucket = "my-bucket";
         o.Endpoint = "http://127.0.0.1:19700"; // MinIO or any S3-compatible service
         o.UsePathStyleEndpoint = true;
+        // Optional multipart tuning; the first two defaults are Laravel's (AWS PHP SDK ObjectUploader):
+        // o.MultipartThresholdBytes = 16L * 1024 * 1024;   // known lengths from 16 MiB go multipart
+        // o.MultipartConcurrency = 3;                       // parts in flight
+        // o.MultipartMaxBufferedBytes = 64L * 1024 * 1024;  // pooled part buffers one upload may hold
     });
 
     storage.AddScoped("avatars", "s3", prefix: "avatars");
@@ -58,7 +62,7 @@ await storage.MoveAsync("notes/backup.txt", "archive/hello.txt");
 await storage.DeleteAsync("notes/hello.txt");
 ```
 
-For large files, use `ReadStreamAsync` and `WriteStreamAsync`; storing an `IFormFile` or `ValidationFile` streams too. None of them buffers the whole file. On S3, streams over 5 MiB, or of unknown length, use multipart upload. Parts start at 5 MiB and grow for very large unknown lengths. `GetAsync`, `GetStringAsync`, `JsonAsync` and `ReadAndDeleteAsync` read the whole object.
+For large files, use `ReadStreamAsync` and `WriteStreamAsync`; storing an `IFormFile` or `ValidationFile` streams too. None of them buffers the whole file. On S3, the choice between one `PutObject` and a multipart upload is Laravel's. A stream of known length goes multipart from `S3DiskOptions.MultipartThresholdBytes` (16 MiB by default); below that it is one request. A stream of unknown length is read one 5 MiB part at a time: less than 5 MiB in all is one request, and 5 MiB or more is multipart, whatever the threshold. Up to `S3DiskOptions.MultipartConcurrency` parts upload at once (3 by default) while the stream is read into pooled buffers. A 5 MiB part takes an 8 MiB pooled array, so an upload holds at most 32 MiB at the defaults. `S3DiskOptions.MultipartMaxBufferedBytes` (64 MiB by default) caps that memory: as parts grow, fewer are kept in flight, down to one. Raise it together with the concurrency. Parts start at 5 MiB and grow for very large objects. When several parts fail, the `StorageException` holds an `AggregateException` with every failure. SSE-C, requester-pays and expected-owner headers are sent on every part. `GetAsync`, `GetStringAsync`, `JsonAsync` and `ReadAndDeleteAsync` read the whole object.
 
 Local writes go to a temporary file that is renamed over the target, so a failed or cancelled write leaves the old file in place. `AppendAsync` and `PrependAsync` keep bytes as they are. On S3, a concurrent writer makes them fail rather than lose an update.
 

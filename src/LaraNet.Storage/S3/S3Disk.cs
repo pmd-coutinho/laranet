@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Globalization;
 using System.Net;
+using System.Numerics;
 using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Text.Json;
@@ -29,6 +30,7 @@ public sealed class S3Disk : IStorageDisk, IDisposable
 {
     private const int MinPartSize = 5 * 1024 * 1024;          // S3 minimum part size (all parts but the last)
     private const int MaxBufferedPartSize = 1024 * 1024 * 1024; // the largest part LaraNet buffers for unknown lengths
+    private const long SinglePutLimit = 5L * 1024 * 1024 * 1024; // S3 maximum single PutObject size
     private const int MaxParts = 10_000;
     private const long MaxPresignSeconds = 604_800;           // SigV4 query-string authentication limit
     private const string AllUsersGroupUri = "http://acs.amazonaws.com/groups/global/AllUsers";
@@ -50,22 +52,35 @@ public sealed class S3Disk : IStorageDisk, IDisposable
     private readonly bool _ownsClient;
     private readonly ILogger? _logger;
     private readonly TimeProvider _time;
+    private readonly ArrayPool<byte> _pool;
     private readonly Lock _presignLock = new();
     private AmazonS3Client? _presignClient;
     private Func<string, DateTimeOffset, IReadOnlyDictionary<string, string>?, string>? _temporaryUrlCallback;
     private Func<string, DateTimeOffset, IReadOnlyDictionary<string, string>?, TemporaryUploadUrl>? _temporaryUploadUrlCallback;
 
     public S3Disk(string name, S3DiskOptions options, IAmazonS3? client = null, ILogger? logger = null, TimeProvider? time = null)
-        : this(name, options, client ?? CreateClient(options, null), ownsClient: client is null, logger, time)
+        : this(name, options, client ?? CreateClient(options, null), ownsClient: client is null, logger, time, ArrayPool<byte>.Shared)
     {
     }
 
-    private S3Disk(string name, S3DiskOptions options, IAmazonS3 client, bool ownsClient, ILogger? logger, TimeProvider? time)
+    internal S3Disk(string name, S3DiskOptions options, IAmazonS3 client, ArrayPool<byte> pool, ILogger? logger = null, TimeProvider? time = null)
+        : this(name, options, client, ownsClient: false, logger, time, pool)
+    {
+    }
+
+    private S3Disk(string name, S3DiskOptions options, IAmazonS3 client, bool ownsClient, ILogger? logger, TimeProvider? time, ArrayPool<byte> pool)
     {
         _name = name ?? throw new ArgumentNullException(nameof(name));
         _options = options ?? throw new ArgumentNullException(nameof(options));
+        if (options.MultipartThresholdBytes < 0 || options.MultipartThresholdBytes > SinglePutLimit)
+            throw new ArgumentOutOfRangeException(nameof(options), $"S3DiskOptions.MultipartThresholdBytes must be between 0 and {SinglePutLimit} bytes.");
+        if (options.MultipartConcurrency < 1)
+            throw new ArgumentOutOfRangeException(nameof(options), "S3DiskOptions.MultipartConcurrency must be at least 1.");
+        if (options.MultipartMaxBufferedBytes < MinPartSize)
+            throw new ArgumentOutOfRangeException(nameof(options), $"S3DiskOptions.MultipartMaxBufferedBytes must be at least {MinPartSize} bytes.");
         _logger = logger;
         _time = time ?? TimeProvider.System;
+        _pool = pool ?? throw new ArgumentNullException(nameof(pool));
         _rootPrefix = string.IsNullOrEmpty(options.Root) ? string.Empty : PathNormalizer.Normalize(options.Root, allowEmpty: true);
         _client = client;
         _ownsClient = ownsClient;
@@ -105,12 +120,15 @@ public sealed class S3Disk : IStorageDisk, IDisposable
             TemporaryUrl = _options.TemporaryUrl,
             DefaultHeaders = new Dictionary<string, string>(_options.DefaultHeaders, StringComparer.OrdinalIgnoreCase),
             UseAcls = _options.UseAcls,
+            MultipartThresholdBytes = _options.MultipartThresholdBytes,
+            MultipartConcurrency = _options.MultipartConcurrency,
+            MultipartMaxBufferedBytes = _options.MultipartMaxBufferedBytes,
             Visibility = overrides is { VisibilityIsSet: true } ? overrides.Visibility : _options.Visibility,
             Throw = overrides is { ThrowIsSet: true } ? overrides.Throw : _options.Throw,
             Report = _options.Report || (overrides?.Report ?? false),
             RetainVisibility = _options.RetainVisibility,
         };
-        return new S3Disk(name, options, _client, ownsClient, _logger, _time);
+        return new S3Disk(name, options, _client, ownsClient, _logger, _time, _pool);
     }
 
     private static AmazonS3Client CreateClient(S3DiskOptions options, string? endpointOverride)
@@ -442,9 +460,10 @@ public sealed class S3Disk : IStorageDisk, IDisposable
         => WriteStreamAsync(path, contents, options, ct);
 
     /// <summary>
-    /// Streams to S3: one PutObject when the remaining length fits one part, otherwise a multipart upload through a
-    /// single pooled buffer. A seekable stream is rewound first (Flysystem's rewindStream); the caller's stream stays
-    /// open. A failed multipart upload is aborted.
+    /// Streams to S3: one PutObject when the remaining length is below <see cref="S3DiskOptions.MultipartThresholdBytes"/>
+    /// (or, for an unknown length, below one 5 MiB part), otherwise a concurrent multipart upload through pooled
+    /// buffers. A seekable stream is rewound first (Flysystem's rewindStream); the caller's stream stays open. A failed
+    /// or cancelled multipart upload is aborted once every part in flight has finished with its buffer.
     /// </summary>
     public async Task<bool> WriteStreamAsync(string path, Stream stream, StorageWriteOptions? options = null, CancellationToken ct = default)
     {
@@ -479,31 +498,117 @@ public sealed class S3Disk : IStorageDisk, IDisposable
     private static int NextPartSize(int current, int partNumber, bool knownLength)
         => knownLength || partNumber % 1000 != 0 ? current : Math.Min(current * 2, MaxBufferedPartSize);
 
+    /// <summary>
+    /// Chooses between one <c>PutObject</c> and a multipart upload as <c>Aws\S3\ObjectUploader::requiresMultipart</c>
+    /// does. A known length goes multipart when it is at least <see cref="S3DiskOptions.MultipartThresholdBytes"/>.
+    /// An unknown length is decided by reading one 5 MiB part (<c>MultipartUploader::PART_MIN_SIZE</c>): less than
+    /// that is sent with one <c>PutObject</c>, and a full part becomes part 1 of a multipart upload. Only that one
+    /// part is ever buffered before deciding.
+    /// </summary>
     private async Task UploadAsync(string key, Stream source, string contentType, S3CannedACL? acl, StorageWriteOptions? options, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         StorageHelpers.Rewind(source);
-        long? remaining = source.CanSeek ? source.Length - source.Position : null;
-        var partSize = InitialPartSize(remaining);
 
-        if (remaining is { } known && known <= partSize)
+        if (source.CanSeek)
         {
-            await PutSingleAsync(key, source, contentType, acl, options, ct).ConfigureAwait(false);
+            var known = source.Length - source.Position;
+            // An empty object stays a single PutObject even with a zero threshold: a multipart upload needs a part.
+            if (known < _options.MultipartThresholdBytes || known == 0)
+                await PutSingleAsync(key, source, contentType, acl, options, ct).ConfigureAwait(false);
+            else
+                await UploadMultipartAsync(key, source, known, firstPart: null, contentType, acl, options, ct).ConfigureAwait(false);
             return;
         }
 
-        var buffer = ArrayPool<byte>.Shared.Rent(partSize);
+        var first = _pool.Rent(MinPartSize);
+        var handedOver = false;
         try
         {
-            var filled = await FillAsync(source, buffer, partSize, ct).ConfigureAwait(false);
-            if (filled < partSize)
+            var filled = await FillAsync(source, first, MinPartSize, ct).ConfigureAwait(false);
+            if (filled < MinPartSize)
             {
-                // A short non-seekable stream: one request, no multipart upload to abandon.
-                using var small = new MemoryStream(buffer, 0, filled, writable: false);
+                using var small = new MemoryStream(first, 0, filled, writable: false);
                 await PutSingleAsync(key, small, contentType, acl, options, ct).ConfigureAwait(false);
                 return;
             }
 
+            handedOver = true;
+            await UploadMultipartAsync(key, source, length: null, firstPart: first, contentType, acl, options, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (!handedOver)
+                _pool.Return(first);
+        }
+    }
+
+    /// <summary>
+    /// Uploads <paramref name="source"/> in parts, reading it sequentially into pooled buffers while up to
+    /// <see cref="S3DiskOptions.MultipartConcurrency"/> parts upload. The buffers held at once (parts in flight plus
+    /// the part being read) stay within <see cref="S3DiskOptions.MultipartMaxBufferedBytes"/>, counted by the real
+    /// array lengths the pool hands out; when parts grow, fewer are kept in flight, down to one. A buffer goes back to
+    /// the pool only after the request that reads it has completed. On any failure or cancellation, reading stops,
+    /// the parts in flight are cancelled and awaited, and the upload is aborted. One failure surfaces as itself;
+    /// several real failures (not the cancellations they cause) surface as one <see cref="AggregateException"/>,
+    /// the failure that stopped the upload first and the other parts' failures after it in part order.
+    /// For an unknown length, <paramref name="firstPart"/> holds the 5 MiB already read, and this method takes
+    /// ownership of it.
+    /// </summary>
+    private async Task UploadMultipartAsync(
+        string key, Stream source, long? length, byte[]? firstPart, string contentType, S3CannedACL? acl,
+        StorageWriteOptions? options, CancellationToken ct)
+    {
+        var concurrency = _options.MultipartConcurrency;
+        var budget = _options.MultipartMaxBufferedBytes;
+        var tasks = new List<Task<PartETag>>(concurrency);
+        var taskBuffers = new List<byte[]>(concurrency);
+        var free = new Stack<byte[]>();
+        var completed = new List<PartETag>();
+        var pending = firstPart; // read, or being read, and not yet handed to a part request
+        long held = firstPart?.Length ?? 0;
+        string? uploadId = null;
+        using var uploadCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+
+        // Waits for one part; its buffer is free again whether the part succeeded or failed.
+        async Task HarvestOneAsync()
+        {
+            var finished = await Task.WhenAny(tasks).ConfigureAwait(false);
+            var index = tasks.IndexOf(finished);
+            free.Push(taskBuffers[index]);
+            tasks.RemoveAt(index);
+            taskBuffers.RemoveAt(index);
+            completed.Add(await finished.ConfigureAwait(false));
+        }
+
+        // A buffer for the next part: a free one that is large enough, or a new one if the budget allows it or no
+        // part is in flight; otherwise wait for a part to finish. Part sizes only grow, so a free buffer that is too
+        // small is never useful again and goes back to the pool.
+        async Task<byte[]> AcquireAsync(int partSize)
+        {
+            while (true)
+            {
+                while (free.TryPop(out var candidate))
+                {
+                    if (candidate.Length >= partSize)
+                        return candidate;
+                    held -= candidate.Length;
+                    _pool.Return(candidate);
+                }
+
+                if (tasks.Count == 0 || held + PooledLength(partSize) <= budget)
+                {
+                    var rented = _pool.Rent(partSize);
+                    held += rented.Length;
+                    return rented;
+                }
+
+                await HarvestOneAsync().ConfigureAwait(false);
+            }
+        }
+
+        try
+        {
             var initReq = new InitiateMultipartUploadRequest
             {
                 BucketName = _options.Bucket,
@@ -513,65 +618,131 @@ public sealed class S3Disk : IStorageDisk, IDisposable
             if (acl is not null)
                 initReq.CannedACL = acl;
             ApplyHeaders(initReq.Headers, initReq.Metadata, options);
-            var uploadId = (await _client.InitiateMultipartUploadAsync(initReq, ct).ConfigureAwait(false)).UploadId;
+            uploadId = (await _client.InitiateMultipartUploadAsync(initReq, ct).ConfigureAwait(false)).UploadId;
 
-            try
+            var partSize = InitialPartSize(length);
+            var partNumber = 0;
+            while (true)
             {
-                var parts = new List<PartETag>();
-                var partNumber = 1;
-                while (true)
+                int filled;
+                if (partNumber == 0 && firstPart is not null)
                 {
-                    using (var chunk = new MemoryStream(buffer, 0, filled, writable: false))
-                    {
-                        var uploaded = await _client.UploadPartAsync(new UploadPartRequest
-                        {
-                            BucketName = _options.Bucket,
-                            Key = key,
-                            UploadId = uploadId,
-                            PartNumber = partNumber,
-                            InputStream = chunk,
-                            PartSize = filled,
-                        }, ct).ConfigureAwait(false);
-                        parts.Add(new PartETag(partNumber, uploaded.ETag));
-                    }
-
-                    if (filled < partSize)
-                        break;
-                    if (partNumber == MaxParts)
-                        throw new StorageException($"The upload to '{key}' exceeds {MaxParts} parts.");
-
-                    var next = NextPartSize(partSize, partNumber, remaining is not null);
-                    if (next != partSize)
-                    {
-                        ArrayPool<byte>.Shared.Return(buffer);
-                        buffer = [];
-                        buffer = ArrayPool<byte>.Shared.Rent(next);
-                        partSize = next;
-                    }
-                    partNumber++;
-                    filled = await FillAsync(source, buffer, partSize, ct).ConfigureAwait(false);
+                    filled = MinPartSize;
+                }
+                else
+                {
+                    if (partNumber > 0)
+                        partSize = NextPartSize(partSize, partNumber, length is not null);
+                    pending = await AcquireAsync(partSize).ConfigureAwait(false);
+                    filled = await FillAsync(source, pending, partSize, uploadCts.Token).ConfigureAwait(false);
                     if (filled == 0)
+                    {
+                        free.Push(pending);
+                        pending = null;
                         break;
+                    }
                 }
 
-                await _client.CompleteMultipartUploadAsync(new CompleteMultipartUploadRequest
-                {
-                    BucketName = _options.Bucket,
-                    Key = key,
-                    UploadId = uploadId,
-                    PartETags = parts,
-                }, ct).ConfigureAwait(false);
+                if (partNumber == MaxParts)
+                    throw new StorageException($"The upload to '{key}' exceeds {MaxParts} parts.");
+                partNumber++;
+
+                while (tasks.Count >= concurrency)
+                    await HarvestOneAsync().ConfigureAwait(false);
+
+                tasks.Add(UploadPartAsync(key, uploadId, partNumber, pending!, filled, options, uploadCts));
+                taskBuffers.Add(pending!);
+                pending = null;
+
+                if (filled < partSize)
+                    break;
             }
-            catch (Exception ex)
+
+            while (tasks.Count > 0)
+                await HarvestOneAsync().ConfigureAwait(false);
+
+            completed.Sort(static (a, b) => Nullable.Compare(a.PartNumber, b.PartNumber));
+            await _client.CompleteMultipartUploadAsync(new CompleteMultipartUploadRequest
             {
-                await AbortAsync(key, uploadId, ex).ConfigureAwait(false);
-                throw;
+                BucketName = _options.Bucket,
+                Key = key,
+                UploadId = uploadId,
+                PartETags = completed,
+            }, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            await uploadCts.CancelAsync().ConfigureAwait(false);
+
+            var failures = new List<Exception>();
+            if (ex is not OperationCanceledException)
+                failures.Add(ex);
+            for (var i = 0; i < tasks.Count; i++)
+            {
+                try
+                {
+                    await tasks[i].ConfigureAwait(false);
+                }
+                catch (Exception partEx) when (partEx is not OperationCanceledException)
+                {
+                    failures.Add(partEx);
+                }
+                catch (OperationCanceledException)
+                {
+                    // Cancelled because the upload stopped; the cause is in failures or is the caller's token.
+                }
+                free.Push(taskBuffers[i]);
             }
+            tasks.Clear();
+            taskBuffers.Clear();
+
+            var several = failures.Count > 1 && !(ct.IsCancellationRequested && ex is OperationCanceledException);
+            var surfaced = several ? new AggregateException(failures)
+                : failures.Count == 1 && !(ct.IsCancellationRequested && ex is OperationCanceledException) ? failures[0]
+                : ex;
+            if (uploadId is not null)
+                await AbortAsync(key, uploadId, surfaced).ConfigureAwait(false);
+            if (several)
+                throw surfaced;
+            ExceptionDispatchInfo.Throw(surfaced);
         }
         finally
         {
-            if (buffer.Length > 0)
-                ArrayPool<byte>.Shared.Return(buffer);
+            if (pending is not null)
+                _pool.Return(pending);
+            while (free.TryPop(out var buffer))
+                _pool.Return(buffer);
+        }
+    }
+
+    /// <summary>The array length <see cref="ArrayPool{T}.Shared"/> hands out for a part: the next power of two.</summary>
+    private static long PooledLength(int partSize) => (long)BitOperations.RoundUpToPowerOf2((uint)partSize);
+
+    private async Task<PartETag> UploadPartAsync(
+        string key, string uploadId, int partNumber, byte[] buffer, int count, StorageWriteOptions? options,
+        CancellationTokenSource uploadCts)
+    {
+        try
+        {
+            using var chunk = new MemoryStream(buffer, 0, count, writable: false);
+            var request = new UploadPartRequest
+            {
+                BucketName = _options.Bucket,
+                Key = key,
+                UploadId = uploadId,
+                PartNumber = partNumber,
+                InputStream = chunk,
+                PartSize = count,
+            };
+            ApplyPartHeaders(request, options);
+            var uploaded = await _client.UploadPartAsync(request, uploadCts.Token).ConfigureAwait(false);
+            return new PartETag(partNumber, uploaded.ETag);
+        }
+        catch
+        {
+            // Stop the reader and the other parts at once; the caller awaits every part before reusing buffers.
+            await uploadCts.CancelAsync().ConfigureAwait(false);
+            throw;
         }
     }
 
@@ -1344,6 +1515,35 @@ public sealed class S3Disk : IStorageDisk, IDisposable
         ApplyHeaderDictionary(headers, metadata, _options.DefaultHeaders);
         if (options?.Headers is not null)
             ApplyHeaderDictionary(headers, metadata, options.Headers);
+    }
+
+    /// <summary>
+    /// The per-request headers S3 needs on every part, as <c>Aws\S3\MultipartUploader::createPart</c> copies every
+    /// <c>params</c> entry onto each <c>UploadPart</c>: SSE-C (S3 rejects a part of an SSE-C upload without the key),
+    /// requester pays and the expected bucket owner. Object headers and metadata belong to the initiate request only.
+    /// </summary>
+    private void ApplyPartHeaders(UploadPartRequest request, StorageWriteOptions? options)
+    {
+        ApplyPartHeaderDictionary(request, _options.DefaultHeaders);
+        if (options?.Headers is not null)
+            ApplyPartHeaderDictionary(request, options.Headers);
+    }
+
+    private static void ApplyPartHeaderDictionary(UploadPartRequest request, IReadOnlyDictionary<string, string> dict)
+    {
+        foreach (var (k, v) in dict)
+        {
+            if (string.Equals(k, "x-amz-server-side-encryption-customer-algorithm", StringComparison.OrdinalIgnoreCase))
+                request.ServerSideEncryptionCustomerMethod = ServerSideEncryptionCustomerMethod.FindValue(v);
+            else if (string.Equals(k, "x-amz-server-side-encryption-customer-key", StringComparison.OrdinalIgnoreCase))
+                request.ServerSideEncryptionCustomerProvidedKey = v;
+            else if (string.Equals(k, "x-amz-server-side-encryption-customer-key-MD5", StringComparison.OrdinalIgnoreCase))
+                request.ServerSideEncryptionCustomerProvidedKeyMD5 = v;
+            else if (string.Equals(k, "x-amz-request-payer", StringComparison.OrdinalIgnoreCase))
+                request.RequestPayer = RequestPayer.FindValue(v);
+            else if (string.Equals(k, "x-amz-expected-bucket-owner", StringComparison.OrdinalIgnoreCase))
+                request.ExpectedBucketOwner = v;
+        }
     }
 
     private static void ApplyHeaderDictionary(HeadersCollection headers, MetadataCollection metadata, IReadOnlyDictionary<string, string> dict)

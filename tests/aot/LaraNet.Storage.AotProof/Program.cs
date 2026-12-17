@@ -155,8 +155,8 @@ try
         Check(await Put("toolong", "text/plain") != HttpStatusCode.OK, "presigned PUT refuses another length");
         Check(await Put("abc", "text/plain") == HttpStatusCode.OK && await s3.GetStringAsync("upload.txt") == "abc", "presigned PUT with the bound headers");
 
-        await s3.WriteStreamAsync("multi.bin", new NonSeekableStream(6 * 1024 * 1024));
-        Check((await s3.ChecksumAsync("multi.bin"))?.EndsWith("-2", StringComparison.Ordinal) == true, "multipart upload (ETag -2)");
+        await s3.WriteStreamAsync("multi.bin", new NonSeekableStream(17 * 1024 * 1024));
+        Check((await s3.ChecksumAsync("multi.bin"))?.EndsWith("-4", StringComparison.Ordinal) == true, "multipart upload (ETag -4)");
         await s3.PutAsync("bin", new byte[] { 0xFF });
         await s3.AppendAsync("bin", "B", "|");
         Check((await s3.GetAsync("bin"))!.SequenceEqual(new byte[] { 0xFF, 0x7C, 0x42 }), "s3 append preserves bytes");

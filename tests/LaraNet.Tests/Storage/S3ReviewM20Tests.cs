@@ -224,10 +224,10 @@ public sealed class S3ReviewM20Tests
         Assert.Equal("7813f744", await env.Disk.ChecksumAsync("check", "crc32"));
         Assert.Equal("309ecc489c12d6eb4cc40f50c902f2b4d0ed77ee511a7c7a9bcd3ca86d4cd86f989dd35bc5ff499670da34255b45b0cfd830e81f605dcf7dc5542e93ae9cd76f", await env.Disk.ChecksumAsync("check", "sha512"));
 
-        await using var big = new MemoryStream(new byte[6 * 1024 * 1024]);
+        await using var big = new MemoryStream(new byte[17 * 1024 * 1024]);
         await env.Disk.WriteStreamAsync("multipart.bin", new NonSeekable(big));
         var etag = await env.Disk.ChecksumAsync("multipart.bin");
-        Assert.EndsWith("-2", etag);
+        Assert.EndsWith("-4", etag);
         await Assert.ThrowsAsync<ArgumentException>(() => env.Disk.ChecksumAsync("check", "nope"));
     }
 
@@ -298,7 +298,7 @@ public sealed class S3ReviewM20Tests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             env.Disk.WriteStreamAsync("cancelled", new MemoryStream([1]), ct: new CancellationToken(true)));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => env.Disk.GetAsync("x", new CancellationToken(true)));
-        Assert.False(await env.Disk.WriteStreamAsync("aborted", new FailingAfter(6 * 1024 * 1024)));
+        Assert.False(await env.Disk.WriteStreamAsync("aborted", new FailingAfter(21 * 1024 * 1024)));
         var uploads = await env.Client.ListMultipartUploadsAsync(new ListMultipartUploadsRequest { BucketName = env.Bucket });
         Assert.Empty(uploads.MultipartUploads ?? []);
         Assert.False(await env.Disk.FileExistsAsync("aborted"));
