@@ -1,0 +1,45 @@
+# before M15 validation BDN | 2026-12-17T20:26:41Z
+20:26  up 6 days,  6:24, 2 users, load averages: 1.80 2.84 2.45
+Now drawing from 'AC Power'
+  PID  %CPU    RSS COMM
+  415   8.8  20032 /usr/libexec/locationd
+  460   6.5  16768 /usr/libexec/airportd
+  573   1.9  38624 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN
+  702   1.6  41184 /System/Library/CoreServices/ControlCenter.app/Contents/MacOS/ControlCenter
+  810   1.1   5952 /System/Library/CoreServices/WiFiAgent.app/Contents/MacOS/WiFiAgent
+78079   0.9 100608 /Applications/OmniWM.app/Contents/MacOS/OmniWM
+ 4344   0.8  13536 /opt/homebrew/opt/redis/bin/redis-server 127.0.0.1:6379
+  365   0.6  49424 /usr/libexec/logd
+ 3612   0.4 448688 (coding-agent CLI)
+    1   0.4  22976 /sbin/launchd
+
+# before M15 policy 87d4303 vs main | 2026-12-17T20:28:33Z
+20:28  up 6 days,  6:26, 2 users, load averages: 1.77 2.56 2.39
+Now drawing from 'AC Power'
+  PID  %CPU    RSS COMM
+  370   4.1   9536 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/FSEvents.framework/Versions/A/Support/fseventsd
+  570   2.2 222928 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mds_stores
+  395   1.5  34880 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mds
+  432   0.4   4064 /usr/sbin/notifyd
+  438   0.3  99904 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer
+  452   0.2   2064 /usr/libexec/clocksyncd
+  702   0.2  41184 /System/Library/CoreServices/ControlCenter.app/Contents/MacOS/ControlCenter
+  434   0.1   4496 /usr/libexec/corebrightnessd
+  407   0.1   9600 /usr/libexec/opendirectoryd
+  573   0.1  38624 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN
+
+# before M15 policy 6babbfb vs main (context) | 2026-12-17T21:06:13Z
+21:06  up 6 days,  7:03, 2 users, load averages: 3.42 15.80 16.97
+Now drawing from 'AC Power'
+  PID  %CPU    RSS COMM
+15066  16.6   6688 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mdworker_shared
+15071   5.8   6656 bash
+  438   4.6  99936 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer
+10798   4.4  84720 /Applications/Orca.app/Contents/Frameworks/Orca Helper.app/Contents/MacOS/Orca Helper
+10875   3.7 469088 /Applications/Orca.app/Contents/Frameworks/Orca Helper (Renderer).app/Contents/MacOS/Orca Helper (Renderer)
+    1   2.4  23056 /sbin/launchd
+11321   2.3 254912 /Applications/Antigravity.app/Contents/Resources/bin/language_server
+  395   1.5  35024 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mds
+  407   1.3   9600 /usr/libexec/opendirectoryd
+  432   0.9   4064 /usr/sbin/notifyd
+

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8' />
+<title>BenchmarkRun-joined-2026-12-17-20-28-33</title>
+
+<style type="text/css">
+	table { border-collapse: collapse; display: block; width: 100%; overflow: auto; }
+	td, th { padding: 6px 13px; border: 1px solid #ddd; text-align: right; }
+	tr { background-color: #fff; border-top: 1px solid #ccc; }
+	tr:nth-child(even) { background: #f8f8f8; }
+</style>
+</head>
+<body>
+<pre><code>
+BenchmarkDotNet v0.14.0, macOS 27.2.1 (26B131) [Darwin 27.2.0]
+Apple M1 Pro, 1 CPU, 10 logical and 10 physical cores
+.NET SDK 10.0.405
+  [Host]     : .NET 10.0.16 (10.0.1626.57010), Arm64 RyuJIT AdvSIMD
+  Job-NMVNNX : .NET 10.0.16 (10.0.1626.57010), Arm64 RyuJIT AdvSIMD
+</code></pre>
+<pre><code>IterationCount=10  LaunchCount=1  WarmupCount=3  
+</code></pre>
+
+<table>
+<thead><tr><th>Method   </th><th>Valid</th><th>Mean</th><th>Error</th><th>StdDev</th><th>Ratio</th><th>RatioSD</th><th>Gen0</th><th>Gen1</th><th>Allocated</th><th>Alloc Ratio</th>
+</tr>
+</thead><tbody><tr><td>HandWritten</td><td>False</td><td>40.350 ns</td><td>0.2253 ns</td><td>0.1490 ns</td><td>1.00</td><td>0.00</td><td>0.0446</td><td>-</td><td>280 B</td><td>1.00</td>
+</tr><tr><td>LaraNetRules</td><td>False</td><td>604.527 ns</td><td>2.6755 ns</td><td>1.7697 ns</td><td>14.98</td><td>0.07</td><td>0.2785</td><td>0.0010</td><td>1752 B</td><td>6.26</td>
+</tr><tr><td>Fluent</td><td>False</td><td>574.002 ns</td><td>1.2307 ns</td><td>0.7324 ns</td><td>14.23</td><td>0.05</td><td>0.3796</td><td>0.0010</td><td>2384 B</td><td>8.51</td>
+</tr><tr><td>DataAnnotations</td><td>False</td><td>877.093 ns</td><td>2.7156 ns</td><td>1.7962 ns</td><td>21.74</td><td>0.09</td><td>0.4053</td><td>0.0010</td><td>2544 B</td><td>9.09</td>
+</tr><tr><td>HandWritten</td><td>True</td><td>2.174 ns</td><td>0.0038 ns</td><td>0.0022 ns</td><td>1.00</td><td>0.00</td><td>-</td><td>-</td><td>-</td><td>NA</td>
+</tr><tr><td>LaraNetRules</td><td>True</td><td>325.040 ns</td><td>0.5699 ns</td><td>0.3769 ns</td><td>149.51</td><td>0.22</td><td>0.0482</td><td>-</td><td>304 B</td><td>NA</td>
+</tr><tr><td>Fluent</td><td>True</td><td>133.497 ns</td><td>0.4114 ns</td><td>0.2448 ns</td><td>61.41</td><td>0.12</td><td>0.0956</td><td>-</td><td>600 B</td><td>NA</td>
+</tr><tr><td>DataAnnotations</td><td>True</td><td>773.278 ns</td><td>0.7085 ns</td><td>0.4216 ns</td><td>355.69</td><td>0.39</td><td>0.2928</td><td>-</td><td>1840 B</td><td>NA</td>
+</tr></tbody></table>
+</body>
+</html>

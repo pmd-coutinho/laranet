@@ -1,0 +1,30 @@
+# before M13 cache BDN | 2026-12-17T20:16:05Z
+20:16  up 6 days,  6:13, 2 users, load averages: 1.67 1.65 1.76
+Now drawing from 'AC Power'
+  PID  %CPU    RSS COMM
+ 8680   6.8   6848 bash
+ 5324   1.2   6688 bash
+11321   1.2 254864 /Applications/Antigravity.app/Contents/Resources/bin/language_server
+11337   0.7  59888 /Applications/Passenger.app/Contents/MacOS/Passenger
+10767   0.5 436560 /Applications/Orca.app/Contents/MacOS/Orca
+  452   0.4   2064 /usr/libexec/clocksyncd
+  438   0.2  99888 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer
+  573   0.2  38608 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN
+  857   0.2  90016 /Applications/Vicinae.app/Contents/MacOS/Vicinae
+  702   0.2  41184 /System/Library/CoreServices/ControlCenter.app/Contents/MacOS/ControlCenter
+
+# before M13 stampede | 2026-12-17T20:24:29Z
+20:24  up 6 days,  6:21, 2 users, load averages: 3.53 3.12 2.45
+Now drawing from 'AC Power'
+  PID  %CPU    RSS COMM
+11331   5.3 380880 /Applications/Antigravity.app/Contents/Frameworks/Antigravity Helper (Renderer).app/Contents/MacOS/Antigravity Helper (Renderer)
+10767   2.9 448944 /Applications/Orca.app/Contents/MacOS/Orca
+11321   1.8 254928 /Applications/Antigravity.app/Contents/Resources/bin/language_server
+ 1659   1.1  53552 /Library/SystemExtensions/7E5ACFC2-F211-49AE-8DDE-6114DE5FF414/io.tailscale.ipn.macsys.network-extension.systemextension/Contents/MacOS/io.tailscale.ipn.macsys.network-extension
+  573   1.0  38576 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN
+ 3653   0.9 200784 /Applications/Passenger.app/Contents/MacOS/Passenger
+  365   0.4  50128 /usr/libexec/logd
+  460   0.4  16592 /usr/libexec/airportd
+  662   0.3   4896 /usr/sbin/cfprefsd
+  407   0.3   9584 /usr/libexec/opendirectoryd
+

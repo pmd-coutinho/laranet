@@ -1,0 +1,60 @@
+# before M17 guard BDN | 2026-12-17T20:41:51Z
+20:41  up 6 days,  6:39, 2 users, load averages: 3.52 10.71 9.00
+Now drawing from 'AC Power'
+  PID  %CPU    RSS COMM
+  573   0.8  38624 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN
+ 3612   0.4 450064 (coding-agent CLI)
+11337   0.3  59968 /Applications/Passenger.app/Contents/MacOS/Passenger
+  438   0.3  99920 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer
+  702   0.2  41184 /System/Library/CoreServices/ControlCenter.app/Contents/MacOS/ControlCenter
+  452   0.2   2080 /usr/libexec/clocksyncd
+  857   0.1  90320 /Applications/Vicinae.app/Contents/MacOS/Vicinae
+ 4344   0.1  13536 /opt/homebrew/opt/redis/bin/redis-server 127.0.0.1:6379
+10767   0.1 444848 /Applications/Orca.app/Contents/MacOS/Orca
+ 1659   0.1  53584 /Library/SystemExtensions/7E5ACFC2-F211-49AE-8DDE-6114DE5FF414/io.tailscale.ipn.macsys.network-extension.systemextension/Contents/MacOS/io.tailscale.ipn.macsys.network-extension
+
+# before M17 hashing BDN | 2026-12-17T20:42:57Z
+20:42  up 6 days,  6:40, 2 users, load averages: 2.49 9.02 8.48
+Now drawing from 'AC Power'
+  PID  %CPU    RSS COMM
+  370   3.6   9568 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/FSEvents.framework/Versions/A/Support/fseventsd
+  570   2.4 225296 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mds_stores
+  395   1.5  34832 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mds
+10767   0.7 436624 /Applications/Orca.app/Contents/MacOS/Orca
+  432   0.6   4064 /usr/sbin/notifyd
+  662   0.3   4880 /usr/sbin/cfprefsd
+  438   0.3  99920 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer
+  452   0.2   2080 /usr/libexec/clocksyncd
+  407   0.2   9568 /usr/libexec/opendirectoryd
+    1   0.1  22976 /sbin/launchd
+
+# before PHP hashing | 2026-12-17T20:43:55Z
+20:43  up 6 days,  6:41, 2 users, load averages: 2.19 7.80 8.07
+Now drawing from 'AC Power'
+  PID  %CPU    RSS COMM
+11321   0.8 254912 /Applications/Antigravity.app/Contents/Resources/bin/language_server
+  432   0.6   4064 /usr/sbin/notifyd
+10767   0.6 435408 /Applications/Orca.app/Contents/MacOS/Orca
+ 1659   0.4  53584 /Library/SystemExtensions/7E5ACFC2-F211-49AE-8DDE-6114DE5FF414/io.tailscale.ipn.macsys.network-extension.systemextension/Contents/MacOS/io.tailscale.ipn.macsys.network-extension
+11337   0.4  59984 /Applications/Passenger.app/Contents/MacOS/Passenger
+  573   0.4  38624 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN
+    1   0.3  23024 /sbin/launchd
+  441   0.3   4256 /usr/sbin/cfprefsd
+  662   0.3   4880 /usr/sbin/cfprefsd
+  407   0.2   9568 /usr/libexec/opendirectoryd
+
+# before M17 pages 87d4303 vs main | 2026-12-17T20:44:10Z
+20:44  up 6 days,  6:41, 2 users, load averages: 2.29 7.55 7.97
+Now drawing from 'AC Power'
+  PID  %CPU    RSS COMM
+  460   1.4  16864 /usr/libexec/airportd
+  573   0.8  38624 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN
+10767   0.8 436288 /Applications/Orca.app/Contents/MacOS/Orca
+  365   0.4  50544 /usr/libexec/logd
+  464   0.3   7504 /usr/libexec/symptomsd
+  702   0.2  41184 /System/Library/CoreServices/ControlCenter.app/Contents/MacOS/ControlCenter
+  438   0.2  99936 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer
+  452   0.2   2080 /usr/libexec/clocksyncd
+ 9706   0.1  20800 /usr/libexec/PerfPowerServices
+  434   0.1   4496 /usr/libexec/corebrightnessd
+

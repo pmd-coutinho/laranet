@@ -535,3 +535,30 @@ every run.
 host, to give the keep verdict. The Linux runs suggest that the JIT host with Workstation GC will still be above
 1.5× Reverb under broadcast on the Mac (Reverb is at 22.9 KB per connection), and that the Native AOT host is the
 candidate to meet it.
+
+## 2026-12-17 · P4 benchmarks (macOS)
+
+**Status: kept for the recommended configuration, a Native AOT host with Workstation GC. The JIT hosts still miss.**
+Run on `1966a80`, on the Apple M1 Pro of the earlier rounds (official SDK 10.0.405, runtime 10.0.16, Release). The run
+used `scripts/bench/run-m12-soak.sh` with `SOCKETS=900 CHANNELS=10 RATE=10 MINUTES=10`, one target after another,
+with Reverb 1.15.0 rerun the same day as the reference. Evidence:
+[`docs/evidence/p4-bench/macos/`](../evidence/p4-bench/macos/README.md#1-m12-broadcasting-10-minute-soak-against-reverb).
+
+| Server | Settled / conn | Under broadcast / conn (min 1 → 10) | vs Reverb, settled / min 10 | P50 / P99 vs Reverb | CPU vs Reverb |
+|---|---:|---|---:|---:|---:|
+| Reverb 1.15.0 | 22.3 KB | 22.8 → 22.8 KB | 1.00× / 1.00× | 9.70 / 21.37 ms | 48.2 s |
+| **Native AOT, Workstation GC** | 20.6 KB | 26.2 → 31.4 KB (30.8–31.4 from min 2, flat) | **0.93× / 1.38×** | **0.49× / 0.68×** | 0.74× |
+| JIT, Workstation GC | 29.7 KB | 40.1 → 46.9 KB | 1.33× / 2.06× | 0.49× / 0.61× | 0.86× |
+| JIT, Server GC | 28.4 KB | 41.4 → 83.5 KB, rising | 1.27× / 3.67× | 0.47× / 0.60× | 0.87× |
+
+Every event reached every socket in all four runs.
+
+- **Against the keep criterion:** memory and latency within 1.5× Reverb, and memory per connection flat over the
+  soak.
+  - The recommended configuration (P4's guidance: Workstation GC, Native AOT) meets all of it: 1.38× under
+    broadcast, flat after the first-broadcast jump at minute 2, and P99 0.68×.
+  - The JIT host with Workstation GC does not: 2.06× (P1: 2.18×), still drifting up.
+  - Nor does Server GC: 3.67× and rising, the gen0 budget effect described above (P1: 4.76×).
+- **Verdict:** M12 is **kept for a standalone broadcasting host published with Native AOT and Workstation GC**, which
+  the broadcasting guide already recommends. A JIT host, with either GC, stays above 1.5× Reverb's memory per
+  connection, which remains a documented limit. Latency is better than Reverb's in every configuration.

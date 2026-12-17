@@ -321,3 +321,42 @@ fast path or the rest.
 
 **Pending:** the macOS rerun (BenchmarkDotNet and the LoadRunner `policy` suite, paired against `87d4303`) in the next
 benchmark round; until then M15 stays "revise".
+
+## 2026-12-17 · P4 benchmarks (macOS)
+
+**Status: kept.** Run on `1966a80`, on the Apple M1 Pro of the earlier rounds (official SDK 10.0.405, runtime 10.0.16,
+Release; Server GC hosts). Evidence: [`docs/evidence/p4-bench/macos/`](../evidence/p4-bench/macos/README.md#3-m15-validation).
+
+**Microbenchmark** (`ValidationBenchmarks`, `CreateIssueRequest`):
+- Passing: 325 ns and 304 B (after P1: 561 ns, 1,720 B). That is 2.43× FluentValidation's time with 0.51× its
+  allocation, and 0.42× DataAnnotations' time.
+- Failing: 605 ns and 1,752 B (after P1: 7,117 ns, 12,296 B). That is 1.05× FluentValidation's time with 0.73× its
+  allocation, and 0.69× DataAnnotations'.
+
+**HTTP `policy`, `87d4303` → `1966a80`, 3 interleaved pairs:** throughput 99.7–101.3%, P99 0.960–1.050×. The
+validated routes allocate 3,057 B (owner edit 200), 2,938 B (403) and 2,941 B (404) less per request. The 401, which
+runs no validation, is unchanged. SQL per request is equal.
+
+**Gap left over the hand-written `Validate()`**, chained as the P1 round did it:
+
+| Route | M15 delta | − P1 cut | = after P1 | − P4 cut | = left |
+|---|---:|---:|---:|---:|---:|
+| Owner edit 200 | +6,283 B | −3,074 | +3,209 | −3,057 | **+152 B** |
+| Other author 403 | +6,251 B | −3,029 | +3,222 | −2,938 | **+284 B** |
+| Missing post 404 | +6,251 B | −3,021 | +3,230 | −2,941 | **+289 B** |
+
+All three are within 512 B, which matches the Linux harness's +320 B.
+
+**Context: `6babbfb` → `1966a80`.** Three pairs against the original pre-M15 build. They include every unrelated
+change since then.
+- Throughput was 97.9–98.8% and P99 1.017–1.124×. The 403's 1.124× is the forward runs' median; the reversed run
+  gives 0.973×.
+- Bytes were +492 to +569 B.
+- The excess over the chained gap is drift outside validation: P2 and P3 added 168–334 B on these routes between
+  `c1ccb00` and `87d4303`. The 401 route, which runs no validation, also moved (98.6%, P99 1.066×).
+- This run is recorded, not used for the verdict.
+
+**Verdict.** Kept: the validation cost per request is now within the rules against the hand-written checks (+152 to
++289 B), and the paired P4 runs show no throughput or P99 cost. What is left is the validator object and the converted
+input. This verdict rests on the chained byte gap, because no like-for-like run against the hand-written check
+exists: the code before M15 also predates P1–P4 and the later milestones.

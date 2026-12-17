@@ -53,10 +53,11 @@ Each milestone is benchmarked against the closest .NET (or Laravel) equivalent u
 | Queue dispatch on the request path (M16) | Hangfire, same PostgreSQL | 0.20× the time and allocation; 4.5× the jobs per second | Kept |
 | Translations (M14, after the P1 fixes) | `IStringLocalizer` and `.resx` | plural lookups 0.81–0.83× the time | Kept |
 | File downloads (M20) | `Results.File` | 96.5–106.5% throughput, P99 0.83–0.84× | Kept for downloads |
-| Validation (M15) | FluentValidation, and hand-written checks | 4.25× FluentValidation's time; about 3.2 KB per request more than hand-written checks | **Revise** |
-| Auth guards (M17) | a hand-written bearer check | token guard 0.94×, Sanctum-style guard 1.45×; session pages about 3 KB per request more | **Revise** |
-| Broadcasting (M12) | Laravel Reverb | latency P50 0.44×, P99 0.61×, but 2.18× Reverb's memory per connection | **Revise** |
-| Cache `remember` miss (M13) | `HybridCache` | 1.43–1.66× the time | **Revise** |
+| Validation (M15, after the P4 fixes) | hand-written checks, and FluentValidation | +152 to +289 B per request over hand-written checks; throughput 99.7–101.3%, P99 0.96–1.05× against the pre-P4 build; 2.43× FluentValidation's time with 0.51× its allocation | Kept |
+| Auth guards (M17) | a hand-written bearer check, and PHP's hashing | token guard 0.91× (+624 B), Sanctum-style guard 1.37× (+640 B); argon2id 1.61× PHP | **Revise** |
+| Broadcasting (M12), Native AOT host with Workstation GC | Laravel Reverb | 1.38× Reverb's memory per connection under broadcast (flat), P50 0.49×, P99 0.68× | Kept for that configuration |
+| Broadcasting (M12), JIT host | Laravel Reverb | 2.06× (Workstation GC) and 3.67× (Server GC) Reverb's memory per connection; P99 0.60–0.61× | **Revise** |
+| Cache `remember` miss (M13) | `HybridCache` | 1.23× the time on Redis and PostgreSQL (was 1.43–1.66×) | **Revise** |
 | S3 uploads of 16 MiB and 64 MiB (M20) | AWS SDK `PutObjectAsync` and `TransferUtility` | 16 MiB: 183% / P99 0.56× vs `PutObjectAsync`, 223% / P99 0.45× vs `TransferUtility`; 64 MiB: 201% / P99 0.50× vs `PutObjectAsync`, 248% / P99 0.38× vs `TransferUtility` | Kept for S3 uploads¹ |
 | File uploads of 4 MiB (M20) | `IFormFile.CopyToAsync` | 94.3% throughput, P99 1.00× (+14.8 KB/op, down from +503 KB/op) | Kept |
 | Route matching, 350+ resource routes & existing HTTP routes (M21) | Pre-M21 router (`c1ccb00`) | 1.01–1.05× match time (0 B); HTTP 98.2–100.0% throughput, P99 0.96–1.06× | Kept for routing |
@@ -92,7 +93,7 @@ None of this makes the code production-proven. It means the claims in this repos
 LaraNet is an experimental feasibility project, not a released or production-ready framework: its APIs may change without notice, the packages are built locally, and nothing runs in production yet. Every milestone so far ends with a [decision record](docs/decisions/) and has benchmarks, run or scheduled, against ASP.NET Core Minimal API under fixed [comparison rules](ROADMAP.md#comparison-rules).
 
 - **Done:** the HTTP runtime and its benchmarks (M0–M7), browser foundations and Blade-style views (M9–M10), full Inertia v3 with Vue (M11), broadcasting with a Reverb-compatible websocket server (M12), and Laravel parity for cache, localization, validation, queues and events, authentication, mail and notifications, testing helpers, and file storage (M13–M20). M21 adds routing, resource controllers and API resources.
-- **Pending:** none for M12–M21. All M12–M21 benchmarks have run on macOS, followed by three rounds of performance fixes (P1–P3). M14, M16, M18, M20 and M21 are kept; M12, M13, M15 and M17 still have revise items, each for a reason given in the [ROADMAP](ROADMAP.md).
+- **Pending:** none for M12–M21. All M12–M21 benchmarks have run on macOS, followed by four rounds of performance fixes (P1–P4). After the P4 macOS rerun, M14, M15, M16, M18, M20 and M21 are kept, and M12 is kept for a Native AOT host with Workstation GC. Still revise: M12 on a JIT host (memory per connection), the M13 `remember` miss (1.23× `HybridCache`) and the M17 guards and argon2id. Each reason is given in the [ROADMAP](ROADMAP.md).
 - **Next:** Artisan and configuration, database developer experience, the HTTP client and error handling, the request layer, helpers, and a starter kit with a usability test (M22–M27); then the pilot and Laravel's first-party packages.
 
 The [ROADMAP](ROADMAP.md) has the status of every milestone, and the [parity report](docs/parity/overview.md) rates each Laravel area against LaraNet and ranks the biggest gaps.

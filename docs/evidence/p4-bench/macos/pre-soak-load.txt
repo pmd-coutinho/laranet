@@ -1,0 +1,15 @@
+# before m12 soak | 2026-12-17T19:33:23Z
+19:33  up 6 days,  5:30, 2 users, load averages: 3.94 5.32 3.45
+Now drawing from 'AC Power'
+  PID  %CPU    RSS COMM
+  438   5.3  99712 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer
+10798   3.0  80112 /Applications/Orca.app/Contents/Frameworks/Orca Helper.app/Contents/MacOS/Orca Helper
+10875   2.1 462528 /Applications/Orca.app/Contents/Frameworks/Orca Helper (Renderer).app/Contents/MacOS/Orca Helper (Renderer)
+    1   1.7  22848 /sbin/launchd
+  395   1.6  34912 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mds
+  407   1.0   9392 /usr/libexec/opendirectoryd
+  432   1.0   4064 /usr/sbin/notifyd
+  365   0.5  49200 /usr/libexec/logd
+ 3653   0.4 200608 /Applications/Passenger.app/Contents/MacOS/Passenger
+  441   0.3   4128 /usr/sbin/cfprefsd
+
