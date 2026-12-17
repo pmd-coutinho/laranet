@@ -1,0 +1,65 @@
+=== LaraNet upload-local-4m (c=4, 320 ops, 603.7 KB/op) — dotnet-trace report topN --inclusive ===
+Top 35 Functions (Inclusive)                                                  Inclusive           Exclusive
+1.  (Non-Activities)                                                          100%                0%
+2.  Threads                                                                   100%                0%
+3.  ExecutionContext.RunInternal(class System.Threading.ExecutionContext,c    91.38%              0%
+4.  PortableThreadPool+WorkerThread.WorkerThreadStart()                       88.95%              0%
+5.  ThreadPoolWorkQueue.Dispatch()                                            88.95%              0%
+6.  Thread.StartCallback()                                                    88.93%              0%
+7.  GC.<AllocateUninitializedArray>g__AllocateNewArrayWorker|77_0(int32,bo    57.96%              57.96%
+8.  SocketConnection+<DoReceive>d__27.MoveNext()                              52.85%              0%
+9.  Pipe.AllocateWriteHeadSynchronized(int32)                                 52.85%              0%
+10. SocketConnection+<DoReceive>d__27].MoveNext()                             52.81%              0%
+11. SocketConnection+<DoReceive>d__27].MoveNext(class System.Threading.Thr    52.81%              0%
+12. SocketConnection+<DoReceive>d__27].ExecutionContextCallback(class Syst    52.81%              0%
+13. Byte].Rent(int32)                                                         52.13%              0%
+14. Pipe.RentMemory(class System.IO.Pipelines.BufferSegment,int32)            50.33%              0%
+15. IThreadPoolWorkItem.Execute()                                             36.11%              0%
+16. FileBufferingReadStream+<ReadAsync>d__39.MoveNext()                       34.97%              0%
+17. IThreadPoolWorkItem.Execute()                                             32.79%              0%
+18. FileBufferingReadStream+<ReadAsync>d__39].MoveNext(class System.Thread    29.85%              0%
+19. FileBufferingReadStream+<ReadAsync>d__39].ExecutionContextCallback(cla    29.85%              0%
+20. FileBufferingReadStream+<ReadAsync>d__39].MoveNext()                      29.85%              0%
+21. AsyncMethodBuilderCore.Start(!!0&)                                        29.81%              0%
+22. Pipe+DefaultPipeWriter.GetMemory(int32)                                   29.46%              0%
+23. Pipe.AllocateSegment(int32)                                               29.46%              0%
+24. AwaitTaskContinuation.RunOrScheduleAction(class System.Runtime.Compile    28.05%              0%
+25. Task.RunContinuations(class System.Object)                                28.05%              0%
+26. FileBufferingReadStream.ReadAsync(value class System.Memory`1<unsigned    26.97%              0%
+27. StreamHelperExtensions+<DrainAsync>d__3.MoveNext()                        26.68%              0%
+28. Int32].Start(!!0&)                                                        26.21%              0%
+29. Int32].GetStateMachineBox(!!0&,class System.Threading.Tasks.Task`1<!0>    25.04%              25.04%
+30. Int32].TrySetResult(!0)                                                   24.02%              0%
+31. Int32].SetExistingTaskResult(class System.Threading.Tasks.Task`1<!0>,!    24.02%              0%
+32. StreamHelperExtensions+<DrainAsync>d__3].MoveNext()                       24.02%              0%
+33. StreamHelperExtensions+<DrainAsync>d__3].ExecutionContextCallback(clas    24.02%              0%
+34. StreamHelperExtensions+<DrainAsync>d__3].MoveNext(class System.Threadi    24.02%              0%
+35. Pipe.GetMemory(int32)                                                     23.39%              0%
+
+=== LaraNet upload-local-4m (c=4, 320 ops, 603.7 KB/op) — dotnet-trace report topN (exclusive) ===
+Top 25 Functions (Exclusive)                                                  Inclusive           Exclusive
+1.  GC.<AllocateUninitializedArray>g__AllocateNewArrayWorker|77_0(int32,bo    57.96%              57.96%
+2.  Int32].GetStateMachineBox(!!0&,class System.Threading.Tasks.Task`1<!0>    25.04%              25.04%
+3.  __Canon].Resize(int32,bool)                                               8.45%               8.45%
+4.  Pipe.CreateSegmentUnsynchronized()                                        2.52%               2.52%
+5.  VoidTaskResult].GetStateMachineBox(!!0&,class StateMachineBox<!0>&)       1.31%               1.31%
+6.  BufferedReadStream+<ReadLineAsync>d__41.MoveNext()                        1.13%               0.96%
+7.  Boolean].GetStateMachineBox(!!0&,class System.Threading.Tasks.Task`1<!    0.55%               0.55%
+8.  __Canon]].set_Capacity(int32)                                             0.48%               0.48%
+9.  .ctor(class System.String,class System.IO.Stream,int32)                   0.73%               0.44%
+10. VoidTaskResult].GetStateMachineBox(!!0&,class System.Threading.Tasks.T    0.28%               0.28%
+11. String.CreateSplitArrayOfThisAsSoleValue(value class System.StringSpli    0.27%               0.27%
+12. Guid.ToString(class System.String,class System.IFormatProvider)           0.22%               0.22%
+13. FormFile.OpenReadStream()                                                 0.15%               0.15%
+14. .ctor(int32)                                                              0.15%               0.15%
+15. FormReadResult].GetStateMachineBox(!!0&,class System.Threading.Tasks.T    0.15%               0.15%
+16. __Canon].GetStateMachineBox(!!0&,class System.Threading.Tasks.Task`1<!    0.14%               0.14%
+17. <.cctor>b__75_0(class Microsoft.AspNetCore.Http.Features.IFeatureColle    0.13%               0.13%
+18. String.Concat(value class System.ReadOnlySpan`1<wchar>,value class Sys    0.12%               0.12%
+19. MultipartReader+<ReadNextSectionAsync>d__20.MoveNext()                    1.15%               0.12%
+20. MediaTypeHeaderValue.GetMediaTypeLength(value class Microsoft.Extensio    0.15%               0.11%
+21. .ctor()                                                                   0.07%               0.07%
+22. GC.AllocateUninitializedArray(int32,bool)                                 0.07%               0.07%
+23. .ctor(int32)                                                              0.04%               0.04%
+24. __Canon].GrowForInsertion(int32,int32)                                    0.04%               0.04%
+25. String.Concat(class System.String,class System.String)                    0.03%               0.03%

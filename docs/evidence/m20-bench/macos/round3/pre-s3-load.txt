@@ -1,0 +1,19 @@
+Thu Dec 17 11:46:15 UTC 2026
+11:46  up 5 days, 21:43, 1 user, load averages: 2.48 3.85 3.35
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=24969315)	80%; AC attached; not charging present: true
+  PID  %CPU %MEM COMM
+  438  38.2  0.4 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer
+11292  34.0  0.4 /Applications/Antigravity.app/Contents/Frameworks/Antigravity Helper.app/Contents/MacOS/Antigravity Helper
+11331  29.6  3.3 /Applications/Antigravity.app/Contents/Frameworks/Antigravity Helper (Renderer).app/Contents/MacOS/Antigravity Helper (Renderer)
+10875   7.9  2.3 /Applications/Orca.app/Contents/Frameworks/Orca Helper (Renderer).app/Contents/MacOS/Orca Helper (Renderer)
+11321   1.4  1.6 /Applications/Antigravity.app/Contents/Resources/bin/language_server
+10767   0.8  2.5 /Applications/Orca.app/Contents/MacOS/Orca
+  573   0.8  0.2 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN
+52802   0.6  0.0 zsh
+  413   0.6  0.0 /usr/sbin/securityd
+  857   0.4  0.4 /Applications/Vicinae.app/Contents/MacOS/Vicinae
+  432   0.4  0.0 /usr/sbin/notifyd
+ 1659   0.3  0.3 /Library/SystemExtensions/7E5ACFC2-F211-49AE-8DDE-6114DE5FF414/io.tailscale.ipn.macsys.network-extension.systemextension/Contents/MacOS/io.tailscale.ipn.macsys.network-extension
+  452   0.3  0.0 /usr/libexec/clocksyncd
+  702   0.3  0.2 /System/Library/CoreServices/ControlCenter.app/Contents/MacOS/ControlCenter

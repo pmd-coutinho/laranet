@@ -57,7 +57,8 @@ Each milestone is benchmarked against the closest .NET (or Laravel) equivalent u
 | Auth guards (M17) | a hand-written bearer check | token guard 0.94×, Sanctum-style guard 1.45×; session pages about 3 KB per request more | **Revise** |
 | Broadcasting (M12) | Laravel Reverb | latency P50 0.44×, P99 0.61×, but 2.18× Reverb's memory per connection | **Revise** |
 | Cache `remember` miss (M13) | `HybridCache` | 1.43–1.66× the time | **Revise** |
-| S3 uploads of 16 MiB (M20) | AWS SDK `PutObjectAsync` | 84% throughput, P99 1.14×; a fix has landed and its rerun is pending | **Revise** |
+| S3 uploads of 16 MiB and 64 MiB (M20) | AWS SDK `PutObjectAsync` and `TransferUtility` | 16 MiB: 183% / P99 0.56× vs `PutObjectAsync`, 223% / P99 0.45× vs `TransferUtility`; 64 MiB: 201% / P99 0.50× vs `PutObjectAsync`, 248% / P99 0.38× vs `TransferUtility` | Kept for S3 uploads |
+| File uploads of 4 MiB (M20) | `IFormFile.CopyToAsync` | 93.4% throughput, P99 1.02×, +503 KB/op (`SocketTransportFactory` missing `PinnedBlockMemoryPool`) | **Revise** |
 
 The Native AOT build's throughput under load has not been measured yet. Each row links to its evidence through the [ROADMAP](ROADMAP.md) status table, and the raw results are under [`docs/evidence/`](docs/evidence/README.md).
 
@@ -87,7 +88,7 @@ None of this makes the code production-proven. It means the claims in this repos
 LaraNet is an experimental feasibility project, not a released or production-ready framework: its APIs may change without notice, the packages are built locally, and nothing runs in production yet. Every milestone so far ends with a [decision record](docs/decisions/) and has benchmarks, run or scheduled, against ASP.NET Core Minimal API under fixed [comparison rules](ROADMAP.md#comparison-rules).
 
 - **Done:** the HTTP runtime and its benchmarks (M0–M7), browser foundations and Blade-style views (M9–M10), full Inertia v3 with Vue (M11), broadcasting with a Reverb-compatible websocket server (M12), and Laravel parity for cache, localization, validation, queues and events, authentication, mail and notifications, testing helpers, and file storage (M13–M20). M21 adds routing, resource controllers and API resources.
-- **Pending:** the M21 benchmarks, and the rerun of the M20 S3 upload fix. The M12–M18 benchmarks ran on macOS, and a round of performance fixes (P1) followed. M14, M16 and M18 are kept; M12, M13, M15 and M17 are still to be revised, each for a reason given in the [ROADMAP](ROADMAP.md).
+- **Pending:** the M21 benchmarks. The M12–M18 benchmarks ran on macOS, and a round of performance fixes (P1) followed. M14, M16 and M18 are kept; M12, M13, M15, M17 and M20's 4 MiB upload allocation are still to be revised, each for a reason given in the [ROADMAP](ROADMAP.md).
 - **Next:** Artisan and configuration, database developer experience, the HTTP client and error handling, the request layer, helpers, and a starter kit with a usability test (M22–M27); then the pilot and Laravel's first-party packages.
 
 The [ROADMAP](ROADMAP.md) has the status of every milestone, and the [parity report](docs/parity/overview.md) rates each Laravel area against LaraNet and ranks the biggest gaps.

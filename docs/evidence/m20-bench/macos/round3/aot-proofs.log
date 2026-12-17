@@ -1,0 +1,48 @@
+== LaraNet.Auth.AotProof: publish (osx-arm64)
+== LaraNet.Auth.AotProof: run
+LaraNet listening on all interfaces, port 65278: http://localhost:65278 (Press Ctrl+C to stop)
+Shutting down Kestrel...
+OK
+== LaraNet.Broadcasting.AotProof: publish (osx-arm64)
+== LaraNet.Broadcasting.AotProof: run
+M12 AOT proof passed: server, socket, public/private/presence/encrypted channels, manager and Pusher driver.
+== LaraNet.Cache.AotProof: publish (osx-arm64)
+== LaraNet.Cache.AotProof: run
+OK: array, file and database stores with source-generated JSON, locks, tags, flexible, rate limiter and events
+== LaraNet.Cache.RedisAotProof: publish (osx-arm64)
+== LaraNet.Cache.RedisAotProof: run
+OK: redis store with source-generated JSON, increment, lock, tags, flexible and the rate limiter
+== LaraNet.Inertia.AotProof: publish (osx-arm64)
+== LaraNet.Inertia.AotProof: run
+LaraNet listening on all interfaces, port 65302: http://localhost:65302 (Press Ctrl+C to stop)
+Shutting down Kestrel...
+OK: Inertia first visit (root view), X-Inertia JSON visit, deferred partial reload and once-prop skip, with a typed page's deferred, merge and once props, and the shared InertiaTranslations prop in en and pt with the translations endpoint, under Native AOT (single native binary)
+== LaraNet.Mail.AotProof: publish (osx-arm64)
+== LaraNet.Mail.AotProof: run
+OK: Markdown mailable, queued mailable and mail notification through the array mailer
+== LaraNet.Queue.AotProof: publish (osx-arm64)
+== LaraNet.Queue.AotProof: run
+OK: database queue with generated payloads, unique job, chain, batch, queued listener and failed job
+== LaraNet.Routing.AotProof: publish (osx-arm64)
+== LaraNet.Routing.AotProof: run
+OK: generated resources, conditional JSON, HEAD, 405 and stream
+== LaraNet.Storage.AotProof: publish (osx-arm64)
+== LaraNet.Storage.AotProof: run
+ok   S3 response range
+Shutting down Kestrel...
+Storage AOT proof OK (paths without ICU, link containment, local signed URL + ranges, S3 presigned GET/PUT, multipart, append, Kestrel serve).
+== LaraNet.Testing.AotProof: publish (osx-arm64)
+== LaraNet.Testing.AotProof: run
+OK: M19 testing helpers under Native AOT (in-process requests, JSON, session, CSRF, Blade view, Inertia, WithoutMiddleware, time travel, factories, Event/Queue/Bus/Mail/Notification fakes).
+== LaraNet.Validation.AotProof: publish (osx-arm64)
+== LaraNet.Validation.AotProof: run
+LaraNet listening on all interfaces, port 65337: http://localhost:65337 (Press Ctrl+C to stop)
+Shutting down Kestrel...
+OK: a form request with nested wildcard rules (JSON), a multipart upload with a file rule, file arrays bound under PHP's keys, and the ported rule engines validate with Laravel's messages under Native AOT
+== LaraNet.Views.AotProof: publish (osx-arm64)
+== LaraNet.Views.AotProof: run
+HTTP 200 text/html; charset=utf-8
+Shutting down Kestrel...
+OK: layout, component, loop, stack and @json rendered, a web view with @csrf, @method, route(), old(), @error and @auth (419 without a token), and @lang/@choice/__()/__html() in pt and en from embedded JSON lines, with invariant globalization, under Native AOT (single native binary)
+Logs and binaries: /tmp/laranet-aot-proofs-round3
+All 12 AOT proofs passed.
