@@ -1,0 +1,30 @@
+photos,photos[],photos,PHOTOS[]	{"photos":"3.txt","photosErrors":{"photos":["The photos field must be an array."]},"avatar":null,"avatarErrors":{"avatar":["The avatar field is required."]}}
+photos[0],photos[1]	{"photos":[["0","a.txt"],["1","b.txt"]],"photosErrors":{"photos.0":["The photos.0 field must be an image."],"photos.1":["The photos.1 field must be an image."]},"avatar":null,"avatarErrors":{"avatar":["The avatar field is required."]}}
+photos[a]	{"photos":[["a","a.txt"]],"photosErrors":{"photos.a":["The photos.a field must be an image."]},"avatar":null,"avatarErrors":{"avatar":["The avatar field is required."]}}
+photos[][x]	{"photos":[["0",[["x","a.txt"]]]],"photosErrors":{"photos.0":["The photos.0 field must be an image."]},"avatar":null,"avatarErrors":{"avatar":["The avatar field is required."]}}
+photos[a][b]	{"photos":[["a",[["b","a.txt"]]]],"photosErrors":{"photos.a":["The photos.a field must be an image."]},"avatar":null,"avatarErrors":{"avatar":["The avatar field is required."]}}
+photos[],photos[1]	{"photos":[["0","a.txt"],["1","b.txt"]],"photosErrors":{"photos.0":["The photos.0 field must be an image."],"photos.1":["The photos.1 field must be an image."]},"avatar":null,"avatarErrors":{"avatar":["The avatar field is required."]}}
+photos[1],photos[]	{"photos":[["1","a.txt"],["2","b.txt"]],"photosErrors":{"photos.1":["The photos.1 field must be an image."],"photos.2":["The photos.2 field must be an image."]},"avatar":null,"avatarErrors":{"avatar":["The avatar field is required."]}}
+photos[0],photos[0]	{"photos":[["0","b.txt"]],"photosErrors":{"photos.0":["The photos.0 field must be an image."]},"avatar":null,"avatarErrors":{"avatar":["The avatar field is required."]}}
+photos[],photos	{"photos":"b.txt","photosErrors":{"photos":["The photos field must be an array."]},"avatar":null,"avatarErrors":{"avatar":["The avatar field is required."]}}
+photos,photos[]	{"photos":[["0","b.txt"]],"photosErrors":{"photos.0":["The photos.0 field must be an image."]},"avatar":null,"avatarErrors":{"avatar":["The avatar field is required."]}}
+photos,photos	{"photos":"b.txt","photosErrors":{"photos":["The photos field must be an array."]},"avatar":null,"avatarErrors":{"avatar":["The avatar field is required."]}}
+photos[a]=bad,photos[5]=bad	{"photos":[["a","bad.png"],["5","bad5.png"]],"photosErrors":{"photos.a":["The photos.a field must be an image."],"photos.5":["The photos.5 field must be an image."]},"avatar":null,"avatarErrors":{"avatar":["The avatar field is required."]}}
+photos[]=ok,photos[]=bad	{"photos":[["0","ok.png"],["1","bad.png"]],"photosErrors":{"photos.1":["The photos.1 field must be an image."]},"avatar":null,"avatarErrors":{"avatar":["The avatar field is required."]}}
+photos[1]=ok,photos[]=bad	{"photos":[["1","ok.png"],["2","bad.png"]],"photosErrors":{"photos.2":["The photos.2 field must be an image."]},"avatar":null,"avatarErrors":{"avatar":["The avatar field is required."]}}
+photo.s[] (a dot in the base name)	{"photos":null,"photosErrors":{"photos":["The photos field is required."]},"avatar":null,"avatarErrors":{"avatar":["The avatar field is required."]}}
+avatar,avatar	{"photos":null,"photosErrors":{"photos":["The photos field is required."]},"avatar":"b.txt","avatarErrors":[]}
+avatar[]	{"photos":null,"photosErrors":{"photos":["The photos field is required."]},"avatar":[["0","a.txt"]],"avatarErrors":{"avatar":["The avatar field must be a file."]}}
+avatar[],avatar	{"photos":null,"photosErrors":{"photos":["The photos field is required."]},"avatar":"b.txt","avatarErrors":[]}
+AVATAR	{"photos":null,"photosErrors":{"photos":["The photos field is required."]},"avatar":null,"avatarErrors":{"avatar":["The avatar field is required."]}}
+avatar[x][y]	{"photos":null,"photosErrors":{"photos":["The photos field is required."]},"avatar":[["x",[["y","a.txt"]]]],"avatarErrors":{"avatar":["The avatar field must be a file."]}}
+photos[9223372036854775807],photos[]	{"photos":[["9223372036854775807","a.txt"]],"photosErrors":{"photos.9223372036854775807":["The photos.9223372036854775807 field must be an image."]},"avatar":null,"avatarErrors":{"avatar":["The avatar field is required."]}}
+photos[ 1],photos[TAB2] (whitespace before an index)	{"photos":[["1","a.txt"],["2","b.txt"]],"photosErrors":{"photos.1":["The photos.1 field must be an image."],"photos.2":["The photos.2 field must be an image."]},"avatar":null,"avatarErrors":{"avatar":["The avatar field is required."]}}
+photos[ ],photos[ ]	{"photos":[["0","a.txt"],["1","b.txt"]],"photosErrors":{"photos.0":["The photos.0 field must be an image."],"photos.1":["The photos.1 field must be an image."]},"avatar":null,"avatarErrors":{"avatar":["The avatar field is required."]}}
+photos[a]x	{"photos":null,"photosErrors":{"photos":["The photos field is required."]},"avatar":null,"avatarErrors":{"avatar":["The avatar field is required."]}}
+photos[a]]	{"photos":null,"photosErrors":{"photos":["The photos field is required."]},"avatar":null,"avatarErrors":{"avatar":["The avatar field is required."]}}
+photos[[a]	{"photos":null,"photosErrors":{"photos":["The photos field is required."]},"avatar":null,"avatarErrors":{"avatar":["The avatar field is required."]}}
+photos[ (unclosed)	{"photos":null,"photosErrors":{"photos":["The photos field is required."]},"avatar":null,"avatarErrors":{"avatar":["The avatar field is required."]}}
+photos[]=(empty),photos[]=a	{"photos":[["1","a.txt"]],"photosErrors":{"photos.1":["The photos.1 field must be an image."]},"avatar":null,"avatarErrors":{"avatar":["The avatar field is required."]}}
+photos[]=a,photos[]=(empty),photos[]=b	{"photos":[["0","a.txt"],["2","b.txt"]],"photosErrors":{"photos.0":["The photos.0 field must be an image."],"photos.2":["The photos.2 field must be an image."]},"avatar":null,"avatarErrors":{"avatar":["The avatar field is required."]}}
+photos[]=(empty) only	{"photos":null,"photosErrors":{"photos":["The photos field is required."]},"avatar":null,"avatarErrors":{"avatar":["The avatar field is required."]}}

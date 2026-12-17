@@ -34,15 +34,37 @@ public sealed class LocalDisk : IStorageDisk, IDisposable
     // Append and prepend are read-modify-write: one lock stripe per path serializes them within the process.
     private static readonly SemaphoreSlim[] WriteLocks = Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
 
-    /// <summary>Which served disk and key prefix signed URLs name (a scope signs its parent's disk and its own prefix).</summary>
-    internal sealed record ServeIdentity(string Disk, LocalDiskOptions Options, string KeyPrefix);
+    /// <summary>
+    /// Which served disk and key prefix signed URLs name (a scope signs its parent's disk and its own prefix).
+    /// <paramref name="Registration"/> is the entry <c>AddStorage</c> froze for the disk; without one the disk cannot
+    /// sign storage URLs.
+    /// </summary>
+    internal sealed record ServeIdentity(string Disk, LocalDiskOptions Options, string KeyPrefix, ServedDisk? Registration);
 
+    /// <summary>
+    /// A local disk over <see cref="LocalDiskOptions.Root"/>. A disk built with this constructor is not registered with
+    /// the storage handler, so it cannot sign temporary URLs even with <see cref="LocalDiskOptions.Serve"/> set; register
+    /// the disk in <c>AddStorage(...)</c> and resolve it through <see cref="IStorageManager.Disk"/>, or use
+    /// <see cref="BuildTemporaryUrlsUsing"/>.
+    /// </summary>
     public LocalDisk(
         string name,
         LocalDiskOptions options,
         UrlSigner? urlSigner = null,
         ILogger? logger = null,
         TimeProvider? time = null)
+        : this(name, options, urlSigner, logger, time, registration: null)
+    {
+    }
+
+    /// <summary>The storage manager's constructor: <paramref name="registration"/> lets the disk sign under its prefix.</summary>
+    internal LocalDisk(
+        string name,
+        LocalDiskOptions options,
+        UrlSigner? urlSigner,
+        ILogger? logger,
+        TimeProvider? time,
+        ServedDisk? registration)
     {
         _name = name ?? throw new ArgumentNullException(nameof(name));
         _options = options ?? throw new ArgumentNullException(nameof(options));
@@ -50,7 +72,7 @@ public sealed class LocalDisk : IStorageDisk, IDisposable
         _logger = logger;
         _time = time ?? TimeProvider.System;
         _root = SecureRoot.Open(options.Root, create: true, createMode: DirectoryMode(DefaultDirectoryVisibility));
-        _serve = new ServeIdentity(name, options, string.Empty);
+        _serve = new ServeIdentity(name, options, string.Empty, registration);
     }
 
     private LocalDisk(string name, LocalDiskOptions options, SecureRoot root, UrlSigner? urlSigner, ILogger? logger, TimeProvider time, ServeIdentity serve)
@@ -72,7 +94,7 @@ public sealed class LocalDisk : IStorageDisk, IDisposable
     /// <summary>The absolute root directory (for display and <see cref="Path"/>; access always goes through the handle).</summary>
     public string Root => _root.FullPath;
 
-    public bool ProvidesTemporaryUrls => _temporaryUrlCallback is not null || _serve.Options.Serve;
+    public bool ProvidesTemporaryUrls => _temporaryUrlCallback is not null || (_serve.Options.Serve && _serve.Registration is not null);
 
     internal ServeIdentity Serving => _serve;
 
@@ -111,7 +133,7 @@ public sealed class LocalDisk : IStorageDisk, IDisposable
         // A disk's own Prefix signs as that disk with its configured (unprefixed) options: the serve route resolves
         // the disk by name, which already applies the prefix, so the prefix must not appear again in the URL.
         var serve = signAsSelf
-            ? new ServeIdentity(name, _options, string.Empty)
+            ? new ServeIdentity(name, _options, string.Empty, _serve.Registration)
             : _serve with { KeyPrefix = PathNormalizer.Join(_serve.KeyPrefix, clean) };
         return new LocalDisk(name, options, root, _urlSigner, _logger, _time, serve);
     }
@@ -789,10 +811,14 @@ public sealed class LocalDisk : IStorageDisk, IDisposable
     internal static readonly string[] ReservedQueryNames = ["path", "expires", "signature", "upload"];
 
     /// <summary>
-    /// A signed URL served by the storage handler: <c>{prefix}/{key}?expires={unix}[&amp;options]&amp;signature=…</c>.
-    /// Each served disk has a unique, non-overlapping prefix, and the signature covers the prefix, the exact key,
-    /// and the expiry; options cannot replace reserved parameters. The expiration must be in the future and no
-    /// further away than <see cref="LocalDiskOptions.MaxTemporaryUrlLifetime"/>.
+    /// A signed URL served by the storage handler: <c>{prefix}/{key}?expires={unix}[&amp;options]&amp;signature=…</c>,
+    /// byte-identical to Laravel's. Only a disk registered as served in <c>AddStorage</c> and resolved through the
+    /// storage manager can sign, and only under the prefix computed at registration: each such prefix is unique and
+    /// non-overlapping, and the signature covers the prefix, the exact key and the expiry; options cannot replace
+    /// reserved parameters. A disk built with the constructor, by a custom driver or from options added or replaced
+    /// after <c>AddStorage</c> throws <see cref="NotSupportedException"/>, as a disk without
+    /// <see cref="LocalDiskOptions.Serve"/> does, unless <see cref="BuildTemporaryUrlsUsing"/> is set. The expiration
+    /// must be in the future and no further away than <see cref="LocalDiskOptions.MaxTemporaryUrlLifetime"/>.
     /// </summary>
     public string TemporaryUrl(string path, DateTimeOffset expiration, IReadOnlyDictionary<string, string>? options = null)
     {
@@ -802,6 +828,14 @@ public sealed class LocalDisk : IStorageDisk, IDisposable
 
         if (!_serve.Options.Serve)
             throw new NotSupportedException("This driver does not support creating temporary URLs. Set Serve = true on the disk or register BuildTemporaryUrlsUsing.");
+        if (_serve.Registration is not { } registration)
+        {
+            throw new NotSupportedException(
+                $"Storage disk [{_serve.Disk}] was not registered as a served disk in AddStorage(...), so the storage handler " +
+                "would not serve its files and it cannot sign temporary URLs. Disks built with the LocalDisk constructor or a " +
+                "custom driver, and disks added to StorageOptions after AddStorage, are not served. Register the disk with " +
+                "Serve = true in AddStorage(...) and resolve it through IStorageManager.Disk(...), or use BuildTemporaryUrlsUsing(...).");
+        }
         if (_urlSigner is null)
             throw new InvalidOperationException("Local temporary URLs require services.AddSignedUrls().");
 
@@ -827,7 +861,8 @@ public sealed class LocalDisk : IStorageDisk, IDisposable
         parameters.Sort(static (a, b) => string.CompareOrdinal(a.Name, b.Name));
 
         var key = PathNormalizer.Join(_serve.KeyPrefix, clean);
-        var builder = new StringBuilder(StorageServing.PrefixFor(_serve.Disk, _serve.Options));
+        // The prefix frozen at registration, never the live options: a ServeRoutePrefix changed later cannot move the URL.
+        var builder = new StringBuilder(registration.Prefix);
         foreach (var segment in key.Split('/'))
             builder.Append('/').Append(Uri.EscapeDataString(segment));
         var separator = '?';

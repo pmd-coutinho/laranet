@@ -6,7 +6,7 @@ For the method-by-method comparison with Laravel 12, see the [storage parity tab
 
 ## Configuration
 
-Register disks in your service provider with `services.AddStorage(...)`:
+Register disks in your service provider with one `services.AddStorage(...)` call (a second call throws):
 
 ```csharp
 services.AddStorage(storage =>
@@ -83,7 +83,7 @@ var s3Get = storage.Disk("s3").TemporaryUrl("reports/q1.pdf", DateTimeOffset.Utc
 var s3Put = storage.Disk("s3").TemporaryUploadUrl("uploads/video.mp4", DateTimeOffset.UtcNow.AddMinutes(10));
 ```
 
-A local temporary URL looks like `/storage/report.pdf?expires=…&signature=…`. Each served disk owns a unique prefix, so only that disk serves it, only until it expires, and never for longer than `MaxTemporaryUrlLifetime` (7 days by default). Signed responses are sandboxed with a CSP, `no-store` and `nosniff`. HTML, SVG and script files download instead of rendering. S3 presigned URLs last 1 second to 7 days. Upload URLs return the headers the client must send, and the signature binds them.
+A local temporary URL looks like `/storage/report.pdf?expires=…&signature=…`, the same URL Laravel produces. Only disks registered with `Serve = true` in `AddStorage(...)` and resolved with `storage.Disk(name)` can create one. `AddStorage` fixes each such disk's prefix when the application starts, and only that disk can sign under it and serve it. A URL is served only until it expires, and never for longer than `MaxTemporaryUrlLifetime` (7 days by default). A disk added to `StorageOptions` later, built with `new LocalDisk(...)` or a custom driver, or rebuilt from replaced options, throws `NotSupportedException` from `TemporaryUrl` unless you give it `BuildTemporaryUrlsUsing`. Changing `ServeRoutePrefix` after startup has no effect. The URL starts with the root given to `AddSignedUrls` (your `APP_URL`), which must be an origin without a path, such as `https://example.com`. Signed responses are sandboxed with a CSP, `no-store` and `nosniff`. HTML, SVG and script files download instead of rendering. S3 presigned URLs last 1 second to 7 days. Upload URLs return the headers the client must send, and the signature binds them.
 
 S3 objects are private unless a bucket policy makes them public. Canned ACLs are sent only when `UseAcls = true`, because buckets with "bucket owner enforced" reject them.
 
@@ -97,7 +97,7 @@ Local ETags are weak.
 
 ## Uploads and form requests
 
-`IFormFile`, `ValidationFile`, `IFormFileCollection`, and arrays/lists of `IFormFile` or `ValidationFile` can be members of an `IFormRequest` and validated with M15's file and wildcard rules (both `photos` and `photos[]` field names are bound):
+`IFormFile`, `ValidationFile`, `IFormFileCollection`, and arrays/lists of `IFormFile` or `ValidationFile` can be members of an `IFormRequest` and validated with M15's file and wildcard rules. Field names are read as PHP reads them, and are case-sensitive. A collection member `photos` binds `photos[]` and `photos[key]` parts in PHP's array order, and `photos.*` errors use the same keys (`photos.0`, `photos.a`). A repeated plain `photos` keeps the last file, as PHP does. A deeper name such as `photos[][x]`, or a malformed one such as `photos[a]x`, is a 422 that names the part, where PHP would drop it silently. An `IFormFileCollection` member keeps each part's raw name (`photos[]`), so index or enumerate it rather than calling `GetFile("photos")`. See D18 in the parity notes.
 
 ```csharp
 public sealed record UploadCoverRequest(ValidationFile Cover) : IFormRequest

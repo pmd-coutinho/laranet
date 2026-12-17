@@ -98,6 +98,19 @@ public sealed class ValidationArray : IEnumerable<KeyValuePair<string, object?>>
         Set(next.ToString(CultureInfo.InvariantCulture), value);
     }
 
+    /// <summary>
+    /// <see cref="Append"/>, or false when the next list key is past the largest integer (PHP's
+    /// <c>$array[] = $value</c> then fails and the value is dropped).
+    /// </summary>
+    internal bool TryAppend(object? value)
+    {
+        var next = _next ?? 0;
+        if (next == long.MaxValue && _next is not null && ContainsKey(next.ToString(CultureInfo.InvariantCulture)))
+            return false;
+        Set(next.ToString(CultureInfo.InvariantCulture), value);
+        return true;
+    }
+
     public bool ContainsKey(string key) => IndexOf(key) >= 0;
 
     public bool TryGetValue(string key, out object? value)

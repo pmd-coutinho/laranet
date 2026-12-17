@@ -13,10 +13,24 @@ public static class StorageServiceCollectionExtensions
     /// handler that serves signed temporary URLs for every local disk with <see cref="LocalDiskOptions.Serve"/>
     /// (GET and HEAD, ahead of static files), and a static-file mount for each <see cref="StorageOptions.Links"/> entry. Served disks must
     /// have distinct, non-nested URL prefixes; overlapping prefixes throw here, when the application is configured.
+    /// The served disks, their prefixes and their options instances are frozen here: a disk added to the options
+    /// later, built by a custom driver or with the <see cref="LocalDisk"/> constructor, or a disk whose options were
+    /// replaced, is not served and cannot sign storage URLs. Call it once: a second call throws.
     /// </summary>
     public static IServiceCollection AddStorage(this IServiceCollection services, Action<StorageOptions>? configure = null)
     {
         ArgumentNullException.ThrowIfNull(services);
+        // A second call would leave the first call's serve handler and registry live beside the second's options,
+        // with prefixes never checked against each other: refuse it rather than serve from two configurations.
+        foreach (var descriptor in services)
+        {
+            if (descriptor.ServiceType == typeof(StorageServeRegistry))
+            {
+                throw new InvalidOperationException(
+                    "AddStorage(...) was already called on this service collection. Configure every disk in a single " +
+                    "AddStorage(...) call; served disks and their URL prefixes are fixed by that call.");
+            }
+        }
         var options = new StorageOptions();
         configure?.Invoke(options);
 
@@ -27,13 +41,15 @@ public static class StorageServiceCollectionExtensions
         StorageServing.RejectCaseAliasedScopes(options);
 
         services.AddSingleton(options);
+        // Frozen here: only these disks, with these exact options instances, may sign URLs under these prefixes.
+        services.AddSingleton(new StorageServeRegistry(served));
         services.AddSingleton<StorageManager>();
         services.AddSingleton<IStorageManager>(sp => sp.GetRequiredService<StorageManager>());
         if (served.Count > 0)
         {
             // Signed requests are answered before static files: a signed /storage URL names a served disk even when
             // public/storage (the public disk's link) has a file at the same path. Unsigned requests fall through.
-            var descriptor = ServiceDescriptor.Singleton<IUnmatchedRequestHandler>(sp =>
+            var handler = ServiceDescriptor.Singleton<IUnmatchedRequestHandler>(sp =>
                 new StorageServeHandler(served, sp.GetService<TimeProvider>() ?? TimeProvider.System));
             var first = -1;
             for (var i = 0; i < services.Count && first < 0; i++)
@@ -42,9 +58,9 @@ public static class StorageServiceCollectionExtensions
                     first = i;
             }
             if (first < 0)
-                services.Add(descriptor);
+                services.Add(handler);
             else
-                services.Insert(first, descriptor);
+                services.Insert(first, handler);
         }
         foreach (var (link, target) in options.Links)
             services.AddSingleton(new StaticFileMount(link, target));
@@ -135,13 +151,13 @@ internal static class StorageServing
         => PathNormalizer.Normalize(prefix, allowEmpty: true) is { Length: > 0 } clean ? clean.Split('/') : [];
 
     /// <summary>The served disks and their prefixes; throws when two prefixes are equal or nested.</summary>
-    public static IReadOnlyList<(string Prefix, string Disk, LocalDiskOptions Options)> ServedDisks(StorageOptions options)
+    public static IReadOnlyList<ServedDisk> ServedDisks(StorageOptions options)
     {
-        var served = new List<(string Prefix, string Disk, LocalDiskOptions Options)>();
+        var served = new List<ServedDisk>();
         foreach (var (name, disk) in options.Disks)
         {
             if (disk is LocalDiskOptions { Serve: true } local)
-                served.Add((PrefixFor(name, local), name, local));
+                served.Add(new ServedDisk(PrefixFor(name, local), name, local));
         }
         for (var i = 0; i < served.Count; i++)
         {
@@ -161,15 +177,40 @@ internal static class StorageServing
 }
 
 /// <summary>
-/// Laravel's <c>ServeFile</c> for every served local disk, on GET and HEAD. Each served disk owns a unique,
-/// non-overlapping URL prefix, so the signed prefix identifies the disk. A request under a served prefix that
+/// A disk registered as served in <c>AddStorage</c>: its prefix, computed once there, and the exact options instance it
+/// was registered with. Only a disk holding this entry may sign storage URLs, and only under this prefix.
+/// </summary>
+internal sealed record ServedDisk(string Prefix, string Disk, LocalDiskOptions Options);
+
+/// <summary>The served disks frozen by <c>AddStorage</c>; the handler routes by them and the manager hands them to disks.</summary>
+internal sealed class StorageServeRegistry(IReadOnlyList<ServedDisk> served)
+{
+    public IReadOnlyList<ServedDisk> Served { get; } = served;
+
+    /// <summary>The entry for <paramref name="name"/> when it was registered with exactly <paramref name="options"/>.</summary>
+    public ServedDisk? Find(string name, LocalDiskOptions options)
+    {
+        foreach (var entry in Served)
+        {
+            if (entry.Disk == name && ReferenceEquals(entry.Options, options))
+                return entry;
+        }
+        return null;
+    }
+}
+
+/// <summary>
+/// Laravel's <c>ServeFile</c> for every served local disk, on GET and HEAD. Each disk registered as served in
+/// <c>AddStorage</c> owns a unique, non-overlapping URL prefix, and only that disk can sign under it, so the signed
+/// prefix identifies the disk. A URL from before the signed <c>disk</c> parameter was dropped still verifies (its
+/// <c>disk</c> value is covered by the signature) and is served by the prefix owner, whatever it names. A request under a served prefix that
 /// carries a <c>signature</c> must carry exactly one future <c>expires</c> within the disk's maximum lifetime,
 /// no <c>upload</c> flag, and a valid relative signature over the URL as sent; otherwise 403. The key is decoded
 /// exactly once from the raw request target. Responses carry Laravel's sandbox CSP and no-store headers plus
 /// nosniff, and active formats (HTML, SVG, XML, script) are sent as attachments. A request without a signature
 /// is left to the next handler (static files, then 404), like Laravel in production.
 /// </summary>
-internal sealed class StorageServeHandler(IReadOnlyList<(string Prefix, string Disk, LocalDiskOptions Options)> served, TimeProvider time)
+internal sealed class StorageServeHandler(IReadOnlyList<ServedDisk> served, TimeProvider time)
     : IUnmatchedRequestHandler
 {
     private static readonly Response InvalidSignature = StorageResponseBuilder.Refusal("Invalid signature.", 403).Freeze();
@@ -183,16 +224,17 @@ internal sealed class StorageServeHandler(IReadOnlyList<(string Prefix, string D
         var question = target.IndexOf('?');
         var rawPath = question >= 0 ? target[..question] : target;
 
-        (string Prefix, string Disk, LocalDiskOptions Options)? match = null;
+        ServedDisk? servedDisk = null;
         foreach (var entry in served)
         {
-            if (rawPath.StartsWith(entry.Prefix + "/", StringComparison.Ordinal))
+            if (rawPath.Length > entry.Prefix.Length && rawPath[entry.Prefix.Length] == '/' &&
+                rawPath.StartsWith(entry.Prefix, StringComparison.Ordinal))
             {
-                match = entry;
+                servedDisk = entry;
                 break;
             }
         }
-        if (match is not { } servedDisk || request.QueryValues("signature").Count == 0)
+        if (servedDisk is null || request.QueryValues("signature").Count == 0)
             return null;
 
         var signer = request.Services.GetService<UrlSigner>();
@@ -215,7 +257,9 @@ internal sealed class StorageServeHandler(IReadOnlyList<(string Prefix, string D
         }
 
         var storage = request.Services.GetRequiredService<IStorageManager>();
-        if (StorageManager.Unwrap(storage.Disk(servedDisk.Disk)) is not LocalDisk disk)
+        // Serve only the disk the prefix was registered for: one rebuilt from replaced options, or set over the name
+        // with Set(), does not answer for the registered prefix.
+        if (StorageManager.Unwrap(storage.Disk(servedDisk.Disk)) is not LocalDisk disk || !ReferenceEquals(disk.Serving.Registration, servedDisk))
             return StorageResponseBuilder.Refusal("File not found.", 404);
 
         var disposition = request.Query("download") is not null ? "attachment" : "inline";

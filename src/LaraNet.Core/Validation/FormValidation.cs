@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using LaraNet.Core.Http;
 using LaraNet.Core.Localization;
@@ -235,18 +236,64 @@ public static class FormValidationData
                 SetFormValue(data, name, value ?? string.Empty);
         }
         foreach (var file in form.Files)
-            SetFormValue(data, file.Name, ValidationFile.FromFormFile(file));
+            SetFormValue(data, file.Name, ValidationFile.FromFormFile(file), upload: true);
         return data;
     }
 
     // php_register_variable_ex: the base name up to the first '[', then each [segment]; an empty segment appends.
-    private static void SetFormValue(ValidationArray data, string name, object value)
+    private static void SetFormValue(ValidationArray data, string name, object value, bool upload = false)
+    {
+        if (TryParseFormName(name, out var baseName, out var segments, upload))
+            SetParsedFormValue(data, baseName, segments, value);
+    }
+
+    /// <summary>
+    /// PHP's rule for an uploaded file's name (rfc1867, "never repair potential malicious user input"): brackets are
+    /// balanced, never close more than they opened, and a <c>]</c> is followed only by <c>[</c> or the end of the name.
+    /// PHP skips an upload whose name breaks it (<c>photos[a]x</c>, <c>photos[a]]</c>, <c>photos[</c>).
+    /// </summary>
+    internal static bool IsWellFormedUploadName(string name)
+    {
+        var depth = 0;
+        for (var i = 0; i < name.Length; i++)
+        {
+            if (name[i] == '[')
+            {
+                depth++;
+            }
+            else if (name[i] == ']')
+            {
+                depth--;
+                if (depth < 0 || (i + 1 < name.Length && name[i + 1] != '['))
+                    return false;
+            }
+        }
+        return depth == 0;
+    }
+
+    /// <summary>The PHP base name of a field: up to the first <c>[</c>, leading spaces dropped, spaces and dots made <c>_</c>.</summary>
+    internal static string FormBaseName(string name)
     {
         var open = name.IndexOf('[', StringComparison.Ordinal);
-        var baseName = (open < 0 ? name : name[..open]).TrimStart(' ').Replace(' ', '_').Replace('.', '_');
-        if (baseName.Length == 0)
-            return;
-        var segments = new List<string?>();
+        return (open < 0 ? name : name[..open]).TrimStart(' ').Replace(' ', '_').Replace('.', '_');
+    }
+
+    /// <summary>
+    /// Splits a form field name as PHP's <c>php_register_variable_ex</c> does: the base name up to the first <c>[</c>
+    /// (leading spaces dropped, spaces and dots made <c>_</c>), then each <c>[segment]</c>, where an empty segment
+    /// (null here) appends. Text after the last closed bracket is ignored; an unclosed first bracket becomes <c>_</c> in
+    /// the base name. False when the base name is empty (PHP drops the field). For an <paramref name="upload"/>, as
+    /// PHP's multipart reader does: false when the name is not well formed (<see cref="IsWellFormedUploadName"/>),
+    /// and leading whitespace is dropped from each index (<c>photos[ 1]</c> is <c>photos[1]</c>, <c>photos[ ]</c>
+    /// appends).
+    /// </summary>
+    internal static bool TryParseFormName(string name, out string baseName, out List<string?> segments, bool upload = false)
+    {
+        baseName = FormBaseName(name);
+        segments = [];
+        if (baseName.Length == 0 || (upload && !IsWellFormedUploadName(name)))
+            return false;
+        var open = name.IndexOf('[', StringComparison.Ordinal);
         var i = open;
         while (i >= 0 && i < name.Length && name[i] == '[')
         {
@@ -261,10 +308,21 @@ public static class FormValidationData
                 break;
             }
             var segment = name[(i + 1)..close];
+            if (upload)
+                segment = segment.TrimStart(' ', '\t', '\n', '\r', '\v', '\f');
             segments.Add(segment.Length == 0 ? null : segment);
             i = close + 1;
         }
+        return true;
+    }
 
+    /// <summary>
+    /// Stores <paramref name="value"/> under a parsed name, as PHP does: <c>[]</c> appends, a later value replaces.
+    /// False, with the value dropped as PHP drops it, when <c>[]</c> has no integer key left after the largest one
+    /// (<c>a[9223372036854775807]</c> then <c>a[]</c>).
+    /// </summary>
+    internal static bool SetParsedFormValue(ValidationArray data, string baseName, List<string?> segments, object value)
+    {
         var target = data;
         var key = baseName;
         foreach (var segment in segments)
@@ -277,7 +335,8 @@ public static class FormValidationData
             target = child;
             if (segment is null)
             {
-                target.Append(null);
+                if (!target.TryAppend(null))
+                    return false;
                 key = Last(target);
             }
             else
@@ -286,6 +345,7 @@ public static class FormValidationData
             }
         }
         target.Set(key, value);
+        return true;
     }
 
     private static string Last(ValidationArray array)
@@ -361,12 +421,27 @@ public static class FormValidationData
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static object? Value(ValidationArray? value) => value?.Clone();
 
+    // The PHP keys of bound file collections whose keys are not 0, 1, 2… (photos[a], photos[5]), so photos.* rules
+    // and error keys use the keys PHP would give. Only the binder's own collection instances are keyed.
+    private static readonly ConditionalWeakTable<object, string[]> FileKeys = new();
+
+    internal static void SetFileKeys(object collection, string[] keys) => FileKeys.AddOrUpdate(collection, keys);
+
     /// <summary>A list of converted items (null items stay, as JSON keeps them).</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static object? List<T>(IEnumerable<T>? items, Func<T, object?> convert)
     {
         if (items is null)
             return null;
+        if ((typeof(T) == typeof(IFormFile) || typeof(T) == typeof(ValidationFile)) &&
+            FileKeys.TryGetValue(items, out var keys) && items.TryGetNonEnumeratedCount(out var count) && count == keys.Length)
+        {
+            var keyed = new ValidationArray(count);
+            var i = 0;
+            foreach (var item in items)
+                keyed.Set(keys[i++], item is null ? null : convert(item));
+            return keyed;
+        }
         var list = new ValidationArray();
         foreach (var item in items)
             list.Append(item is null ? null : convert(item));

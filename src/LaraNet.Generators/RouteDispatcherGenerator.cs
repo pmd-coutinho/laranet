@@ -120,8 +120,8 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
 
     private static readonly DiagnosticDescriptor UnsupportedFormFileMemberDiagnostic = new(
         id: "LN300",
-        title: "Form request file collection type is not supported",
-        messageFormat: "Member '{0}' of type '{1}' in '{2}', the body of '{3}.{4}', is an unsupported collection of uploaded files. Form requests bind IFormFile, ValidationFile, IFormFileCollection, and arrays or lists (T[], List<T>, IList<T>, ICollection<T>, IReadOnlyList<T>, IReadOnlyCollection<T>, IEnumerable<T>) of non-nullable IFormFile or ValidationFile from multipart/form-data. Use one of those types, or read Request.Form.Files yourself.",
+        title: "Form request uploaded-file member type is not supported",
+        messageFormat: "Member '{0}' of type '{1}' in '{2}', the body of '{3}.{4}', has a type the form binder cannot fill with uploaded files. Form requests bind IFormFile, ValidationFile, IFormFileCollection, and arrays or lists (T[], List<T>, IList<T>, ICollection<T>, IReadOnlyList<T>, IReadOnlyCollection<T>, IEnumerable<T>) of non-nullable IFormFile or ValidationFile from multipart/form-data. Use one of those types, or read Request.Form.Files yourself.",
         category: "LaraNet.Routing",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
@@ -490,10 +490,12 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
                         // instead of silently falling back to a JSON-only dispatcher (415).
                         if (formObject is null)
                         {
-                            var reportedUnsupportedFileCollection = false;
+                            // One LN300 per member, even when several constructors take it; matched without case, as
+                            // a constructor parameter and its property are one member.
+                            var unsupportedFileMembers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                             foreach (var (member, memberType) in BindableFileMembers(formType))
                             {
-                                if (!IsUnsupportedFileCollection(memberType))
+                                if (!IsUnsupportedFileCollection(memberType) || !unsupportedFileMembers.Add(member.Name))
                                     continue;
                                 diagnostics.Add(new DiagnosticInfo(
                                     DiagnosticKind.UnsupportedFormFileMember,
@@ -503,15 +505,18 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
                                     formType.ToDisplayString(),
                                     controllerShortName,
                                     methodName));
-                                reportedUnsupportedFileCollection = true;
                                 hasParamError = true;
                             }
-                            if (!reportedUnsupportedFileCollection && BindableFileMembers(formType).Any())
+                            if (unsupportedFileMembers.Count > 0 || BindableFileMembers(formType).Any())
                             {
+                                // The other blocking diagnostics too (a sibling's LN016, LN015), but not the LN016
+                                // that repeats an LN300 for the same member.
                                 foreach (var d in formDiagnostics)
                                 {
-                                    if (d.Kind != DiagnosticKind.OverwrittenQueryInitializer)
-                                        diagnostics.Add(d);
+                                    if (d.Kind == DiagnosticKind.OverwrittenQueryInitializer ||
+                                        (d.Kind == DiagnosticKind.UnsupportedQueryMember && unsupportedFileMembers.Contains(d.Arg0)))
+                                        continue;
+                                    diagnostics.Add(d);
                                 }
                                 hasParamError = true;
                             }

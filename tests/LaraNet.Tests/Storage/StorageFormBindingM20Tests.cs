@@ -139,11 +139,11 @@ public sealed class StorageFormBindingM20Tests
     }
 
     [Fact]
-    public async Task FileArrays_BindRepeatedAndBracketKeys_PreserveOrder_AndValidateWildcards()
+    public async Task FileArrays_BindBracketKeys_PreserveOrder_AndValidateWildcards()
     {
         await using var app = App();
-        var p1 = UploadedFileFake.Image("first.png", 4, 4).ToTestFile("photos");
-        var p2 = UploadedFileFake.Image("second.png", 4, 4).ToTestFile("photos");
+        var p1 = UploadedFileFake.Image("first.png", 4, 4).ToTestFile("photos[]");
+        var p2 = UploadedFileFake.Image("second.png", 4, 4).ToTestFile("photos[]");
         var a1 = new TestFile("attachments[]", "a.pdf", "%PDF-1.4\n"u8.ToArray(), "application/pdf");
         var e1 = UploadedFileFake.CreateWithContent("e1.txt", "one").ToTestFile("extras[]");
         var e2 = UploadedFileFake.CreateWithContent("e2.txt", "two").ToTestFile("extras[]");
@@ -166,21 +166,36 @@ public sealed class StorageFormBindingM20Tests
         (await app.PostMultipartAsync("/gallery-upload", new Dictionary<string, string> { ["title"] = "TooMany" }, [p1, p2, p3, p4])).AssertStatus(422);
 
         // Invalid second element fails photos.* -> 422.
-        var notImage = UploadedFileFake.CreateWithContent("bad.png", "not an image").ToTestFile("photos");
-        (await app.PostMultipartAsync("/gallery-upload", new Dictionary<string, string> { ["title"] = "Bad" }, [p1, notImage])).AssertStatus(422);
+        var notImage = UploadedFileFake.CreateWithContent("bad.png", "not an image").ToTestFile("photos[]");
+        var bad = await app.PostMultipartAsync("/gallery-upload", new Dictionary<string, string> { ["title"] = "Bad" }, [p1, notImage]);
+        bad.AssertStatus(422);
+        Assert.Contains("\"photos.1\"", bad.Content, StringComparison.Ordinal);
+
+        // A plain repeated key keeps the last file, as PHP's $_FILES does.
+        var plain1 = UploadedFileFake.Image("first.png", 4, 4).ToTestFile("photos");
+        var plain2 = UploadedFileFake.Image("second.png", 4, 4).ToTestFile("photos");
+        var plain = await app.PostMultipartAsync("/gallery-upload", new Dictionary<string, string> { ["title"] = "Plain" }, [plain1, plain2]);
+        plain.AssertStatus(201);
+        Assert.Equal("Plain:second.png:-1:-1", plain.Content);
     }
 
     [Fact]
     public async Task FileLists_AndReadOnlyLists_BindAndRespectMaxFileBytesCap()
     {
         await using var app = App(maxFileBytes: 1024);
-        var f1 = UploadedFileFake.CreateWithContent("a.txt", "hello").ToTestFile("files");
-        var f2 = UploadedFileFake.CreateWithContent("b.txt", "world").ToTestFile("FILES[]");
+        var f1 = UploadedFileFake.CreateWithContent("a.txt", "hello").ToTestFile("files[]");
+        var f2 = UploadedFileFake.CreateWithContent("b.txt", "world").ToTestFile("files[]");
         var d1 = new TestFile("docs", "d1.pdf", "%PDF-1.4\n"u8.ToArray(), "application/pdf");
 
         var ok = await app.PostMultipartAsync("/list-upload", [], [f1, f2, d1]);
         ok.AssertStatus(201);
         Assert.Equal("2:1", ok.Content);
+
+        // Names are case-sensitive, as in PHP: FILES[] is another field, so it is not bound to files.
+        var upper = UploadedFileFake.CreateWithContent("c.txt", "upper").ToTestFile("FILES[]");
+        var cased = await app.PostMultipartAsync("/list-upload", [], [f1, upper, d1]);
+        cased.AssertStatus(201);
+        Assert.Equal("1:1", cased.Content);
 
         // Non-multipart request to a file-collection endpoint is 415.
         (await app.PostJsonAsync("/list-upload", "{}")).AssertStatus(415);
@@ -279,6 +294,88 @@ public sealed class StorageFormBindingM20Tests
         var diagnostic = Assert.Single(diagnostics, static d => d.Id == "LN016");
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
         Assert.Contains("Tags", diagnostic.GetMessage());
+    }
+
+    // Follow-up finding 6: LN300 no longer hides the other blocking diagnostics, and fires once per member.
+    [Fact]
+    public void LN300_KeepsSiblingDiagnostics_AndDropsOnlyTheRepeatOfItsOwnMember()
+    {
+        var diagnostics = RunGenerator("""
+            using System.Collections.Generic;
+            using LaraNet.Core.Http;
+            using LaraNet.Core.Routing;
+            using LaraNet.Core.Validation;
+            using Microsoft.AspNetCore.Http;
+
+            public sealed record SetAndTags(HashSet<IFormFile> Photos, string[] Tags) : IFormRequest
+            {
+                public RuleSet Rules() => new();
+            }
+
+            public sealed class SetAndTagsController
+            {
+                [Post("/set-and-tags")]
+                public Response Store([FromBody] SetAndTags upload) => Response.Text("ok");
+            }
+            """);
+
+        Assert.Contains("Photos", Assert.Single(diagnostics, static d => d.Id == "LN300").GetMessage());
+        Assert.Contains("Tags", Assert.Single(diagnostics, static d => d.Id == "LN016").GetMessage());
+    }
+
+    [Fact]
+    public void LN300_IsReportedOncePerMember_AndKeepsLN015()
+    {
+        var diagnostics = RunGenerator("""
+            using System.Collections.Generic;
+            using LaraNet.Core.Http;
+            using LaraNet.Core.Routing;
+            using LaraNet.Core.Validation;
+            using Microsoft.AspNetCore.Http;
+
+            public sealed class TwoCtors : IFormRequest
+            {
+                public TwoCtors(HashSet<IFormFile> photos) { }
+                public TwoCtors(HashSet<IFormFile> photos, string title) { }
+                public RuleSet Rules() => new();
+            }
+
+            public sealed class TwoCtorsController
+            {
+                [Post("/two-ctors")]
+                public Response Store([FromBody] TwoCtors upload) => Response.Text("ok");
+            }
+            """);
+
+        Assert.Single(diagnostics, static d => d.Id == "LN300");
+        Assert.Single(diagnostics, static d => d.Id == "LN015");
+    }
+
+    [Fact]
+    public void LN300_ForANonCollectionWrapper_DoesNotCallItACollection()
+    {
+        var diagnostics = RunGenerator("""
+            using System.Threading.Tasks;
+            using LaraNet.Core.Http;
+            using LaraNet.Core.Routing;
+            using LaraNet.Core.Validation;
+            using Microsoft.AspNetCore.Http;
+
+            public sealed record Wrapped(Task<IFormFile> Photo) : IFormRequest
+            {
+                public RuleSet Rules() => new();
+            }
+
+            public sealed class WrappedController
+            {
+                [Post("/wrapped")]
+                public Response Store([FromBody] Wrapped upload) => Response.Text("ok");
+            }
+            """);
+
+        var message = Assert.Single(diagnostics, static d => d.Id == "LN300").GetMessage();
+        Assert.DoesNotContain("collection of uploaded files", message, StringComparison.Ordinal);
+        Assert.Contains("cannot fill with uploaded files", message, StringComparison.Ordinal);
     }
 
     [Fact]

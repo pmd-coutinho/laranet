@@ -71,10 +71,14 @@ public sealed class LocalDiskOptions : DiskOptions
     public string Root { get; set; } = "storage/app/private";
 
     /// <summary>
-    /// When true, signed temporary URLs for this disk are served (Laravel's <c>serve</c>). Every served disk has
-    /// a unique, non-overlapping prefix, and the signature covers that prefix and the exact key. A disk with
-    /// <c>Serve = false</c> is never served and cannot create temporary URLs (unless a callback is registered with
-    /// BuildTemporaryUrlsUsing).
+    /// When true, signed temporary URLs for this disk are served (Laravel's <c>serve</c>). This takes effect only for a
+    /// disk registered in <c>AddStorage(...)</c>: there the served disks, their prefixes and these options instances are
+    /// frozen. Every such disk has a unique, non-overlapping prefix, only it can sign under that prefix, and the
+    /// signature covers the prefix and the exact key. A disk added to <see cref="StorageOptions"/> later, built with
+    /// the <c>LocalDisk</c> constructor or by a custom driver, or a disk registered with <c>Serve = false</c>, is never served and
+    /// cannot create temporary URLs (unless a callback is registered with BuildTemporaryUrlsUsing). Changing
+    /// <see cref="ServeRoutePrefix"/> after <c>AddStorage</c> changes neither the prefix the disk signs under nor what
+    /// is served; setting this to false later stops new URLs but does not unregister the disk.
     /// </summary>
     public bool Serve { get; set; }
 
@@ -85,6 +89,7 @@ public sealed class LocalDiskOptions : DiskOptions
     /// <summary>
     /// URL path prefix served for this disk: <see cref="ServeRoutePrefix"/>, else the path of <see cref="DiskOptions.Url"/>,
     /// else <c>/storage</c> (Laravel's serveFiles). Two served disks may not share or nest prefixes; AddStorage refuses it.
+    /// Read once, by AddStorage: a later change has no effect.
     /// </summary>
     public string? ServeRoutePrefix { get; set; }
 

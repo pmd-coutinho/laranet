@@ -153,9 +153,12 @@ public sealed class StorageConformanceM20Tests : IDisposable
                 var expires = DateTimeOffset.FromUnixTimeSeconds(item.GetProperty("expires").GetInt64());
                 var expectedUrl = item.GetProperty("url").GetString()!;
                 // LaraNet signs the host-independent relative path and query (matching Laravel's
-                // temporarySignedRoute(..., absolute: false)), with the same path encoding and expires query.
+                // temporarySignedRoute(..., absolute: false)), with the same path encoding and expires query, so the
+                // whole URL, signature included, is byte-identical to Laravel's recording.
+                var actualString = local.TemporaryUrl(path, expires);
+                Assert.Equal(expectedUrl, actualString);
                 var laravel = new Uri(expectedUrl);
-                var actual = new Uri(local.TemporaryUrl(path, expires));
+                var actual = new Uri(actualString);
                 Assert.Equal(laravel.GetLeftPart(UriPartial.Path), actual.GetLeftPart(UriPartial.Path));
                 var query = actual.Query.TrimStart('?');
                 var signatureAt = query.IndexOf("&signature=", StringComparison.Ordinal);

@@ -1,7 +1,9 @@
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Text;
 using LaraNet.Core.Http;
+using LaraNet.Core.Validation;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.WebUtilities;
@@ -154,31 +156,39 @@ public static class FormBinding
     }
 
     /// <summary>
-    /// Reads one uploaded file for a generated form-request binder. Missing returns false (leaving the member null);
-    /// multiple files under the same field name produce a 422 error.
+    /// Reads one uploaded file for a generated form-request binder. Names are parsed as PHP parses them and compared
+    /// ordinally: a repeated <c>key</c> keeps the last file, as <c>$_FILES</c> does. Missing returns false (leaving the
+    /// member null); files sent as an array under the key (<c>key[]</c>, <c>key[k]</c>, <c>key[a][b]</c>) produce a 422
+    /// error with <paramref name="notAFileMessage"/> (Laravel's "The key field must be a file.") instead of being
+    /// dropped, and a part PHP would skip (a malformed name, a <c>[]</c> with no integer key left) is a 422 naming it.
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static bool TryGetFile(
         IFormCollection form,
         string key,
-        string repeatedMessage,
+        string notAFileMessage,
         ref Dictionary<string, string[]>? errors,
         [NotNullWhen(true)] out IFormFile? file)
     {
-        var files = form.Files.GetFiles(key);
-        if (files.Count == 0)
+        var parsed = ParseFiles(form, key, out var refused);
+        if (refused is not null)
         {
+            QueryBinding.AddError(ref errors, key, refused);
             file = null;
             return false;
         }
-        if (files.Count > 1)
+        switch (parsed?[key])
         {
-            QueryBinding.AddError(ref errors, key, repeatedMessage);
-            file = null;
-            return false;
+            case IFormFile single:
+                file = single;
+                return true;
+            case ValidationArray:
+                // key[], key[k], key[a][b]: PHP gives an array, which Laravel's file rule refuses.
+                QueryBinding.AddError(ref errors, key, notAFileMessage);
+                break;
         }
-        file = files[0];
-        return true;
+        file = null;
+        return false;
     }
 
     /// <summary>
@@ -188,11 +198,11 @@ public static class FormBinding
     public static bool TryGetValidationFile(
         IFormCollection form,
         string key,
-        string repeatedMessage,
+        string notAFileMessage,
         ref Dictionary<string, string[]>? errors,
         [NotNullWhen(true)] out Validation.ValidationFile? file)
     {
-        if (!TryGetFile(form, key, repeatedMessage, ref errors, out var formFile))
+        if (!TryGetFile(form, key, notAFileMessage, ref errors, out var formFile))
         {
             file = null;
             return false;
@@ -202,44 +212,59 @@ public static class FormBinding
     }
 
     /// <summary>
-    /// Reads zero or more uploaded files for a generated form-request binder, matching <paramref name="key"/> and
-    /// <c>{key}[]</c> (HTML / Laravel array syntax) in upload order. Missing returns false (leaving the member null).
+    /// Reads zero or more uploaded files for a generated form-request binder, as PHP builds <c>$_FILES[key]</c>
+    /// (Laravel's <c>$request->file(key)</c>): parts named <c>key[]</c> or <c>key[k]</c>, in PHP's array order. A
+    /// later <c>key[k]</c> replaces an earlier one, and a plain <c>key</c> replaces the array, as in PHP; that last
+    /// single file binds as a one-element collection. Names are compared ordinally, and whitespace before an index is
+    /// dropped, as PHP's multipart reader does. A deeper name (<c>key[][x]</c>, <c>key[a][b]</c>) cannot be
+    /// represented by a flat collection, and PHP skips a malformed name (<c>key[a]x</c>) or a <c>[]</c> with no
+    /// integer key left: each is a 422 error naming the part, never a silent drop or a 500. Validation data and error keys use PHP's keys (<c>key.0</c>, <c>key.a</c>).
+    /// Missing returns false (leaving the member null).
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static bool TryGetFiles(
         IFormCollection form,
         string key,
+        ref Dictionary<string, string[]>? errors,
         [NotNullWhen(true)] out IFormFile[]? files)
     {
-        var list = CollectFiles(form, key);
+        var list = CollectFiles(form, key, ref errors, out var keys);
         if (list is null)
         {
             files = null;
             return false;
         }
-        files = list.ToArray();
+        files = Keyed(list.ToArray(), keys);
         return true;
     }
 
-    /// <summary>Reads uploaded files as a <see cref="List{T}"/> for a generated form-request binder.</summary>
+    /// <summary>Reads uploaded files as a <see cref="List{T}"/> for a generated form-request binder (see <see cref="TryGetFiles"/>).</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static bool TryGetFileList(
         IFormCollection form,
         string key,
+        ref Dictionary<string, string[]>? errors,
         [NotNullWhen(true)] out List<IFormFile>? files)
     {
-        files = CollectFiles(form, key);
+        var list = CollectFiles(form, key, ref errors, out var keys);
+        files = list is null ? null : Keyed(list, keys);
         return files is not null;
     }
 
-    /// <summary>Reads uploaded files as an <see cref="IFormFileCollection"/> for a generated form-request binder.</summary>
+    /// <summary>
+    /// Reads uploaded files as an <see cref="IFormFileCollection"/> for a generated form-request binder (see
+    /// <see cref="TryGetFiles"/>). Each file keeps its raw part name (<c>photos[]</c>, <c>photos[a]</c>), so
+    /// <c>GetFile("photos")</c> and <c>GetFiles("photos")</c> find only parts sent as a plain <c>photos</c>; index or
+    /// enumerate the collection instead.
+    /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static bool TryGetFileCollection(
         IFormCollection form,
         string key,
+        ref Dictionary<string, string[]>? errors,
         [NotNullWhen(true)] out IFormFileCollection? files)
     {
-        var list = CollectFiles(form, key);
+        var list = CollectFiles(form, key, ref errors, out var keys);
         if (list is null)
         {
             files = null;
@@ -247,18 +272,19 @@ public static class FormBinding
         }
         var collection = new FormFileCollection();
         collection.AddRange(list);
-        files = collection;
+        files = Keyed(collection, keys);
         return true;
     }
 
-    /// <summary>Reads uploaded files as a <see cref="Validation.ValidationFile"/> array for a generated form-request binder.</summary>
+    /// <summary>Reads uploaded files as a <see cref="Validation.ValidationFile"/> array for a generated form-request binder (see <see cref="TryGetFiles"/>).</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static bool TryGetValidationFiles(
         IFormCollection form,
         string key,
+        ref Dictionary<string, string[]>? errors,
         [NotNullWhen(true)] out Validation.ValidationFile[]? files)
     {
-        var list = CollectFiles(form, key);
+        var list = CollectFiles(form, key, ref errors, out var keys);
         if (list is null)
         {
             files = null;
@@ -267,18 +293,19 @@ public static class FormBinding
         var result = new Validation.ValidationFile[list.Count];
         for (var i = 0; i < list.Count; i++)
             result[i] = Validation.ValidationFile.FromFormFile(list[i]);
-        files = result;
+        files = Keyed(result, keys);
         return true;
     }
 
-    /// <summary>Reads uploaded files as a <see cref="List{T}"/> of <see cref="Validation.ValidationFile"/> for a generated form-request binder.</summary>
+    /// <summary>Reads uploaded files as a <see cref="List{T}"/> of <see cref="Validation.ValidationFile"/> for a generated form-request binder (see <see cref="TryGetFiles"/>).</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static bool TryGetValidationFileList(
         IFormCollection form,
         string key,
+        ref Dictionary<string, string[]>? errors,
         [NotNullWhen(true)] out List<Validation.ValidationFile>? files)
     {
-        var list = CollectFiles(form, key);
+        var list = CollectFiles(form, key, ref errors, out var keys);
         if (list is null)
         {
             files = null;
@@ -287,35 +314,104 @@ public static class FormBinding
         var result = new List<Validation.ValidationFile>(list.Count);
         for (var i = 0; i < list.Count; i++)
             result.Add(Validation.ValidationFile.FromFormFile(list[i]));
-        files = result;
+        files = Keyed(result, keys);
         return true;
     }
 
-    private static List<IFormFile>? CollectFiles(IFormCollection form, string key)
+    private static T Keyed<T>(T collection, string[]? keys) where T : class
     {
-        List<IFormFile>? matched = null;
-        var allowBrackets = !key.EndsWith("[]", StringComparison.Ordinal);
-        foreach (var file in form.Files)
-        {
-            if (MatchesFileArrayKey(file.Name, key, allowBrackets))
-            {
-                matched ??= new List<IFormFile>();
-                matched.Add(file);
-            }
-        }
-        return matched;
+        if (keys is not null)
+            FormValidationData.SetFileKeys(collection, keys);
+        return collection;
     }
 
-    private static bool MatchesFileArrayKey(string? name, string key, bool allowBrackets)
+    /// <summary>
+    /// The uploaded files whose PHP base name is <paramref name="key"/>, stored as PHP stores <c>$_FILES</c>
+    /// (FormValidationData's parser, as an upload: whitespace before an index is dropped), or null when there are
+    /// none. PHP silently skips a part whose name is malformed (<c>key[a]x</c>) or whose <c>[]</c> has no integer
+    /// key left (<c>key[9223372036854775807]</c> then <c>key[]</c>); here <paramref name="refused"/> is the error
+    /// message for the first such part, so it is a 422, never a drop and never a 500.
+    /// </summary>
+    private static ValidationArray? ParseFiles(IFormCollection form, string key, out string? refused)
     {
-        if (name is null)
-            return false;
-        if (string.Equals(name, key, StringComparison.OrdinalIgnoreCase))
-            return true;
-        return allowBrackets &&
-               name.Length == key.Length + 2 &&
-               name.EndsWith("[]", StringComparison.Ordinal) &&
-               name.AsSpan(0, key.Length).Equals(key.AsSpan(), StringComparison.OrdinalIgnoreCase);
+        ValidationArray? parsed = null;
+        refused = null;
+        foreach (var file in form.Files)
+        {
+            if (file.Name is not { Length: > 0 } name || !string.Equals(FormValidationData.FormBaseName(name), key, StringComparison.Ordinal))
+                continue;
+            if (!FormValidationData.TryParseFormName(name, out var baseName, out var segments, upload: true))
+            {
+                refused ??= $"The {name} upload has a malformed name for the {key} field; send {key}[] or {key}[key].";
+                continue;
+            }
+            parsed ??= new ValidationArray();
+            if (!FormValidationData.SetParsedFormValue(parsed, baseName, segments, file))
+                refused ??= $"The {name} upload cannot be added to the {key} field: no integer key is left after the largest one.";
+        }
+        return parsed;
+    }
+
+    /// <summary>The first uploaded file inside a nested array, to name its part in an error.</summary>
+    private static IFormFile? FirstFile(ValidationArray array)
+    {
+        foreach (var (_, value) in array)
+        {
+            if (value is IFormFile file)
+                return file;
+            if (value is ValidationArray nested && FirstFile(nested) is { } inner)
+                return inner;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// PHP's <c>$_FILES[key]</c> flattened: the files in array order, and their keys when they are not 0, 1, 2…
+    /// A member key written as <c>photos[]</c> names the <c>photos</c> array. A nested element (<c>key[][x]</c>,
+    /// <c>key[a][b]</c>) cannot be held by a flat collection: it is a 422 naming the part, and the flat files still bind.
+    /// </summary>
+    private static List<IFormFile>? CollectFiles(IFormCollection form, string key, ref Dictionary<string, string[]>? errors, out string[]? keys)
+    {
+        keys = null;
+        var baseKey = key.Length > 2 && key.EndsWith("[]", StringComparison.Ordinal) ? key[..^2] : key;
+        var parsed = ParseFiles(form, baseKey, out var refused);
+        if (refused is not null)
+            QueryBinding.AddError(ref errors, baseKey, refused);
+        switch (parsed?[baseKey])
+        {
+            case IFormFile single:
+                return [single];
+            case ValidationArray array:
+            {
+                var list = new List<IFormFile>(array.Count);
+                var names = new List<string>(array.Count);
+                var sequential = true;
+                string? tooDeep = null;
+                foreach (var (name, value) in array)
+                {
+                    if (value is not IFormFile file)
+                    {
+                        tooDeep ??= value is ValidationArray nested ? FirstFile(nested)?.Name : null;
+                        continue;
+                    }
+                    sequential &= name == list.Count.ToString(CultureInfo.InvariantCulture);
+                    names.Add(name);
+                    list.Add(file);
+                }
+                if (tooDeep is not null)
+                {
+                    QueryBinding.AddError(ref errors, baseKey,
+                        $"The {tooDeep} upload is nested too deeply for the {baseKey} field; send {baseKey}[] or {baseKey}[key].");
+                }
+                if (list.Count == 0)
+                    return null;
+                if (!sequential)
+                    keys = [.. names];
+                return list;
+            }
+            default:
+                return null;
+        }
     }
 
     /// <summary>The fields to flash as old input: single values, without the token, the method or any password.</summary>

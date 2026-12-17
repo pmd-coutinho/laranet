@@ -68,7 +68,7 @@ public sealed class StorageManager : IStorageManager, IDisposable
                 "On-demand disks created with Build() cannot be served by the built-in storage handler (Serve = true). " +
                 "Register the disk in AddStorage(...) or use BuildTemporaryUrlsUsing(...).");
         }
-        return CreateDisk("ondemand", config);
+        return CreateDisk("ondemand", config, registered: false);
     }
 
     public IStorageManager Set(string name, IStorageDisk disk)
@@ -170,13 +170,18 @@ public sealed class StorageManager : IStorageManager, IDisposable
     {
         if (!_options.Disks.TryGetValue(name, out var config))
             throw new InvalidOperationException($"Storage disk [{name}] does not have a configured driver.");
-        var disk = CreateDisk(name, config);
+        var disk = CreateDisk(name, config, registered: true);
         lock (_gate)
             _owned.Add(disk);
         return disk;
     }
 
-    private IStorageDisk CreateDisk(string name, DiskOptions config)
+    /// <summary>
+    /// Builds a disk. A local disk gets its served-disk entry only when <paramref name="registered"/> and
+    /// <c>AddStorage</c> froze one for this name and this exact options instance: a disk added or replaced later, or
+    /// built on demand, cannot sign storage URLs.
+    /// </summary>
+    private IStorageDisk CreateDisk(string name, DiskOptions config, bool registered)
     {
         IStorageDisk disk;
         var prefix = config is ScopedDiskOptions ? null : PathNormalizer.Normalize(config.Prefix, allowEmpty: true);
@@ -194,7 +199,8 @@ public sealed class StorageManager : IStorageManager, IDisposable
             {
                 case LocalDiskOptions local:
                 {
-                    var created = new LocalDisk(name, local, _services.GetService<UrlSigner>(), logger, time);
+                    var registration = registered ? _services.GetService<StorageServeRegistry>()?.Find(name, local) : null;
+                    var created = new LocalDisk(name, local, _services.GetService<UrlSigner>(), logger, time, registration);
                     if (string.IsNullOrEmpty(prefix))
                     {
                         disk = created;

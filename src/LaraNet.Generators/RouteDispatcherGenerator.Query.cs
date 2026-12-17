@@ -621,7 +621,12 @@ public sealed partial class RouteDispatcherGenerator
         if (m.Kind is QueryKind.FormFile or QueryKind.ValidationFile)
         {
             var fileMethod = m.Kind == QueryKind.FormFile ? "TryGetFile" : "TryGetValidationFile";
-            sb.AppendLine($"        if (global::LaraNet.Core.Web.FormBinding.{fileMethod}({form}, {key}, {SymbolDisplay.FormatLiteral(m.RepeatedMessage, true)}, ref {errors}, out var {raw}))");
+            // A repeated plain key keeps the last file, as PHP does; the message is for files sent as an array
+            // (avatar[]), Laravel's "file" rule line unless the member sets its own InvalidMessage.
+            var notAFile = m.RepeatedMessage == $"The {m.Key} field may only be given once."
+                ? $"{LocalizedValidationFqn}.Message(request, {SymbolDisplay.FormatLiteral($"The {m.Key} field must be a file.", true)}, \"file\", null, {key})"
+                : SymbolDisplay.FormatLiteral(m.RepeatedMessage, true);
+            sb.AppendLine($"        if (global::LaraNet.Core.Web.FormBinding.{fileMethod}({form}, {key}, {notAFile}, ref {errors}, out var {raw}))");
             sb.AppendLine($"            {target} = {raw};");
             return;
         }
@@ -636,7 +641,7 @@ public sealed partial class RouteDispatcherGenerator
                 QueryKind.ValidationFileList => "TryGetValidationFileList",
                 _ => throw new InvalidOperationException()
             };
-            sb.AppendLine($"        if (global::LaraNet.Core.Web.FormBinding.{filesMethod}({form}, {key}, out var {raw}))");
+            sb.AppendLine($"        if (global::LaraNet.Core.Web.FormBinding.{filesMethod}({form}, {key}, ref {errors}, out var {raw}))");
             sb.AppendLine($"            {target} = {raw};");
             return;
         }

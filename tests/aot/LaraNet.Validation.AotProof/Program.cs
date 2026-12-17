@@ -12,11 +12,13 @@ using LaraNet.Core.Validation;
 using LaraNet.Core.Web;
 using LaraNet.Generated;
 using LaraNet.Validation.AotProof;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 
 // M15: validation under Native AOT. A JSON form request with Rules() (nested arrays, wildcards, a typed Rule.In and a
 // regex) through the generated dispatcher and Kestrel; a multipart upload checked with a file rule (image, dimensions,
-// size) and wildcard rules on bracketed fields; and a direct Validator over rules whose engines are ports (email,
+// size) and wildcard rules on bracketed fields; a generated multipart form request binding file arrays under PHP's
+// keys; and a direct Validator over rules whose engines are ports (email,
 // URL, dates, UUID, time zones, JSON, IP). Exits 0 only when every answer is the expected one.
 var port = FreePort();
 var app = Application.Configure()
@@ -29,6 +31,7 @@ var app = Application.Configure()
     {
         router.Post("/orders", GeneratedDispatchers.OrdersController_Store);
         router.Post("/avatars", static (_, request) => AvatarEndpoint.StoreAsync(request));
+        router.Post("/gallery", GeneratedDispatchers.GalleryController_Store);
     }))
     .Build();
 
@@ -85,7 +88,24 @@ using (var bad = await client.PostAsync("/avatars", Upload("not an image"u8.ToAr
     Expect(errors, "tags.0", "The tags.0 field has a duplicate value.");
 }
 
-// 5. The ported engines, directly.
+// 5. A generated multipart form request with file arrays (IFormFile[] and IReadOnlyList<ValidationFile>) bound under
+// PHP's keys: [] and indexed keys bind in order, photos.* errors use the PHP key, and a deeper name is a 422.
+using (var ok = await client.PostAsync("/gallery", Gallery(("photos[]", "a.png", png), ("photos[5]", "b.png", png), ("docs[x]", "d.txt", "doc"u8.ToArray()))))
+    Check(ok.StatusCode == HttpStatusCode.OK && await ok.Content.ReadAsStringAsync() == "Trip:a.png,b.png:d.txt", "gallery ok: " + await ok.Content.ReadAsStringAsync());
+using (var bad = await client.PostAsync("/gallery", Gallery(("photos[]", "a.png", png), ("photos[a]", "fake.png", "not an image"u8.ToArray()), ("docs[]", "d.txt", "doc"u8.ToArray()))))
+{
+    Check(bad.StatusCode == HttpStatusCode.UnprocessableEntity, "fake gallery photo status " + bad.StatusCode);
+    var errors = JsonNode.Parse(await bad.Content.ReadAsStringAsync())!["errors"]!.AsObject();
+    Expect(errors, "photos.a", "The photos.a field must be an image.");
+    Check(errors.Count == 1, "gallery errors " + errors.ToJsonString());
+}
+using (var nested = await client.PostAsync("/gallery", Gallery(("photos[][x]", "a.png", png), ("docs[]", "d.txt", "doc"u8.ToArray()))))
+{
+    Check(nested.StatusCode == HttpStatusCode.UnprocessableEntity, "nested gallery photo status " + nested.StatusCode);
+    Check((await nested.Content.ReadAsStringAsync()).Contains("photos[][x]", StringComparison.Ordinal), "nested gallery error: " + await nested.Content.ReadAsStringAsync());
+}
+
+// 6. The ported engines, directly.
 var data = new ValidationArray();
 data.Set("email", "\"quoted local\"@example.com");
 data.Set("url", "https://例え.jp/path?q=1");
@@ -113,7 +133,7 @@ Check(direct.Errors.First("day") == "The day field must be a valid date.", "dire
 
 stop.Cancel();
 await server;
-Console.WriteLine("OK: a form request with nested wildcard rules (JSON), a multipart upload with a file rule, and the ported rule engines validate with Laravel's messages under Native AOT");
+Console.WriteLine("OK: a form request with nested wildcard rules (JSON), a multipart upload with a file rule, file arrays bound under PHP's keys, and the ported rule engines validate with Laravel's messages under Native AOT");
 return 0;
 
 static StringContent Json(string body) => new(body, Encoding.UTF8, "application/json");
@@ -126,6 +146,18 @@ static MultipartFormDataContent Upload(byte[] bytes, string name, params (string
     content.Add(file, "avatar", name);
     foreach (var (key, value) in fields)
         content.Add(new StringContent(value), key);
+    return content;
+}
+
+static MultipartFormDataContent Gallery(params (string Key, string Name, byte[] Bytes)[] files)
+{
+    var content = new MultipartFormDataContent { { new StringContent("Trip"), "title" } };
+    foreach (var (key, name, bytes) in files)
+    {
+        var file = new ByteArrayContent(bytes);
+        file.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        content.Add(file, key, name);
+    }
     return content;
 }
 
@@ -192,6 +224,25 @@ namespace LaraNet.Validation.AotProof
             var avatar = (ValidationFile)validator.Validated()["avatar"]!;
             return Response.Text($"stored {avatar.ClientOriginalName} ({avatar.Size} bytes, {avatar.MimeType})");
         }
+    }
+
+    public sealed record GalleryForm(string Title, IFormFile[] Photos, IReadOnlyList<ValidationFile> Docs) : IFormRequest
+    {
+        public RuleSet Rules() => new()
+        {
+            ["title"] = "required|string",
+            ["photos"] = "required|array|max:3",
+            ["photos.*"] = "image",
+            ["docs"] = "required|array",
+            ["docs.*"] = "file|max:64",
+        };
+    }
+
+    public sealed class GalleryController
+    {
+        [Post("/gallery")]
+        public Response Store([FromBody] GalleryForm form)
+            => Response.Text($"{form.Title}:{string.Join(",", form.Photos.Select(static p => p.FileName))}:{string.Join(",", form.Docs.Select(static d => d.ClientOriginalName))}");
     }
 
     [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
