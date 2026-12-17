@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-16
 
-**Status:** Implemented and reviewed: an independent review, a fix round and two rechecks (see the review history below). Allocations measured on Linux; wall-clock timing reruns are pending on a quiet Mac.
+**Status:** Implemented, reviewed, and rerun on macOS (2026-12-17). Allocations verified on Linux; paired wall-clock, P99, allocation and 10-minute soak reruns completed on macOS (`c364ca8` → `c1ccb00`, [`docs/evidence/p1-bench/macos/README.md`](../evidence/p1-bench/macos/README.md)). M14 is now **Kept**; M12, M15 and M17 remain **revise** with updated figures.
 
 ## Context
 
@@ -121,7 +121,7 @@ What the rework gave back against the first version: 208 B per `Auth()` request 
 
 What was measured, in the macOS soak (`docs/evidence/m12-bench/macos/README.md`, 900 sockets, 10 events per second):
 - **Server GC** (the ASP.NET Core default), 10 minutes: 1 gen0 collection; RSS per connection rose from 55.8 KB to 112.2 KB and was still rising, with a flat live heap (about 20 KB per connection). P50 5.74 ms, P99 15.60 ms.
-- **Workstation GC** (`<ServerGarbageCollection>false</ServerGarbageCollection>`): 12 gen0 collections; RSS flat at 55.8 KB per connection; P50 5.7 ms, P99 15.3 ms. That run was cut at **7 of 10 minutes**, so this is 7 minutes of evidence.
+- **Workstation GC** (`<ServerGarbageCollection>false</ServerGarbageCollection>`): 12 gen0 collections; RSS flat at 55.8 KB per connection; P50 5.7 ms, P99 15.3 ms. That initial run was cut at **7 of 10 minutes**; the 2026-12-17 P1 rerun completed the full **10-minute** Workstation GC soak, staying flat at **47.2 → 49.1 KB/conn** (P50 5.73 ms, P99 16.38 ms, 540,630 / 540,630 delivered).
 
 What was not measured: Server GC with `DOTNET_GCConserveMemory`, a capped `DOTNET_GCHeapCount`, or `DOTNET_GCgen0size`. DATAS (dynamic adaptation, the .NET 9+ default for Server GC) was very likely already on in the measured Server GC run.
 
@@ -131,6 +131,21 @@ What was not measured: Server GC with `DOTNET_GCConserveMemory`, a capped `DOTNE
 - **Compiled stylesheets cached by CSS text:** the theme and each `<style>` block are parsed, sorted by specificity, and have their selectors and property strings compiled once (bounds in n3 above). One theme's rules cannot reach another's: the key is the CSS itself.
 - **Properties merged in place,** no property split for an element without a `style` attribute, and span scans instead of `string.Split` and LINQ in selector matching. The tie-break order is the base's, and the M18 conformance corpus is unchanged.
 
-## Pending
+## 2026-12-17 · macOS rerun results
 
-- Rerun the macOS BenchmarkDotNet, LoadRunner and 10-minute BroadcastSoak suites on a quiet Mac, for wall-clock latency, P99 and RSS against the M12–M18 targets.
+Run on Apple M1 Pro (8P + 2E cores, 16 GB RAM), macOS 27.2.1 (`arm64`), .NET SDK 10.0.405 (runtime 10.0.16), Apple Command Line Tools `26.6.0.0.1781586589`, Release builds, on AC power under `caffeinate -dimsu`, unpinned (macOS has no `taskset`), with native Homebrew PostgreSQL 17.12 and Redis 8.12.2. Workstation GC for BenchmarkDotNet, Server GC for `Publishing.App` HTTP hosts, and both Workstation GC and Server GC for the 10-minute `BroadcastSoak` runs. **Only paired ratios are comparable with Linux results.** Paired before (`c364ca8`) → after (`c1ccb00`) evidence in [`docs/evidence/p1-bench/macos/README.md`](../evidence/p1-bench/macos/README.md).
+
+- **M14 · Localization (now Kept):**
+  - BenchmarkDotNet: plural `en` **371.4 → 82.8 ns** (0.22×; **0.83× `IStringLocalizer`**), 936 → 64 B; plural `pt` **391.3 → 79.9 ns** (0.20×; **0.81× `IStringLocalizer`**), 928 → 56 B; placeholders `en` 168.2 → 157.7 ns (1.36× `.resx`), `pt` 170.2 → 162.8 ns (1.40× `.resx`).
+  - LoadRunner `pages` (3 interleaved pairs): 100-post list **−10,840 B/req** (81,116 → 70,276 B, throughput 102.2%, P99 0.978×); encoding-heavy 100-post list **−23,062 B/req** (106,992 → 83,972 B, throughput 102.4%, P99 0.990×). Eliminates M14's 100-post allocation and P99 misses.
+- **M15 · Validation (remains revise):**
+  - BenchmarkDotNet (`CreateIssueRequest`): passing **2,479.7 → 560.8 ns** (0.23×; 4.25× FluentValidation, **0.68× DataAnnotations**) and **7,568 → 1,720 B** (−77%, below DataAnnotations' 1,840 B); failing **12,284 → 7,117 ns** (0.58×) and **21,408 → 12,296 B** (−43%).
+  - LoadRunner `policy` (3 interleaved pairs): **−3,021 to −3,074 B/req** across 200/403/404 (throughput 99.2–100.2%, P99 0.960–1.025×), halving M15's HTTP allocation delta against pre-M15 hand-written `Validate()` from +6.25 KB to ~+3.2 KB/req (still above the 512 B / 10% comparison-rule threshold).
+- **M17 · Authentication (remains revise):**
+  - BenchmarkDotNet (`GuardBenchmarks`): `TokenGuard` **857.9 → 600.6 ns** (0.70×; **0.94× hand-written bearer**) and **2,456 → 1,264 B** (+760 B over hand-written's 504 B, down from +1,976 B); `SanctumGuard` **1,138.6 → 929.1 ns** (0.82×; 1.45× bearer) and **2,688 → 1,272 B** (+768 B, down from +2,208 B).
+  - LoadRunner `pages` (3 interleaved pairs): signed-in pages **−974 to −978 B/req** (e.g. home page 24,011 → 23,037 B, edit form 38,128 → 37,152 B), leaving ~+3 KB/req over M9's hand-written login; Argon2id unchanged at 1.62× PHP.
+- **M18 · Mail rendering (Kept):**
+  - BenchmarkDotNet: `RenderHtml` **304.0 → 147.9 µs** (0.49×, 2.06× faster) and **694.4 → 378.0 KB** (−46%); `SendToArrayMailer` **436.7 → 279.2 µs** (0.64×) and **1,241.7 → 925.2 KB** (−25%).
+- **M12 · Broadcasting soak (remains revise):**
+  - Full 10-minute Workstation GC soak (900 sockets, 10 channels, 10 events/s): settled **33.4 KB/conn** (1.48× Reverb), broadcast **47.2 → 49.1 KB/conn** (flat over all 10 minutes, **2.18× Reverb**, down from 2.44× before P1), P50 **5.73 ms** (0.44× Reverb), P99 **16.38 ms** (0.61× Reverb), 540,630 / 540,630 delivered, 0 errors.
+  - 10-minute Server GC soak: settled **31.4 KB/conn** (1.40× Reverb), broadcast **51.3 → 108.9 KB/conn** (4.76× Reverb, plateaued at 102.6 KB/conn min 6–9), P50 **5.84 ms** (0.45× Reverb), P99 **13.41 ms** (0.50× Reverb), 540,450 / 540,450 delivered, 0 errors. Memory under broadcast remains over the 1.5× Reverb keep criterion.

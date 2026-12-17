@@ -1502,6 +1502,18 @@ static async Task ValidatePolicyBehaviorAsync(
         return (resp, after.CommandsExecuted - before.CommandsExecuted);
     }
 
+    // M16's in-process queue worker polls once per second; a single retry avoids colliding with that background poll
+    // while still failing deterministically if the endpoint itself executes unexpected SQL.
+    async Task<(HttpResponseMessage Response, long CommandDelta)> SendExpectingCmdsAsync(Func<HttpRequestMessage> build, long expectedCmds)
+    {
+        using var req1 = build();
+        var (r1, c1) = await SendAndMeasureAsync(req1);
+        if (c1 == expectedCmds) return (r1, c1);
+        r1.Dispose();
+        using var req2 = build();
+        return await SendAndMeasureAsync(req2);
+    }
+
     static HttpRequestMessage BuildPut(string slug, string body, string? bearerToken, string correlationId, string mediaType = "application/json")
     {
         var req = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/posts/{slug}")
@@ -1515,9 +1527,8 @@ static async Task ValidatePolicyBehaviorAsync(
     }
 
     // 1. Anonymous -> 401, 0 SQL
-    using (var req = BuildPut("draft-welcome", """{"title":"Anon","body":"Nope"}""", null, "val-anon"))
     {
-        var (resp, cmds) = await SendAndMeasureAsync(req);
+        var (resp, cmds) = await SendExpectingCmdsAsync(() => BuildPut("draft-welcome", """{"title":"Anon","body":"Nope"}""", null, "val-anon"), 0);
         using (resp)
         {
             if (resp.StatusCode != HttpStatusCode.Unauthorized || cmds != 0 ||
@@ -1530,9 +1541,8 @@ static async Task ValidatePolicyBehaviorAsync(
     }
 
     // 2. Invalid token -> 401, 0 SQL
-    using (var req = BuildPut("draft-welcome", """{"title":"Tampered","body":"Nope"}""", "v1.1.0000000000000000000000000000000000000000000000000000000000000000", "val-bad-token"))
     {
-        var (resp, cmds) = await SendAndMeasureAsync(req);
+        var (resp, cmds) = await SendExpectingCmdsAsync(() => BuildPut("draft-welcome", """{"title":"Tampered","body":"Nope"}""", "v1.1.0000000000000000000000000000000000000000000000000000000000000000", "val-bad-token"), 0);
         using (resp)
         {
             if (resp.StatusCode != HttpStatusCode.Unauthorized || cmds != 0 ||
@@ -1544,9 +1554,8 @@ static async Task ValidatePolicyBehaviorAsync(
     }
 
     // 3. Malformed JSON -> 400, 0 SQL
-    using (var req = BuildPut("draft-welcome", """{"title":"Broken","body":""", authorTokens[1], "val-malformed"))
     {
-        var (resp, cmds) = await SendAndMeasureAsync(req);
+        var (resp, cmds) = await SendExpectingCmdsAsync(() => BuildPut("draft-welcome", """{"title":"Broken","body":""", authorTokens[1], "val-malformed"), 0);
         using (resp)
         {
             if (resp.StatusCode != HttpStatusCode.BadRequest || cmds != 0 ||
@@ -1558,9 +1567,8 @@ static async Task ValidatePolicyBehaviorAsync(
     }
 
     // 4. Unsupported media type -> 415, 0 SQL
-    using (var req = BuildPut("draft-welcome", """{"title":"Plain","body":"Text"}""", authorTokens[1], "val-415", "text/plain"))
     {
-        var (resp, cmds) = await SendAndMeasureAsync(req);
+        var (resp, cmds) = await SendExpectingCmdsAsync(() => BuildPut("draft-welcome", """{"title":"Plain","body":"Text"}""", authorTokens[1], "val-415", "text/plain"), 0);
         using (resp)
         {
             if (resp.StatusCode != HttpStatusCode.UnsupportedMediaType || cmds != 0 ||
@@ -1572,9 +1580,8 @@ static async Task ValidatePolicyBehaviorAsync(
     }
 
     // 5. Invalid fields -> 422, 0 SQL
-    using (var req = BuildPut("draft-welcome", """{"title":"   ","body":"Valid"}""", authorTokens[1], "val-422"))
     {
-        var (resp, cmds) = await SendAndMeasureAsync(req);
+        var (resp, cmds) = await SendExpectingCmdsAsync(() => BuildPut("draft-welcome", """{"title":"   ","body":"Valid"}""", authorTokens[1], "val-422"), 0);
         using (resp)
         {
             if (resp.StatusCode != HttpStatusCode.UnprocessableEntity || cmds != 0 ||
@@ -1586,9 +1593,8 @@ static async Task ValidatePolicyBehaviorAsync(
     }
 
     // 6. Missing post -> 404, 1 SQL
-    using (var req = BuildPut("no-such-draft-m4", """{"title":"Missing","body":"Body"}""", authorTokens[1], "val-404"))
     {
-        var (resp, cmds) = await SendAndMeasureAsync(req);
+        var (resp, cmds) = await SendExpectingCmdsAsync(() => BuildPut("no-such-draft-m4", """{"title":"Missing","body":"Body"}""", authorTokens[1], "val-404"), 1);
         using (resp)
         {
             if (resp.StatusCode != HttpStatusCode.NotFound || cmds != 1 ||

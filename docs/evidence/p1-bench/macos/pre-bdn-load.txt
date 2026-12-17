@@ -1,0 +1,14 @@
+=== Pre-run load (P1 BDN) 2026-12-17T09:20:16Z ===
+{ 5.51 7.88 7.10 }
+  PID  %CPU    RSS COMM
+10798   5.9  80288 /Applications/Orca.app/Contents/Frameworks/Orca Helper.app/Contents/MacOS/Orca Helper
+10875   4.9 358160 /Applications/Orca.app/Contents/Frameworks/Orca Helper (Renderer).app/Contents/MacOS/Orca Helper (Renderer)
+  438   4.5  54960 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer
+11331   2.0 286992 /Applications/Antigravity.app/Contents/Frameworks/Antigravity Helper (Renderer).app/Contents/MacOS/Antigravity Helper (Renderer)
+11337   0.7  53408 /Applications/Passenger.app/Contents/MacOS/Passenger
+15024   0.7 273056 /Users/pedrocoutinho/.local/bin/agy
+25562   0.6 2311136 /opt/homebrew/Cellar/dotnet@10/10.0.405/libexec/sdk/10.0.405/Roslyn/bincore/VBCSCompiler
+  573   0.5  39264 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN
+11321   0.5 199808 /Applications/Antigravity.app/Contents/Resources/bin/language_server
+  702   0.4  33008 /System/Library/CoreServices/ControlCenter.app/Contents/MacOS/ControlCenter
+  452   0.4   2064 /usr/libexec/clocksyncd

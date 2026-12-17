@@ -1,0 +1,113 @@
+// Validating benchmarks:
+// ***** BenchmarkRunner: Start   *****
+// ***** Found 1 benchmark(s) in total *****
+// ***** Building 1 exe(s) in Parallel: Start   *****
+// start dotnet  restore /p:UseSharedCompilation=false /p:BuildInParallel=false /m:1 /p:Deterministic=true /p:Optimize=true /p:IntermediateOutputPath="/Users/pedrocoutinho/orca/workspaces/laranet/mac-bench-2/benchmarks/LaraNet.Mail.Benchmarks/bin/Release/net10.0/bfe5d21b-613d-44ae-99bc-f2fd021484c6/obj/Release/net10.0/" /p:OutDir="/Users/pedrocoutinho/orca/workspaces/laranet/mac-bench-2/benchmarks/LaraNet.Mail.Benchmarks/bin/Release/net10.0/bfe5d21b-613d-44ae-99bc-f2fd021484c6/bin/Release/net10.0/" /p:OutputPath="/Users/pedrocoutinho/orca/workspaces/laranet/mac-bench-2/benchmarks/LaraNet.Mail.Benchmarks/bin/Release/net10.0/bfe5d21b-613d-44ae-99bc-f2fd021484c6/bin/Release/net10.0/" in /Users/pedrocoutinho/orca/workspaces/laranet/mac-bench-2/benchmarks/LaraNet.Mail.Benchmarks/bin/Release/net10.0/bfe5d21b-613d-44ae-99bc-f2fd021484c6
+// command took 1.25 sec and exited with 0
+// start dotnet  build -c Release --no-restore /p:UseSharedCompilation=false /p:BuildInParallel=false /m:1 /p:Deterministic=true /p:Optimize=true /p:IntermediateOutputPath="/Users/pedrocoutinho/orca/workspaces/laranet/mac-bench-2/benchmarks/LaraNet.Mail.Benchmarks/bin/Release/net10.0/bfe5d21b-613d-44ae-99bc-f2fd021484c6/obj/Release/net10.0/" /p:OutDir="/Users/pedrocoutinho/orca/workspaces/laranet/mac-bench-2/benchmarks/LaraNet.Mail.Benchmarks/bin/Release/net10.0/bfe5d21b-613d-44ae-99bc-f2fd021484c6/bin/Release/net10.0/" /p:OutputPath="/Users/pedrocoutinho/orca/workspaces/laranet/mac-bench-2/benchmarks/LaraNet.Mail.Benchmarks/bin/Release/net10.0/bfe5d21b-613d-44ae-99bc-f2fd021484c6/bin/Release/net10.0/" --output "/Users/pedrocoutinho/orca/workspaces/laranet/mac-bench-2/benchmarks/LaraNet.Mail.Benchmarks/bin/Release/net10.0/bfe5d21b-613d-44ae-99bc-f2fd021484c6/bin/Release/net10.0/" in /Users/pedrocoutinho/orca/workspaces/laranet/mac-bench-2/benchmarks/LaraNet.Mail.Benchmarks/bin/Release/net10.0/bfe5d21b-613d-44ae-99bc-f2fd021484c6
+// command took 16.06 sec and exited with 0
+// ***** Done, took 00:00:17 (17.39 sec)   *****
+// Found 1 benchmarks:
+//   MailBenchmarks.RenderHtml: Job-DGGFOT(IterationCount=10, LaunchCount=1, WarmupCount=3)
+
+// **************************
+// Benchmark: MailBenchmarks.RenderHtml: Job-DGGFOT(IterationCount=10, LaunchCount=1, WarmupCount=3)
+// *** Execute ***
+// Launch: 1 / 1
+// Execute: dotnet bfe5d21b-613d-44ae-99bc-f2fd021484c6.dll --anonymousPipes 136 137 --benchmarkName MailBench.MailBenchmarks.RenderHtml --job "IterationCount=10, LaunchCount=1, WarmupCount=3" --benchmarkId 0 in /Users/pedrocoutinho/orca/workspaces/laranet/mac-bench-2/benchmarks/LaraNet.Mail.Benchmarks/bin/Release/net10.0/bfe5d21b-613d-44ae-99bc-f2fd021484c6/bin/Release/net10.0
+// Failed to set up high priority (Permission denied). In order to run benchmarks with high priority, make sure you have the right permissions.
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.14.0
+// Runtime=.NET 10.0.16 (10.0.1626.57010), Arm64 RyuJIT AdvSIMD
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AdvSIMD,AES,CRC32,DP,RDM,SHA1,SHA256 VectorSize=128
+// Job: Job-EOOEEV(IterationCount=10, LaunchCount=1, WarmupCount=3)
+
+
+System.Reflection.TargetInvocationException: Exception has been thrown by the target of an invocation.
+ ---> Npgsql.PostgresException (0x80004005): 3D000: database "laranet_bench_backlog" does not exist
+   at Npgsql.Internal.NpgsqlConnector.ReadMessageLong(Boolean async, DataRowLoadingMode dataRowLoadingMode, Boolean readingNotifications, Boolean isReadingPrependedMessage)
+   at System.Runtime.CompilerServices.PoolingAsyncValueTaskMethodBuilder`1.StateMachineBox`1.System.Threading.Tasks.Sources.IValueTaskSource<TResult>.GetResult(Int16 token)
+   at Npgsql.Internal.NpgsqlConnector.<Open>g__OpenCore|210_0(NpgsqlConnector conn, String username, SslMode sslMode, GssEncryptionMode gssEncMode, NpgsqlTimeout timeout, Boolean async, CancellationToken cancellationToken)
+   at Npgsql.Internal.NpgsqlConnector.Open(NpgsqlTimeout timeout, Boolean async, CancellationToken cancellationToken)
+   at Npgsql.PoolingDataSource.OpenNewConnector(NpgsqlConnection conn, NpgsqlTimeout timeout, Boolean async, CancellationToken cancellationToken)
+   at Npgsql.PoolingDataSource.<Get>g__RentAsync|33_0(NpgsqlConnection conn, NpgsqlTimeout timeout, Boolean async, CancellationToken cancellationToken)
+   at Npgsql.NpgsqlConnection.<Open>g__OpenAsync|42_0(Boolean async, CancellationToken cancellationToken)
+   at Npgsql.NpgsqlDataSourceCommand.ExecuteReader(Boolean async, CommandBehavior behavior, CancellationToken cancellationToken)
+   at Npgsql.NpgsqlCommand.ExecuteNonQuery(Boolean async, CancellationToken cancellationToken)
+   at LaraNet.Core.Queue.DatabaseQueue.EnsureTableAsync(CancellationToken ct) in /Users/pedrocoutinho/orca/workspaces/laranet/mac-bench-2/src/LaraNet.Core/Queue/DatabaseQueue.cs:line 91
+   at LaraNet.Core.Queue.DatabaseQueue.EnsureTableAsync(CancellationToken ct) in /Users/pedrocoutinho/orca/workspaces/laranet/mac-bench-2/src/LaraNet.Core/Queue/DatabaseQueue.cs:line 91
+   at MailBench.MailBenchmarks.Setup() in /Users/pedrocoutinho/orca/workspaces/laranet/mac-bench-2/benchmarks/LaraNet.Mail.Benchmarks/Program.cs:line 86
+   at BenchmarkDotNet.Engines.EngineFactory.CreateReadyToRun(EngineParameters engineParameters)
+   at BenchmarkDotNet.Autogenerated.Runnable_0.Run(IHost host, String benchmarkName) in /Users/pedrocoutinho/orca/workspaces/laranet/mac-bench-2/benchmarks/LaraNet.Mail.Benchmarks/bin/Release/net10.0/bfe5d21b-613d-44ae-99bc-f2fd021484c6/bfe5d21b-613d-44ae-99bc-f2fd021484c6.notcs:line 178
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+  Exception data:
+    Severity: FATAL
+    SqlState: 3D000
+    MessageText: database "laranet_bench_backlog" does not exist
+    File: postinit.c
+    Line: 1034
+    Routine: InitPostgres
+   --- End of inner exception stack trace ---
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+   at BenchmarkDotNet.Autogenerated.UniqueProgramName.AfterAssemblyLoadingAttached(String[] args) in /Users/pedrocoutinho/orca/workspaces/laranet/mac-bench-2/benchmarks/LaraNet.Mail.Benchmarks/bin/Release/net10.0/bfe5d21b-613d-44ae-99bc-f2fd021484c6/bfe5d21b-613d-44ae-99bc-f2fd021484c6.notcs:line 57
+// AfterAll
+No Workload Results were obtained from the run.
+// Benchmark Process 27228 has exited with code 255.
+
+// ** Remained 0 (0.0 %) benchmark(s) to run. Estimated finish 2026-12-17 9:32 (0h 0m from now) **
+Run time: 00:00:00 (0.27 sec), executed benchmarks: 1
+
+// ***** BenchmarkRunner: Finish  *****
+
+// * Export *
+  docs/evidence/p1-bench/macos/bdn/m18-mail-after/results/MailBench.MailBenchmarks-report.csv
+  docs/evidence/p1-bench/macos/bdn/m18-mail-after/results/MailBench.MailBenchmarks-report-github.md
+  docs/evidence/p1-bench/macos/bdn/m18-mail-after/results/MailBench.MailBenchmarks-report.html
+
+// * Detailed results *
+MailBenchmarks.RenderHtml: Job-DGGFOT(IterationCount=10, LaunchCount=1, WarmupCount=3)
+Runtime = .NET 10.0.16 (10.0.1626.57010), Arm64 RyuJIT AdvSIMD; GC = Concurrent Workstation
+There are not any results runs
+
+// * Summary *
+
+BenchmarkDotNet v0.14.0, macOS 27.2.1 (26B131) [Darwin 27.2.0]
+Apple M1 Pro, 1 CPU, 10 logical and 10 physical cores
+.NET SDK 10.0.405
+  [Host]     : .NET 10.0.16 (10.0.1626.57010), Arm64 RyuJIT AdvSIMD
+  Job-DGGFOT : .NET 10.0.16 (10.0.1626.57010), Arm64 RyuJIT AdvSIMD
+
+IterationCount=10  LaunchCount=1  WarmupCount=3  
+
+| Method     | Mean | Error | Ratio | RatioSD | Alloc Ratio |
+|----------- |-----:|------:|------:|--------:|------------:|
+| RenderHtml |   NA |    NA |     ? |       ? |           ? |
+
+Benchmarks with issues:
+  MailBenchmarks.RenderHtml: Job-DGGFOT(IterationCount=10, LaunchCount=1, WarmupCount=3)
+
+// * Warnings *
+BaselineCustomAnalyzer
+  Summary -> A question mark '?' symbol indicates that it was not possible to compute the (Ratio, RatioSD, Alloc Ratio) column(s) because the baseline value is too close to zero.
+
+// * Legends *
+  Mean        : Arithmetic mean of all measurements
+  Error       : Half of 99.9% confidence interval
+  Ratio       : Mean of the ratio distribution ([Current]/[Baseline])
+  RatioSD     : Standard deviation of the ratio distribution ([Current]/[Baseline])
+  Alloc Ratio : Allocated memory ratio distribution ([Current]/[Baseline])
+  1 ns        : 1 Nanosecond (0.000000001 sec)
+
+// * Diagnostic Output - MemoryDiagnoser *
+
+
+// ***** BenchmarkRunner: End *****
+Global total time: 00:00:17 (17.85 sec), executed benchmarks: 1
+// * Artifacts cleanup *
+Artifacts cleanup is finished

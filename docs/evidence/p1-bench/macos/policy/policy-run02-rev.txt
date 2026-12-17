@@ -1,0 +1,48 @@
+# backlog-ab policy | started 2026-12-17T10:14:08Z runner-rev c1ccb00 current c1ccb00 base c364ca8 load 4.50 11.87 14.36 runner-cpus unpinned server-cpus unpinned
+=== LaraNet PoC Sustained Load Benchmark ===
+Suite: policy | Order: LaraNet PoC (base build) -> LaraNet PoC (current build) | DB Pool: 32
+Concurrency: 16 | Warmup: 5s | Duration: 10s per scenario
+
+--- Starting LaraNet PoC (base build) on port 18081 ---
+WARNING: APP_KEY is not set. A random key is used for this process (local environment): signed URLs and remember-me cookies stop working when it restarts. Set APP_KEY before deploying.
+LaraNet listening on all interfaces, port 18081: http://localhost:18081 (Press Ctrl+C to stop)
+  LaraNet PoC (base build) passed all response checks.
+  Running M4 1 (owner draft edit 200) (warmup 5s + load 10s)... 17,619 req/s | P99=2.13ms | 36,502 B/req | GC=86/0/0 | GC pause=109.12ms | err=0 | cmd=0.58ms (2.00 cmd/req) | wait=0.00ms
+  Running M4 2 (other author denied 403) (warmup 5s + load 10s)... 34,955 req/s | P99=1.33ms | 21,135 B/req | GC=97/0/0 | GC pause=104.58ms | err=0 | cmd=0.20ms (1.00 cmd/req) | wait=0.00ms
+  Running M4 3 (anonymous denied 401) (warmup 5s + load 10s)... 96,855 req/s | P99=1.00ms | 539 B/req | GC=7/0/0 | GC pause=4.64ms | err=0 | cmd=0.00ms (0.00 cmd/req) | wait=0.00ms
+  Running M4 4 (missing post 404) (warmup 5s + load 10s)... 36,150 req/s | P99=1.30ms | 20,525 B/req | GC=97/0/0 | GC pause=89.49ms | err=0 | cmd=0.19ms (1.00 cmd/req) | wait=0.00ms
+--- Starting LaraNet PoC (current build) on port 18080 ---
+WARNING: APP_KEY is not set. A random key is used for this process (local environment): signed URLs and remember-me cookies stop working when it restarts. Set APP_KEY before deploying.
+LaraNet listening on all interfaces, port 18080: http://localhost:18080 (Press Ctrl+C to stop)
+  LaraNet PoC (current build) passed all response checks.
+  Running M4 1 (owner draft edit 200) (warmup 5s + load 10s)... 17,881 req/s | P99=1.91ms | 33,379 B/req | GC=79/0/0 | GC pause=89.48ms | err=0 | cmd=0.57ms (2.00 cmd/req) | wait=0.00ms
+  Running M4 2 (other author denied 403) (warmup 5s + load 10s)... 35,513 req/s | P99=1.28ms | 18,069 B/req | GC=84/0/0 | GC pause=85.11ms | err=0 | cmd=0.20ms (1.00 cmd/req) | wait=0.00ms
+  Running M4 3 (anonymous denied 401) (warmup 5s + load 10s)... 97,015 req/s | P99=0.97ms | 539 B/req | GC=7/0/0 | GC pause=4.09ms | err=0 | cmd=0.00ms (0.00 cmd/req) | wait=0.00ms
+  Running M4 4 (missing post 404) (warmup 5s + load 10s)... 36,166 req/s | P99=1.25ms | 17,459 B/req | GC=83/0/0 | GC pause=90.45ms | err=0 | cmd=0.19ms (1.00 cmd/req) | wait=0.00ms
+
+=== SIDE-BY-SIDE COMPARISON ===
+
+| Scenario | Engine | Req/sec | Current/Base | P50 (ms) | P95 (ms) | P99 (ms) | P99 Ratio | Alloc/Req (B) | Alloc Delta | GC (G0/G1/G2) | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|
+| M4 1 (owner draft edit 200) | Base build | 17,619 | baseline | 0.86 | 1.22 | 2.13 | baseline | 36,502 | baseline | 86/0/0 | 0 |
+| M4 1 (owner draft edit 200) | **Current build** | **17,881** | **101.5%** | 0.86 | 1.18 | 1.91 | 0.900x | 33,379 | -3123 B (-8.6%) | 79/0/0 | 0 |
+| M4 2 (other author denied 403) | Base build | 34,955 | baseline | 0.43 | 0.60 | 1.33 | baseline | 21,135 | baseline | 97/0/0 | 0 |
+| M4 2 (other author denied 403) | **Current build** | **35,513** | **101.6%** | 0.43 | 0.59 | 1.28 | 0.960x | 18,069 | -3066 B (-14.5%) | 84/0/0 | 0 |
+| M4 3 (anonymous denied 401) | Base build | 96,855 | baseline | 0.15 | 0.22 | 1.00 | baseline | 539 | baseline | 7/0/0 | 0 |
+| M4 3 (anonymous denied 401) | **Current build** | **97,015** | **100.2%** | 0.15 | 0.22 | 0.97 | 0.967x | 539 | 0 B (0.0%) | 7/0/0 | 0 |
+| M4 4 (missing post 404) | Base build | 36,150 | baseline | 0.42 | 0.58 | 1.30 | baseline | 20,525 | baseline | 97/0/0 | 0 |
+| M4 4 (missing post 404) | **Current build** | **36,166** | **100.0%** | 0.42 | 0.58 | 1.25 | 0.960x | 17,459 | -3066 B (-14.9%) | 83/0/0 | 0 |
+
+=== DATABASE TIMING & POOL BREAKDOWN ===
+
+| Scenario | Engine | Cmds/Req | Mean Req (ms) | Command/Req (ms) | Queue/Req (ms) | Other/Req (ms) | Pool Waits | Timeouts |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| M4 1 (owner draft edit 200) | Base build | 2.00 | 0.908 | 0.578 | 0.000 | 0.330 | 0 | 0 |
+| M4 1 (owner draft edit 200) | **Current build** | 2.00 | 0.894 | 0.571 | 0.000 | 0.324 | 0 | 0 |
+| M4 2 (other author denied 403) | Base build | 1.00 | 0.457 | 0.200 | 0.000 | 0.257 | 0 | 0 |
+| M4 2 (other author denied 403) | **Current build** | 1.00 | 0.450 | 0.199 | 0.000 | 0.251 | 0 | 0 |
+| M4 3 (anonymous denied 401) | Base build | 0.00 | 0.165 | 0.000 | 0.000 | 0.165 | 0 | 0 |
+| M4 3 (anonymous denied 401) | **Current build** | 0.00 | 0.165 | 0.000 | 0.000 | 0.165 | 0 | 0 |
+| M4 4 (missing post 404) | Base build | 1.00 | 0.442 | 0.191 | 0.000 | 0.251 | 0 | 0 |
+| M4 4 (missing post 404) | **Current build** | 1.00 | 0.442 | 0.192 | 0.000 | 0.250 | 0 | 0 |
+# exit 0 finished 2026-12-17T10:16:13Z
