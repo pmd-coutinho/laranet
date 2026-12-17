@@ -80,32 +80,84 @@ public sealed class SessionGuard : IStatefulGuard
 
     private TimeSpan RememberDuration => _definition.Remember ?? DefaultRememberDuration;
 
-    public async ValueTask<object?> UserAsync()
+    public ValueTask<object?> UserAsync()
+    {
+        // P4: no async state machine on the common paths. A user already resolved, a guest, and a user restored by a
+        // provider that answers at once all complete synchronously; only a provider that has to wait (a database) or
+        // the remember cookie take an async step.
+        return TryStartSessionLookup(out var lookup) ? AwaitSessionUserAsync(lookup) : Settled();
+    }
+
+    /// <summary>
+    /// The first half of <see cref="UserAsync"/>: true when the provider is still looking up the session's user, so
+    /// the caller awaits <paramref name="lookup"/> and passes its result to <see cref="FinishSessionLookup"/>. False
+    /// when nothing is pending: <see cref="Settled"/> then gives the user. Lets the web group's session
+    /// authentication await the provider itself, without an async step of the guard's own.
+    /// </summary>
+    internal bool TryStartSessionLookup(out ValueTask<object?> lookup)
+    {
+        lookup = default;
+        if (_loggedOut || _user is not null || !Request.IsWeb())
+            return false;
+        if (Request.Session().Get(SessionKey) is not { } id)
+            return false;
+        var pending = Provider.RetrieveByIdAsync(id, Aborted);
+        if (!pending.IsCompletedSuccessfully)
+        {
+            lookup = pending;
+            return true;
+        }
+        AcceptSessionUser(pending.Result);
+        return false;
+    }
+
+    /// <summary>The second half of <see cref="UserAsync"/>, with the user the provider found for the session's identifier.</summary>
+    internal ValueTask<object?> FinishSessionLookup(object? user)
+    {
+        AcceptSessionUser(user);
+        return Settled();
+    }
+
+    /// <summary>
+    /// Once the session's identifier is looked up (<see cref="TryStartSessionLookup"/> returned false): the user, a
+    /// guest, or the remember cookie. Does not ask the provider again.
+    /// </summary>
+    internal ValueTask<object?> Settled()
     {
         if (_loggedOut)
-            return null;
+            return default;
         if (_user is not null)
-            return _user;
+            return new ValueTask<object?>(_user);
         if (!Request.IsWeb())
-            return null;
+            return default;
+        return RecallAsync();
+    }
 
-        var session = Request.Session();
-        if (session.Get(SessionKey) is { } id && await Provider.RetrieveByIdAsync(id, Aborted).ConfigureAwait(false) is { } user)
-        {
-            _user = user;
-            _auth.OnUser(this, user);
-            _auth.Dispatch(Name, user, static (n, u) => new Authenticated(n, u));
-        }
+    private async ValueTask<object?> AwaitSessionUserAsync(ValueTask<object?> lookup)
+        => await FinishSessionLookup(await lookup.ConfigureAwait(false)).ConfigureAwait(false);
 
-        if (_user is null && Recaller() is { } recaller)
+    // The user the session's identifier names: the guard's user, the request's user, and Authenticated.
+    private void AcceptSessionUser(object? user)
+    {
+        if (user is null)
+            return;
+        _user = user;
+        _auth.OnUser(this, user);
+        _auth.Dispatch(Name, user, static (n, u) => new Authenticated(n, u));
+    }
+
+    // No user from the session: the remember cookie, when there is one.
+    private ValueTask<object?> RecallAsync()
+        => Recaller() is { } recaller ? RecallAsync(recaller) : default;
+
+    private async ValueTask<object?> RecallAsync(Recaller recaller)
+    {
+        _user = await UserFromRecallerAsync(recaller).ConfigureAwait(false);
+        if (_user is not null)
         {
-            _user = await UserFromRecallerAsync(recaller).ConfigureAwait(false);
-            if (_user is not null)
-            {
-                UpdateSession(Provider.GetAuthIdentifier(_user));
-                _auth.OnUser(this, _user);
-                _auth.Dispatch(Name, _user, static (n, u) => new Login(n, u, true));
-            }
+            UpdateSession(Provider.GetAuthIdentifier(_user));
+            _auth.OnUser(this, _user);
+            _auth.Dispatch(Name, _user, static (n, u) => new Login(n, u, true));
         }
         return _user;
     }
@@ -551,12 +603,27 @@ public static class BasicCredentials
     /// </summary>
     public static string? BearerToken(Request request)
     {
-        var header = request.Header("Authorization") ?? string.Empty;
+        if (!TryFindBearerToken(request, out var header, out var start, out var length))
+            return null;
+        return header.Substring(start, length);
+    }
+
+    /// <summary>
+    /// Where <see cref="BearerToken"/> is in the <c>Authorization</c> header, without copying it out: the token is
+    /// <c>header.AsSpan(start, length)</c> (possibly empty). False when there is no <c>Bearer </c>.
+    /// </summary>
+    internal static bool TryFindBearerToken(Request request, out string header, out int start, out int length)
+    {
+        header = request.Header("Authorization") ?? string.Empty;
         var position = header.LastIndexOf("Bearer ", StringComparison.OrdinalIgnoreCase);
         if (position < 0)
-            return null;
-        var token = header[(position + 7)..];
-        var comma = token.IndexOf(',');
-        return comma >= 0 ? token[..comma] : token;
+        {
+            start = length = 0;
+            return false;
+        }
+        start = position + 7;
+        var comma = header.AsSpan(start).IndexOf(',');
+        length = comma >= 0 ? comma : header.Length - start;
+        return true;
     }
 }

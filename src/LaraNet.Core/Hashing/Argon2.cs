@@ -93,7 +93,7 @@ public static class Argon2
         initial.Update(associatedData);
         initial.Finish(h0[..64]);
 
-        var memory = GC.AllocateUninitializedArray<ulong>(blockCount * BlockWords);
+        var memory = BlockPool.Rent(blockCount * BlockWords);
         Span<byte> blockBytes = stackalloc byte[BlockBytes];
         try
         {
@@ -131,9 +131,151 @@ public static class Argon2
         }
         finally
         {
+            // The blocks are derived from the password: cleared before the array is kept for the next hash.
             Array.Clear(memory);
+            BlockPool.Return(memory);
             blockBytes.Clear();
             h0.Clear();
+        }
+    }
+
+    /// <summary>
+    /// P4: the memory blocks of the last hashes, kept for the next one instead of a new large-object array per call
+    /// (64 MiB at Laravel's argon2 defaults). At most <see cref="Retained"/> arrays are kept, only cleared ones, and
+    /// at most <see cref="MaxRetainedBytes"/> in all: a larger memory cost gets a new array per call, as before. Like
+    /// the shared <see cref="System.Buffers.ArrayPool{T}"/>, it lets them go after a full garbage collection when
+    /// they have not been used for <see cref="IdleTrimMilliseconds"/> or the machine is short of memory. The
+    /// algorithm never reads a block it has not written, so a reused array needs no initialization.
+    /// </summary>
+    internal static class BlockPool
+    {
+        internal const int Retained = 2;
+        internal const long IdleTrimMilliseconds = 60_000;
+
+        /// <summary>Two blocks at Laravel's default memory cost (64 MiB each).</summary>
+        internal const long MaxRetainedBytes = 128L * 1024 * 1024;
+
+        private static readonly ulong[]?[] Slots = new ulong[Retained][];
+        private static readonly Lock Gate = new();
+        private static long s_lastUse;
+        private static int s_trimmerStarted;
+
+        internal static ulong[] Rent(int length)
+        {
+            lock (Gate)
+            {
+                s_lastUse = Environment.TickCount64;
+                for (var i = 0; i < Slots.Length; i++)
+                {
+                    if (Slots[i] is { } block && block.Length == length)
+                    {
+                        Slots[i] = null;
+                        return block;
+                    }
+                }
+            }
+            return GC.AllocateUninitializedArray<ulong>(length);
+        }
+
+        /// <summary>
+        /// Keeps <paramref name="block"/>, which the caller has cleared, when a slot is free and the kept blocks stay
+        /// within <see cref="MaxRetainedBytes"/>.
+        /// </summary>
+        internal static void Return(ulong[] block)
+        {
+            var bytes = block.LongLength * sizeof(ulong);
+            if (bytes > MaxRetainedBytes)
+                return;
+            if (Interlocked.Exchange(ref s_trimmerStarted, 1) == 0)
+                _ = new Trimmer();
+            lock (Gate)
+            {
+                s_lastUse = Environment.TickCount64;
+                var free = -1;
+                long kept = 0;
+                for (var i = 0; i < Slots.Length; i++)
+                {
+                    if (Slots[i] is { } held)
+                        kept += held.LongLength * sizeof(ulong);
+                    else if (free < 0)
+                        free = i;
+                }
+                if (free < 0 || kept + bytes > MaxRetainedBytes)
+                {
+                    // No room: the newest size wins, so a changed memory cost stops keeping blocks of the old one.
+                    for (var i = 0; i < Slots.Length; i++)
+                    {
+                        if (Slots[i] is { } held && held.Length != block.Length)
+                        {
+                            kept -= held.LongLength * sizeof(ulong);
+                            Slots[i] = null;
+                            if (free < 0)
+                                free = i;
+                        }
+                    }
+                }
+                if (free >= 0 && kept + bytes <= MaxRetainedBytes)
+                    Slots[free] = block;
+            }
+        }
+
+        /// <summary>Lets the kept blocks go: idle for a minute, or memory is short.</summary>
+        internal static void Trim(bool force = false)
+        {
+            var info = GC.GetGCMemoryInfo();
+            var pressure = info.HighMemoryLoadThresholdBytes > 0 && info.MemoryLoadBytes >= info.HighMemoryLoadThresholdBytes * 9 / 10;
+            lock (Gate)
+            {
+                if (force || pressure || Environment.TickCount64 - s_lastUse >= IdleTrimMilliseconds)
+                    Array.Clear(Slots);
+            }
+        }
+
+        /// <summary>For tests: the bytes kept now.</summary>
+        internal static long RetainedBytes
+        {
+            get
+            {
+                lock (Gate)
+                    return Slots.Sum(static slot => slot is null ? 0L : slot.LongLength * sizeof(ulong));
+            }
+        }
+
+        /// <summary>For tests: how many blocks are kept now.</summary>
+        internal static int RetainedCount
+        {
+            get
+            {
+                lock (Gate)
+                    return Slots.Count(static slot => slot is not null);
+            }
+        }
+
+        /// <summary>For tests: true when every kept block is all zeros.</summary>
+        internal static bool RetainedBlocksAreClear()
+        {
+            lock (Gate)
+            {
+                foreach (var block in Slots)
+                {
+                    if (block is not null && block.AsSpan().ContainsAnyExcept(0UL))
+                        return false;
+                }
+                return true;
+            }
+        }
+
+        // The runtime's Gen2GcCallback pattern: an unreachable object whose finalizer runs after a collection and
+        // registers itself again, so Trim runs once per full collection for the rest of the process.
+        private sealed class Trimmer
+        {
+            ~Trimmer()
+            {
+                if (Environment.HasShutdownStarted)
+                    return;
+                Trim();
+                GC.ReRegisterForFinalize(this);
+            }
         }
     }
 

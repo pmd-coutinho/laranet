@@ -190,20 +190,58 @@ public sealed class PersonalAccessTokens(IPersonalAccessTokenStore store, AuthOp
     /// <c>PersonalAccessToken::findToken($token)</c>: <c>id|secret</c> looks the row up by ID and compares the hash in
     /// fixed time; a token without <c>|</c> is looked up by its hash.
     /// </summary>
-    public async ValueTask<PersonalAccessToken?> FindTokenAsync(string token, CancellationToken ct = default)
+    public ValueTask<PersonalAccessToken?> FindTokenAsync(string token, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(token);
-        var bar = token.IndexOf('|');
+        return FindTokenAsync(token, 0, token.Length, ct);
+    }
+
+    /// <summary><see cref="FindTokenAsync(string, CancellationToken)"/> for the token <c>text.AsSpan(start, length)</c>, read in place.</summary>
+    internal async ValueTask<PersonalAccessToken?> FindTokenAsync(string text, int start, int length, CancellationToken ct)
+    {
+        var bar = text.AsSpan(start, length).IndexOf('|');
         if (bar < 0)
-            return await store.FindByHashAsync(TokenGuard.Sha256(token), ct).ConfigureAwait(false);
-        if (!long.TryParse(token.AsSpan(0, bar), NumberStyles.None, CultureInfo.InvariantCulture, out var id))
+            return await store.FindByHashAsync(TokenGuard.Sha256(text.AsSpan(start, length)), ct).ConfigureAwait(false);
+        if (!long.TryParse(text.AsSpan(start, bar), NumberStyles.None, CultureInfo.InvariantCulture, out var id))
             return null;
         var instance = await store.FindAsync(id, ct).ConfigureAwait(false);
         if (instance is null)
             return null;
+        return MatchesSecret(instance.Token, text.AsSpan(start + bar + 1, length - bar - 1)) ? instance : null;
+    }
+
+    // The stored hash against the SHA-256 of the secret, in fixed time (hash_equals). Not inline in the async method:
+    // a stackalloc cannot cross an await.
+    // A stored hash of 64 lowercase hex digits (what CreateTokenAsync and Laravel write) is compared as its 32 bytes,
+    // with the same fixed-time comparison: lowercase hex is one-to-one, so the result is hash_equals' over the text,
+    // in half the bytes. Anything else is compared as text, as before.
+    // A null stored hash (a custom store's row without one) never matches, as hash_equals(null, ...) fails in PHP.
+    internal static bool MatchesSecret(string? storedHash, ReadOnlySpan<char> secret)
+    {
+        if (storedHash is null)
+            return false;
+        Span<byte> digest = stackalloc byte[32];
+        TokenGuard.WriteSha256(secret, digest);
+        if (storedHash.Length == 64 && IsLowerHex(storedHash))
+        {
+            Span<byte> stored = stackalloc byte[32];
+            Convert.FromHexString(storedHash, stored, out _, out _);
+            return System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(stored, digest);
+        }
         Span<byte> hashHex = stackalloc byte[64];
-        TokenGuard.WriteSha256HexUtf8(token.AsSpan(bar + 1), hashHex);
-        return FixedTime.AreEqualUtf8(instance.Token, hashHex) ? instance : null;
+        Convert.TryToHexStringLower(digest, hashHex, out _);
+        return FixedTime.AreEqualUtf8(storedHash, hashHex);
+    }
+
+    // Branches on the stored hash only, never on the presented token.
+    private static bool IsLowerHex(string value)
+    {
+        foreach (var c in value)
+        {
+            if (!char.IsAsciiDigit(c) && c is not (>= 'a' and <= 'f'))
+                return false;
+        }
+        return true;
     }
 }
 
@@ -224,11 +262,13 @@ internal static class SanctumGuard
             }
         }
 
-        if (provider is null || BasicCredentials.BearerToken(request) is not { } token || !IsValidBearerToken(token))
+        // The token is read in place in the Authorization header: the plain token is never copied into a string.
+        if (provider is null || !BasicCredentials.TryFindBearerToken(request, out var header, out var start, out var length)
+            || !IsValidBearerToken(header.AsSpan(start, length)))
             return null;
         var tokens = request.Services.GetService<PersonalAccessTokens>()
                      ?? throw new InvalidOperationException("The sanctum guard needs services.AddSanctum().");
-        var accessToken = await tokens.FindTokenAsync(token, request.Aborted).ConfigureAwait(false);
+        var accessToken = await tokens.FindTokenAsync(header, start, length, request.Aborted).ConfigureAwait(false);
         var time = request.Services.GetService<TimeProvider>() ?? TimeProvider.System;
         var now = time.GetUtcNow();
         if (accessToken is null || !IsValidAccessToken(accessToken, auth.Options.Sanctum, now)
@@ -247,14 +287,14 @@ internal static class SanctumGuard
     }
 
     // Guard::isValidBearerToken for integer keys: "id|secret" needs digits before the bar and a non-empty secret.
-    private static bool IsValidBearerToken(string token)
+    private static bool IsValidBearerToken(ReadOnlySpan<char> token)
     {
         var bar = token.IndexOf('|');
         if (bar < 0)
             return token.Length > 0;
         if (bar == 0 || bar == token.Length - 1)
             return false;
-        foreach (var c in token.AsSpan(0, bar))
+        foreach (var c in token[..bar])
         {
             if (!char.IsAsciiDigit(c))
                 return false;

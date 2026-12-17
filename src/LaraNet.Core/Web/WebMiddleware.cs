@@ -281,9 +281,38 @@ public sealed class AuthenticateSession(ISessionUserProvider? users = null) : IM
         return next(request);
     }
 
-    private static async ValueTask<Response> HandleGuardAsync(Request request, NextMiddleware next)
+    private static ValueTask<Response> HandleGuardAsync(Request request, NextMiddleware next)
     {
-        await LaraNet.Core.Auth.AuthManagerRequestExtensions.Auth(request).UserAsync().ConfigureAwait(false);
+        // P4: a user the provider returns at once (or a guest) goes straight on, with no async step of its own; a
+        // provider that has to wait (a database) is awaited here, in this method's one async step.
+        var guard = LaraNet.Core.Auth.AuthManagerRequestExtensions.Auth(request).Guard();
+        ValueTask<object?> restoring;
+        if (guard is LaraNet.Core.Auth.SessionGuard session)
+        {
+            if (session.TryStartSessionLookup(out var lookup))
+                return AwaitLookupThenNextAsync(session, lookup, request, next);
+            restoring = session.Settled(); // the lookup is done: never ask the provider twice
+        }
+        else
+        {
+            restoring = guard.UserAsync();
+        }
+        if (!restoring.IsCompletedSuccessfully)
+            return AwaitGuardThenNextAsync(restoring, request, next);
+        _ = restoring.Result;
+        return next(request);
+    }
+
+    private static async ValueTask<Response> AwaitLookupThenNextAsync(
+        LaraNet.Core.Auth.SessionGuard guard, ValueTask<object?> lookup, Request request, NextMiddleware next)
+    {
+        await guard.FinishSessionLookup(await lookup.ConfigureAwait(false)).ConfigureAwait(false);
+        return await next(request).ConfigureAwait(false);
+    }
+
+    private static async ValueTask<Response> AwaitGuardThenNextAsync(ValueTask<object?> restoring, Request request, NextMiddleware next)
+    {
+        await restoring.ConfigureAwait(false);
         return await next(request).ConfigureAwait(false);
     }
 

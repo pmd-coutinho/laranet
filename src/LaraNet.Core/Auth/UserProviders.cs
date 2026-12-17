@@ -164,6 +164,10 @@ public abstract class UserProvider<TUser>(IHasher hasher) : IUserProvider where 
 public sealed class InMemoryUserProvider<TUser> : UserProvider<TUser> where TUser : class, IAuthenticatable
 {
     private readonly ConcurrentDictionary<string, TUser> _users = new(StringComparer.Ordinal);
+    private readonly Lock _gate = new();
+    // The stored users in the dictionary's order, rebuilt on Add: a credential lookup scans it without allocating an
+    // enumerator. The array is never changed once published.
+    private TUser[] _snapshot = [];
     private readonly Func<TUser, TUser> _copy;
     private readonly Func<TUser, string, string?> _credentialValue;
 
@@ -178,7 +182,14 @@ public sealed class InMemoryUserProvider<TUser> : UserProvider<TUser> where TUse
     }
 
     /// <summary>Adds or replaces a user.</summary>
-    public void Add(TUser user) => _users[user.GetAuthIdentifier()] = user;
+    public void Add(TUser user)
+    {
+        lock (_gate)
+        {
+            _users[user.GetAuthIdentifier()] = user;
+            Volatile.Write(ref _snapshot, _users.Values.ToArray());
+        }
+    }
 
     /// <summary>The stored user (not a copy), for tests that inspect remember tokens and hashes.</summary>
     public TUser? Stored(string identifier) => _users.TryGetValue(identifier, out var user) ? user : null;
@@ -192,10 +203,10 @@ public sealed class InMemoryUserProvider<TUser> : UserProvider<TUser> where TUse
         {
             if (single.Key.Contains("password", StringComparison.Ordinal))
                 return ValueTask.FromResult<TUser?>(null);
-            foreach (var pair in _users)
+            foreach (var stored in Volatile.Read(ref _snapshot))
             {
-                if (string.Equals(_credentialValue(pair.Value, single.Key), single.Value, StringComparison.Ordinal))
-                    return ValueTask.FromResult<TUser?>(_copy(pair.Value));
+                if (string.Equals(_credentialValue(stored, single.Key), single.Value, StringComparison.Ordinal))
+                    return ValueTask.FromResult<TUser?>(_copy(stored));
             }
             return ValueTask.FromResult<TUser?>(null);
         }
@@ -212,9 +223,8 @@ public sealed class InMemoryUserProvider<TUser> : UserProvider<TUser> where TUse
         if (!hasLookup)
             return ValueTask.FromResult<TUser?>(null);
 
-        foreach (var pair in _users)
+        foreach (var user in Volatile.Read(ref _snapshot))
         {
-            var user = pair.Value;
             var all = true;
             foreach (var (key, value) in credentials)
             {
