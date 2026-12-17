@@ -3,6 +3,9 @@
 # server (benchmarks/LaraNet.BroadcastSoak "host") and against Laravel Reverb (conformance/laravel-reverb,
 # `php artisan reverb:start`), one after the other, each for MINUTES at a fixed number of open sockets.
 #   TARGETS="laranet reverb laranet-wks" SOCKETS=900 CHANNELS=10 RATE=10 MINUTES=30 OUT=docs/evidence/m12-bench scripts/bench/run-m12-soak.sh
+# laranet-aot (P4) runs the same server published with Native AOT (the "serve" mode of tests/aot/LaraNet.Broadcasting.AotProof,
+# app 1001 as in the host mode), with workstation GC: AOT_HOST names a published binary, or the script publishes one
+# into OUT (needs the native toolchain of scripts/dev/aot-proofs.sh).
 # Reverb needs PHP 8.4 and Composer on PATH (a temporary nix shell, or Homebrew on macOS). The server runs on SERVER_CPUS (0-7,10-15), the
 # client and dotnet-counters on RUNNER_CPUS (16-31). DOTNET_COUNTERS names the dotnet-counters binary (GC and heap of
 # the LaraNet host every 10 s). macOS cannot pin (scripts/bench/bench-platform.sh): there both run unpinned, and Reverb's
@@ -31,6 +34,20 @@ for target in ${TARGETS:-laranet reverb}; do
       DOTNET_gcServer=$gc ${pin_cmd[@]+"${pin_cmd[@]}"} dotnet "$soak" host "$port" > "$out/$target-server.log" 2>&1 &
       pid=$!
       ;;
+    laranet-aot)
+      port=18087
+      aot_host="${AOT_HOST:-}"
+      if [[ -z "$aot_host" ]]; then
+        case "$(uname -s):$(uname -m)" in
+          Linux:x86_64) rid=linux-x64 ;; Linux:aarch64) rid=linux-arm64 ;; Darwin:arm64) rid=osx-arm64 ;; Darwin:x86_64) rid=osx-x64 ;;
+          *) echo "unsupported host for laranet-aot; set AOT_HOST" >&2; exit 2 ;;
+        esac
+        dotnet publish "$root/tests/aot/LaraNet.Broadcasting.AotProof" -c Release -r "$rid" -o "$out/aot-host" > "$out/aot-host-publish.log" 2>&1
+        aot_host="$out/aot-host/LaraNet.Broadcasting.AotProof"
+      fi
+      DOTNET_gcServer=0 ${pin_cmd[@]+"${pin_cmd[@]}"} "$aot_host" serve "$port" > "$out/$target-server.log" 2>&1 &
+      pid=$!
+      ;;
     reverb)
       port=18086
       ( cd "$root/conformance/laravel-reverb"
@@ -46,7 +63,7 @@ for target in ${TARGETS:-laranet reverb}; do
   esac
   wait_port "$port"
   counters=""
-  if [[ "$target" == laranet* && -n "${DOTNET_COUNTERS:-}" ]]; then
+  if [[ "$target" == laranet || "$target" == laranet-wks ]] && [[ -n "${DOTNET_COUNTERS:-}" ]]; then
     ${runner_pin[@]+"${runner_pin[@]}"} "$DOTNET_COUNTERS" collect -p "$pid" --refresh-interval 10 --format csv -o "$out/$target-counters.csv" \
       --counters System.Runtime > /dev/null 2>&1 &
     counters=$!

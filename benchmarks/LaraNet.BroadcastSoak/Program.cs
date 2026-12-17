@@ -18,6 +18,17 @@ if (args is ["host", var portText])
     await using var host = new BroadcastServerHost(new BroadcastServer(options));
     await host.StartAsync(int.Parse(portText, CultureInfo.InvariantCulture), IPAddress.Loopback);
     Console.WriteLine($"ready {host.Port} pid {Environment.ProcessId} gc {(System.Runtime.GCSettings.IsServerGC ? "server" : "workstation")}");
+    // One stats line every STATS_SECONDS (default 10): allocation and GC state next to the server's own counters, so a
+    // soak's per-event and per-delivery allocation can be read from the server log.
+    var statsSeconds = int.TryParse(Environment.GetEnvironmentVariable("STATS_SECONDS"), out var s) ? s : 10;
+    using var stats = new Timer(_ =>
+    {
+        var d = host.Server.Diagnostics;
+        var info = GC.GetGCMemoryInfo();
+        Console.WriteLine($"stats utc={DateTimeOffset.UtcNow:O} alloc={GC.GetTotalAllocatedBytes(precise: true)} received={d.MessagesReceived} delivered={d.MessagesDelivered} " +
+            $"gen0={GC.CollectionCount(0)} gen1={GC.CollectionCount(1)} gen2={GC.CollectionCount(2)} heap={GC.GetTotalMemory(false)} " +
+            $"committed={info.TotalCommittedBytes} ws={Environment.WorkingSet}");
+    }, null, TimeSpan.FromSeconds(statsSeconds), TimeSpan.FromSeconds(statsSeconds));
     var stop = new TaskCompletionSource();
     using var term = System.Runtime.InteropServices.PosixSignalRegistration.Create(System.Runtime.InteropServices.PosixSignal.SIGTERM, c => { c.Cancel = true; stop.TrySetResult(); });
     using var intr = System.Runtime.InteropServices.PosixSignalRegistration.Create(System.Runtime.InteropServices.PosixSignal.SIGINT, c => { c.Cancel = true; stop.TrySetResult(); });

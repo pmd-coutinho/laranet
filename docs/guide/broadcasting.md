@@ -40,4 +40,26 @@ public sealed class PostChannel
 
 **Bounds.** Message size, request size, connections per app, channels per connection, presence members, and a per-connection send queue (bytes, messages, write timeout) are all limited. A slow reader gets `pusher:error` 4100 and is disconnected; the server never buffers without limit. Stopping the server closes every socket with 1001.
 
+**Memory and the GC.** A broadcast is encoded once per channel, and the same frame is queued on every subscriber. A
+delivery allocates almost nothing (about 11 bytes, measured with 64 subscribers), and an idle connection holds no
+read or send buffer. What is left is mostly the runtime's:
+- With the default settings, the GC lets gen0 garbage build up to a budget that can reach tens of megabytes (it is
+  sized from the CPU cache), so RSS rises at first and then levels off.
+- The first broadcasts compile the hot paths with the JIT, a fixed cost in native memory.
+
+For a standalone server (`BroadcastServerHost`, the equivalent of `reverb:start`) where
+memory per connection matters:
+- **Use Workstation GC:** `<ServerGarbageCollection>false</ServerGarbageCollection>` in the host's project. Server GC,
+  the default `LaraNet.Core` sets, collects far less often under this load, and its RSS kept rising through a
+  4-minute soak.
+- **Publish it with Native AOT**, still with Workstation GC: Native AOT honours the same setting, and the package
+  defaults it to Server GC. The server is AOT clean. With no JIT, a settled connection costs about 10 KB less RSS,
+  and the first broadcasts barely move it.
+- **Optionally, set `DOTNET_GCgen0size`** (for example `0x400000`, 4 MB) to make Workstation GC collect sooner. Server
+  GC with DATAS, its .NET 10 default, ignores it.
+
+GC settings apply to the whole process. A server mounted in the web app (`MapBroadcastServer`) shares the web app's
+GC, so keep Server GC there for request throughput. The measurements are in the
+[M12 decision record](../decisions/2026-12-15-m12-broadcasting.md#2026-12-17--p4-memory-per-connection).
+
 **Inertia live props.** `Inertia.Live(callback, on: "PostPublished", channel: "posts")`, or `.Live(...)` on `Always`, `Optional`, `Defer` and `Once` props, writes `liveProps` into the page as inertia-laravel 3.8 does. `await Inertia.BroadcastPropsAsync(services, props)` builds the `{"__inertia":{"props":...}}` payload an event can carry, so clients apply the new value without a request. On the client, pass `live: echo()` from `@inertiajs/vue3/echo` to `createInertiaApp`.

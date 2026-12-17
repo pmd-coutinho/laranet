@@ -4,7 +4,6 @@ using System.Buffers;
 using System.IO.Pipelines;
 using System.Security.Cryptography;
 using System.Text.Unicode;
-using System.Threading.Channels;
 
 namespace LaraNet.Core.Broadcasting.Server;
 
@@ -14,8 +13,7 @@ namespace LaraNet.Core.Broadcasting.Server;
 /// over its byte or message bound is told it is over capacity (4100) and closed: memory per connection never grows
 /// without limit.
 /// <para>
-/// The writer loop is the queue's only reader (the channel is single-reader, and its single-consumer queue hands two
-/// concurrent readers the same slot, or a cleared null one). A close that drops the queue therefore never reads it:
+/// The writer loop is the queue's only reader (<see cref="SendQueue"/> is single-reader: one waiter at a time). A close that drops the queue therefore never reads it:
 /// it enqueues <see cref="DropMarker"/> and the writer discards every frame up to the marker, then sends the close
 /// handshake and discards anything queued after the close frame.
 /// </para>
@@ -27,16 +25,12 @@ internal sealed class ServerConnection
 
     private static readonly TimeSpan CloseHandshakeTimeout = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan OverCapacityGrace = TimeSpan.FromSeconds(1);
+    private static readonly StreamPipeReaderOptions ReaderOptions = new(bufferSize: 1024, minimumReadSize: 512, leaveOpen: true, useZeroByteReads: true);
 
     private readonly BroadcastServer _server;
     private readonly Stream _stream;
     private readonly Action _abortTransport;
-    private readonly Channel<byte[]> _queue = System.Threading.Channels.Channel.CreateUnbounded<byte[]>(new UnboundedChannelOptions
-    {
-        SingleReader = true,
-        SingleWriter = false,
-        AllowSynchronousContinuations = false,
-    });
+    private readonly SendQueue _queue = new();
     private readonly CancellationTokenSource _abort = new();
 
     // A unique instance (never written to the wire): the writer drops every frame queued before it.
@@ -230,7 +224,7 @@ internal sealed class ServerConnection
             Close(4100, BroadcastServer.ErrorMessage(4100, "Over capacity"), dropQueue: true, abortAfter: OverCapacityGrace);
             return false;
         }
-        if (!_queue.Writer.TryWrite(frame))
+        if (!_queue.TryWrite(frame))
         {
             Interlocked.Add(ref _queuedBytes, -frame.Length);
             Interlocked.Decrement(ref _queuedCount);
@@ -259,7 +253,7 @@ internal sealed class ServerConnection
         var closeFrame = WebSocketProtocol.CloseFrame(code);
         Volatile.Write(ref _closeFrame, closeFrame);
         Enqueue(closeFrame);
-        _queue.Writer.TryComplete();
+        _queue.TryComplete();
         try
         {
             _abort.CancelAfter(abortAfter ?? CloseHandshakeTimeout + App.SendTimeout);
@@ -274,7 +268,7 @@ internal sealed class ServerConnection
     {
         Interlocked.Add(ref _queuedBytes, frame.Length);
         Interlocked.Increment(ref _queuedCount);
-        if (!_queue.Writer.TryWrite(frame))
+        if (!_queue.TryWrite(frame))
         {
             Interlocked.Add(ref _queuedBytes, -frame.Length);
             Interlocked.Decrement(ref _queuedCount);
@@ -285,7 +279,7 @@ internal sealed class ServerConnection
     public void Abort()
     {
         Interlocked.Exchange(ref _state, StateClosing);
-        _queue.Writer.TryComplete();
+        _queue.TryComplete();
         try
         {
             _abort.Cancel();
@@ -327,7 +321,7 @@ internal sealed class ServerConnection
         }
         finally
         {
-            _queue.Writer.TryComplete();
+            _queue.TryComplete();
             try
             {
                 await _server.CloseAsync(this).ConfigureAwait(false);
@@ -354,12 +348,12 @@ internal sealed class ServerConnection
     private async Task WriteLoopAsync()
     {
         // The queue's only reader: Close never reads it (see the class remarks).
-        var reader = _queue.Reader;
+        var reader = _queue;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_abort.Token);
         var closeSent = false;
         try
         {
-            while (await reader.WaitToReadAsync(_abort.Token).ConfigureAwait(false))
+            while (await reader.WaitToReadAsync().ConfigureAwait(false))
             {
                 while (reader.TryRead(out var frame))
                 {
@@ -378,10 +372,17 @@ internal sealed class ServerConnection
                         continue;
                     }
                     timeout.CancelAfter(App.SendTimeout);
-                    await _stream.WriteAsync(frame, timeout.Token).ConfigureAwait(false);
+                    try
+                    {
+                        await _stream.WriteAsync(frame, timeout.Token).ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        // Out of the queue either way: a write that fails must not leave its bytes counted.
+                        Release(frame);
+                    }
                     if (!timeout.TryReset())
                         throw new OperationCanceledException();
-                    Release(frame);
                     closeSent = ReferenceEquals(frame, Volatile.Read(ref _closeFrame));
                 }
             }
@@ -397,7 +398,7 @@ internal sealed class ServerConnection
         finally
         {
             // Release what is left (Abort has completed the queue, so nothing more is accepted).
-            _queue.Writer.TryComplete();
+            _queue.TryComplete();
             while (reader.TryRead(out var frame))
                 Release(frame);
         }
@@ -411,7 +412,9 @@ internal sealed class ServerConnection
 
     private async Task ReadLoopAsync()
     {
-        var reader = PipeReader.Create(_stream, new StreamPipeReaderOptions(bufferSize: 1024, minimumReadSize: 512, leaveOpen: true));
+        // Zero-byte reads: an idle socket waits for data before a buffer is rented, so a connection holds no read buffer
+        // between messages (Kestrel's upgraded stream supports them, as its own transport does).
+        var reader = PipeReader.Create(_stream, ReaderOptions);
         byte[]? message = null;
         var messageLength = 0;
         var messageOpcode = WebSocketOpcode.Text;

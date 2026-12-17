@@ -112,15 +112,22 @@ public sealed class OfficialClientM12Tests
         var log = string.Join("\n", lines.Select(l => l.ToJsonString())) + "\n" + await stderr;
         string? Value(string kind) => lines.FirstOrDefault(l => (string?)l["kind"] == kind)?["value"]?.ToJsonString();
 
+        // Every check carries the client's log: a CI failure is only diagnosable with it.
+        void Check(string expected, string? actual)
+        {
+            if (!string.Equals(expected, actual, StringComparison.Ordinal))
+                Assert.Fail($"Expected {expected}, got {actual ?? "nothing"}.\n{log}");
+        }
+
         Assert.True(lines.Any(l => (string?)l["kind"] == "done"), log);
-        Assert.Equal("""[{"name":"ada"}]""", Value("here"));
-        Assert.Equal("""{"name":"bob"}""", Value("joining"));
-        Assert.Equal("""{"name":"bob"}""", Value("leaving"));
-        Assert.Equal("\"AuthError\"", Value("denied")); // pusher-js reports the 403 from the authorizer as an AuthError.
-        Assert.Equal("""{"name":"Ada"}""", Value("whisper"));
-        Assert.Equal("""{"id":1}""", Value("public"));
-        Assert.Equal("""{"status":"paid"}""", Value("private"));
-        Assert.Equal("1234/\u00e9", (string?)lines.First(l => (string?)l["kind"] == "encrypted")["value"]!["code"]); // decrypted by tweetnacl
-        Assert.Equal("""{"amount":10,"id":"n-1","type":"LaraNet\\Tests\\Broadcasting\\InvoicePaid"}""", Value("notification"));
+        Check("""[{"name":"ada"}]""", Value("here"));
+        Check("""{"name":"bob"}""", Value("joining"));
+        Check("""{"name":"bob"}""", Value("leaving"));
+        Check("\"AuthError\"", Value("denied")); // pusher-js reports the 403 from the authorizer as an AuthError.
+        Check("""{"name":"Ada"}""", Value("whisper"));
+        Check("""{"id":1}""", Value("public"));
+        Check("""{"status":"paid"}""", Value("private"));
+        Check("1234/\u00e9", (string?)lines.FirstOrDefault(l => (string?)l["kind"] == "encrypted")?["value"]?["code"]); // decrypted by tweetnacl
+        Check("""{"amount":10,"id":"n-1","type":"LaraNet\\Tests\\Broadcasting\\InvoicePaid"}""", Value("notification"));
     }
 }

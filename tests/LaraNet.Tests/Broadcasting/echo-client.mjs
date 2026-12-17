@@ -39,7 +39,15 @@ const connect = (user) =>
 
 const subscribed = (channel) => new Promise((resolve) => channel.subscribed(resolve));
 
-const ada = connect('ada');
+// Connection state changes and socket ids go to the log too (the C# side ignores these kinds): a failure on CI is
+// only diagnosable with them, a reconnect for example.
+const traced = (name, echo) => {
+  echo.connector.pusher.connection.bind('state_change', (states) =>
+    out(`state-${name}`, `${states.previous}->${states.current} ${echo.connector.pusher.connection.socket_id ?? ''}`));
+  return echo;
+};
+
+const ada = traced('ada', connect('ada'));
 const expected = new Set(['public', 'private', 'encrypted', 'notification']);
 const seen = (kind, value) => {
   out(kind, value);
@@ -60,7 +68,7 @@ const room = ada
 await Promise.all([orders, privateOrders, vault, inbox, adaChat, room].map(subscribed));
 out('socket', ada.socketId() ? 'ada-connected' : null);
 
-const bob = connect('bob');
+const bob = traced('bob', connect('bob'));
 const bobChat = bob.private('chat').listenForWhisper('typing', (e) => out('whisper', e));
 const bobRoom = bob.join('room');
 await Promise.all([subscribed(bobChat), subscribed(bobRoom)]);

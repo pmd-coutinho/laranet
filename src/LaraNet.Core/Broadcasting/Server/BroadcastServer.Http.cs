@@ -19,18 +19,54 @@ public sealed partial class BroadcastServer
     /// Handles one HTTP request to the server's routes (the websocket path, the HTTP API, <c>/up</c>), as Reverb's
     /// router does. False when the path is not one of them (a standalone host answers 404 itself).
     /// </summary>
-    public async Task<bool> HandleHttpAsync(HttpContext context)
+    /// <remarks>
+    /// Not an async method itself: a websocket request goes straight to <see cref="HandleWebSocketRouteAsync"/>, so
+    /// the open connection does not keep this method's state (the split path, the routing) alive for its lifetime.
+    /// </remarks>
+    public Task<bool> HandleHttpAsync(HttpContext context)
     {
         var path = RawPath(context);
         var prefix = Options.NormalizedPath;
         if (prefix.Length > 0)
         {
             if (!path.StartsWith(prefix, StringComparison.Ordinal))
-                return false;
+                return Task.FromResult(false);
             path = path[prefix.Length..];
             if (path.Length == 0)
                 path = "/";
         }
+        // "/app/{key}": the websocket. Same match as the split below (three segments, the last not empty).
+        if (path.StartsWith("/app/", StringComparison.Ordinal) && path.Length > 5 && path.IndexOf('/', 5) < 0)
+            return HandleWebSocketRouteAsync(context, path[5..]);
+        return HandleApiAsync(context, path);
+    }
+
+    private async Task<bool> HandleWebSocketRouteAsync(HttpContext context, string appKey)
+    {
+        try
+        {
+            if (!HttpMethods.IsGet(context.Request.Method))
+            {
+                await WriteTextAsync(context, 405, "Method not allowed.", allow: "GET").ConfigureAwait(false);
+                return true;
+            }
+            await HandleWebSocketAsync(context, Uri.UnescapeDataString(appKey)).ConfigureAwait(false);
+            return true;
+        }
+        catch (HttpApiException error)
+        {
+            await WriteTextAsync(context, error.Status, error.Message).ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception error) when (error is JsonException or FormatException or InvalidCastException)
+        {
+            await WriteTextAsync(context, 500, "Internal server error.").ConfigureAwait(false);
+            return true;
+        }
+    }
+
+    private async Task<bool> HandleApiAsync(HttpContext context, string path)
+    {
         var segments = path.Split('/', StringSplitOptions.None);
         // segments[0] is empty (leading slash)
         try
@@ -38,36 +74,36 @@ public sealed partial class BroadcastServer
             switch (segments.Length)
             {
                 case 2 when segments[1] == "up":
-                    await RequireAsync(context, "GET", () => WriteJsonAsync(context, 200, Obj(("health", "OK")))).ConfigureAwait(false);
-                    return true;
-                case 3 when segments[1] == "app" && segments[2].Length > 0:
-                    if (!HttpMethods.IsGet(context.Request.Method))
-                    {
-                        await WriteTextAsync(context, 405, "Method not allowed.", allow: "GET").ConfigureAwait(false);
-                        return true;
-                    }
-                    await HandleWebSocketAsync(context, Uri.UnescapeDataString(segments[2])).ConfigureAwait(false);
+                    if (await MethodAllowedAsync(context, "GET").ConfigureAwait(false))
+                        await WriteJsonAsync(context, 200, Obj(("health", "OK"))).ConfigureAwait(false);
                     return true;
                 case 4 when segments[1] == "apps" && segments[3] == "events":
-                    await RequireAsync(context, "POST", () => EventsAsync(context, segments[2])).ConfigureAwait(false);
+                    if (await MethodAllowedAsync(context, "POST").ConfigureAwait(false))
+                        await EventsAsync(context, segments[2]).ConfigureAwait(false);
                     return true;
                 case 4 when segments[1] == "apps" && segments[3] == "batch_events":
-                    await RequireAsync(context, "POST", () => BatchEventsAsync(context, segments[2])).ConfigureAwait(false);
+                    if (await MethodAllowedAsync(context, "POST").ConfigureAwait(false))
+                        await BatchEventsAsync(context, segments[2]).ConfigureAwait(false);
                     return true;
                 case 4 when segments[1] == "apps" && segments[3] == "connections":
-                    await RequireAsync(context, "GET", () => ConnectionsAsync(context, segments[2])).ConfigureAwait(false);
+                    if (await MethodAllowedAsync(context, "GET").ConfigureAwait(false))
+                        await ConnectionsAsync(context, segments[2]).ConfigureAwait(false);
                     return true;
                 case 4 when segments[1] == "apps" && segments[3] == "channels":
-                    await RequireAsync(context, "GET", () => ChannelsAsync(context, segments[2])).ConfigureAwait(false);
+                    if (await MethodAllowedAsync(context, "GET").ConfigureAwait(false))
+                        await ChannelsAsync(context, segments[2]).ConfigureAwait(false);
                     return true;
                 case 5 when segments[1] == "apps" && segments[3] == "channels" && segments[4].Length > 0:
-                    await RequireAsync(context, "GET", () => ChannelAsync(context, segments[2], Uri.UnescapeDataString(segments[4]))).ConfigureAwait(false);
+                    if (await MethodAllowedAsync(context, "GET").ConfigureAwait(false))
+                        await ChannelAsync(context, segments[2], Uri.UnescapeDataString(segments[4])).ConfigureAwait(false);
                     return true;
                 case 6 when segments[1] == "apps" && segments[3] == "channels" && segments[5] == "users" && segments[4].Length > 0:
-                    await RequireAsync(context, "GET", () => ChannelUsersAsync(context, segments[2], Uri.UnescapeDataString(segments[4]))).ConfigureAwait(false);
+                    if (await MethodAllowedAsync(context, "GET").ConfigureAwait(false))
+                        await ChannelUsersAsync(context, segments[2], Uri.UnescapeDataString(segments[4])).ConfigureAwait(false);
                     return true;
                 case 6 when segments[1] == "apps" && segments[3] == "users" && segments[5] == "terminate_connections" && segments[4].Length > 0:
-                    await RequireAsync(context, "POST", () => TerminateAsync(context, segments[2], Uri.UnescapeDataString(segments[4]))).ConfigureAwait(false);
+                    if (await MethodAllowedAsync(context, "POST").ConfigureAwait(false))
+                        await TerminateAsync(context, segments[2], Uri.UnescapeDataString(segments[4])).ConfigureAwait(false);
                     return true;
                 default:
                     return false;
@@ -85,14 +121,13 @@ public sealed partial class BroadcastServer
         }
     }
 
-    private static async Task RequireAsync(HttpContext context, string method, Func<Task> handler)
+    /// <summary>True when the request uses <paramref name="method"/>; otherwise answers 405 and returns false.</summary>
+    private static async ValueTask<bool> MethodAllowedAsync(HttpContext context, string method)
     {
-        if (!string.Equals(context.Request.Method, method, StringComparison.OrdinalIgnoreCase))
-        {
-            await WriteTextAsync(context, 405, "Method not allowed.", allow: method).ConfigureAwait(false);
-            return;
-        }
-        await handler().ConfigureAwait(false);
+        if (string.Equals(context.Request.Method, method, StringComparison.OrdinalIgnoreCase))
+            return true;
+        await WriteTextAsync(context, 405, "Method not allowed.", allow: method).ConfigureAwait(false);
+        return false;
     }
 
     private static string RawPath(HttpContext context)
@@ -190,17 +225,19 @@ public sealed partial class BroadcastServer
             throw new HttpApiException(400, "Application ID not provided.");
         var app = FindAppById(Uri.UnescapeDataString(appId)) ?? throw new HttpApiException(404, $"No matching application for ID [{Uri.UnescapeDataString(appId)}].");
 
-        var parameters = query
-            .Where(p => p.Key is not ("auth_signature" or "body_md5" or "appId" or "appKey" or "channelName"))
-            .ToList();
+        var parameters = new List<KeyValuePair<string, string>>(query.Count + 1);
+        foreach (var parameter in query)
+        {
+            if (parameter.Key is not ("auth_signature" or "body_md5" or "appId" or "appKey" or "channelName"))
+                parameters.Add(parameter);
+        }
         if (body.Length > 0)
             parameters.Add(new("body_md5", BroadcastSignatures.Md5Hex(body)));
         var path = RawPath(context);
         if (Options.NormalizedPath.Length > 0)
             path = "/" + path[Options.NormalizedPath.Length..].TrimStart('/');
-        var expected = BroadcastSignatures.HmacSha256Hex(app.Secret, BroadcastSignatures.StringToSign(context.Request.Method.ToUpperInvariant(), path, parameters));
         var given = query.GetValueOrDefault("auth_signature") ?? string.Empty;
-        if (!CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(expected), Encoding.UTF8.GetBytes(given)))
+        if (!BroadcastSignatures.RequestSignatureMatches(app.Secret, context.Request.Method.ToUpperInvariant(), path, parameters, given))
             throw new HttpApiException(401, "Authentication signature invalid.");
         if (!long.TryParse(query.GetValueOrDefault("auth_timestamp"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var timestamp)
             || Math.Abs(NowSeconds - timestamp) > SignatureTolerance)
@@ -208,11 +245,26 @@ public sealed partial class BroadcastServer
         return new VerifiedRequest(app, query, body);
     }
 
+    // The largest claimed Content-Length read into one array allocated up front (the soak's trigger is about 200 B).
+    private const int MaxPreallocatedBody = 16 * 1024;
+
     private async Task<byte[]> ReadBodyAsync(HttpContext context)
     {
         var limit = Options.MaxRequestSize;
         if (context.Request.ContentLength > limit)
             throw new HttpApiException(413, "Payload too large.");
+        if (context.Request.ContentLength is { } length && length <= MaxPreallocatedBody)
+        {
+            // The usual case, a small body of known length: read straight into the result. Only up to a small size,
+            // because the length is the client's claim, made before the request is authenticated: a larger body is
+            // buffered as it arrives, so memory follows the bytes really received. A body shorter than claimed is
+            // returned as read, as the loop below does.
+            if (length == 0)
+                return [];
+            var exact = new byte[length];
+            var read = await context.Request.Body.ReadAtLeastAsync(exact, exact.Length, throwOnEndOfStream: false, context.RequestAborted).ConfigureAwait(false);
+            return read == exact.Length ? exact : exact[..read];
+        }
         using var buffer = new MemoryStream();
         var chunk = ArrayPool<byte>.Shared.Rent(4096);
         try

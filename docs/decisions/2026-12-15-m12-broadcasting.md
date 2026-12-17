@@ -403,3 +403,135 @@ recording contradicted it, and both `run.sh` and `self-test.sh` failed.
   0 undocumented` ([output](../evidence/m12-review/r1-differential-run.txt)). `self-test.sh`: the control passes and 7 of 7
   mutations are caught ([output](../evidence/m12-review/r1-differential-self-test.txt)). The parity table explains
   the Reverb behaviour ([differences.md](../parity/broadcasting-differences.md)).
+
+## 2026-12-17 · P4: memory per connection
+
+**Status: code fixes done and measured on Linux; the macOS rerun against Reverb is pending.** The keep criterion is
+memory per connection within 1.5× of Reverb on the same machine, and flat over the soak. Only the Mac rerun can
+settle it. Latency must not get worse. Linux evidence: [`docs/evidence/p4-m12/`](../evidence/p4-m12/README.md).
+
+**What the allocation was.** The macOS heap dump showed a flat live heap. The extra RSS came from gen0 allocation
+that Server GC's large budget let pile up: about 189 B per delivery. Measured on Linux at `87d4303`:
+- **Fan-out.** With subscribers on raw sockets and the HTTP trigger left out, the fan-out took 113.5 B per delivery.
+  About 100 B of that was one object. Each time a connection's writer loop waited on its empty send queue, the
+  queue, an unbounded `System.Threading.Channels.Channel<byte[]>`, created a waiter (`WaitingReadAsyncOperation`)
+  for it. At one event per connection a second, every delivery wakes the writer, so every delivery allocated one
+  waiter. The frame was already encoded once per event and shared.
+- **HTTP trigger.** The rest came from the trigger (`POST /apps/{id}/events`), at 7.5 KB per event. The main
+  costs were LINQ and intermediate strings and arrays in the signature check, and a `MemoryStream` for the body.
+- **Per connection, settled.** The channel held about 700 B (a 32-slot segment, its reader and writer, and the
+  waiter). The `StreamPipeReader` held a 1 KB buffer while waiting for the next client message. A public
+  subscription had a 152 B empty `PhpArray`. The routing method's async state and closures (about 200 B) stayed
+  alive for the whole connection.
+
+**Changes** (`src/LaraNet.Core/Broadcasting/`):
+- **`SendQueue` replaces the channel.** It allows many writers and one reader, with a lock and a ring of frames,
+  and the reader waits on one reusable `IValueTaskSource<bool>` (`ManualResetValueTaskSourceCore`). Waiting
+  allocates nothing.
+  - The ring is created with the first frame (4 slots) and grows by doubling. A ring that grew is released once it
+    is drained, so a burst does not stay resident.
+  - Continuations run asynchronously, as before (`AllowSynchronousContinuations = false`): a broadcast never runs a
+    subscriber's socket write on its own thread.
+  - The contract is the channel's: completion keeps the queued frames, a write after completion fails, and only the
+    writer loop reads. The wait takes no cancellation token, because the connection completes the queue before it
+    cancels (in `Close` and `Abort`), and completing the queue wakes the reader.
+- **Zero-byte reads.** The read loop's `PipeReader` uses `useZeroByteReads`, so an idle connection holds no read
+  buffer. Kestrel's upgraded stream supports zero-byte reads.
+- **The route is split.** `HandleHttpAsync` is no longer an async method. A websocket request goes straight to its
+  own handler, so an open connection no longer keeps the routing method's split path, closures and state machine
+  alive. The API routes check the method inline, without a lambda per request.
+- **A cheaper signature check.** `BroadcastSignatures.RequestSignatureMatches` sorts the parameters in place,
+  builds the string to sign once, and computes the HMAC with a pooled buffer and the hex in a stack buffer, then
+  compares in fixed time. It gives the same result as before: a non-ASCII or wrong-length signature never matches.
+  A body with a `Content-Length` of up to 16 KiB is read straight into one array.
+- **Smaller per-event and per-connection objects.** `PhpJson.Encode` reuses a per-thread `StringBuilder` of up to
+  4,096 characters. A nested encode gets a builder of its own. A subscription without channel data gets a
+  zero-capacity `PhpArray`.
+
+**Figures** (Linux, Release, minimum of warmed-up rounds; `tests/LaraNet.Tests/Performance/P4BroadcastFanOutAllocationTests.cs`):
+
+| | Before (`87d4303`) | After | Test bound |
+|---|---:|---:|---:|
+| Fan-out, B per delivery (64 subscribers, 117 B frame) | 113.5 | 10.9–12.5 | 40 |
+| Fan-out, B per event (encode + 64 deliveries) | 7,240–7,263 | 698–800 | |
+| Fan-out, time per event (dispatch until all 64 have the frame, loopback) | 1,128–1,148 µs | 1,109–1,141 µs | |
+| HTTP trigger, B per event | 7,520 | 5,416 | 6,400 |
+| Managed bytes per settled connection (server and raw client socket, 300 connections) | 17,304–17,419 | 14,889–15,035 | 16,200 |
+
+The time per event is indicative only. Loopback and the scheduler dominate it, and it did not change. With the
+source reverted to `87d4303`, all three tests fail: 113.3 B per delivery, 7,520 B per event and 17,419 B per
+connection.
+
+**Soak on Linux** (900 sockets, 10 channels, 10 events/s, **4 minutes**; server on 4 CPUs; JIT host unless noted;
+[all runs](../evidence/p4-m12/README.md)):
+
+| | Settled KB/conn | Under broadcast KB/conn (30 s → 4 min) | B/delivery incl. trigger | P50 / P99 ms |
+|---|---:|---|---:|---|
+| Server GC, before | 39.1 | 55.2 → 89.3 | 203 | 0.76 / 11.0 |
+| Server GC, after | 34.7 | 46.9 → 63.5, still rising | 77 | 0.64 / 20.1 |
+| Workstation GC, before | 39.6 | 54.3 → 77.0 | 199 | 0.78 / 18.0 |
+| Workstation GC, after | 35.3 | 47.6 → 59.7 | 78 | 1.20 / 2.7 |
+| Native AOT, Workstation GC, after | 24.6 | 27.6 → 34.6 for 2 minutes, then 37.8 | | 0.57 / 4.2 |
+
+These are Linux absolutes. Reverb was not run here, so this table gives no ratios. Every event was delivered in
+every run.
+
+**What the code cannot remove.**
+- **A fixed jump at the first broadcast.** RSS rose by about 12 KB per connection in the first 30 s of
+  broadcasting, while the GC's committed memory stayed flat. That memory is native: the JIT compiling and tiering
+  the newly hot paths, and new thread-pool threads. It does not grow with the number of connections, but the soak
+  divides it by 900. On the Native AOT host the jump is 3 KB per connection.
+- **The gen0 budget.** After the jump, RSS follows gen0 allocation until a collection runs. Allocation is now
+  2.6 times lower, so RSS rises 2.6 times slower, but it still rises until the budget is used. On this machine the
+  budget is sized from the 36 MB L3.
+
+**GC settings, measured.**
+- `GCgen0MaxBudget=0x400000` changed nothing, under either GC.
+- `GCgen0size=0x400000` is honoured by Workstation GC: 6 collections instead of 1, and a plateau of about 57 KB per
+  connection instead of about 60 KB.
+- Server GC with DATAS, the .NET 10 default, ignores both settings. With DATAS off, Server GC ran no collection at
+  all in 4 minutes.
+- So no GC setting makes Server GC flat here, and no setting is worth shipping on its own.
+- **Guidance**, replacing P1's: a standalone broadcasting host should use **Workstation GC**
+  (`<ServerGarbageCollection>false</ServerGarbageCollection>`). Where memory per connection matters most, publish
+  it with **Native AOT**: the M12 AOT proof's `serve` mode shows the server is AOT clean, and that build settles
+  about 10 KB per connection lower than the JIT host on this machine. `DOTNET_GCgen0size` is an optional extra for
+  Workstation GC, with a small effect here. The web and JSON API hosts keep Server GC.
+- This guidance is documented in the [broadcasting guide](../guide/broadcasting.md). Nothing is configured
+  implicitly: GC settings apply to the whole process, and an in-app server shares its process with the web app.
+- The soak script still runs `laranet` (Server GC) and `laranet-wks` (Workstation GC), as before.
+
+**Tests.**
+- `P4BroadcastFanOutAllocationTests` (Release only, in the `P1Allocation` collection): the three bounds above. With
+  `P4_TICKS=1` it also prints the types the runtime's allocation sampling saw most.
+- `BroadcastFanOutP4Tests`:
+  - `SendQueue`: order across growth, wrap and drain; completion; waking the reader on a write and on completion;
+    no inline continuation; and 8 writers × 20,000 frames, each delivered once and in its writer's order.
+  - Over real sockets: public, private and presence subscribers each get 300 events in order, with the exact bytes,
+    and leave nothing behind when they close. A slow subscriber is closed with 4100 while a fast one on the same
+    channel gets every event and stays subscribed. A client frame that arrives in pieces, with pauses between them,
+    is read whole (zero-byte reads).
+  - The settled-connection test checks that closing every socket leaves no connection and no channel.
+
+**Review** (`BroadcastP4ReviewTests`). An independent review probed the change and fixed two findings:
+- **A claimed `Content-Length` was allocated before authentication.** The new body read allocated the whole claimed
+  length up front, before the signature check. With a raised `max_request_size` a client could make the server
+  allocate up to that limit per request without sending the body. Now only a claim of up to 16 KiB is read into one
+  array; a larger body is buffered as it arrives, as before P4. A body shorter than its claim is read as sent.
+- **A failed write left its frame counted** (older than P4). When a socket write failed, the frame being written was
+  never released from the connection's queue counters. That only affected a connection that was already closing.
+- **The probes:**
+  - `SendQueue` against writers racing completion, 2,000 times;
+  - 4 publishers on one channel while subscribers are closed, aborted or dropped at random;
+  - the signature check against the previous implementation (33,000 cases) and Pusher's published example;
+  - every tampered API request;
+  - the websocket route against the pre-P4 router (12 cases);
+  - control frames between fragments, sent byte by byte;
+  - the per-thread JSON builder.
+
+  The route, tampering and zero-byte probes also pass against the pre-P4 source.
+
+**Pending.** The macOS 10-minute soak against Reverb 1.15.0, with Workstation GC and Server GC, and the Native AOT
+host, to give the keep verdict. The Linux runs suggest that the JIT host with Workstation GC will still be above
+1.5× Reverb under broadcast on the Mac (Reverb is at 22.9 KB per connection), and that the Native AOT host is the
+candidate to meet it.

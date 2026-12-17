@@ -427,7 +427,7 @@ public sealed class BroadcastServerRobustnessM12Tests
         Assert.Equal(1000, await client.ReceiveCloseAsync());
     }
 
-    private static BroadcastApplication Copy(
+    internal static BroadcastApplication Copy(
         BroadcastApplication app,
         int? maxPresenceMembers = null,
         int? maxSendQueueBytes = null,
@@ -512,6 +512,8 @@ internal sealed class RawSocket : IAsyncDisposable
             frame.Add(mask ? (byte)(payload[i] ^ key[i % 4]) : payload[i]);
         await _stream.WriteAsync(frame.ToArray());
     }
+
+    public ValueTask WriteRawAsync(ReadOnlyMemory<byte> bytes) => _stream.WriteAsync(bytes);
 
     public async Task<(int Opcode, byte[] Payload)> ReadFrameAsync()
     {

@@ -199,9 +199,34 @@ internal static class PhpJson
 
     public static string Encode(object? value)
     {
-        var builder = new StringBuilder(64);
+        var builder = AcquireBuilder();
         Write(builder, value);
-        return builder.ToString();
+        return ReleaseBuilder(builder);
+    }
+
+    // One builder per thread for the encodes (each event's frame, each API answer): without it every encode grows a
+    // new one from 64 characters. An encode nested in another finds none cached and makes its own.
+    private const int MaxCachedBuilderCapacity = 4096;
+
+    [ThreadStatic]
+    private static StringBuilder? t_builder;
+
+    private static StringBuilder AcquireBuilder()
+    {
+        var builder = t_builder;
+        if (builder is null)
+            return new StringBuilder(256);
+        t_builder = null;
+        builder.Clear();
+        return builder;
+    }
+
+    private static string ReleaseBuilder(StringBuilder builder)
+    {
+        var result = builder.ToString();
+        if (builder.Capacity <= MaxCachedBuilderCapacity)
+            t_builder = builder;
+        return result;
     }
 
     /// <summary>
@@ -210,9 +235,9 @@ internal static class PhpJson
     /// </summary>
     public static string EncodeForResponse(object? value)
     {
-        var builder = new StringBuilder(64);
+        var builder = AcquireBuilder();
         Write(builder, value, hex: true);
-        return builder.ToString();
+        return ReleaseBuilder(builder);
     }
 
     public static byte[] EncodeUtf8(object? value) => Encoding.ASCII.GetBytes(Encode(value));

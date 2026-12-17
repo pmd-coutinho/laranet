@@ -1,4 +1,6 @@
+using System.Buffers;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -34,6 +36,49 @@ public static class BroadcastSignatures
     {
         var sorted = parameters.OrderBy(p => p.Key, StringComparer.Ordinal);
         return method + "\n" + path + "\n" + string.Join('&', sorted.Select(p => p.Key + "=" + p.Value));
+    }
+
+    /// <summary>
+    /// Whether <paramref name="given"/> is the request's signature: the lowercase hex HMAC-SHA256 of
+    /// <see cref="StringToSign"/>, compared in fixed time. Same result as comparing with
+    /// <c>HmacSha256Hex(secret, StringToSign(...))</c>, without most of its intermediate strings and arrays: the HTTP
+    /// API checks one on every broadcast trigger.
+    /// Sorts <paramref name="parameters"/> in place (their keys are unique).
+    /// </summary>
+    internal static bool RequestSignatureMatches(string secret, string method, string path, List<KeyValuePair<string, string>> parameters, string given)
+    {
+        parameters.Sort(static (a, b) => string.CompareOrdinal(a.Key, b.Key));
+        var builder = new StringBuilder(method.Length + path.Length + 2 + parameters.Count * 32);
+        builder.Append(method).Append('\n').Append(path).Append('\n');
+        for (var i = 0; i < parameters.Count; i++)
+        {
+            if (i > 0)
+                builder.Append('&');
+            builder.Append(parameters[i].Key).Append('=').Append(parameters[i].Value);
+        }
+        // One string, encoded whole (encoding the builder's chunks one by one would split a surrogate pair).
+        var value = builder.ToString();
+        var buffer = ArrayPool<byte>.Shared.Rent(Encoding.UTF8.GetMaxByteCount(value.Length));
+        var key = ArrayPool<byte>.Shared.Rent(Encoding.UTF8.GetMaxByteCount(secret.Length));
+        try
+        {
+            var written = Encoding.UTF8.GetBytes(value, buffer);
+            var keyLength = Encoding.UTF8.GetBytes(secret, key);
+            Span<byte> hash = stackalloc byte[HMACSHA256.HashSizeInBytes];
+            HMACSHA256.HashData(key.AsSpan(0, keyLength), buffer.AsSpan(0, written), hash);
+            Span<char> expected = stackalloc char[HMACSHA256.HashSizeInBytes * 2];
+            Convert.TryToHexStringLower(hash, expected, out _);
+            // As comparing the ASCII bytes of the hex with the UTF-8 bytes of the given string: a non-ASCII character
+            // never equals a hex digit, and a different length never matches.
+            return CryptographicOperations.FixedTimeEquals(
+                MemoryMarshal.AsBytes(expected), MemoryMarshal.AsBytes(given.AsSpan()));
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(key);
+            ArrayPool<byte>.Shared.Return(key);
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
     }
 
     /// <summary>

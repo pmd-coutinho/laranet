@@ -288,8 +288,8 @@ public sealed partial class BroadcastServer : IAsyncDisposable
         // channel_data is only trusted when it was signed: on a public channel it is ignored, so a client cannot
         // claim a user_id that client events would then relay.
         var data = isPrivate && channelData is string json && PhpJson.Decode(json) is var value
-            ? value as PhpArray ?? (PhpJson.IsTruthy(value) ? throw new FormatException("The channel data must be an object.") : new PhpArray())
-            : new PhpArray();
+            ? value as PhpArray ?? (PhpJson.IsTruthy(value) ? throw new FormatException("The channel data must be an object.") : new PhpArray(0))
+            : new PhpArray(0);
         // A subscription's At identifies it in the shared store (a leave removes only the entry it names). Subscribing
         // again to a channel the socket is on keeps the At, since the store's entry is replaced in place.
         var subscribedAt = ChannelsOf(connection.App.Id).TryGetValue(name, out var current) && current.Find(connection.Id) is { } existing
