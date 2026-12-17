@@ -386,15 +386,25 @@ public sealed class ReviewFixesM12Tests
     [Fact]
     public async Task MAJ3_two_hundred_concurrent_opens_admit_exactly_max_connections()
     {
+        // Open 200 connections in concurrent waves sized below macOS's default listen backlog
+        // (kern.ipc.somaxconn = 128) while keeping every admitted connection open across waves.
+        const int totalOpens = 200;
+        const int waveSize = 50;
         await using var server = await TestBroadcastServer.StartAsync(app => new BroadcastApplication { Id = app.Id, Key = app.Key, Secret = app.Secret, MaxConnections = 10 });
-        var opens = Enumerable.Range(0, 200).Select(_ => Task.Run(async () =>
-        {
-            var client = await PusherTestClient.ConnectAsync(server.SocketUri, expectEstablished: false);
-            return (Client: client, First: await client.ReceiveTextAsync());
-        })).ToArray();
-        var results = await Task.WhenAll(opens);
+        var results = new List<(PusherTestClient Client, string First)>(totalOpens);
         try
         {
+            for (var opened = 0; opened < totalOpens; opened += waveSize)
+            {
+                var count = Math.Min(waveSize, totalOpens - opened);
+                var wave = Enumerable.Range(0, count).Select(_ => Task.Run(async () =>
+                {
+                    var client = await PusherTestClient.ConnectAsync(server.SocketUri, expectEstablished: false);
+                    return (Client: client, First: await client.ReceiveTextAsync());
+                })).ToArray();
+                results.AddRange(await Task.WhenAll(wave));
+            }
+
             Assert.Equal(10, results.Count(r => r.First.Contains("connection_established", StringComparison.Ordinal)));
             Assert.Equal(190, results.Count(r => r.First == """{"event":"pusher:error","data":"{\"code\":4004,\"message\":\"Application is over connection quota\"}"}"""));
             Assert.Equal(10, server.Server.LocalConnectionCount(App));

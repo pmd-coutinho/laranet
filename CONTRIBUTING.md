@@ -76,14 +76,20 @@ The tests start `node` from `PATH` (or from `LARANET_NODE`, if set), so keep Nod
 
 ### Native AOT proofs
 
-Each project in `tests/aot/` is a small app that exercises one feature (views, Inertia, broadcasting, cache, the Redis cache, validation, queues, authentication, mail, the testing helpers) and checks its own results. `scripts/dev/aot-proofs.sh` publishes each one with Native AOT for linux-x64, fails on any trim or AOT warning, runs the binary and requires exit code 0:
+Each project in `tests/aot/` is a small app that exercises one feature (views, Inertia, broadcasting, cache, the Redis cache, validation, queues, authentication, mail, storage, the testing helpers) and checks its own results. `scripts/dev/aot-proofs.sh` publishes each one with Native AOT for the host RID (`linux-x64` on x86_64 Linux, `osx-arm64` on Apple Silicon macOS; override with `RID=...`), fails on any trim or AOT warning, runs the binary and requires exit code 0:
 
 ```bash
 scripts/dev/aot-proofs.sh                 # all of them
 scripts/dev/aot-proofs.sh Mail Queue      # some of them
 ```
 
-Publishing needs a native toolchain: `apt-get install clang zlib1g-dev` on Ubuntu, or run the script inside `nix shell nixpkgs#clang nixpkgs#lld nixpkgs#zlib -c ...` on NixOS. The Cache and Queue proofs use PostgreSQL and the Redis proof uses Redis, through the variables above.
+Publishing needs a native toolchain:
+
+- **Ubuntu:** `apt-get install clang zlib1g-dev`.
+- **NixOS:** run the script inside `nix shell nixpkgs#clang nixpkgs#lld nixpkgs#zlib -c ...`.
+- **macOS:** Apple Command Line Tools (`xcode-select --install`) and Microsoft's official .NET 10 SDK (`.pkg` installer into `/usr/local/share/dotnet` or the official `osx-arm64`/`osx-x64` `.tar.gz` extracted into `~/.dotnet`). Homebrew's `dotnet@10` bottle links against Homebrew OpenSSL/Brotli and may reference symbols missing from older Command Line Tools SDKs (such as `_pipe2`), so `scripts/dev/aot-proofs.sh` automatically prefers `/usr/local/share/dotnet/dotnet` or `~/.dotnet/dotnet` when `dotnet` on `PATH` is the Homebrew bottle (override with `DOTNET=/path/to/dotnet`).
+
+The Cache and Queue proofs use PostgreSQL, the Redis proof uses Redis, and the Storage proof uses MinIO, through the variables above.
 
 ### Browser suites
 

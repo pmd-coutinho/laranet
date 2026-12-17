@@ -339,26 +339,80 @@ public sealed class StorageVerificationM20Tests : IDisposable
     [InlineData(true)]
     public async Task N3_TreeDeeperThanAnyKey_IsSkippedByListings(bool walk)
     {
+        const int depth = 600;
         var root = Path.Combine(_dir, "deep-" + walk);
-        var deepDir = Path.Combine([root, .. Enumerable.Repeat("a", 600)]);
-        Directory.CreateDirectory(deepDir);
-        File.WriteAllText(Path.Combine(deepDir, "f"), "deep");
-        using var disk = new LocalDisk("deep", new LocalDiskOptions { Root = root, Throw = true });
-        await disk.PutAsync("ok.txt", "fine");
-
-        var previous = SecureRoot.DisableOpenat2;
-        SecureRoot.DisableOpenat2 = walk;
+        await CreateDeepChainAsync(root, "a", depth, "f", "deep");
         try
         {
-            var files = await disk.AllFilesAsync();
-            Assert.Equal(["ok.txt"], files);
-            var directories = await disk.AllDirectoriesAsync();
-            Assert.All(directories, d => Assert.True(System.Text.Encoding.UTF8.GetByteCount(d) <= PathNormalizer.MaxKeyBytes));
-            Assert.Contains("a", directories);
+            using var disk = new LocalDisk("deep", new LocalDiskOptions { Root = root, Throw = true });
+            await disk.PutAsync("ok.txt", "fine");
+
+            var previous = SecureRoot.DisableOpenat2;
+            SecureRoot.DisableOpenat2 = walk;
+            try
+            {
+                var files = await disk.AllFilesAsync();
+                Assert.Equal(["ok.txt"], files);
+                var directories = await disk.AllDirectoriesAsync();
+                Assert.All(directories, d => Assert.True(System.Text.Encoding.UTF8.GetByteCount(d) <= PathNormalizer.MaxKeyBytes));
+                Assert.Contains("a", directories);
+            }
+            finally
+            {
+                SecureRoot.DisableOpenat2 = previous;
+            }
         }
         finally
         {
-            SecureRoot.DisableOpenat2 = previous;
+            DeleteDeepChain(root, "a", depth);
+        }
+    }
+
+    private static async Task CreateDeepChainAsync(string root, string segment, int depth, string leafFile, string content)
+    {
+        const UnixFileMode dirMode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+        const UnixFileMode fileMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        var current = SecureRoot.Open(root, create: true, createMode: dirMode);
+        try
+        {
+            for (var i = 0; i < depth; i++)
+            {
+                var next = current.OpenDirectory(segment, create: true, mode: dirMode);
+                current.Dispose();
+                current = next;
+            }
+            var bytes = System.Text.Encoding.UTF8.GetBytes(content);
+            await current.WriteAtomicAsync(leafFile, (s, ct) => s.WriteAsync(bytes, ct).AsTask(), fileMode, dirMode, CancellationToken.None);
+        }
+        finally
+        {
+            current.Dispose();
+        }
+    }
+
+    private static void DeleteDeepChain(string root, string segment, int depth)
+    {
+        // Peel off the bottom of the chain in chunks so neither PATH_MAX (1,024 on macOS) nor open-fd limits are exceeded.
+        const UnixFileMode dirMode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+        const int chunk = 50;
+        for (var remaining = depth; remaining > 0; remaining = Math.Max(0, remaining - chunk))
+        {
+            var targetDepth = Math.Max(0, remaining - chunk);
+            var current = SecureRoot.Open(root);
+            try
+            {
+                for (var i = 0; i < targetDepth; i++)
+                {
+                    var next = current.OpenDirectory(segment, create: false, mode: dirMode);
+                    current.Dispose();
+                    current = next;
+                }
+                current.DeleteDirectory(segment);
+            }
+            finally
+            {
+                current.Dispose();
+            }
         }
     }
 

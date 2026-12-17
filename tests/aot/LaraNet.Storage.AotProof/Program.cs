@@ -109,12 +109,29 @@ try
         var meta = await local.JsonAsync("meta.json", AotStorageJsonContext.Default.AotStorageMeta);
         Check(meta is { Driver: "local", Ok: true }, "local source-generated JSON");
 
-        // 2. Finding 33: paths and names do not depend on ICU. Keys are byte-literal (NFC and NFD are two files),
+        // 2. Finding 33: paths and names do not depend on ICU. Keys are byte-literal (distinct files on
+        //    normalization-sensitive filesystems, one file on normalization-insensitive ones such as APFS — see D14),
         //    full-width dots are rejected, and the ASCII fallback name keeps "cafe".
-        await local.PutAsync("café.txt", "composed");
-        await local.PutAsync("café.txt", "decomposed");
-        Check(await local.GetStringAsync("café.txt") == "composed" && await local.GetStringAsync("café.txt") == "decomposed",
-            "NFC and NFD names are distinct keys");
+        const string nfcName = "caf\u00E9.txt";
+        const string nfdName = "cafe\u0301.txt";
+        var normProbeNfc = Path.Combine(tempRoot, "norm-probe-\u00E9.txt");
+        var normProbeNfd = Path.Combine(tempRoot, "norm-probe-e\u0301.txt");
+        File.WriteAllText(normProbeNfc, "probe");
+        var normalizationInsensitive = File.Exists(normProbeNfd);
+        File.Delete(normProbeNfc);
+
+        await local.PutAsync(nfcName, "composed");
+        await local.PutAsync(nfdName, "decomposed");
+        if (normalizationInsensitive)
+        {
+            Check(await local.GetStringAsync(nfcName) == "decomposed" && await local.GetStringAsync(nfdName) == "decomposed",
+                "NFC and NFD names resolve to the same file on a normalization-insensitive filesystem (D14)");
+        }
+        else
+        {
+            Check(await local.GetStringAsync(nfcName) == "composed" && await local.GetStringAsync(nfdName) == "decomposed",
+                "NFC and NFD names are distinct keys");
+        }
         await Throws<StoragePathTraversalException>(() => local.GetAsync("\uFF0E\uFF0E/test"), "full-width dot pair rejected");
         await Throws<StoragePathTraversalException>(() => local.GetAsync("\u2024\u2024/x"), "one-dot-leader pair rejected");
         await Throws<StoragePathTraversalException>(() => local.GetAsync("\u2025/x"), "two-dot leader rejected");
