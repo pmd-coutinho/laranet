@@ -221,7 +221,7 @@ public class HandleInertiaRequests : IMiddleware
         => response.StatusCode == 409 && response.GetHeader(InertiaHeaders.Location) is not null;
 
     private static bool IsEmpty(Response response)
-        => response.TextBody is "" || (response.TextBody is null && response.JsonPayload is null && response.ContentType.Length == 0);
+        => response.TextBody is "" || (response.TextBody is null && response.ContentType.Length == 0 && response.JsonPayload is null);
 }
 
 /// <summary>Sets <c>encryptHistory</c> on every page of a route (Laravel's <c>EncryptHistory</c> middleware).</summary>

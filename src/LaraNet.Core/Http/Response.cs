@@ -24,6 +24,7 @@ public sealed partial class Response
         Utf8Bytes,
         JsonObject,
         JsonTypeInfo,
+        JsonResource,
         Custom
     }
 
@@ -146,6 +147,10 @@ public sealed partial class Response
 
     public static Response Json<T>(T payload, JsonTypeInfo<T> jsonTypeInfo, int statusCode = 200) =>
         new(statusCode, "application/json; charset=utf-8", BodyKind.JsonTypeInfo, jsonPayload: payload, jsonTypeInfo: jsonTypeInfo);
+
+    // A JsonResource already shaped by ToResponse: writing it runs no application code.
+    internal static Response JsonResource(Resources.ResourcePayload payload, int statusCode = 200) =>
+        new(statusCode, "application/json; charset=utf-8", BodyKind.JsonResource, jsonPayload: payload);
 
     public static Response Custom(int statusCode, string contentType, Func<HttpResponse, CancellationToken, Task> writer) =>
         new(statusCode, contentType, BodyKind.Custom, customWriter: writer);
@@ -327,7 +332,8 @@ public sealed partial class Response
     }
 
     public string? TextBody => _text;
-    public object? JsonPayload => _jsonPayload;
+    /// <summary>The JSON body before serialization. For a JsonResource response, a JsonNode copy of the body it writes.</summary>
+    public object? JsonPayload => _kind == BodyKind.JsonResource ? ((Resources.ResourcePayload)_jsonPayload!).ToJsonNode() : _jsonPayload;
 
     private Response CloneMutable()
     {
@@ -393,6 +399,9 @@ public sealed partial class Response
             case BodyKind.JsonTypeInfo:
                 return JsonSerializer.SerializeAsync(httpResponse.BodyWriter, _jsonPayload, _jsonTypeInfo!, ct);
 
+            case BodyKind.JsonResource:
+                return WriteJsonResourceAsync(httpResponse, (Resources.ResourcePayload)_jsonPayload!, ct);
+
             case BodyKind.JsonObject:
                 return SerializeWithReflectionAsync(httpResponse, ct);
 
@@ -427,6 +436,14 @@ public sealed partial class Response
         // PipeWriter.WriteAsync, not BuffersExtensions.Write: before the response starts, Kestrel's writer can hand
         // out an empty span for a size hint of 0, which the extension rejects (found by the M9 Vite proxy test).
         var flush = httpResponse.BodyWriter.WriteAsync(bytes, ct);
+        return flush.IsCompletedSuccessfully ? Task.CompletedTask : AwaitFlushAsync(flush);
+    }
+
+    private static Task WriteJsonResourceAsync(HttpResponse httpResponse, Resources.ResourcePayload payload, CancellationToken ct)
+    {
+        var bodyWriter = httpResponse.BodyWriter;
+        payload.WriteTo(bodyWriter);
+        var flush = bodyWriter.FlushAsync(ct);
         return flush.IsCompletedSuccessfully ? Task.CompletedTask : AwaitFlushAsync(flush);
     }
 

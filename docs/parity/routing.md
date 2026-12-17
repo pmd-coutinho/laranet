@@ -51,7 +51,7 @@ GeneratedTables compares the generated mapping statements with each ordered PHP 
 
 | Laravel API | LaraNet and scope | Status | Test |
 |---|---|---|---|
-| toArray, resolve, toResponse | Runtime JsonNode tree. System.Text.Json generates metadata only. Tests compare output | Recorded | Resources, Routing.AotProof |
+| toArray, resolve, toResponse | Shaped in ToResponse, written straight to Utf8JsonWriter with no reflection. Resolve gives a JsonNode copy. Tests compare bytes | Recorded | Resources, JsonResourceM21Tests, Routing.AotProof |
 | collection | ResourceCollection resolves items without their outer wrapper or metadata | Recorded | Resources |
 | when, mergeWhen, MissingValue, MergeValue | Lazy insertion at any depth through ResourceObject and ResourceArray. Contiguous arrays only: PHP arrays that mix integer and string keys are outside the contract, because JSON cannot represent them faithfully | Recorded | Resources |
 | whenNotNull | Omit null fields | Recorded | Resources |
@@ -74,4 +74,4 @@ GeneratedTables compares the generated mapping statements with each ordered PHP 
 | json | Explicit JsonNode overload with Default, PrettyPrint, UnescapedSlashes, UnescapedUnicode, ForceObject, PreserveZeroFraction, HexTag, HexAmp, HexApos and HexQuot | Recorded | Options |
 | jsonp, streamJson, macros, unsupported PHP encoding flags | No dedicated wrappers. Stream accepts a custom writer | Omitted | Outside M21 |
 
-The JSON option comparison checks bytes for the eight recorded documents. Numeric formatting outside the corpus follows System.Text.Json. The existing DTO overloads keep their own serialization options. The tests compare resource documents structurally. A resource builds a JSON tree in memory, while downloads and streams write directly to the response.
+The JSON option comparison checks bytes for the eight recorded documents. Numeric formatting outside the corpus follows System.Text.Json. The existing DTO overloads keep their own serialization options. The tests compare resource documents byte for byte after normalizing the recording through System.Text.Json, and an equivalence test compares the writer with the original tree path. A resource is shaped in memory when the controller returns it and written directly to the response, as downloads and streams are.

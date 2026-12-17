@@ -239,6 +239,7 @@ public class RoutingConformanceM21Tests
                 _ => throw new Exception(key)
             };
             var actual = await Render(resource.ToResponse(req));
+            Assert.Equal(expected!.ToJsonString(), actual);
             Assert.True(JsonNode.DeepEquals(expected,JsonNode.Parse(actual)),actual);
         }
     }

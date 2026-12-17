@@ -76,16 +76,16 @@ For imperative routes use `router.Get("/posts/{post}", handler).Can<User, Post>(
 
 ## Choose fields and metadata
 
-Use `WhenLoaded("author", loaded, () => ...)` with EF's navigation load flag, `WhenCounted("comments_count", count)` with a nullable count, and `WhenNotNull("nickname", nickname)`. Use `MergeWhen(isAdmin, () => new ResourceObject().Add("level", 99))` for a group of fields. Supplying a delegate avoids evaluating a hidden value. Compose nested objects and arrays with detached snapshots.
+Use `WhenLoaded("author", loaded, () => ...)` with EF's navigation load flag, `WhenCounted("comments_count", count)` with a nullable count, and `WhenNotNull("nickname", nickname)`. Use `MergeWhen(isAdmin, () => new ResourceObject().Add("level", 99))` for a group of fields. Supplying a delegate avoids evaluating a hidden value. Compose nested objects and arrays directly or with detached `ToJson()` snapshots.
 
 ```csharp
 var tags = new ResourceArray().Add("public").When(isAdmin, () => "staff");
-var details = new ResourceObject().Add("tags", tags.ToJson())
+var details = new ResourceObject().Add("tags", tags)
     .When("editor", isAdmin, () => "staff");
-return new ResourceObject().Add("details", details.ToJson());
+return new ResourceObject().Add("details", details);
 ```
 
-Omitted fields and list entries disappear at insertion time. Explicit JSON nulls remain. Lists have contiguous indices. Resources build a JsonNode tree at runtime. System.Text.Json generates serializer metadata for the tree only.
+Omitted fields and list entries disappear at insertion time. Explicit JSON nulls remain. Lists have contiguous indices. `ToResponse` runs `ToArray`, `With` and the lazy values at once, so an exception reaches the error handler as usual. The response then writes the fields straight to `Utf8JsonWriter`, with no `JsonNode` tree and no reflection. A `JsonNode` value is copied when you add it. A nested `ResourceObject` or `ResourceArray` is kept as it is, so finish it before returning the response. `Resolve(request)`, `ToJson()` and `Response.JsonPayload` give detached `JsonNode` copies. Override `ToArray` on a resource and `With` on a collection: `Resolve` is sealed on both. To shape a list another way, derive from `JsonResource` and override `Resolve`.
 
 ```csharp
 var collection = new ResourceCollection(ids.Select(id => new PhotoResource(id)));
