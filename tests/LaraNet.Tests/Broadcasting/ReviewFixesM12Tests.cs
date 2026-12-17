@@ -386,8 +386,8 @@ public sealed class ReviewFixesM12Tests
     [Fact]
     public async Task MAJ3_two_hundred_concurrent_opens_admit_exactly_max_connections()
     {
-        // Open 200 connections in concurrent waves sized below macOS's default listen backlog
-        // (kern.ipc.somaxconn = 128) while keeping every admitted connection open across waves.
+        // 200 opens in concurrent waves of 50, below macOS's default listen backlog (kern.ipc.somaxconn = 128), which
+        // resets the connections beyond it. Admitted connections stay open across waves, so every later open is refused.
         const int totalOpens = 200;
         const int waveSize = 50;
         await using var server = await TestBroadcastServer.StartAsync(app => new BroadcastApplication { Id = app.Id, Key = app.Key, Secret = app.Secret, MaxConnections = 10 });
@@ -395,17 +395,9 @@ public sealed class ReviewFixesM12Tests
         try
         {
             for (var opened = 0; opened < totalOpens; opened += waveSize)
-            {
-                var count = Math.Min(waveSize, totalOpens - opened);
-                var wave = Enumerable.Range(0, count).Select(_ => Task.Run(async () =>
-                {
-                    var client = await PusherTestClient.ConnectAsync(server.SocketUri, expectEstablished: false);
-                    return (Client: client, First: await client.ReceiveTextAsync());
-                })).ToArray();
-                results.AddRange(await Task.WhenAll(wave));
-            }
+                results.AddRange(await OpenWaveAsync(server, Math.Min(waveSize, totalOpens - opened)));
 
-            Assert.Equal(10, results.Count(r => r.First.Contains("connection_established", StringComparison.Ordinal)));
+            Assert.Equal(10, results.Count(r => IsEstablished(r.First)));
             Assert.Equal(190, results.Count(r => r.First == """{"event":"pusher:error","data":"{\"code\":4004,\"message\":\"Application is over connection quota\"}"}"""));
             Assert.Equal(10, server.Server.LocalConnectionCount(App));
             var refused = results.First(r => r.First.Contains("4004", StringComparison.Ordinal)).Client;
@@ -418,9 +410,37 @@ public sealed class ReviewFixesM12Tests
         }
         // Closed connections give their slots back.
         await BroadcastServerRobustnessM12Tests.WaitUntilAsync(() => server.Server.LocalConnectionCount(App) == 0);
+
+        // Only the first wave races for the slots, and one race rarely exposes a check-then-increment that is not
+        // atomic (on Linux, 0 of 40 runs caught one). So race again: in each round a full wave contends for the 10
+        // slots and holds what it gets until it is counted (100 rounds caught that mutant in 16 of 20 runs).
+        for (var round = 0; round < 100; round++)
+        {
+            var wave = await OpenWaveAsync(server, waveSize);
+            try
+            {
+                Assert.Equal(10, wave.Count(r => IsEstablished(r.First)));
+            }
+            finally
+            {
+                foreach (var (client, _) in wave)
+                    await client.DisposeAsync();
+            }
+            await BroadcastServerRobustnessM12Tests.WaitUntilAsync(() => server.Server.LocalConnectionCount(App) == 0);
+        }
         await using var again = await server.ConnectAsync();
         Assert.NotEmpty(again.SocketId);
+
+        static bool IsEstablished(string first) => first.Contains("connection_established", StringComparison.Ordinal);
     }
+
+    /// <summary>Opens <paramref name="count"/> connections at once and reads each one's first message.</summary>
+    private static Task<(PusherTestClient Client, string First)[]> OpenWaveAsync(TestBroadcastServer server, int count)
+        => Task.WhenAll(Enumerable.Range(0, count).Select(_ => Task.Run(async () =>
+        {
+            var client = await PusherTestClient.ConnectAsync(server.SocketUri, expectEstablished: false);
+            return (Client: client, First: await client.ReceiveTextAsync());
+        })));
 
     // ------------------------------------------------------------------ MIN-1
 
