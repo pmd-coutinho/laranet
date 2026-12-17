@@ -212,10 +212,28 @@ public class CacheRepository
 
     /// <summary>The new value, or null where Laravel returns <c>false</c>. Fires no events, as in Laravel.</summary>
     public virtual async ValueTask<long?> IncrementAsync(string key, long value = 1, CancellationToken ct = default)
-        => await Store.IncrementAsync(await ItemKeyAsync(key, ct).ConfigureAwait(false), value, ct).ConfigureAwait(false);
+    {
+        try
+        {
+            return await Store.IncrementAsync(await ItemKeyAsync(key, ct).ConfigureAwait(false), value, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            Context.MarkWritten(key);
+        }
+    }
 
     public virtual async ValueTask<long?> DecrementAsync(string key, long value = 1, CancellationToken ct = default)
-        => await Store.DecrementAsync(await ItemKeyAsync(key, ct).ConfigureAwait(false), value, ct).ConfigureAwait(false);
+    {
+        try
+        {
+            return await Store.DecrementAsync(await ItemKeyAsync(key, ct).ConfigureAwait(false), value, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            Context.MarkWritten(key);
+        }
+    }
 
     /// <summary>
     /// Adds <paramref name="amount"/> to a live counter, keeping its expiry, or does nothing and returns null when the
@@ -225,7 +243,16 @@ public class CacheRepository
     public async ValueTask<long?> IncrementIfLiveAsync(string key, long amount, CancellationToken ct = default)
     {
         if (Store is ICounterStore counter)
-            return await counter.IncrementIfLiveAsync(await ItemKeyAsync(key, ct).ConfigureAwait(false), amount, ct).ConfigureAwait(false);
+        {
+            try
+            {
+                return await counter.IncrementIfLiveAsync(await ItemKeyAsync(key, ct).ConfigureAwait(false), amount, ct).ConfigureAwait(false);
+            }
+            finally
+            {
+                Context.MarkWritten(key);
+            }
+        }
         return await HasAsync(key, ct).ConfigureAwait(false) ? await IncrementAsync(key, amount, ct).ConfigureAwait(false) : null;
     }
 
@@ -238,7 +265,16 @@ public class CacheRepository
     {
         var seconds = Math.Max(1, ttl.ToSeconds(Time));
         if (Store is ICounterStore counter)
-            return await counter.IncrementOrCreateAsync(await ItemKeyAsync(key, ct).ConfigureAwait(false), amount, seconds, ct).ConfigureAwait(false);
+        {
+            try
+            {
+                return await counter.IncrementOrCreateAsync(await ItemKeyAsync(key, ct).ConfigureAwait(false), amount, seconds, ct).ConfigureAwait(false);
+            }
+            finally
+            {
+                Context.MarkWritten(key);
+            }
+        }
         var added = await AddAsync(key, 0L, seconds, ct).ConfigureAwait(false);
         var hits = await IncrementAsync(key, amount, ct).ConfigureAwait(false) ?? 0;
         if (!added && hits == amount)
@@ -254,19 +290,21 @@ public class CacheRepository
     public async ValueTask<T> RememberAsync<T>(string key, Ttl? ttl, Func<CancellationToken, ValueTask<T>> callback, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(callback);
+        var epoch = Context.FlightEpoch(key);
         var payload = await GetPayloadAsync(key, ct).ConfigureAwait(false);
         return payload is not null
             ? ReadValue<T>(key, payload)!
-            : await RememberMissAsync(key, ttl, null, callback, null, ct).ConfigureAwait(false);
+            : await RememberMissAsync(key, epoch, ttl, null, callback, null, ct).ConfigureAwait(false);
     }
 
     public async ValueTask<T> RememberAsync<T>(string key, Ttl? ttl, Func<T> callback, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(callback);
+        var epoch = Context.FlightEpoch(key);
         var payload = await GetPayloadAsync(key, ct).ConfigureAwait(false);
         return payload is not null
             ? ReadValue<T>(key, payload)!
-            : await RememberMissAsync(key, ttl, null, null, callback, ct).ConfigureAwait(false);
+            : await RememberMissAsync(key, epoch, ttl, null, null, callback, ct).ConfigureAwait(false);
     }
 
     /// <summary><see cref="RememberAsync{T}(string, Ttl?, Func{CancellationToken, ValueTask{T}}, CancellationToken)"/> with a TTL computed from the value.</summary>
@@ -274,10 +312,11 @@ public class CacheRepository
     {
         ArgumentNullException.ThrowIfNull(ttl);
         ArgumentNullException.ThrowIfNull(callback);
+        var epoch = Context.FlightEpoch(key);
         var payload = await GetPayloadAsync(key, ct).ConfigureAwait(false);
         return payload is not null
             ? ReadValue<T>(key, payload)!
-            : await RememberMissAsync(key, null, ttl, callback, null, ct).ConfigureAwait(false);
+            : await RememberMissAsync(key, epoch, null, ttl, callback, null, ct).ConfigureAwait(false);
     }
 
     public ValueTask<T> RememberForeverAsync<T>(string key, Func<CancellationToken, ValueTask<T>> callback, CancellationToken ct = default)
@@ -292,15 +331,16 @@ public class CacheRepository
 
     private ValueTask<T> RememberMissAsync<T>(
         string key,
+        long epoch,
         Ttl? ttl,
         Func<T, Ttl?>? computeTtl,
         Func<CancellationToken, ValueTask<T>>? callback,
         Func<T>? valueFactory,
         CancellationToken ct)
         => SingleFlightAsync(
-            "remember",
+            flexible: false,
             key,
-            async token => await Store.GetAsync(await ItemKeyAsync(key, token).ConfigureAwait(false), token).ConfigureAwait(false),
+            epoch,
             async token =>
             {
                 var value = callback is not null ? await callback(token).ConfigureAwait(false) : valueFactory!();
@@ -317,19 +357,31 @@ public class CacheRepository
     /// <summary>
     /// Runs <paramref name="produce"/> for one caller per key in this process; concurrent callers that missed the same
     /// key wait for its result instead of running their own callback. Laravel has no such guard; LaraNet adds it so a
-    /// stampede on a missing key runs the callback once per node. The leader first reads the store again
-    /// (<paramref name="recheck"/>), in case a previous leader stored the value after this caller missed. A callback
-    /// exception reaches every waiter and nothing is cached. When the leader is cancelled, the waiters that were not
-    /// cancelled themselves try again.
+    /// stampede on a missing key runs the callback once per node. A callback exception reaches every waiter and nothing
+    /// is cached. When the leader is cancelled, the waiters that were not cancelled themselves try again.
     /// </summary>
+    /// <remarks>
+    /// A caller can miss, and then a previous leader can store the value and end its flight before this caller looks
+    /// for one; it would then lead a second flight and run the callback again. So the leader reads the store again
+    /// first (<see cref="RecheckAsync"/>), but only when a write or a flight for a key in the same stripe has ended in
+    /// this context since the caller's own read: <paramref name="epoch"/> is <see cref="CacheContext.FlightEpoch"/>
+    /// as it was before that read. Each flight bumps the counter after its write and before it leaves
+    /// <see cref="CacheContext.Flights"/>, so a caller that finds no flight to join sees the bump if that flight's
+    /// write could have come after its read. Every other write through a repository on this context (put, add,
+    /// forever, increment, a flexible refresh) bumps it too, so a local write that finished before the leader took
+    /// the flight is still found, as the unconditional recheck found it. On the common miss, nothing has been written
+    /// since, and the leader goes straight to the callback: the same round trips as a plain read-compute-write. Writes
+    /// from other nodes and other contexts land in the store unseen by the counter; for them the window is Laravel's
+    /// (read, compute, write), one round trip wider than before.
+    /// </remarks>
     private async ValueTask<T> SingleFlightAsync<T>(
-        string kind,
+        bool flexible,
         string key,
-        Func<CancellationToken, ValueTask<byte[]?>> recheck,
+        long epoch,
         Func<CancellationToken, ValueTask<(T Value, byte[] Payload)>> produce,
         CancellationToken ct)
     {
-        var id = $"{kind}\u001f{CacheContext.StoreId(Store)}\u001f{Prefix}\u001f{RefreshScope}\u001f{key}";
+        var id = new FlightKey(flexible, StoreKey, Prefix, RefreshScope, key);
         var flights = Context.Flights;
         while (true)
         {
@@ -349,7 +401,8 @@ public class CacheRepository
 
             try
             {
-                if (await recheck(ct).ConfigureAwait(false) is { } existing && !CacheSerializer.IsMissing(existing))
+                if (Context.FlightEpoch(key) != epoch
+                    && await RecheckAsync(flexible, key, ct).ConfigureAwait(false) is { } existing)
                 {
                     mine.SetResult(existing);
                     return ReadValue<T>(key, existing)!;
@@ -371,10 +424,33 @@ public class CacheRepository
             }
             finally
             {
-                flights.TryRemove(new KeyValuePair<string, Task<byte[]>>(id, mine.Task));
+                Context.MarkWritten(key); // before leaving Flights: see the remarks
+                flights.TryRemove(new KeyValuePair<FlightKey, Task<byte[]>>(id, mine.Task));
             }
         }
     }
+
+    /// <summary>
+    /// The leader's second read: the stored payload, or null when it is still missing (for <c>flexible</c>, also when
+    /// its created time is missing). No events, as before the flight.
+    /// </summary>
+    private async ValueTask<byte[]?> RecheckAsync(bool flexible, string key, CancellationToken ct)
+    {
+        if (!flexible)
+        {
+            var payload = await Store.GetAsync(await ItemKeyAsync(key, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
+            return CacheSerializer.IsMissing(payload) ? null : payload;
+        }
+        var current = await Store.ManyAsync(
+            [await ItemKeyAsync(key, ct).ConfigureAwait(false), await ItemKeyAsync(FlexibleCreatedPrefix + key, ct).ConfigureAwait(false)],
+            ct).ConfigureAwait(false);
+        return CacheSerializer.IsMissing(current[0]) || CacheSerializer.ReadInteger(current[1]) is null ? null : current[0];
+    }
+
+    /// <summary>This store's process-unique id (<see cref="CacheContext.StoreId"/>), looked up once.</summary>
+    private string StoreKey => _storeKey ??= CacheContext.StoreId(Store);
+
+    private string? _storeKey;
 
     /// <summary>Deserializes a stored value, naming the key when it is not a <typeparamref name="T"/>.</summary>
     protected T? ReadValue<T>(string key, byte[] payload)
@@ -407,21 +483,16 @@ public class CacheRepository
     {
         ArgumentNullException.ThrowIfNull(callback);
         var createdKey = FlexibleCreatedPrefix + key;
+        var epoch = Context.FlightEpoch(key);
         var payloads = await ManyPayloadsAsync([key, createdKey], ct).ConfigureAwait(false);
         var created = CacheSerializer.ReadInteger(payloads[1]);
         if (payloads[0] is null || created is null)
         {
             // Cold or past the stale time: one caller per key per process computes the value (single-flight).
             return await SingleFlightAsync(
-                "flexible",
+                flexible: true,
                 key,
-                async token =>
-                {
-                    var current = await Store.ManyAsync(
-                        [await ItemKeyAsync(key, token).ConfigureAwait(false), await ItemKeyAsync(createdKey, token).ConfigureAwait(false)],
-                        token).ConfigureAwait(false);
-                    return CacheSerializer.IsMissing(current[0]) || CacheSerializer.ReadInteger(current[1]) is null ? null : current[0];
-                },
+                epoch,
                 async token =>
                 {
                     var value = await callback(token).ConfigureAwait(false);
@@ -436,19 +507,26 @@ public class CacheRepository
         if (created.Value + fresh.ToSeconds(Time) > Time.GetUtcNow().ToUnixTimeSeconds())
             return cached;
 
-        var refreshId = $"{CacheContext.StoreId(Store)}\u001f{Prefix}\u001f{RefreshScope}\u001f{key}";
+        var refreshId = $"{StoreKey}\u001f{Prefix}\u001f{RefreshScope}\u001f{key}";
         Context.Refreshes.TrySchedule(refreshId, async () =>
         {
             var gate = Lock(FlexibleLockPrefix + key, lockOptions?.Seconds ?? 0, lockOptions?.Owner);
-            await gate.GetAsync(async token =>
+            try
             {
-                // Someone else refreshed since this caller read the value: nothing to do.
-                var current = CacheSerializer.ReadInteger(await GetPayloadAsync(createdKey, token).ConfigureAwait(false));
-                if (current != created)
-                    return;
-                var value = await callback(token).ConfigureAwait(false);
-                await StoreFlexibleAsync(key, value, stale, token).ConfigureAwait(false);
-            }, CancellationToken.None).ConfigureAwait(false);
+                await gate.GetAsync(async token =>
+                {
+                    // Someone else refreshed since this caller read the value: nothing to do.
+                    var current = CacheSerializer.ReadInteger(await GetPayloadAsync(createdKey, token).ConfigureAwait(false));
+                    if (current != created)
+                        return;
+                    var value = await callback(token).ConfigureAwait(false);
+                    await StoreFlexibleAsync(key, value, stale, token).ConfigureAwait(false);
+                }, CancellationToken.None).ConfigureAwait(false);
+            }
+            finally
+            {
+                Context.MarkWritten(key); // a cold caller that read before this write rechecks (see SingleFlightAsync)
+            }
         });
         return cached;
     }
@@ -644,7 +722,15 @@ public class CacheRepository
 
         if (Listening<WritingKey>())
             Events!.Dispatch(new WritingKey(Name, key, CacheSerializer.Text(payload), seconds) { Tags = EventTags });
-        var result = await Store.PutAsync(await ItemKeyAsync(key, ct).ConfigureAwait(false), payload, seconds, ct).ConfigureAwait(false);
+        bool result;
+        try
+        {
+            result = await Store.PutAsync(await ItemKeyAsync(key, ct).ConfigureAwait(false), payload, seconds, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            Context.MarkWritten(key);
+        }
         Written(key, payload, seconds, result);
         return result;
     }
@@ -677,7 +763,16 @@ public class CacheRepository
         var itemValues = new KeyValuePair<string, byte[]>[values.Count];
         for (var i = 0; i < itemValues.Length; i++)
             itemValues[i] = new(await ItemKeyAsync(values[i].Key, ct).ConfigureAwait(false), values[i].Value);
-        var result = await Store.PutManyAsync(itemValues, seconds, ct).ConfigureAwait(false);
+        bool result;
+        try
+        {
+            result = await Store.PutManyAsync(itemValues, seconds, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            foreach (var pair in values)
+                Context.MarkWritten(pair.Key);
+        }
         foreach (var (key, payload) in values)
             Written(key, payload, seconds, result);
         return result;
@@ -693,7 +788,16 @@ public class CacheRepository
                 return false;
             // An atomic add, when the store has one. Laravel fires no events on this path either.
             if (Store is ICacheStoreWithAdd atomic)
-                return await atomic.AddAsync(await ItemKeyAsync(key, ct).ConfigureAwait(false), payload, seconds.Value, ct).ConfigureAwait(false);
+            {
+                try
+                {
+                    return await atomic.AddAsync(await ItemKeyAsync(key, ct).ConfigureAwait(false), payload, seconds.Value, ct).ConfigureAwait(false);
+                }
+                finally
+                {
+                    Context.MarkWritten(key);
+                }
+            }
         }
 
         if (await GetPayloadAsync(key, ct).ConfigureAwait(false) is not null)
@@ -707,7 +811,15 @@ public class CacheRepository
     {
         if (Listening<WritingKey>())
             Events!.Dispatch(new WritingKey(Name, key, CacheSerializer.Text(payload), null) { Tags = EventTags });
-        var result = await Store.ForeverAsync(await ItemKeyAsync(key, ct).ConfigureAwait(false), payload, ct).ConfigureAwait(false);
+        bool result;
+        try
+        {
+            result = await Store.ForeverAsync(await ItemKeyAsync(key, ct).ConfigureAwait(false), payload, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            Context.MarkWritten(key);
+        }
         Written(key, payload, null, result);
         return result;
     }

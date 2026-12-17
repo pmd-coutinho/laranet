@@ -37,6 +37,8 @@ public sealed class DatabaseStore : ICacheStoreWithAdd, ILockProvider, ICounterS
     private readonly DbDataSource _dataSource;
     private readonly TimeProvider _time;
     private readonly string _select;
+    private readonly string _selectOne;
+    private readonly string _putOne;
     private readonly string _deleteExpired;
     private readonly string _add;
     private readonly string _increment;
@@ -119,7 +121,12 @@ public sealed class DatabaseStore : ICacheStoreWithAdd, ILockProvider, ICounterS
             """;
         _flush = $"DELETE FROM {table}";
         _prune = $"DELETE FROM {table} WHERE key IN (SELECT key FROM {table} WHERE expiration <= @now LIMIT @limit)";
+        // The one-key statements are the many-key ones for one key, built once: a get or put builds no SQL text.
+        _selectOne = _select + "(@k0)";
+        _putOne = $"INSERT INTO {table} (key, value, expiration) VALUES (@k0, @v0, @expiration){UpsertTail}";
     }
+
+    private const string UpsertTail = " ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, expiration = EXCLUDED.expiration";
 
     public string Table { get; }
 
@@ -187,7 +194,28 @@ public sealed class DatabaseStore : ICacheStoreWithAdd, ILockProvider, ICounterS
     }
 
     public async ValueTask<byte[]?> GetAsync(string key, CancellationToken ct = default)
-        => (await ManyAsync([key], ct).ConfigureAwait(false))[0];
+    {
+        var prefixed = Prefix + key;
+        var now = CurrentTime;
+        byte[]? value = null;
+        var expired = false;
+        await using (var command = _dataSource.CreateCommand(_selectOne))
+        {
+            Add(command, "k0", prefixed);
+            await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            if (await reader.ReadAsync(ct).ConfigureAwait(false))
+            {
+                if (reader.GetInt64(2) > now)
+                    value = Encoding.UTF8.GetBytes(reader.GetString(1));
+                else
+                    expired = true;
+            }
+        }
+
+        if (expired)
+            await ForgetExpiredAsync([prefixed], now, ct).ConfigureAwait(false);
+        return value;
+    }
 
     public async ValueTask<byte[]?[]> ManyAsync(IReadOnlyList<string> keys, CancellationToken ct = default)
     {
@@ -218,8 +246,20 @@ public sealed class DatabaseStore : ICacheStoreWithAdd, ILockProvider, ICounterS
         return values;
     }
 
-    public ValueTask<bool> PutAsync(string key, byte[] value, int seconds, CancellationToken ct = default)
-        => PutManyAsync([new(key, value)], seconds, ct);
+    public async ValueTask<bool> PutAsync(string key, byte[] value, int seconds, CancellationToken ct = default)
+    {
+        var expiration = CurrentTime + seconds;
+        bool written;
+        await using (var command = _dataSource.CreateCommand(_putOne))
+        {
+            Add(command, "k0", Prefix + key);
+            Add(command, "v0", Encoding.UTF8.GetString(value));
+            Add(command, "expiration", expiration);
+            written = await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false) > 0;
+        }
+        await MaybePruneAsync().ConfigureAwait(false);
+        return written;
+    }
 
     /// <summary>One upsert for every key (Laravel's <c>upsert</c>).</summary>
     public async ValueTask<bool> PutManyAsync(IReadOnlyList<KeyValuePair<string, byte[]>> values, int seconds, CancellationToken ct = default)
@@ -244,7 +284,7 @@ public sealed class DatabaseStore : ICacheStoreWithAdd, ILockProvider, ICounterS
             Add(command, "v" + i.ToString(CultureInfo.InvariantCulture), Encoding.UTF8.GetString(value));
             i++;
         }
-        sql.Append(" ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, expiration = EXCLUDED.expiration");
+        sql.Append(UpsertTail);
         command.CommandText = sql.ToString();
         Add(command, "expiration", expiration);
         var written = await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false) > 0;

@@ -90,7 +90,9 @@ public class TaggedCache : CacheRepository
 
     protected override ValueTask<string> ItemKeyAsync(string key, CancellationToken ct) => TaggedItemKeyAsync(key, ct);
 
-    protected override string RefreshScope => string.Join('|', TagSet.Names);
+    protected override string RefreshScope => _refreshScope ??= string.Join('|', TagSet.Names);
+
+    private string? _refreshScope;
 
     /// <summary>Resets the tags. Entries under other tags are untouched.</summary>
     public override async ValueTask<bool> FlushAsync(CancellationToken ct = default)

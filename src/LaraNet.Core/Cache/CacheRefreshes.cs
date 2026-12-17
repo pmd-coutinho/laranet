@@ -34,7 +34,23 @@ public sealed class CacheContext
     public IServiceScopeFactory? Scopes { get; }
 
     /// <summary>The misses being computed now, per store instance and key, shared by every repository on this context.</summary>
-    internal ConcurrentDictionary<string, Task<byte[]>> Flights { get; } = new(StringComparer.Ordinal);
+    internal ConcurrentDictionary<FlightKey, Task<byte[]>> Flights { get; } = new();
+
+    // One counter per stripe of keys, bumped after every write a repository on this context makes to a key in the
+    // stripe (put, put many, add, forever, increment, decrement, a flexible refresh) and when a single-flight ends. A
+    // caller reads its stripe before it reads the store; when it becomes a flight's leader and the counter has not
+    // moved, nothing in this context has stored the key since that read, so the leader skips the recheck read (one
+    // round trip on a shared store). Keys that share a stripe only cost a recheck.
+    private const int EpochStripes = 256;
+    private readonly long[] _flightEpochs = new long[EpochStripes];
+
+    /// <summary>The flight counter of <paramref name="key"/>'s stripe; read it before reading the store.</summary>
+    internal long FlightEpoch(string key) => Volatile.Read(ref _flightEpochs[Stripe(key)]);
+
+    /// <summary>Marks a write that may have stored <paramref name="key"/>, or the end of a flight: after the write, before the flight is removed.</summary>
+    internal void MarkWritten(string key) => Interlocked.Increment(ref _flightEpochs[Stripe(key)]);
+
+    private static int Stripe(string key) => key.GetHashCode() & (EpochStripes - 1);
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ICacheStore, string> StoreIds = new();
     private static long s_nextStoreId;
@@ -58,6 +74,12 @@ public sealed class CacheContext
         return StoreIds.GetValue(store, static _ => Interlocked.Increment(ref s_nextStoreId).ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 }
+
+/// <summary>
+/// A single-flight's identity: the kind of miss (remember or flexible), the store instance, the prefix, the tag scope
+/// and the key. A struct, so a miss does not build a joined string for it.
+/// </summary>
+internal readonly record struct FlightKey(bool Flexible, string Store, string Prefix, string Scope, string Key);
 
 /// <summary>
 /// Runs <c>flexible</c>'s stale-while-revalidate refreshes after the caller has its value. At most one refresh per
