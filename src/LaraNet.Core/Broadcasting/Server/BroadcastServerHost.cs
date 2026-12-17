@@ -1,4 +1,5 @@
 using System.Net;
+using LaraNet.Core.Hosting;
 using LaraNet.Core.Http;
 using LaraNet.Core.Routing;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -6,11 +7,7 @@ using Microsoft.AspNetCore.Hosting.Server.Abstractions;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
-using Microsoft.AspNetCore.Server.Kestrel.Core;
-using Microsoft.AspNetCore.Server.Kestrel.Transport.Sockets;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 
 namespace LaraNet.Core.Broadcasting.Server;
 
@@ -20,7 +17,7 @@ namespace LaraNet.Core.Broadcasting.Server;
 /// </summary>
 public sealed class BroadcastServerHost : IAsyncDisposable
 {
-    private KestrelServer? _kestrel;
+    private KestrelServerHandle? _kestrel;
 
     public BroadcastServerHost(BroadcastServer server) => Server = server;
 
@@ -33,15 +30,15 @@ public sealed class BroadcastServerHost : IAsyncDisposable
     public async Task StartAsync(int port, IPAddress? address = null, CancellationToken cancellationToken = default)
     {
         await Server.StartAsync(cancellationToken).ConfigureAwait(false);
-        var options = new KestrelServerOptions();
-        options.Listen(address ?? IPAddress.Any, port);
-        // Reverb bounds the whole HTTP request; Kestrel bounds the headers and the server bounds the body.
-        options.Limits.MaxRequestHeadersTotalSize = 32 * 1024;
-        options.AddServerHeader = false;
-        var transport = new SocketTransportFactory(Microsoft.Extensions.Options.Options.Create(new SocketTransportOptions()), NullLoggerFactory.Instance);
-        _kestrel = new KestrelServer(Microsoft.Extensions.Options.Options.Create(options), transport, NullLoggerFactory.Instance);
-        await _kestrel.StartAsync(new Application(Server), cancellationToken).ConfigureAwait(false);
-        var addresses = _kestrel.Features.Get<IServerAddressesFeature>()?.Addresses;
+        _kestrel = KestrelHostFactory.Create(options =>
+        {
+            options.Listen(address ?? IPAddress.Any, port);
+            // Reverb bounds the whole HTTP request; Kestrel bounds the headers and the server bounds the body.
+            options.Limits.MaxRequestHeadersTotalSize = 32 * 1024;
+            options.AddServerHeader = false;
+        });
+        await _kestrel.Server.StartAsync(new Application(Server), cancellationToken).ConfigureAwait(false);
+        var addresses = _kestrel.Server.Features.Get<IServerAddressesFeature>()?.Addresses;
         Port = port;
         if (port == 0 && addresses is not null)
         {
@@ -60,14 +57,18 @@ public sealed class BroadcastServerHost : IAsyncDisposable
         if (_kestrel is not null)
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-            await _kestrel.StopAsync(timeout.Token).ConfigureAwait(false);
+            await _kestrel.Server.StopAsync(timeout.Token).ConfigureAwait(false);
         }
     }
 
     public async ValueTask DisposeAsync()
     {
         await StopAsync().ConfigureAwait(false);
-        _kestrel?.Dispose();
+        if (_kestrel is not null)
+        {
+            await _kestrel.DisposeAsync().ConfigureAwait(false);
+            _kestrel = null;
+        }
         await Server.DisposeAsync().ConfigureAwait(false);
     }
 

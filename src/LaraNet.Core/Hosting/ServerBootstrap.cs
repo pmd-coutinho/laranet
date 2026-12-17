@@ -1,11 +1,7 @@
 using System.Net;
 using System.Runtime.InteropServices;
 using LaraNet.Core.Http;
-using Microsoft.AspNetCore.Server.Kestrel.Core;
-using Microsoft.AspNetCore.Server.Kestrel.Transport.Sockets;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 
 namespace LaraNet.Core.Hosting;
 
@@ -27,17 +23,8 @@ public static class ServerBootstrap
 
         var services = hostedServices as IHostedService[] ?? hostedServices.ToArray();
 
-        var serverOptions = new KestrelServerOptions();
-        serverOptions.Listen(IPAddress.Any, port);
-
-        var transportFactory = new SocketTransportFactory(
-            Options.Create(new SocketTransportOptions()),
-            NullLoggerFactory.Instance);
-
-        using var server = new KestrelServer(
-            Options.Create(serverOptions),
-            transportFactory,
-            NullLoggerFactory.Instance);
+        await using var kestrel = KestrelHostFactory.Create(options => options.Listen(IPAddress.Any, port));
+        var server = kestrel.Server;
 
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
