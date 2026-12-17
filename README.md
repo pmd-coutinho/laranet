@@ -23,12 +23,71 @@ public async Task<Response> UpdateDraft([CurrentUser] AuthenticatedAuthor author
     EditablePost post, PublishingDbContext db, CancellationToken ct)
 ```
 
+## Why LaraNet, and when not to use it
+
+ASP.NET Core is a mature, general-purpose framework, and for most .NET teams it is the right choice. LaraNet is for a narrower case: you like how Laravel organizes an application and want that on .NET. It has these traits:
+
+- **Laravel's way of working.** You get form requests with Laravel's validation rule strings, policies and gates, guards, Blade-style views, Inertia, queues and jobs, broadcasting with Echo, mail, `Storage` disks and feature tests. Each area has a [parity table](docs/parity/overview.md) against Laravel 12, and where behaviour is observable, tests compare LaraNet's output with output recorded from a real Laravel app.
+- **No runtime reflection.** A Roslyn source generator turns controllers, routes, form requests, views and jobs into plain C# at build time. Mistakes such as a route parameter that doesn't match, a missing resource action or an invalid validation rule are build errors, not runtime surprises.
+- **Native AOT.** Apps publish as one native binary. The issue tracker sample started in 16 ms and used 20 MiB RSS, against 277 ms and 41 MiB for a trimmed JIT build ([measurements](docs/decisions/2026-12-14-native-aot.md#measurements)). Twelve AOT proof apps, one per feature area, publish and run in CI.
+
+Don't use it in these cases:
+- **You need something production-ready, supported or stable.** LaraNet is experimental, maintained by one person, and its APIs still change.
+- **You depend on the ASP.NET Core ecosystem.** LaraNet runs on raw Kestrel with its own request pipeline, so ASP.NET Core middleware, Identity, OpenAPI tooling and the like don't plug in directly. An ASP.NET Core hosting adapter exists, but it is opt-in.
+- **You're happy with Minimal APIs or MVC.** LaraNet gives you a different style, not more speed.
+
+## Performance, honestly
+
+Each milestone is benchmarked against the closest .NET (or Laravel) equivalent under fixed [comparison rules](ROADMAP.md#comparison-rules). The targets are throughput of at least 90% and P99 latency of at most 1.10× the reference. "Revise" means a result missed its target and is still open.
+
+- **Machines:** the numbers come from one Linux workstation (M0–M11) and an Apple M1 Pro (M12 onwards).
+- **What compares:** only the paired ratios, not the absolute figures.
+- **Throughput** is LaraNet's as a percentage of the reference.
+- **P99** is LaraNet's 99th-percentile latency as a multiple of the reference, so lower is better.
+
+| Area | Compared with | Result | Verdict |
+|---|---|---|---|
+| JSON API with database I/O (M1, M9) | Minimal API | 97.5–104.5% throughput, P99 at most 1.06× | Kept |
+| In-memory JSON routes (M9) | Minimal API | 93–98% throughput, P99 1.00–1.07× | Kept |
+| Server-rendered pages (M10) | Razor Pages | 101.6–133.4% throughput, P99 0.74–0.93× | Kept |
+| Queue dispatch on the request path (M16) | Hangfire, same PostgreSQL | 0.20× the time and allocation; 4.5× the jobs per second | Kept |
+| Translations (M14, after the P1 fixes) | `IStringLocalizer` and `.resx` | plural lookups 0.81–0.83× the time | Kept |
+| File downloads (M20) | `Results.File` | 115–122% throughput, P99 0.86–0.90× | Kept for downloads |
+| Validation (M15) | FluentValidation, and hand-written checks | 4.25× FluentValidation's time; about 3.2 KB per request more than hand-written checks | **Revise** |
+| Auth guards (M17) | a hand-written bearer check | token guard 0.94×, Sanctum-style guard 1.45×; session pages about 3 KB per request more | **Revise** |
+| Broadcasting (M12) | Laravel Reverb | latency P50 0.44×, P99 0.61×, but 2.18× Reverb's memory per connection | **Revise** |
+| Cache `remember` miss (M13) | `HybridCache` | 1.43–1.66× the time | **Revise** |
+| S3 uploads of 16 MiB (M20) | AWS SDK `PutObjectAsync` | 84% throughput, P99 1.14×; a fix has landed and its rerun is pending | **Revise** |
+
+The Native AOT build's throughput under load has not been measured yet. Each row links to its evidence through the [ROADMAP](ROADMAP.md) status table, and the raw results are under [`docs/evidence/`](docs/evidence/README.md).
+
+## How it's built
+
+LaraNet is written with AI coding agents, and the commits say so with their `Co-Authored-By` lines.
+
+- **Who does what:** one maintainer sets the direction, the scope and the design trade-offs, and decides what lands. AI agents write most of the code, the tests and the docs.
+- **The process for each milestone:**
+  - It starts from a written plan in the [ROADMAP](ROADMAP.md).
+  - An agent implements the plan.
+  - A different AI model then gives it an independent adversarial review, with runnable probes against security, Laravel parity and regressions. Reviews regularly find blockers: M20, file storage, had 7 and M21, routing, had 1.
+  - Fix rounds follow, with a regression test for each finding that fails on the old code, then a recheck.
+  - Only then is it committed.
+- **The checks:**
+  - more than 4,000 tests;
+  - 12 Native AOT proofs;
+  - Playwright browser suites;
+  - differential conformance tests against real Laravel, Inertia and Reverb;
+  - CI with a secret scan.
+- **The record:** the reviews, the findings and what changed are summarized in each milestone's [decision record](docs/decisions/).
+
+None of this makes the code production-proven. It means the claims in this repository are tested, and the misses are written down rather than hidden.
+
 ## Status
 
 LaraNet is an experimental feasibility project, not a released or production-ready framework: its APIs may change without notice, the packages are built locally, and nothing runs in production yet. Every milestone so far ends with a [decision record](docs/decisions/) and has benchmarks, run or scheduled, against ASP.NET Core Minimal API under fixed [comparison rules](ROADMAP.md#comparison-rules).
 
 - **Done:** the HTTP runtime and its benchmarks (M0–M7), browser foundations and Blade-style views (M9–M10), full Inertia v3 with Vue (M11), broadcasting with a Reverb-compatible websocket server (M12), and Laravel parity for cache, localization, validation, queues and events, authentication, mail and notifications, testing helpers, and file storage (M13–M20). M21 adds routing, resource controllers and API resources.
-- **Pending:** M20 and M21 benchmarks. The deferred M12–M18 batch ran on macOS on 2026-12-16: M16 and M18 are kept, and M12, M13, M14, M15 and M17 are to be revised, each for a reason given in the [ROADMAP](ROADMAP.md).
+- **Pending:** the M21 benchmarks, and the rerun of the M20 S3 upload fix. The M12–M18 benchmarks ran on macOS, and a round of performance fixes (P1) followed. M14, M16 and M18 are kept; M12, M13, M15 and M17 are still to be revised, each for a reason given in the [ROADMAP](ROADMAP.md).
 - **Next:** Artisan and configuration, database developer experience, the HTTP client and error handling, the request layer, helpers, and a starter kit with a usability test (M22–M27); then the pilot and Laravel's first-party packages.
 
 The [ROADMAP](ROADMAP.md) has the status of every milestone, and the [parity report](docs/parity/overview.md) rates each Laravel area against LaraNet and ranks the biggest gaps.
