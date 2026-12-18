@@ -179,25 +179,37 @@ public sealed class P4BroadcastFanOutAllocationTests(ITestOutputHelper output)
             client.Dispose();
         await WaitForAsync(() => server.Server.LocalConnectionCount(TestBroadcastServer.AppId) == 0);
 
-        var before = SettledHeap();
-        var clients = new List<RawSubscriber>(Connections);
-        for (var i = 0; i < Connections; i++)
-            clients.Add(await RawSubscriber.ConnectAsync(server.Port, "p4-settled-" + (i % 10), drain: false));
-        await Task.Delay(200);
-        var after = SettledHeap();
-        var perConnection = (after - before) / (double)Connections;
-        output.WriteLine($"retained: {perConnection:F0} B per settled connection ({Connections} connections, 10 channels)");
-        Assert.Equal(Connections, server.Server.LocalConnectionCount(TestBroadcastServer.AppId));
+        // P5: the minimum of three rounds (connect, measure, close), so a stray retained object in one round does not
+        // decide the figure.
+        var best = double.MaxValue;
+        for (var round = 0; round < 3; round++)
+        {
+            var before = SettledHeap();
+            var clients = new List<RawSubscriber>(Connections);
+            for (var i = 0; i < Connections; i++)
+                clients.Add(await RawSubscriber.ConnectAsync(server.Port, "p4-settled-" + (i % 10), drain: false));
+            await Task.Delay(200);
+            var after = SettledHeap();
+            var perConnection = (after - before) / (double)Connections;
+            best = Math.Min(best, perConnection);
+            output.WriteLine($"round {round}: {perConnection:F0} B per settled connection ({Connections} connections, 10 channels)");
+            Assert.Equal(Connections, server.Server.LocalConnectionCount(TestBroadcastServer.AppId));
 
-        foreach (var client in clients)
-            client.Dispose();
-        await WaitForAsync(() => server.Server.LocalConnectionCount(TestBroadcastServer.AppId) == 0
-            && server.Server.ChannelsOf(TestBroadcastServer.AppId).IsEmpty);
-        Assert.Empty(server.Server.LocalConnections(TestBroadcastServer.AppId));
+            foreach (var client in clients)
+                client.Dispose();
+            await WaitForAsync(() => server.Server.LocalConnectionCount(TestBroadcastServer.AppId) == 0
+                && server.Server.ChannelsOf(TestBroadcastServer.AppId).IsEmpty);
+            Assert.Empty(server.Server.LocalConnections(TestBroadcastServer.AppId));
+            GC.KeepAlive(clients);
+        }
+        output.WriteLine($"retained: {best:F0} B per settled connection (best of 3 rounds)");
         // 17.4 KB per connection before P4 (the Channel, a 1 KB read buffer held while idle, the routing state kept
-        // alive by the open request), 14.9 KB after; most of what is left is Kestrel's own.
-        Assert.True(perConnection < 16_200, $"{perConnection:F0} B per connection (bound 16,200)");
-        GC.KeepAlive(clients);
+        // alive by the open request), 14.9 KB after; most of what is left is Kestrel's own. P5 took about 0.3 KB more
+        // off (the send timeout's linked CancellationTokenSource and timer, and Task.Run's wrapper around the writer
+        // loop): best of 3 rounds, 14,526-14,556 B before and 14,220-14,350 B after on Linux, but a round can come out
+        // 800 B low either way, so this end-to-end figure cannot tell the two apart. The bound catches a regression of
+        // a kilobyte or so; P5ServerConnectionRetentionTests measures the connection's own state to a few bytes.
+        Assert.True(best < 15_000, $"{best:F0} B per connection (bound 15,000)");
     }
 
     private static long SettledHeap()

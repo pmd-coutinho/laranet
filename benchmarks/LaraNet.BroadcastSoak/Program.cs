@@ -19,16 +19,28 @@ if (args is ["host", var portText])
     await host.StartAsync(int.Parse(portText, CultureInfo.InvariantCulture), IPAddress.Loopback);
     Console.WriteLine($"ready {host.Port} pid {Environment.ProcessId} gc {(System.Runtime.GCSettings.IsServerGC ? "server" : "workstation")}");
     // One stats line every STATS_SECONDS (default 10): allocation and GC state next to the server's own counters, so a
-    // soak's per-event and per-delivery allocation can be read from the server log.
+    // soak's per-event and per-delivery allocation can be read from the server log. P5 added the heap after the last GC,
+    // fragmentation, the JIT's compiled methods, IL bytes and time, and the thread pool's thread count. STATS_THREADS=1
+    // adds the process's thread count: reading it allocates about 17 KB a line, which would count in alloc, so it is
+    // off by default.
     var statsSeconds = int.TryParse(Environment.GetEnvironmentVariable("STATS_SECONDS"), out var s) ? s : 10;
+    var statsThreads = Environment.GetEnvironmentVariable("STATS_THREADS") == "1";
     using var stats = new Timer(_ =>
     {
         var d = host.Server.Diagnostics;
         var info = GC.GetGCMemoryInfo();
         Console.WriteLine($"stats utc={DateTimeOffset.UtcNow:O} alloc={GC.GetTotalAllocatedBytes(precise: true)} received={d.MessagesReceived} delivered={d.MessagesDelivered} " +
             $"gen0={GC.CollectionCount(0)} gen1={GC.CollectionCount(1)} gen2={GC.CollectionCount(2)} heap={GC.GetTotalMemory(false)} " +
-            $"committed={info.TotalCommittedBytes} ws={Environment.WorkingSet}");
+            $"committed={info.TotalCommittedBytes} ws={Environment.WorkingSet} " +
+            $"heapAfterGc={info.HeapSizeBytes} frag={info.FragmentedBytes} jitMethods={System.Runtime.JitInfo.GetCompiledMethodCount()} " +
+            $"jitIl={System.Runtime.JitInfo.GetCompiledILBytes()} jitMs={System.Runtime.JitInfo.GetCompilationTime().TotalMilliseconds:F0} " +
+            $"poolThreads={ThreadPool.ThreadCount}" + (statsThreads ? $" threads={ProcessThreads()}" : ""));
     }, null, TimeSpan.FromSeconds(statsSeconds), TimeSpan.FromSeconds(statsSeconds));
+    static int ProcessThreads()
+    {
+        using var self = System.Diagnostics.Process.GetCurrentProcess();
+        return self.Threads.Count;
+    }
     var stop = new TaskCompletionSource();
     using var term = System.Runtime.InteropServices.PosixSignalRegistration.Create(System.Runtime.InteropServices.PosixSignal.SIGTERM, c => { c.Cancel = true; stop.TrySetResult(); });
     using var intr = System.Runtime.InteropServices.PosixSignalRegistration.Create(System.Runtime.InteropServices.PosixSignal.SIGINT, c => { c.Cancel = true; stop.TrySetResult(); });

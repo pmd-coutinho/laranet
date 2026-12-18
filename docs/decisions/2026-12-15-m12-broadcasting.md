@@ -562,3 +562,174 @@ Every event reached every socket in all four runs.
 - **Verdict:** M12 is **kept for a standalone broadcasting host published with Native AOT and Workstation GC**, which
   the broadcasting guide already recommends. A JIT host, with either GC, stays above 1.5× Reverb's memory per
   connection, which remains a documented limit. Latency is better than Reverb's in every configuration.
+
+## 2026-12-18 · P5: the JIT hosts' memory
+
+**Status: one code fix and a measured recommendation for JIT hosts. On Linux, nothing in LaraNet grows over the
+soak. The macOS rerun against Reverb is pending, and only it can say which JIT configuration meets 1.5×.** The P4
+macOS round kept M12 for a Native AOT host with Workstation GC (1.38× Reverb, flat). The JIT hosts missed:
+Workstation GC 2.06× (40.1 → 46.9 KB per connection, slowly rising), Server GC 3.67× (rising about 4.7 KB a minute).
+P5 split the JIT hosts' memory into its parts, fixed what was LaraNet's, and measured the runtime settings. Linux
+evidence: [`docs/evidence/p5-m12/`](../evidence/p5-m12/README.md).
+
+**How it was measured** (Linux, i9-14900HX, Release, runtime 10.0.15). The soak harness ran at the macOS round's load
+(900 sockets, 10 channels, 10 events/s) for 4 minutes, with the server pinned to CPUs 0-3 and the client to 4-7. Every
+10 s, the server's `/proc/<pid>/smaps` was split into:
+- the GC's reserved range;
+- the C allocator (`[heap]` and glibc's 64 MB arenas);
+- the double-mapped executable memory (`/memfd:doublemapper`: the JIT's code heap and the executable loader heaps);
+- file-backed images (`.dll` and `.so` pages touched);
+- everything else (thread stacks, other loader heaps).
+
+The host's `stats` line now also prints the heap after the last GC, fragmentation, the JIT's compiled methods, IL bytes
+and time, and the thread pool's thread count (the process's thread count with `STATS_THREADS=1`). In addition:
+- `DOTNET_JitStdOutFile` with `JitDisasmSummary` listed every method the JIT compiled;
+- `dotnet-gcdump` was taken at 900 settled sockets;
+- one run used 1,800 sockets, to separate the per-connection cost from the fixed one.
+
+**What the JIT host's memory is.** Growth from idle to the end of the 4-minute soak, Workstation GC, before the fix:
+
+| | Total | GC range | C allocator | Code heap | Images | AOT host, same load |
+|---|---:|---:|---:|---:|---:|---:|
+| Growth from idle (MB) | 54.2 | 26.5 | 10.3 | 5.2 | 11.7 | 33.2 in all |
+
+- **Much of it is a fixed cost, not a per-connection one.** At 1,800 sockets the settled figure is 28.1 KB per
+  connection, against 38.2 KB at 900. The marginal cost of a settled connection is 18.0 KB; about 18 MB is paid once,
+  when the first connections arrive, and the soak divides it by the number of sockets.
+- **The JIT's native memory.** In the first 90 s of a soak the JIT compiled 3,750 methods:
+  - about 1,900 were tier-1 recompilations of hot base library and ASP.NET Core methods;
+  - about 1,300 were framework methods with no usable precompiled code (mostly generic instantiations), compiled at
+    tier 0;
+  - about 530 were LaraNet's;
+  - about 1,560 of all these compilations were instrumented for dynamic PGO.
+
+  The JIT's working memory comes from the C allocator, which keeps it: that is the 10.3 MB, next to 5.2 MB of
+  compiled code. The Native AOT host has neither.
+- **The slow rise on Workstation GC is the JIT's, not a leak.**
+  - After the first minute, the C allocator kept growing (10.4 → 12.4 MB over minutes 2–4) as late methods reached
+    their recompilation threshold. It stays flat when tiered compilation is off (1.2 MB in all).
+  - The managed heap is flat. With `GCgen0size=0x200000` (a collection every 30 s), the heap after each collection
+    stayed at 13.7 MB through the soak, so nothing is retained per delivery or per minute.
+  - The fan-out allocates about 670 B per event (the encoded frame), and nothing per delivery.
+- **Server GC never collected** during the 4-minute broadcast (DATAS, the .NET 10 default). Its RSS rises at the
+  allocation rate, about 4.2 MB a minute: the slope the Mac showed.
+- **Settled connections, managed** (`dotnet-gcdump`, 900 sockets): 12.1 MB, 13.4 KB per connection, about 10 KB of it
+  Kestrel's (`Http1Connection`, two `Pipe`s, request and response headers, the socket's receiver and sender). LaraNet's
+  share was about 2.3 KB. Of that, each connection kept a linked `CancellationTokenSource` for the send timeout, with
+  its timer queue entry and registration, plus `Task.Run`'s wrapper around the writer loop.
+
+**Code change** (`ServerConnection`):
+- **The send timeout is armed only while a write is pending.** A write to the upgraded stream almost always completes
+  at once (it is copied into the transport's pipe). The writer loop now passes the connection's own token. Only a
+  write that is still pending arms a timer for `SendTimeout`, and the connection creates that timer on its first such
+  write and reuses it. When the timer fires, it counts the send timeout and aborts the connection, which fails the
+  pending write, as the linked token's cancellation did. A settled connection now holds no timer (unless a write to it once had to wait), no linked
+  `CancellationTokenSource` and no registration, and a delivery no longer re-arms a timer. Before, each delivery took
+  the timer queue's lock twice.
+- **The writer loop starts directly**, not through `Task.Run`. It runs only until its first wait: the queue holds at
+  most `connection_established`, a write that completes at once.
+
+| (Linux, Release, minimum of warmed-up rounds) | Before | After | Test bound |
+|---|---:|---:|---:|
+| Managed bytes per settled `ServerConnection` alone (no Kestrel, 1,000 connections, best of 3 rounds) | 1,674–1,681 | 1,360–1,361 | 1,520 |
+| Managed bytes per settled connection end to end (server and raw client socket, 300 connections, best of 3 rounds) | 14,526–14,556 | 14,220–14,350 | 15,000 |
+| Fan-out, B per delivery (64 subscribers) | 10.7–10.9 | 10.5–10.7 | 40 |
+| HTTP trigger, B per event | 5,416 | 5,416 | 6,400 |
+
+The end-to-end figure includes Kestrel's 10 KB, and a round of it can come out about 800 B low, on the old code as
+on the new: the best of three rounds cannot reliably tell the 0.3 KB apart. So the settled-connection test in
+`P4BroadcastFanOutAllocationTests` takes the best of three rounds with a bound of 15,000 B (it was 16,200, on one
+round), to catch a regression of a kilobyte or so. The revert check is `P5ServerConnectionRetentionTests`: it runs
+1,000 `ServerConnection`s over a stream whose writes complete at once and whose reads wait, as an idle socket does,
+and measures their state to a few bytes. With `ServerConnection` reverted it fails at 1,674–1,681 B (bound 1,520).
+
+The behaviour tests pass on the old and the new code:
+- `BroadcastSendTimeoutP5Tests`, over real sockets: a subscriber that stops reading is dropped after the send
+  timeout, counted once, and not as over capacity, while a reader on the same channel gets every event and stays
+  subscribed; readers that keep up are never counted, with a 100 ms timeout and pauses between bursts.
+- `ServerConnectionSendTimeoutTests`, over a stream whose writes the test controls: writes that each wait less than
+  the timeout, for longer than it in all, are never counted; a write that never completes is counted once and drops
+  the transport; a write that ignores cancellation and completes late still ends the connection; an abort, or an
+  over-capacity close, during a pending write is not a send timeout, even after the timeout has passed; a timeout
+  that races the write completing ends cleanly 200 times; and a first write that waits does not hold up the caller
+  of `RunAsync`, now that the writer loop starts without `Task.Run`.
+
+**Runtime settings for a JIT host, measured** (new code, Workstation GC, KB per connection; "growth" is from idle to
+the end of the soak, in MB):
+
+| Host | Settled | Broadcast, 30 s → 4 min | Growth | C allocator | Code heap | CPU, steady minutes |
+|---|---:|---|---:|---:|---:|---:|
+| JIT, defaults | 36.4 | 46.8 → 58.2 | 52.1 | 8.9 | 5.3 | 3.1–3.8% of a core |
+| ReadyToRun, `TieredPGO` off | 37.5 | 45.8 → 57.1 | 51.2 | 8.4 | 3.7 | |
+| ReadyToRun, QuickJit and `TieredPGO` off | 34.9 | 41.0 → 53.3 | 47.8 | 5.5 | 3.5 | |
+| **ReadyToRun, tiered compilation off** | **31.0** | **34.9 → 44.9** | **40.3** | **1.2** | **1.8** | 3.9–4.5% |
+| Native AOT | 23.7 | 26.7 → 38.1 | 33.2 | 0.5 | 0 | 3.1–3.4% |
+
+- **ReadyToRun with tiered compilation off** takes about 11 MB off the JIT host (10.6–11.8 MB between the two pairs of runs; 11–13 KB per connection at 900 sockets).
+  It leaves the code heap and the C allocator near the Native AOT host's, and they stop growing after the first
+  broadcast. What still moves is the GC's gen0, as on the Native AOT host: on this machine every host, AOT included,
+  rises by about 4 KB per connection at minute 4, when gen0 runs into pages it has not touched before. The remaining gap to Native AOT is mostly image pages (11 MB against 6.7 MB) and the GC's timing. The
+  cost is CPU: precompiled code is not recompiled for the load. The P5-code runs, side by side, used about 25% more
+  CPU per event (3.9–4.5% of a core against 3.1–3.8%). The earlier pair on the P4 code (`base-wks`, `wks-r2r-tc0`)
+  showed the opposite, because the Linux CPU figures moved with the machine's frequency between runs; so the cost is
+  expected but its size is not settled, and the Mac round measures it.
+- **Each setting alone, or with tiered compilation on, saves 1–5 MB**, within the 2–3 MB noise between runs:
+  ReadyToRun alone, `TieredPGO` off, both, or QuickJit off as well. Tiered compilation off without ReadyToRun saves
+  about 8 MB: everything that is not precompiled is then compiled optimized, which takes longer.
+- **Composite ReadyToRun** of a self-contained app (the framework compiled with the app) was not measured. The
+  shared framework is already ReadyToRun.
+
+**Server GC settings, measured** (P4 code unless marked; the code fix does not change the GC's behaviour):
+
+| Server GC | Broadcast, 30 s → 4 min (KB/conn) | Collections |
+|---|---|---:|
+| Defaults (DATAS) | 46.9 → 65.5, +2.4 every 30 s | none during broadcast |
+| `GCConserveMemory=7` | 47.6 → 65.3 | none |
+| DATAS off, `GCgen0size=0x400000` (4 heaps) | 60.7 → 64.1 | none |
+| DATAS off, `GCHeapCount=1` | 48.5 → 60.3 | none |
+| DATAS off, `GCHeapCount=1`, `GCgen0size=0x400000` (P5 code) | 46.5 → 64.4 | none |
+| `GCHeapHardLimit=0x5000000` (80 MB) | 47.6 → 54.2 at 2 min, then 54.4, 54.6 | 2 |
+| `GCHeapHardLimit=0x2000000` (32 MB, P5 code) | 47.2 → 49.3 at 2 min, then 48.2, 51.4 | 8 |
+
+Only the hard limit makes Server GC level off: under a limit the GC keeps gen0's budget small (about 6–7 MB with
+80 MB), so it collects every minute or two (every 30 s with 32 MB), with no visible cost in latency. But a hard limit is a ceiling: past it the
+process fails with `OutOfMemoryException`, so it has to be sized from the connection limit. DATAS ignores
+`GCgen0size` and `GCgen0MaxBudget`. With DATAS off, Server GC did not collect in four minutes either, even with one
+heap and `GCgen0size` set. `GCConserveMemory` only changes gen2 compaction.
+
+**What ships.**
+- **The code fix** above.
+- **No runtime setting changes in LaraNet.** GC, tiered compilation and ReadyToRun are the application's
+  choices, process-wide, and an in-app server shares its process with the web app. The
+  [broadcasting guide](../guide/broadcasting.md) now recommends, for a standalone host where memory per connection
+  matters:
+  1. Native AOT with Workstation GC;
+  2. or, on the JIT, `PublishReadyToRun` with `TieredCompilation` off, still with Workstation GC;
+  3. and, if Server GC is required, a `GCHeapHardLimit` sized from the connection limit.
+- **How ReadyToRun ships: through the app's publish, not the package.** `<PublishReadyToRun>` with a runtime
+  identifier compiles LaraNet.Core and every other assembly of the app for that platform. ASP.NET Core's shared
+  framework already ships ReadyToRun. A ReadyToRun image is specific to one OS and architecture. The `LaraNet.Core`
+  package would have to carry one per runtime identifier under `runtimes/<rid>/lib/net10.0/`: five copies of a
+  5 MB image instead of one 1.6 MB IL assembly. Those are used only when the app restores for a runtime identifier,
+  which is exactly when `PublishReadyToRun` is available anyway. So the package stays IL only.
+- **The soak harness** has two new targets: `laranet-r2r` (ReadyToRun, tiered compilation off, Workstation GC) and
+  `laranet-r2r-tc` (ReadyToRun, tiered compilation on), both set by `run-m12-soak.sh` for that target only. The
+  Publishing sample mounts the server in its web app, which keeps Server GC and tiered compilation, so none of these
+  settings apply to it.
+
+**Against the keep criterion** (memory within 1.5× of Reverb and flat; Reverb was 22.8 KB per connection on the Mac):
+- **Native AOT with Workstation GC:** met on the Mac in P4 (1.38×, flat). The code fix takes about 0.3 KB more off
+  each connection.
+- **JIT, ReadyToRun with tiered compilation off, Workstation GC:** its native memory is flat on Linux after the
+  first broadcast; the managed heap moves as the Native AOT host's does. On
+  Linux it closes about 60% of the gap between the JIT and the Native AOT host. Carried over to the Mac's gap (46.9
+  against 31.4 KB), that gives about 37–38 KB per connection (1.65×). Taking off the same 11–13 KB the JIT host lost
+  on Linux gives about 34–36 KB (1.49–1.57×), at the edge of the criterion. **Not decided until the Mac round.**
+- **JIT with default settings, Workstation GC:** still misses. The code fix is worth about 0.3 KB per connection
+  against the 13 KB needed.
+- **Server GC with default settings:** still misses, and still rises: it does not collect.
+- **Server GC with a hard limit:** level on Linux, but at the JIT's level, about 49–55 KB per connection. That will
+  not be within 1.5× on the Mac without the JIT settings as well.
+
+**Pending.** The macOS rerun of the 10-minute soak against Reverb:
+`TARGETS="reverb laranet-aot laranet-r2r laranet-wks laranet" SOCKETS=900 CHANNELS=10 RATE=10 MINUTES=10`.

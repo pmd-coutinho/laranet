@@ -302,7 +302,10 @@ internal sealed class ServerConnection
     /// <summary>Runs the connection until it closes: the writer loop and the reader loop.</summary>
     public async Task RunAsync()
     {
-        var writer = Task.Run(WriteLoopAsync);
+        // Started directly, not through Task.Run: the loop only runs here until its first wait (the queue holds at most
+        // connection_established, a write that completes at once), and a connection then keeps no Task.Run wrapper,
+        // delegate or unwrap promise alive for its lifetime.
+        var writer = WriteLoopAsync();
         try
         {
             await ReadLoopAsync().ConfigureAwait(false);
@@ -349,7 +352,6 @@ internal sealed class ServerConnection
     {
         // The queue's only reader: Close never reads it (see the class remarks).
         var reader = _queue;
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_abort.Token);
         var closeSent = false;
         try
         {
@@ -371,17 +373,35 @@ internal sealed class ServerConnection
                         Release(frame);
                         continue;
                     }
-                    timeout.CancelAfter(App.SendTimeout);
                     try
                     {
-                        await _stream.WriteAsync(frame, timeout.Token).ConfigureAwait(false);
+                        // A write to the upgraded stream usually completes at once (it is copied into the transport's
+                        // pipe). Only a write that is still pending arms the send timeout, so the common case neither
+                        // touches a timer nor keeps one per connection.
+                        var write = _stream.WriteAsync(frame, _abort.Token);
+                        if (write.IsCompleted)
+                        {
+                            write.GetAwaiter().GetResult();
+                        }
+                        else
+                        {
+                            ArmSendTimeout();
+                            try
+                            {
+                                await write.ConfigureAwait(false);
+                            }
+                            finally
+                            {
+                                DisarmSendTimeout();
+                            }
+                        }
                     }
                     finally
                     {
                         // Out of the queue either way: a write that fails must not leave its bytes counted.
                         Release(frame);
                     }
-                    if (!timeout.TryReset())
+                    if (Volatile.Read(ref _sendTimedOut) == 1)
                         throw new OperationCanceledException();
                     closeSent = ReferenceEquals(frame, Volatile.Read(ref _closeFrame));
                 }
@@ -390,18 +410,40 @@ internal sealed class ServerConnection
         }
         catch (Exception error) when (error is OperationCanceledException or IOException or ObjectDisposedException or InvalidOperationException)
         {
-            // A write that took longer than the send timeout, or a dropped socket.
-            if (!_abort.IsCancellationRequested && error is OperationCanceledException)
-                _server.Diagnostics.SendTimeout();
+            // A write that took longer than the send timeout (OnSendTimeout counted it and aborted), or a dropped socket.
             Abort();
         }
         finally
         {
+            _sendTimer?.Dispose();
             // Release what is left (Abort has completed the queue, so nothing more is accepted).
             _queue.TryComplete();
             while (reader.TryRead(out var frame))
                 Release(frame);
         }
+    }
+
+    // The send timeout of a pending write: one timer, created by the connection's first write that does not complete
+    // at once, re-armed for each such write. It fires OnSendTimeout, which counts the timeout and aborts the
+    // connection: the pending write then fails, and the writer loop ends.
+    private Timer? _sendTimer;
+    private int _sendTimedOut;
+
+    private void ArmSendTimeout()
+    {
+        _sendTimer ??= new Timer(static state => ((ServerConnection)state!).OnSendTimeout(), this, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        _sendTimer.Change(App.SendTimeout, Timeout.InfiniteTimeSpan);
+    }
+
+    private void DisarmSendTimeout() => _sendTimer!.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+
+    private void OnSendTimeout()
+    {
+        // A close that cancels the connection (its handshake timeout) is not a send timeout.
+        if (_abort.IsCancellationRequested || Interlocked.Exchange(ref _sendTimedOut, 1) != 0)
+            return;
+        _server.Diagnostics.SendTimeout();
+        Abort();
     }
 
     private void Release(byte[] frame)
