@@ -42,8 +42,22 @@ public static class FormValidation
         // tenant, the clock or configuration follow it. Only the compiled form of the exact rules returned is reused.
         var rules = form.Rules();
         if (rules is null)
+        {
+            Authorize(form, request);
             return HandWritten(form, messages);
+        }
         return RunWithRules(form, rules, messages, request);
+    }
+
+    /// <summary>
+    /// M24: Laravel's <c>passesAuthorization()</c>, which <c>validateResolved()</c> calls after
+    /// <c>prepareForValidation()</c> and before the validator runs. A denial throws <see cref="Auth.AuthorizationException"/>.
+    /// Without a request (the request-less helpers) there is nothing to authorize against.
+    /// </summary>
+    internal static void Authorize(IFormRequest form, Request? request)
+    {
+        if (request is not null)
+            form.Authorize(request).Authorize();
     }
 
     /// <summary>
@@ -80,6 +94,7 @@ public static class FormValidation
     {
         var data = convert(form);
         form.PrepareForValidation(data);
+        Authorize(form, request);
         var validator = Validator.MakeWithPlan(data, plan, form.Messages(), form.Attributes(), messages, request?.Services);
         if (form.StopOnFirstFailure)
             validator.StopOnFirstFailure(true);
@@ -101,7 +116,9 @@ public static class FormValidation
 
     internal static Dictionary<string, string[]>? RunRules(IFormRequest form, RuleSet rules, ValidationMessages messages, Request? request)
     {
+        // CreateValidator prepares the data; authorization comes after that and before the rules run, as in Laravel.
         var validator = CreateValidator(form, rules, messages, request);
+        Authorize(form, request);
         var passes = validator.Passes();
         var errors = passes ? null : validator.Errors.ToDictionary();
         var extra = HandWritten(form, messages);

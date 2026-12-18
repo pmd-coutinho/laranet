@@ -6,6 +6,7 @@ How to use each part of LaraNet, in the order of Laravel's documentation. Each p
 
 - [Getting started](getting-started.md): the `laranet-api` template, a project without it, the minimal application and its namespaces.
 - [Configuration](configuration.md): `.env` files, environments, the `config/*.json` repository with dot notation, and `config:cache`.
+- [Errors](errors.md): the exception handler and `WithExceptions`, `Abort`, `Report` and `Rescue`, error views and the debug page.
 - [Errors, workers, configuration and publishing](configuration-and-hosting.md): error responses, hosted workers, `AppConfig`, trimmed and Native AOT publishing.
 
 ## The basics
@@ -21,7 +22,8 @@ How to use each part of LaraNet, in the order of Laravel's documentation. Each p
 
 ## Security
 
-- [Authentication and authorization](authentication.md): the current user, resource policies, guards, hashing, remember-me, API tokens, password reset and email verification.
+- [Authentication and authorization](authentication.md): the current user, resource policies, [gates](authentication.md#gates-m24), guards, hashing, remember-me, API tokens, password reset and email verification.
+- [Encryption](encryption.md): `Encrypter` in Laravel's payload format, key rotation with `APP_PREVIOUS_KEYS`, and encrypted EF Core columns.
 
 ## Digging deeper
 
@@ -30,6 +32,7 @@ How to use each part of LaraNet, in the order of Laravel's documentation. Each p
 - [Cache](cache.md)
 - [Events](events.md)
 - [File storage](storage.md)
+- [HTTP client](http-client.md): requests, retries, pools, named clients, security defaults and `Http.Fake`.
 - [Localization](localization.md)
 - [Mail](mail.md)
 - [Notifications](notifications.md)

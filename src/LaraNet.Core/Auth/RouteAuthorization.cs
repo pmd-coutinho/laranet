@@ -87,7 +87,9 @@ public sealed class DefaultAuthorizationResponses : IAuthorizationResponses
     public Response Denied(Request request, PolicyResult decision)
     {
         var status = decision.StatusCode is >= 400 and <= 599 ? decision.StatusCode : 403;
-        var key = (status, decision.Reason ?? "Forbidden");
+        // M24: a denial without a message reads as Laravel renders it: "This action is unauthorized.", or the status
+        // text when a status was set (denyAsNotFound() is "Not Found").
+        var key = (status, decision.Reason ?? (decision.HasStatus ? HttpStatusText.For(status) : AuthorizationException.DefaultMessage));
         if (Denials.TryGetValue(key, out var cached))
             return cached;
 
@@ -142,6 +144,19 @@ public static class RouteAuthorization
             $"{action} asks for the current user as {typeof(TUser).Name}, but the request's user is a {value.GetType().Name}. " +
             $"Change the [CurrentUser] parameter or the TUser of [Can<TUser>] to {value.GetType().Name}, " +
             "or pass the expected type to request.SetUser in the authentication middleware.");
+    }
+
+    /// <summary>
+    /// M24: the one authorization path of a policy check. With a <see cref="Gate"/> registered, its before and after
+    /// hooks run around the policy (Laravel's <c>Gate::before</c> applies to policies); without one, the policy answers.
+    /// </summary>
+    public static PolicyResult Authorize<TUser, TResource>(IServiceProvider services, IResourcePolicy<TUser, TResource> policy,
+        TUser user, TResource resource, string ability)
+    {
+        ArgumentNullException.ThrowIfNull(policy);
+        return services.GetService<Gate>() is { } gate
+            ? gate.InspectPolicy(services, user, ability, resource, policy)
+            : policy.Authorize(user, resource, ability);
     }
 
     /// <summary>The registered <see cref="IAuthorizationResponses"/>'s 401, or the default.</summary>

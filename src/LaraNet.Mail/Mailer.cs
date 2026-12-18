@@ -356,6 +356,7 @@ public sealed partial class Mailer : IMailer
 
     private async Task<SentMessage?> DeliverAsync(Message message, string? html, string? text, Mailable? mailable, CancellationToken cancellationToken)
     {
+        await message.ResolveAttachmentsAsync(cancellationToken).ConfigureAwait(false);
         if (html is not null)
             message.Mime.HtmlBody = html;
         if (text is not null)

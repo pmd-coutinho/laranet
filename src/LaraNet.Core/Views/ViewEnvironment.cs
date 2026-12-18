@@ -37,6 +37,9 @@ public abstract class ViewEnvironment
     /// <summary>True when the signed-in user passes the policy for <paramref name="ability"/> on <paramref name="resource"/>.</summary>
     public abstract bool Can<TResource>(string ability, TResource resource);
 
+    /// <summary>M24: <c>@can('ability')</c> without a resource: the gate's ability for the signed-in user (or a guest).</summary>
+    public virtual bool Can(string ability) => false;
+
     /// <summary>The path of a named route.</summary>
     public abstract string Route(string name, (string Name, object? Value)[] values);
 

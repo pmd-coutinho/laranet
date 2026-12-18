@@ -108,8 +108,31 @@ public sealed class Message
     /// <summary>Attaches an <see cref="Attachment"/> or anything <see cref="IAttachable"/>.</summary>
     public Message Attach(Attachment attachment)
     {
+        ArgumentNullException.ThrowIfNull(attachment);
+        if (attachment.Url is not null)
+        {
+            // M24: a URL attachment is downloaded when the mail is sent (ResolveAttachmentsAsync), never by blocking a
+            // thread here; its place among the parts is kept.
+            (_pendingUrls ??= []).Add((Mime.Parts.Count, attachment));
+            Mime.Parts.Add(PendingPart);
+            return this;
+        }
         Mime.Parts.Add(attachment.ToPart(Services));
         return this;
+    }
+
+    private static readonly MimePart PendingPart = new(ReadOnlyMemory<byte>.Empty, "pending", "application/octet-stream");
+
+    private List<(int Index, Attachment Attachment)>? _pendingUrls;
+
+    /// <summary>Downloads the URL attachments, in place, before the message is sent.</summary>
+    internal async Task ResolveAttachmentsAsync(CancellationToken cancellationToken)
+    {
+        if (_pendingUrls is not { Count: > 0 } pending)
+            return;
+        foreach (var (index, attachment) in pending)
+            Mime.Parts[index] = await attachment.ToPartAsync(Services, cancellationToken: cancellationToken).ConfigureAwait(false);
+        pending.Clear();
     }
 
     /// <summary>Attaches a file from the default storage disk.</summary>

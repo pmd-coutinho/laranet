@@ -29,7 +29,7 @@ ASP.NET Core is a mature, general-purpose framework, and for most .NET teams it 
 
 - **Laravel's way of working.** You get form requests with Laravel's validation rule strings, policies and gates, guards, Blade-style views, Inertia, queues and jobs, broadcasting with Echo, mail, `Storage` disks and feature tests. Each area has a [parity table](docs/parity/overview.md) against Laravel 12, and where behaviour is observable, tests compare LaraNet's output with output recorded from a real Laravel app.
 - **No runtime reflection.** A Roslyn source generator turns controllers, routes, form requests, views and jobs into plain C# at build time. Mistakes such as a route parameter that doesn't match, a missing resource action or an invalid validation rule are build errors, not runtime surprises.
-- **Native AOT.** Apps publish as one native binary. The issue tracker sample started in 16 ms and used 20 MiB RSS, against 277 ms and 41 MiB for a trimmed JIT build ([measurements](docs/decisions/2026-12-14-native-aot.md#measurements)). Fourteen AOT proof apps, one per feature area, publish and run in CI.
+- **Native AOT.** Apps publish as one native binary. The issue tracker sample started in 16 ms and used 20 MiB RSS, against 277 ms and 41 MiB for a trimmed JIT build ([measurements](docs/decisions/2026-12-14-native-aot.md#measurements)). Fifteen AOT proof apps, one per feature area, publish and run in CI.
 
 Don't use it in these cases:
 - **You need something production-ready, supported or stable.** LaraNet is experimental, maintained by one person, and its APIs still change.
@@ -80,7 +80,7 @@ LaraNet is written with AI coding agents, and the commits say so with their `Co-
   - Only then is it committed.
 - **The checks:**
   - more than 4,000 tests;
-  - 12 Native AOT proofs;
+  - 15 Native AOT proofs;
   - Playwright browser suites;
   - differential conformance tests against real Laravel, Inertia and Reverb;
   - CI with a secret scan.
@@ -92,11 +92,24 @@ None of this makes the code production-proven. It means the claims in this repos
 
 LaraNet is an experimental feasibility project, not a released or production-ready framework: its APIs may change without notice, the packages are built locally, and nothing runs in production yet. Every milestone so far ends with a [decision record](docs/decisions/) and has benchmarks, run or scheduled, against ASP.NET Core Minimal API under fixed [comparison rules](ROADMAP.md#comparison-rules).
 
-- **Done:** the HTTP runtime and its benchmarks (M0–M7), browser foundations and Blade-style views (M9–M10), full Inertia v3 with Vue (M11), broadcasting with a Reverb-compatible websocket server (M12), and Laravel parity for cache, localization, validation, queues and events, authentication, mail and notifications, testing helpers, and file storage (M13–M20). M21 adds routing, resource controllers and API resources. M22 adds `.env` configuration, the Artisan-style console with `make:*` generators, and task scheduling. M23 adds Laravel's paginators and Eloquent-style conveniences on EF Core: soft deletes, timestamps, global scopes, `FindOrFail`, transactions with deadlock retry, pruning and Laravel's migration commands (M22 and M23 benchmarks pending).
+- **Done:** the HTTP runtime and its benchmarks (M0–M7), browser foundations and Blade-style views (M9–M10), full Inertia v3 with Vue (M11), broadcasting with a Reverb-compatible websocket server (M12), and Laravel parity for cache, localization, validation, queues and events, authentication, mail and notifications, testing helpers, and file storage (M13–M20). M21 adds routing, resource controllers and API resources. M22 adds `.env` configuration, the Artisan-style console with `make:*` generators, and task scheduling. M23 adds Laravel's paginators and Eloquent-style conveniences on EF Core: soft deletes, timestamps, global scopes, `FindOrFail`, transactions with deadlock retry, pruning and Laravel's migration commands. M24 adds Laravel's HTTP client with `Http.Fake`, gates beside policies on one authorization path, `Crypt`-compatible encryption with key rotation and encrypted EF Core columns, and Laravel's exception handler with error views and a development-only debug page (M22–M24 benchmarks pending).
 - **Pending:** none for M12–M21. All M12–M21 benchmarks have run on macOS, followed by four rounds of performance fixes (P1–P4). After the P4 macOS rerun, M14, M15, M16, M18, M20 and M21 are kept, and M12 is kept for a Native AOT host with Workstation GC. Still revise: M12 on a JIT host (memory per connection), the M13 `remember` miss (1.23× `HybridCache`) and the M17 guards and argon2id. Each reason is given in the [ROADMAP](ROADMAP.md).
-- **Next:** the HTTP client and error handling, the request layer, helpers, and a starter kit with a usability test (M24–M27); then the pilot and Laravel's first-party packages.
+- **Next:** the request layer, helpers, and a starter kit with a usability test (M25–M27); then the pilot and Laravel's first-party packages.
 
 The [ROADMAP](ROADMAP.md) has the status of every milestone, and the [parity report](docs/parity/overview.md) rates each Laravel area against LaraNet and ranks the biggest gaps.
+
+### Upgrading an application to M24
+
+- **Laravel's error bodies.** An unhandled exception on an API route now returns `{"message": "Server Error"}` (pretty-printed, with `X-Correlation-Id`), not `{"error":"Internal Server Error"}`. HTTP exceptions return `{"message": "..."}` with their status, and a web request that expects JSON gets the same JSON.
+- **`'` is escaped as `&#039;`.** `{{ }}`, `e()` and encoded attributes write `&#039;`, as PHP's `htmlspecialchars` does, instead of `&#39;`. Update any snapshot or assertion that expects `&#39;`.
+- **`AuthorizationException` is rendered.** `PolicyResult.Authorize()`, `request.Gate().Authorize(...)` and a form request's `Authorize` throw it, and it renders as Laravel does: a 403 with `This action is unauthorized.` (or the denial's message and status). Route `[Can]` and `.Can(...)` denials keep M4's `{"error": "..."}` body.
+- **`APP_DEBUG` is honoured only in development.** With `APP_DEBUG=true` in `local`, `development`, `dev`, `testing` or `test`, an unexpected exception shows the debug page or debug JSON. In any other environment it is ignored, with a warning at startup.
+- **Validation without authorization is obsolete.** `FormRequest.Validate<T>`, `QueryBinding.Validate`, `QueryBinding.ValidateAndMerge` and `QueryBinding.CollectErrors` take no request, so they cannot run a form's `Authorize`; they are now `[Obsolete]` (a warning, or an error under `TreatWarningsAsErrors`). Use `LocalizedValidation.Validate`, `ValidateQuery` or `ValidateAndMerge` with the request; the generated dispatchers already do. A form's `Authorize` now runs after `PrepareForValidation`, as in Laravel, so it sees what `PrepareForValidation` set.
+- **A custom `IViewAuthorizer` answers `@can` alone.** With a gate registered, `@can` goes through the gate (its `Before` and `After` hooks, then the policy), the same path as `[Can]`. If you registered your own `IViewAuthorizer`, it keeps answering `@can` by itself and the gate is not asked.
+- **HTTP client responses are limited to 64 MiB.** A body longer than 64 MiB after decompression throws `ResponseTooLargeException`. Raise or remove the limit with `AddHttp(o => o.WithMaxResponseSize(...))` (null for none), or per request with `MaxResponseSize(bytes)` or `WithoutResponseSizeLimit()`.
+- **Invalid HTTP headers throw.** A header name that is not a token, or a value with CR, LF, NUL or another control character but tab, throws `ArgumentException` where it is set (`WithHeader`, `WithToken`, `WithCookies`, `Attach`, middleware), as Guzzle does. A cookie value may not contain `;`.
+- **Queries on encrypted columns throw.** With `AddLaraNetInterceptors` (or `AddEncryptedColumnGuard`), a query that filters, sorts or groups on an `IsEncrypted` property throws `InvalidOperationException` when it is compiled, instead of quietly matching nothing.
+- **URL attachments download when the mail is sent.** `Attachment.FromUrl` is fetched asynchronously by the mailer, without the HTTP client's global options.
 
 ### Upgrading an application to M22
 

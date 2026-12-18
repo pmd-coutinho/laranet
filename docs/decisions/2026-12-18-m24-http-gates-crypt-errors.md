@@ -1,0 +1,299 @@
+# M24 · HTTP client, gates, encryption and error handling
+
+**Status** — Implemented and reviewed: an independent review, a fix round and a recheck; benchmarks pending in the
+final benchmark round. Decisions 7, 8, 10, 16, 17, 21 and 24 changed in the fix round, and decisions 26–31 are new.
+
+**Review history.**
+
+- **Review:** 1 blocker, 2 majors, 11 minors and 3 nits.
+  - **Blocker:** CR/LF in a header value split the request.
+  - **Majors:** `Attachment.FromUrl` inherited the global HTTP configuration, and response bodies had no size limit.
+- **Fix round:** every finding fixed, with 55 new test cases, each failing on the pre-fix tree except the listed guard
+  and coverage tests.
+  - **Header validation:** as PSR-7 does (decision 26).
+  - **`FromUrl`:** no global configuration, and TLS pinned on.
+  - **Response size:** a 64 MiB default after decompression (decision 27).
+  - **URL parameters:** they cannot add dot segments (decision 28).
+  - **Encrypted columns:** queries that filter, sort or group on them throw (decision 17).
+  - **Debug page:** it masks configuration, connection-string and user-secrets values (decision 21).
+- **Recheck:** ready to commit, with every variant of the four major fixes refused. Its one new minor finding (the
+  guard missed operators on a projected encrypted value, such as `Select(r => r.Secret).Contains(x)`) is fixed before
+  the commit.
+- **Totals at the commit:** 5,002 tests (0 failed), 15 AOT proofs, and the M11 and M12 browser suites.
+
+Benchmarks (the HTTP client's
+overhead, a gate check, `EncryptString`/`DecryptString`) run in the final benchmark round. Until then the only
+performance evidence is an allocation test: a warm gate check allocates at most 8 bytes
+(`GateM24Tests.A_gate_check_allocates_little`).
+
+**Parity tables:**
+
+- [HTTP client](../parity/http-client.md)
+- [authorization](../parity/authorization.md)
+- [encryption](../parity/encryption.md)
+- [errors](../parity/errors.md)
+
+**Guides:**
+
+- [HTTP client](../guide/http-client.md)
+- [gates](../guide/authentication.md#gates-m24)
+- [encryption](../guide/encryption.md)
+- [errors](../guide/errors.md)
+
+**Conformance.** The Laravel answers come from [a pinned Laravel 12.77.0 app](../../conformance/m24-laravel) with Guzzle
+7.19.0 and PHPUnit 11.5 (for the assertion messages) on PHP 8.4. It records:
+
+- Crypt payloads for every cipher, including a serialized subset, previous keys and tampered MAC, IV, value and tag.
+- Laravel's verdict on 128 payloads LaraNet wrote (`recorded/laranet.json`).
+- 41 gate and policy cases.
+- The HTTP fake's patterns, stub values, sequences, stray requests, assertion messages, retry and throw semantics,
+  request building and pool order.
+- The exception handler's JSON with and without debug, and `abort()`.
+- A 400-string corpus for `e()`.
+
+The tests compare LaraNet with the recording without PHP.
+
+## Decisions
+
+1. **The HTTP client lives in Core and is built on one shared `HttpClient`.** `LaraNet.Core.Http.Client` needs only
+   `System.Net.Http`, and mail, the testing fakes and later packages build on it.
+   - There is one `SocketsHttpHandler` per handler setting: TLS verification, connect timeout and the private-network
+     guard. Pooled connections live two minutes, so DNS changes are seen.
+   - A `PendingRequest` is a cheap builder; it never makes an `HttpClient`.
+   - `HttpClientM24Tests.Handlers_are_reused` counts the handlers.
+2. **Named clients instead of macros.** `AddHttp(o => o.Client("github", r => ...))` replaces `Http::macro`, which needs
+   `__call`.
+   - `Global`, `RequestMiddleware` and `ResponseMiddleware` replace the global options and Guzzle middleware.
+   - Middleware are `Func<ClientRequest, ClientRequest>` and `Func<ClientResponse, ClientResponse>`, not Guzzle
+     handlers.
+3. **No reflection in request data.** Data is a `JsonNode`, a dictionary, a `PhpArray`, a list or a scalar, or a value
+   with a source-generated `JsonTypeInfo<T>`.
+   - An anonymous object is refused with a message naming the overload.
+   - Forms and queries are written by PHP's `http_build_query` rules, so bodies match Laravel's byte for byte.
+4. **Laravel's request semantics, as recorded.**
+   - **Content-Type:** a request without a body sends no `Content-Type`. Laravel's constructor calls `asJson()` and
+     then replaces the options, and Guzzle adds `application/json` only for a JSON body.
+   - **`data()`:** `ClientRequest.Data()` reads a form as the given data (or `parse_str`), and JSON as
+     `json_decode(..., true)`. A GET without data reads the URL's query string. `withQueryParameters` is not part of
+     `data()`.
+   - **Reason phrases** are Guzzle's (`Request Time-out`, `Gateway Time-out`), not Symfony's. They are generated from
+     Guzzle's table into `GuzzlePhrases`.
+   - **`throwIfStatus` and `throwUnlessStatus`** throw whatever the status, even a 200, as Laravel's do.
+5. **Retry is Laravel's.** `Retry(times, sleep, when, throwOnFailure)` matches Laravel exactly, with backoff arrays and a
+   sleep callback.
+   - `when` is a `Func<Exception, PendingRequest, bool>`, so it can change the request.
+   - A failed last response throws unless `throwOnFailure` is false.
+   - A connection failure is retried and then rethrown.
+6. **Pools keep order and keep failures as values.** `PoolAsync` returns results in the order the requests were added,
+   by index or name.
+   - A connection failure is a value (`results.Exception(key)`). The indexer throws it, because C# has no union type.
+7. **Security defaults over Guzzle's.**
+   - **Timeouts:** 30 seconds per request and 10 to connect, as Laravel. Zero waits forever.
+   - **TLS** is verified. `WithoutVerifying()` is the only switch.
+   - **Redirects:** at most 5, over http and https only, with Guzzle's method rules.
+   - **Credentials:** `Authorization`, `Proxy-Authorization` and `Cookie` are dropped when a redirect leaves the
+     origin. Guzzle drops the first two and `Cookie` comes from its jar; LaraNet also drops `Proxy-Authorization`.
+   - **Headers** are validated where they enter, as Guzzle's PSR-7 messages validate them (decision 26).
+   - **Response size:** 64 MiB by default, after decompression (decision 27). Guzzle has no limit.
+   - **Opt-in guard:** `DenyPrivateNetworks()` refuses loopback, private, link-local, CGNAT, multicast, unspecified,
+     IPv4-mapped, IPv4-compatible (`::/96`), IPv4-translated (`::ffff:0:0/96`), NAT64, 6to4 and discard-only
+     (`100::/64`) addresses after DNS, at connect time, for every hop. It runs in the `ConnectCallback`, so DNS
+     rebinding cannot pass it. A request with this guard uses no proxy: a proxy would connect to the target itself,
+     out of the guard's reach.
+   - **Handlers:** one per TLS setting and private-network setting, four at most. The connect timeout travels with
+     each request to the connect callback, so distinct timeouts no longer create new handlers.
+8. **`Attachment.FromUrl` is unblocked with guards.**
+   - It goes through the client, so `Http.Fake` sees it.
+   - It starts from `WithoutGlobalConfiguration()`: global options and middleware (a token, a header, a
+     `WithoutVerifying`) never reach the attachment's host, and TLS verification is pinned on.
+   - It is downloaded asynchronously when the mail is sent (`Mailer.DeliverAsync`), never on a blocked thread.
+   - It allows only http and https, a 30-second timeout, 5 redirects and at most `MailOptions.MaxUrlAttachmentBytes`
+     (10 MiB).
+   - Private networks are refused unless `MailOptions.AllowPrivateNetworkAttachments` is set.
+   - A failed status fails the mail.
+   - Laravel's `fopen` has none of these limits. The difference is documented in the mail and HTTP client tables.
+9. **`Http.Fake` evaluates every stub, as Laravel's does.** Laravel maps every stub callback and takes the first
+   non-null answer, so a later sequence advances, or throws when it is empty, even when an earlier stub answered.
+   LaraNet does the same, and a `FailedConnection` stub throws where it stands.
+   - `Http.Fake(app)` without stubs answers everything first, before stubs added later, as `Http::fake()` does.
+   - Pattern matching is `Str::is('*' . $pattern)`, so `api.test/*` matches `otherapi.test/x`. This is kept, and
+     documented.
+   - The assertions fail with Laravel's PHPUnit messages, recorded from PHPUnit 11.5.
+10. **One authorization path.** `RouteAuthorization.Authorize` is the single entry point for the generated dispatcher's
+    `[Can]`, `IAuthorizer`, the `can` middleware, `@can`, broadcast channels and form requests.
+    - `@can` asks the gate when one is registered (`Gate.Inspect`, which runs the policy through the same
+      `RouteAuthorization` path), else the built-in `IViewAuthorizer` from `AddViewUser`. An application's own
+      `IViewAuthorizer` replaces both: it answers alone, as in M4. Tested by
+      `ReviewFixesM24Tests.View_can_goes_through_the_gate_when_the_built_in_authorizer_is_registered` and
+      `ReviewFixesM24Tests.A_custom_view_authorizer_replaces_the_gate`.
+    - A gate's `Before` hook reaches a generated `[Can]` route end to end:
+      `ReviewFixesM24Tests.A_gate_before_hook_reaches_a_generated_can_route`.
+    - When a `Gate<TUser>` is registered, it wraps policies with its `Before` and `After` hooks, in Laravel's order:
+      `before` (first non-null wins), then the policy (with its own `before`) or the ability, then `after` (fills only
+      a null), then the default denial response, which replaces only a plain `false` or no answer.
+    - Without a gate, policies answer alone, exactly as in M4.
+11. **Guests are opt-in per callback.** Laravel calls a callback with `null` only when its user parameter is nullable.
+    C# cannot see that without reflection, so `DefineAllowingGuests`, `BeforeAllowingGuests` and `AfterAllowingGuests`
+    are separate methods. Every other callback is skipped for a guest, which is denied.
+12. **Gates fail closed.**
+    - An undefined ability is denied.
+    - An exception in a callback propagates as a 500 and never becomes an allow.
+    - A thrown `AuthorizationException` is a denial with its response, as Laravel's `inspect`.
+    - Wrong argument types are an `ArgumentException` (Laravel's `TypeError`), not a denial.
+13. **`PolicyResult` grows Laravel's `Response`.**
+    - **New members:** `Allow(message, code)`, `Denied`, `DenyWithStatus`, `DenyAsNotFound`, `WithStatus`,
+      `AsNotFound`, `Code`, `HasStatus`, `Status`, `Message` and `Authorize()`.
+    - **Compatibility:** M4's `Deny(reason)` keeps its `Forbidden` default.
+    - **`AuthorizationException`:** it has `Response`, `HasResponse`, `WithStatus` and `AsNotFound`. Without a
+      response, a status renders with the status text, as Laravel's `prepareException`.
+    - **Body shapes:** the route middleware's denial keeps M4's `IAuthorizationResponses` body `{"error": ...}`, so
+      existing clients see no change. A thrown `AuthorizationException` renders Laravel's `{"message": ...}`.
+14. **A gate check allocates almost nothing.** Abilities are a dictionary of delegates, and results are a struct.
+15. **The encrypter writes Laravel's payload and checks it first.**
+    - **Format:** `Encrypter` writes `base64(json{iv, value, mac, tag})` for AES-128/256-CBC and GCM.
+    - **Checks before decryption:** the CBC MAC is verified with `CryptographicOperations.FixedTimeEquals` before
+      decrypting, and the GCM tag is checked by AES-GCM. An unknown cipher, a bad IV length, or a missing or extra tag
+      is refused first.
+    - **Rotation:** the MAC is computed for every key, and the first match is used after the loop, so timing does not
+      reveal which key matched.
+    - **No padding oracle:** every failure after the MAC is the same `Could not decrypt the data.`
+    - **Lenient value decoding:** the value is decoded with PHP's non-strict base64, as `openssl_decrypt` does. The
+      MAC or tag still covers the decoded bytes. Trailing bytes after the JSON are refused, which is stricter than PHP.
+    - **Keys:** keys must be `base64:`. A raw key is refused at startup, which is stricter than Laravel.
+16. **`serialize` is a safe subset.** `PhpSerializer` reads and writes null, booleans, integers, floats (PHP's
+    `serialize_precision`), strings and arrays.
+    - It refuses `O:`, `o:`, `C:`, `E:`, `r:`, `R:` and `S:`, so a payload can never build an object of any type.
+    - It also refuses malformed input where PHP refuses it.
+    - **Bounded:** input over 16 MiB and more than 1,000,000 array entries in all are refused. `PhpArray` indexes its
+      keys in a dictionary past 16 entries, so reading many keys is linear.
+17. **Encrypted EF Core columns.** `IsEncrypted` and `IsEncryptedJson<T>` (`LaraNet.Data.Encryption`) are value
+    converters that store Laravel's `encrypted` and `encrypted:array` or `encrypted:json` payloads. Rows written by
+    either framework are read by the other.
+    - **Queries:** each payload has a random IV, so the database cannot compare, sort or group an encrypted column by
+      value; Laravel's casts cannot either. `EncryptedQueryGuard`, an `IQueryExpressionInterceptor` that
+      `AddLaraNetInterceptors` adds (or `AddEncryptedColumnGuard` alone), throws `InvalidOperationException` when a
+      query is compiled with an encrypted property in `Where`, `OrderBy`/`ThenBy`, `GroupBy`, a join key, a predicate
+      of `Any`/`All`/`Count`/`First`/`Single`/`Last`, `Min`/`Max` or `DistinctBy`. It follows projections: after
+      `Select(r => r.Secret)`, or a `new { r.Secret }` or DTO projection, the same lambdas on the projected value or
+      member throw, and so do `Contains`, `Distinct`, `Min`, `Max`, `Union`, `Intersect`, `Except` and
+      `SequenceEqual` on it. A null check (`== null`), reading a projection, and `Concat` (which compares nothing) are
+      allowed.
+    - **Limits of the guard:** it runs only on contexts that registered it, and it does not see raw SQL or a value
+      passed through a method call or a computed expression before it is compared.
+18. **Cookies stay on Data Protection.** Moving cookies and sessions to `APP_KEY` would log every user out and change a
+    security boundary, without a Laravel app to share cookies with. It is recorded as a decision in the encryption
+    table, not done.
+19. **Laravel's exception handler, in one place.** `ExceptionHandler` reports and renders for the kernel (non-web
+    routes) and for the web group's `RenderWebErrors`.
+    - **Configuration:** it is set up by `WithExceptions` or `AddExceptionHandling` with Laravel's registry.
+    - **Matching:** callbacks match with `is`, as Laravel matches the closure's parameter type.
+    - **Not reported:** Laravel's internal list (`AuthorizationException`, any `IHttpStatusException` as `HttpException`,
+      `HttpResponseException`, `ModelNotFoundException`, `ValidationException`). `StopIgnoring<HttpException>()`
+      re-enables every HTTP status exception.
+    - **Throttle:** counted in the handler's memory, per process. Laravel uses the cache. A shared count would put a
+      cache round trip on every reported exception.
+20. **Laravel's JSON for errors.**
+    - **500:** `{"message": "Server Error"}`, pretty-printed with unescaped slashes, with `X-Correlation-Id`. It was
+      `{"error":"Internal Server Error"}`; this is a breaking change, noted in the README.
+    - **HTTP exceptions** give their status and message.
+    - **422:** the body stays M5's validation shape.
+21. **The debug page is stricter than Laravel's.**
+    - **When it shows:** only when `app.debug` is true and the environment is `local`, `development`, `dev`, `testing`
+      or `test`. In production `APP_DEBUG` is ignored, with a startup warning.
+    - **Headers:** secret-looking headers are masked, and the request body is never shown.
+    - **Environment:** there is no environment or configuration listing. These values are replaced with `********`
+      wherever they appear: every secret-named environment variable; every secret-named key and every
+      `ConnectionStrings` value of `ConfigRepository`, `AppConfig` and a registered `IConfiguration` (so a secret only
+      in `appsettings.Development.json` is masked); and every value of the entry assembly's user secrets.
+    - **Escaping:** everything is HTML-encoded.
+    - **HTTP exceptions:** they keep their status page even in debug. Laravel shows Ignition when no view exists.
+    - **Debug JSON:** it has Laravel's keys. The frames have no `type` key, which is PHP's `->` or `::`.
+22. **Error views are compiled Blade views.** `Views/errors/{status}.blade.html` and `errors/{N}xx` use
+    `@model(LaraNet.Core.Web.ErrorPage)`, are registered by the generator, and are found by `ErrorViews`.
+23. **`e()` writes `&#039;`.** Every encoder (`HtmlWriter`, the generated views, `TestResponse.AssertSee`) now writes
+    PHP's `&#039;`. Goldens and tests that expected `&#39;` were updated. The 400-string corpus matches
+    `htmlspecialchars(ENT_QUOTES | ENT_SUBSTITUTE)`, and lone surrogates become U+FFFD.
+24. **The static report helpers use the running application's handler.** The kernel sets the handler of the
+    application handling the request in an `AsyncLocal` (only when it differs, so one application allocates nothing),
+    and `Application.RunAsync` and console commands set it for their whole flow. `ErrorHelpers.Report` uses it; outside
+    any application's flow (a thread it did not start) it falls back to the application built last.
+    `request.Report(e)` uses the request's own application. Tested by
+    `ReviewFixesM24ErrorTests.The_static_report_helper_uses_the_handler_of_the_running_application`.
+25. **Native AOT.** `tests/aot/LaraNet.HttpClient.AotProof` publishes with no warnings and runs in CI. It exercises the
+    client against a local Kestrel server (JSON, named clients, forms, redirects, retry, timeout, throw, pool),
+    Laravel's CBC and GCM payloads both ways with previous keys and a serialized array, and gates (before hooks,
+    guests, policies, `DenyAsNotFound`, `Authorize`). Since the review it also covers a self-signed TLS endpoint
+    (refused, then accepted `WithoutVerifying`), `DenyPrivateNetworks` refusing loopback, a gzip body over the size
+    limit, a `LaraNet.Testing` fake, and the exception handler's JSON and debug page through the kernel.
+26. **Header injection is refused where a header enters.** Guzzle's PSR-7 messages throw on a header name that is not
+    an RFC 7230 token and on a value with CR, LF or another control character except tab. LaraNet does the same, with
+    `ArgumentException`, in `WithHeader`, `WithHeaders`, `ReplaceHeaders`, `Accept`, `ContentType`, `WithUserAgent`,
+    `WithToken`, `WithBasicAuth`, `WithCookies` (names, values and the domain), `Attach` (part names, file names and
+    part headers), `ClientRequest.WithHeader` in middleware, and the method of `SendAsync`. Nothing is dropped
+    silently. Stricter than Guzzle: a cookie value may not hold `;` (it would add cookie attributes), and a multipart
+    name or file name may not hold `"` (it would close the quoted parameter). The error names the header, never the
+    value. Tested by `HttpReviewFixesM24Tests`.
+27. **A 64 MiB default limit on the response body.** Guzzle reads any size, and PHP's `memory_limit` ends one request.
+    A .NET process serves every request, so one compressed response that grows to gigabytes would end them all.
+    `HttpClientOptions.MaxResponseSize` is 64 MiB by default, counted after decompression, for chunked and
+    `Content-Length` bodies. `MaxResponseSize(bytes)` sets it per request, `WithoutResponseSizeLimit()` removes it per
+    request, and `options.WithMaxResponseSize(null)` removes it for the factory. A longer body throws
+    `ResponseTooLargeException`. This is a deliberate difference from Guzzle.
+28. **A URL parameter never changes the path's structure.** `WithUrlParameters` encodes a `{name}` value of `.` or
+    `..`, and a `.` or `..` segment of a `{+name}` value, as `%2E` and `%2E%2E`. A literal path is sent as written, as
+    Guzzle sends it: .NET's `Uri` no longer removes dot segments or decodes `%2e`
+    (`DangerousDisablePathAndQueryCanonicalization`), and bytes outside RFC 3986 are percent-encoded. The receiving
+    server may still decode `%2E%2E` and remove the segment itself; that is its URL handling, which the client cannot
+    control.
+29. **Form request `Authorize` runs after `PrepareForValidation`.** Laravel's `validateResolved()` runs
+    `prepareForValidation()`, then `passesAuthorization()`, then the validator. LaraNet does the same on the compiled
+    plan, the dynamic rules path and the hand-written `Validate()` path. The request-less helpers
+    (`FormRequest.Validate<T>`, `QueryBinding.Validate`, `ValidateAndMerge` and `CollectErrors`) cannot authorize, so
+    they are `[Obsolete]`; the generated dispatchers use the request-taking `LocalizedValidation` methods. One order
+    still differs: `Rules()` is called before `Authorize`, because the compiled plan is chosen from the rules.
+30. **`PolicyResult` equality leaves out `HasStatus`.** `PolicyResult.Deny("x", 404) == new PolicyResult(false, 404,
+    "x")` holds again, as in M4. The outcome, status code, message and code still count.
+31. **The error-view registry is per process.** Error views are compiled into the application's assembly and registered
+    by a module initializer, so two applications that share an assembly share its views; there is no per-application
+    registry to fill. An application that needs other pages registers its own `IHtmlErrorPages`, which is resolved from
+    the request's services.
+
+## Differences from Laravel
+
+- **HTTP client:**
+  - No Guzzle option arrays, handler middleware, `async()`, digest or NTLM auth, `batch()`, `dump` or `dd`.
+  - Named clients replace macros.
+  - Pool failures are values behind a throwing indexer.
+- **Redirects:** LaraNet also drops `Proxy-Authorization` on a cross-origin redirect. Cookies set with `WithCookies`
+  are sent only to their domain, so a redirect to another host drops them.
+- **Headers:** cookie values may not hold `;`, and multipart names and file names may not hold `"`.
+- **Response size:** 64 MiB by default.
+- **`DenyPrivateNetworks`:** no proxy is used.
+- **`Attachment.FromUrl`:** it has size, scheme, timeout and network limits, ignores the global configuration, always
+  verifies TLS, and uses no proxy unless private networks are allowed.
+- **Gates:**
+  - Guests need the `AllowingGuests` methods.
+  - There is no `Gate::resource`, `'Class@method'` callables, `@canany` or `Rule::can`.
+  - The route middleware's denial body is `{"error": ...}`.
+  - A form request's `Rules()` is called before `Authorize`.
+- **Encryption:**
+  - Raw keys are refused.
+  - Trailing bytes after the payload JSON are refused.
+  - PHP objects in `serialize` are refused.
+  - Cookies are not on `APP_KEY`.
+  - Queries on encrypted columns throw instead of matching nothing.
+  - `unserialize` input and array entries are capped.
+- **Errors:**
+  - `Throttle` is per process.
+  - The debug page is stricter in every way above.
+  - The 422 body is M5's.
+  - `dontFlash` is left out.
+  - Error views are per process.
+
+## Follow-ups
+
+- Run the benchmarks in the final round: the client's overhead against a raw `HttpClient`, a gate check, and Crypt.
+- A shared, cache-backed `Throttle` if several servers need one count.
+- `@canany` (M10's left-out list) and `Rule::can` (M15).
+- `composer audit` reports a Guzzle advisory about proxy headers on CLI application servers. It does not affect the
+  conformance recorder, which makes no real network calls. Re-pin when Laravel's lock allows.

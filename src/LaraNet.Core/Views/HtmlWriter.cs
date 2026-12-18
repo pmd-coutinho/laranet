@@ -466,7 +466,7 @@ public sealed class HtmlWriter
                 '<' => "&lt;",
                 '>' => "&gt;",
                 '"' => "&quot;",
-                '\'' => "&#39;",
+                '\'' => "&#039;",
                 _ => null,
             } ?? c.ToString());
         }
@@ -479,7 +479,7 @@ public sealed class HtmlWriter
         '<' => "&lt;"u8,
         '>' => "&gt;"u8,
         '"' => "&quot;"u8,
-        _ => "&#39;"u8,
+        _ => "&#039;"u8,
     });
 
     private void WriteUtf8(ReadOnlySpan<char> text)

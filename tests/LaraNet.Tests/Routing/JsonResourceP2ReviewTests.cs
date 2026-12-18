@@ -108,7 +108,8 @@ public class JsonResourceP2ReviewTests
         ctx.Response.Body = new MemoryStream();
         await kernel.HandleAsync(new Request(ctx.Request), default, ctx.Response);
         Assert.Equal(500, ctx.Response.StatusCode);
-        Assert.Equal("""{"error":"Internal Server Error"}""", Encoding.UTF8.GetString(((MemoryStream)ctx.Response.Body).ToArray()));
+        // M24: Laravel's handler JSON for an exception that is not an HTTP exception.
+        Assert.Equal("{\n    \"message\": \"Server Error\"\n}", Encoding.UTF8.GetString(((MemoryStream)ctx.Response.Body).ToArray()));
     }
 
     [Fact]

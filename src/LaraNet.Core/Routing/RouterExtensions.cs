@@ -321,6 +321,24 @@ public static class RouterExtensions
         return router;
     }
 
+    /// <summary>M24: <c>-&gt;can('ability')</c> without a model: the gate must allow the ability (see <see cref="Auth.Requires.Can"/>).</summary>
+    public static IRouter Can(this IRouter router, string ability)
+    {
+        var mw = Auth.Requires.Can(ability);
+        foreach (var ep in LastEndpoints(router))
+            ep.AppendMiddleware(mw);
+        return router;
+    }
+
+    /// <inheritdoc cref="Can(IRouter, string)"/>
+    public static ScopedRouter Can(this ScopedRouter router, string ability)
+    {
+        var mw = Auth.Requires.Can(ability);
+        foreach (var ep in LastEndpoints(router))
+            ep.AppendMiddleware(mw);
+        return router;
+    }
+
     public static IRouter Can<TUser, TResource>(this IRouter router, string ability, string resourceParam)
         where TUser : class
         where TResource : class

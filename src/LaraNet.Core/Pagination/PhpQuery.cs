@@ -15,6 +15,12 @@ public sealed class PhpArray : IEnumerable<KeyValuePair<object, object?>>
     private readonly List<KeyValuePair<object, object?>> _entries = [];
     private long _nextIndex;
 
+    // Past a few entries, a key-to-position index: a lookup and a Set stay O(1), so building an array of n keys (from
+    // unserialize, parse_str or JSON) is linear, not quadratic. Keys are normalized to long or string, whose Equals
+    // and GetHashCode are exact, so the default comparer is right. Rebuilt lazily after a Remove shifts positions.
+    private const int IndexThreshold = 16;
+    private Dictionary<object, int>? _index;
+
     /// <summary>The number of entries.</summary>
     public int Count => _entries.Count;
 
@@ -37,6 +43,7 @@ public sealed class PhpArray : IEnumerable<KeyValuePair<object, object?>>
         else
         {
             _entries.Add(new(normalized, value));
+            _index?.Add(normalized, _entries.Count - 1);
             if (normalized is long n && n >= _nextIndex)
                 _nextIndex = n == long.MaxValue ? n : n + 1;
         }
@@ -52,6 +59,7 @@ public sealed class PhpArray : IEnumerable<KeyValuePair<object, object?>>
         if (index < 0)
             return false;
         _entries.RemoveAt(index);
+        _index = null;
         return true;
     }
 
@@ -70,6 +78,16 @@ public sealed class PhpArray : IEnumerable<KeyValuePair<object, object?>>
 
     private int IndexOf(object key)
     {
+        if (_entries.Count > IndexThreshold)
+        {
+            if (_index is null)
+            {
+                _index = new Dictionary<object, int>(_entries.Count * 2);
+                for (var i = 0; i < _entries.Count; i++)
+                    _index[_entries[i].Key] = i;
+            }
+            return _index.TryGetValue(key, out var found) ? found : -1;
+        }
         for (var i = 0; i < _entries.Count; i++)
         {
             if (key is long n ? _entries[i].Key is long m && m == n : _entries[i].Key is string s && string.Equals(s, (string)key, StringComparison.Ordinal))
@@ -332,27 +350,57 @@ public sealed class PhpArray : IEnumerable<KeyValuePair<object, object?>>
     public string BuildQuery()
     {
         var builder = new StringBuilder();
-        Build(builder, this, null);
+        Build(builder, this, null, rfc1738: false);
         return builder.ToString();
     }
 
-    private static void Build(StringBuilder builder, PhpArray array, string? prefix)
+    /// <summary>
+    /// M24: PHP's <c>http_build_query($array)</c> with its default RFC 1738 encoding (<c>urlencode</c>: a space is
+    /// <c>+</c>), as Guzzle writes a form body.
+    /// </summary>
+    public string BuildFormQuery()
+    {
+        var builder = new StringBuilder();
+        Build(builder, this, null, rfc1738: true);
+        return builder.ToString();
+    }
+
+    private static void Build(StringBuilder builder, PhpArray array, string? prefix, bool rfc1738)
     {
         foreach (var (key, value) in array._entries)
         {
             if (value is null)
                 continue;
-            var encodedKey = key is long n ? n.ToString(CultureInfo.InvariantCulture) : RawUrlEncode((string)key);
+            var encodedKey = key is long n ? n.ToString(CultureInfo.InvariantCulture) : Encode((string)key, rfc1738);
             var name = prefix is null ? encodedKey : prefix + "%5B" + encodedKey + "%5D";
             if (value is PhpArray nested)
             {
-                Build(builder, nested, name);
+                Build(builder, nested, name, rfc1738);
                 continue;
             }
             if (builder.Length > 0)
                 builder.Append('&');
-            builder.Append(name).Append('=').Append(RawUrlEncode(ScalarToString(value)));
+            builder.Append(name).Append('=').Append(Encode(ScalarToString(value), rfc1738));
         }
+    }
+
+    private static string Encode(string value, bool rfc1738) => rfc1738 ? UrlEncode(value) : RawUrlEncode(value);
+
+    /// <summary>PHP's <c>urlencode</c>: every UTF-8 byte but <c>A-Z a-z 0-9 - _ .</c> as <c>%XX</c>, a space as <c>+</c>.</summary>
+    internal static string UrlEncode(string value)
+    {
+        var bytes = Encoding.UTF8.GetBytes(value);
+        var result = new StringBuilder(bytes.Length * 3);
+        foreach (var b in bytes)
+        {
+            if (b is (>= (byte)'A' and <= (byte)'Z') or (>= (byte)'a' and <= (byte)'z') or (>= (byte)'0' and <= (byte)'9') or (byte)'-' or (byte)'_' or (byte)'.')
+                result.Append((char)b);
+            else if (b == (byte)' ')
+                result.Append('+');
+            else
+                result.Append('%').Append("0123456789ABCDEF"[b >> 4]).Append("0123456789ABCDEF"[b & 0xF]);
+        }
+        return result.ToString();
     }
 
     /// <summary>A scalar as PHP's string conversion writes it (booleans 1 and 0, floats in the shortest form).</summary>

@@ -472,6 +472,18 @@ internal sealed class BladeEmitter
             code.Line($"internal static void __RegisterPaginationView() => global::LaraNet.Core.Pagination.PaginationViews.Register(\"{Signature.ViewName}\", static model => new {cls}(model));");
             code.Line(string.Empty);
         }
+        // M24: a view under errors/ whose model is the ErrorPage is the page of its status (errors/404) or class
+        // (errors/4xx), as Laravel's errors:: views are.
+        if (!stub && !_twin && !untyped && Signature.ViewName.StartsWith("errors.", StringComparison.Ordinal)
+            && (ModelType == "ErrorPage" || ModelType.EndsWith(".ErrorPage", StringComparison.Ordinal)))
+        {
+            code.Line("/// <summary>Registers this view as an error page (Laravel's errors:: views).</summary>");
+            code.Line("#pragma warning disable CA2255");
+            code.Line("[global::System.Runtime.CompilerServices.ModuleInitializer]");
+            code.Line("#pragma warning restore CA2255");
+            code.Line($"internal static void __RegisterErrorView() => global::LaraNet.Core.Exceptions.ErrorViews.Register(\"{Signature.ViewName}\", static model => new {cls}(model));");
+            code.Line(string.Empty);
+        }
         if (!stub && !_twin && Signature.ViewName == MailViews.NotificationEmail)
         {
             code.Line("/// <summary>Registers this view as the notification mail template (Laravel's notifications::email).</summary>");

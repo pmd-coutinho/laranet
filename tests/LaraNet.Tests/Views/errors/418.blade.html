@@ -1,0 +1,4 @@
+{{-- M24: a per-status error view (Laravel's resources/views/errors/418.blade.php). 418 so no other test's pages change. --}}
+@model(LaraNet.Core.Web.ErrorPage)
+<h1>Teapot view {{ Model.StatusCode }}</h1>
+<p>{{ Model.Message }}</p>

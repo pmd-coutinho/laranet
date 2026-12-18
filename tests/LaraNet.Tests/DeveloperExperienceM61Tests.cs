@@ -435,7 +435,8 @@ public sealed class DeveloperExperienceM61Tests
             "GetRequiredService<global::IIssues>()",
             "FormRequest.CheckContentType(request)",
             "RouteBinding.BindAsync<global::Issue, int>(",
-            "var authz0 = services.GetRequiredService<global::LaraNet.Core.Auth.IResourcePolicy<global::User, global::Issue>>().Authorize(user0, p2, \"update\");",
+            // M24: the policy runs through the gate's one authorization path (before and after hooks when a gate is registered).
+            "var authz0 = global::LaraNet.Core.Auth.RouteAuthorization.Authorize(services, services.GetRequiredService<global::LaraNet.Core.Auth.IResourcePolicy<global::User, global::Issue>>(), user0, p2, \"update\");",
             "if (!authz0.IsAllowed) return global::LaraNet.Core.Auth.RouteAuthorization.Denied(services, request, authz0);",
             "controller.Update(p0, p1, p2, user0)",
         }.Select(s => source.IndexOf(s, StringComparison.Ordinal)).ToList();

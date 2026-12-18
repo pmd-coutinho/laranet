@@ -231,7 +231,7 @@ public sealed class BroadcastChannelGenerator : IIncrementalGenerator
                     return Fail(display, pattern, order, $"[Can<{canUser}>] must use Join's user type", location);
                 var resourceFqn = target.Type.WithNullableAnnotation(NullableAnnotation.NotAnnotated).ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
                 // No registered policy denies, as Laravel's gate does for an ability without one (403, not 500).
-                body.AppendLine($"                if (global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetService<global::LaraNet.Core.Auth.IResourcePolicy<{userFqn}, {resourceFqn}>>(ctx.Services) is not {{ }} policy{policyIndex} || !policy{policyIndex}.Authorize(user, {resourceLocal}, {Literal(ability)}).IsAllowed) return {Auth}.Deny;");
+                body.AppendLine($"                if (global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetService<global::LaraNet.Core.Auth.IResourcePolicy<{userFqn}, {resourceFqn}>>(ctx.Services) is not {{ }} policy{policyIndex} || !global::LaraNet.Core.Auth.RouteAuthorization.Authorize(ctx.Services, policy{policyIndex}, user, {resourceLocal}, {Literal(ability)}).IsAllowed) return {Auth}.Deny;");
                 policyIndex++;
             }
 

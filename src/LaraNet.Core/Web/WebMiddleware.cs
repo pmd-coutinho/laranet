@@ -25,19 +25,13 @@ public sealed class RenderWebErrors(IHtmlErrorPages pages, ILogger<RenderWebErro
         {
             throw;
         }
-        catch (Exception error) when (HttpExceptionRenderer.TryRender(error, out var rendered))
-        {
-            // M23: a ModelNotFoundException or an IHttpStatusException is the page of its status, as in Laravel.
-            response = rendered;
-        }
         catch (Exception error)
         {
-            var correlationId = request.Raw?.HttpContext.TraceIdentifier ?? Guid.NewGuid().ToString("N");
-            if (logger is not null)
-                logger.LogError(error, "Unhandled web request failure {CorrelationId}", correlationId);
-            else
-                Console.Error.WriteLine($"Unhandled web request failure {correlationId} {error}");
-            return (await pages.RenderPageAsync(500, request, null).ConfigureAwait(false)).WithHeader("X-Correlation-Id", correlationId);
+            // M24: the exception handler reports it (with a correlation ID) unless Laravel leaves it out, and renders
+            // it: the page of its status (errors/{status} views first), the debug page in development with
+            // APP_DEBUG on, or Laravel's JSON when the request expects JSON.
+            return await Exceptions.ExceptionHandler.For(request.Services)
+                .HandleAsync(request, error, web: true, logger, "Unhandled web request failure {CorrelationId}").ConfigureAwait(false);
         }
 
         if (response.StatusCode < 400 || WebRequests.IsHtml(response) || WebRequests.ExpectsJson(request) || IsProtocolResponse(response))
@@ -91,7 +85,17 @@ public sealed class StartSession(
         var session = new Session(await LoadAsync(request, now).ConfigureAwait(false), now);
         state.Session = session;
 
-        var response = await next(request).ConfigureAwait(false);
+        Response response;
+        try
+        {
+            response = await next(request).ConfigureAwait(false);
+        }
+        catch (Validation.ValidationException invalid)
+        {
+            // M24: a thrown ValidationException ($validator->validate()) is the 422 below: a redirect back with the
+            // errors and old input, or the JSON errors, as Laravel's handler renders it.
+            response = Response.ValidationFailed(invalid.Errors);
+        }
 
         if (!WebRequests.ExpectsJson(request) && !Precognition.IsPrecognitive(request))
         {

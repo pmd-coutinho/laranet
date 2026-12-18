@@ -88,7 +88,11 @@ public interface IViewAuthorizer
     bool Can<TResource>(object user, TResource resource, string ability);
 }
 
-internal sealed class ViewAuthorizer<TUser>(IAuthorizer authorizer) : IViewAuthorizer
+// The built-in IViewAuthorizer (AddViewUser): with a gate registered, @can asks the gate instead, which runs the same
+// policy through the same RouteAuthorization path as [Can]. An application's own IViewAuthorizer replaces both.
+internal interface IBuiltInViewAuthorizer;
+
+internal sealed class ViewAuthorizer<TUser>(IAuthorizer authorizer) : IViewAuthorizer, IBuiltInViewAuthorizer
     where TUser : class
 {
     public bool Can<TResource>(object user, TResource resource, string ability)
@@ -117,11 +121,26 @@ public sealed class WebViewEnvironment(Request request) : ViewEnvironment
 
     public override bool Can<TResource>(string ability, TResource resource)
     {
+        // M4: an IViewAuthorizer the application registered itself answers @can, as it did before gates.
+        var authorizer = request.Services.GetService<IViewAuthorizer>();
+        if (authorizer is not null and not IBuiltInViewAuthorizer)
+            return User is { } custom && authorizer.Can(custom, resource, ability);
+        // M24: otherwise, with a gate, @can is the gate's answer: before and after hooks, then the policy through
+        // RouteAuthorization's path (as [Can] and .Can), or the ability, and guest-allowing abilities.
+        if (request.Services.GetService<Gate>() is { } gate)
+            return gate.Inspect(request.Services, User, ability, resource).IsAllowed;
         if (User is not { } user)
             return false;
-        var authorizer = request.Services.GetService<IViewAuthorizer>()
-            ?? throw new InvalidOperationException("@can needs the session user's type: call services.AddViewUser<TUser>().");
+        if (authorizer is null)
+            throw new InvalidOperationException("@can needs the session user's type: call services.AddViewUser<TUser>().");
         return authorizer.Can(user, resource, ability);
+    }
+
+    public override bool Can(string ability)
+    {
+        var gate = request.Services.GetService<Gate>()
+            ?? throw new InvalidOperationException($"@can('{ability}') without a resource needs a gate: call services.AddGate<TUser>(gate => gate.Define(...)).");
+        return gate.Inspect(request.Services, User, ability).IsAllowed;
     }
 
     public override string Route(string name, (string Name, object? Value)[] values)

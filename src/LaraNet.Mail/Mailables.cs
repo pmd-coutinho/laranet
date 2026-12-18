@@ -1,3 +1,4 @@
+using LaraNet.Core.Http.Client;
 using LaraNet.Core.Views;
 using LaraNet.Mail.Mime;
 using LaraNet.Storage;
@@ -123,6 +124,25 @@ public sealed class Attachment
     public static Attachment FromStorageDisk(string? disk, string path)
         => new(path ?? throw new ArgumentNullException(nameof(path)), null, null, isStorage: true, storageDisk: disk);
 
+    /// <summary>The URL to fetch, when the attachment is a URL (<see cref="FromUrl"/>).</summary>
+    public string? Url { get; private init; }
+
+    /// <summary>
+    /// M24: Laravel's <c>Attachment::fromUrl($url)</c>: the file at an <c>http</c> or <c>https</c> URL, fetched with the
+    /// HTTP client when the mail is built (so <c>Http.Fake</c> answers it in tests). Guarded, unlike Laravel's
+    /// <c>fopen</c>: a 30-second timeout, at most 5 redirects, at most <see cref="MailOptions.MaxUrlAttachmentBytes"/>
+    /// bytes, and no loopback, private or reserved address after DNS and on every hop unless
+    /// <see cref="MailOptions.AllowPrivateNetworkAttachments"/> is on. A failed response throws.
+    /// </summary>
+    public static Attachment FromUrl(string url)
+    {
+        ArgumentNullException.ThrowIfNull(url);
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
+            throw new ArgumentException($"Attachment.FromUrl takes an absolute http or https URL, not [{url}].", nameof(url));
+        var name = System.IO.Path.GetFileName(Uri.UnescapeDataString(uri.AbsolutePath));
+        return new Attachment(null, null, string.IsNullOrEmpty(name) ? null : name) { Url = url };
+    }
+
     /// <summary>Sets the file name.</summary>
     public Attachment As(string name)
     {
@@ -139,7 +159,7 @@ public sealed class Attachment
 
     /// <summary>Whether this attachment and another are the same file or data, with the same name and type.</summary>
     public bool IsEquivalent(Attachment other)
-        => other is not null && Path == other.Path && IsStorage == other.IsStorage && StorageDisk == other.StorageDisk
+        => other is not null && Path == other.Path && Url == other.Url && IsStorage == other.IsStorage && StorageDisk == other.StorageDisk
             && Name == other.Name && Mime == other.Mime
             && (Data is null) == (other.Data is null) && (Data is null || Data().Span.SequenceEqual(other.Data!().Span));
 
@@ -157,8 +177,58 @@ public sealed class Attachment
             return new MimePart(bytes, name, mime, inline, contentId);
         }
 
+        if (Url is not null)
+            throw new InvalidOperationException("A URL attachment is downloaded asynchronously when the mail is sent: use ToPartAsync.");
+
         var body = Path is not null ? File.ReadAllBytes(Path) : Data!();
         return new MimePart(body, name, Mime ?? MimeTypes.Guess(name), inline, contentId);
+    }
+
+    /// <summary>The part, with a URL attachment downloaded without blocking a thread.</summary>
+    internal async Task<MimePart> ToPartAsync(IServiceProvider? services = null, bool inline = false, string? contentId = null, CancellationToken cancellationToken = default)
+    {
+        if (Url is null)
+            return ToPart(services, inline, contentId);
+        var name = Name ?? "attachment";
+        return await FetchUrlAsync(services, name, inline, contentId, cancellationToken).ConfigureAwait(false);
+    }
+
+    // The download is the attachment's own request: no global options or global middleware (so an application-wide
+    // token, header or base URL never reaches the attachment's host, which may come from user input) and TLS
+    // verification pinned on, whatever the application configured. Laravel's fopen sees no HTTP client settings either.
+    private async Task<MimePart> FetchUrlAsync(IServiceProvider? services, string name, bool inline, string? contentId, CancellationToken cancellationToken)
+    {
+        var options = services?.GetService<MailOptions>();
+        var factory = services?.GetService<HttpFactory>() ?? new HttpFactory();
+        var request = factory.WithoutGlobalConfiguration()
+            .Timeout(TimeSpan.FromSeconds(30))
+            .MaxRedirects(5)
+            .MaxResponseSize(options?.MaxUrlAttachmentBytes ?? 10 * 1024 * 1024)
+            .WithHeaders([new("Accept", "*/*")])
+            .RequireTlsVerification();
+        if (options is not { AllowPrivateNetworkAttachments: true })
+            request.DenyPrivateNetworks();
+        var response = (await request.GetAsync(Url!, ct: cancellationToken).ConfigureAwait(false)).Throw();
+        var type = response.Header("Content-Type");
+        // The server's type only when it is a valid type/subtype; otherwise the name's.
+        var served = type.Split(';')[0].Trim();
+        var mime = Mime ?? (IsValidType(served) ? served : MimeTypes.Guess(name));
+        return new MimePart(response.BodyBytes, name, mime, inline, contentId);
+    }
+
+    private static bool IsValidType(string type)
+    {
+        if (type.Length == 0)
+            return false;
+        try
+        {
+            LaraNet.Mail.Mime.MimeRules.ContentType(type, nameof(type));
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
     }
 }
 

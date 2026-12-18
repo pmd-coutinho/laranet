@@ -74,7 +74,7 @@ many bytes" message.
 | `assertRedirect`, `assertRedirectContains`, `assertRedirectToRoute`, `assertLocation` | Same names | Yes |
 | `assertRedirectBack`, `assertRedirectToSignedRoute` | — | No |
 | `assertHeader`, `assertHeaderMissing` | Same names | Yes |
-| `assertContent`, `assertSee`, `assertSeeInOrder`, `assertSeeText`, `assertSeeTextInOrder`, `assertDontSee`, `assertDontSeeText` | Same names | Yes. LaraNet escapes `'` as `&#39;` where Laravel's `e()` gives `&#039;`; the assertions use LaraNet's own escaping, so tests see no difference |
+| `assertContent`, `assertSee`, `assertSeeInOrder`, `assertSeeText`, `assertSeeTextInOrder`, `assertDontSee`, `assertDontSeeText` | Same names | Yes. Since M24, LaraNet escapes `'` as `&#039;`, as Laravel's `e()` does |
 | `assertCookie`, `assertPlainCookie`, `assertCookieExpired`, `assertCookieNotExpired`, `assertCookieMissing` | Same names | Yes |
 | `assertDownload`, `assertStreamed`, `assertStreamedContent` | — | No |
 

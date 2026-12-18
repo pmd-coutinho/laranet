@@ -66,7 +66,11 @@ public sealed partial class Application : IAsyncDisposable, IDisposable
 
     /// <summary>Starts Kestrel and the workers. Throws when <see cref="ValidationErrors"/> is not empty.</summary>
     public Task RunAsync(int port = 8080, CancellationToken ct = default)
-        => ServerBootstrap.RunAsync(Kernel, port, Services.GetServices<IHostedService>(), ct);
+    {
+        // M24: the static report helpers use this application's exception handler in the server and its workers.
+        Exceptions.ExceptionHandler.Enter(Exceptions.ExceptionHandler.For(Services));
+        return ServerBootstrap.RunAsync(Kernel, port, Services.GetServices<IHostedService>(), ct);
+    }
 
     /// <summary>
     /// Runs the application as its command line asks, in this order:
@@ -108,7 +112,10 @@ public sealed partial class Application : IAsyncDisposable, IDisposable
     }
 
     private async Task RunConsoleCommandAsync(string[] args, CancellationToken ct)
-        => System.Environment.ExitCode = await RunConsoleAsync(args, ct).ConfigureAwait(false);
+    {
+        Exceptions.ExceptionHandler.Enter(Exceptions.ExceptionHandler.For(Services));
+        System.Environment.ExitCode = await RunConsoleAsync(args, ct).ConfigureAwait(false);
+    }
 
     /// <summary>
     /// Writes <see cref="ValidationErrors"/>, each message as <c>Build()</c> would have thrown it, without a stack trace.
@@ -248,6 +255,18 @@ public sealed partial class ApplicationBuilder
         return this;
     }
 
+    /// <summary>
+    /// M24: Laravel's <c>-&gt;withExceptions(function (Exceptions $exceptions) { ... })</c>: reporting, rendering,
+    /// <c>dontReport</c>, <c>throttle</c>, <c>context</c>, <c>level</c>, <c>map</c> and <c>respond</c> for the
+    /// application's exception handler.
+    /// </summary>
+    public ApplicationBuilder WithExceptions(Action<Exceptions.Exceptions> configure)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        _serviceConfigurators.Add(services => Exceptions.ExceptionHandlingServiceCollectionExtensions.AddExceptionHandling(services, configure));
+        return this;
+    }
+
     public ApplicationBuilder WithMiddleware(Action<MiddlewareRegistry> configure)
     {
         var registry = new MiddlewareRegistry(_globalMiddlewares, _serviceConfigurators);
@@ -332,6 +351,10 @@ public sealed partial class ApplicationBuilder
         // M22: the same environment as the console (--env, .env, app.env); AppKeyStartup.EnvironmentName without the console.
         Validate(() => Configuration.AppKeyStartup.Validate(serviceProvider,
             serviceProvider.GetService<Configuration.ApplicationEnvironment>()?.Name ?? Configuration.AppKeyStartup.EnvironmentName(config)));
+        // M24: the encrypter's key form (base64:), length and cipher, at startup rather than on first use.
+        Validate(() => Encryption.EncryptionStartup.Validate(serviceProvider));
+        // M24: the exception handler's debug mode, and a warning when APP_DEBUG is on where it is ignored.
+        Validate(() => Exceptions.ExceptionHandlerStartup.Validate(serviceProvider));
 
         // The maintenance check runs first and does not count as authentication middleware above.
         if (console.Maintenance is { } maintenance)

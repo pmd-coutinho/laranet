@@ -22,8 +22,6 @@ public interface IHttpKernel
 public sealed class HttpKernel : IHttpKernel
 {
     private static readonly Response CachedNotFound = Response.NotFound("404 Not Found").Freeze();
-    private static readonly Response CachedServerError = Response.Json(
-        new RequestError("Internal Server Error"), RequestJsonContext.Default.RequestError, 500).Freeze();
     private static readonly Response CachedClientClosed = Response.Empty(499).Freeze();
 
     private readonly IServiceProvider _rootServices;
@@ -33,6 +31,8 @@ public sealed class HttpKernel : IHttpKernel
     private readonly Web.WebOptions? _web;
     private readonly bool _hasWebRoutes;
     private readonly Web.IUnmatchedRequestHandler[] _unmatched;
+    // M24: Laravel's exception handler: reports and renders what the pipeline throws.
+    private readonly Exceptions.ExceptionHandler _exceptions;
 
     public HttpKernel(
         IServiceProvider rootServices,
@@ -45,10 +45,16 @@ public sealed class HttpKernel : IHttpKernel
         _web = rootServices.GetService<Web.WebOptions>();
         _hasWebRoutes = _web is not null && router.Endpoints.Any(static e => e.IsWeb);
         _unmatched = rootServices.GetServices<Web.IUnmatchedRequestHandler>().ToArray();
+        _exceptions = Exceptions.ExceptionHandler.For(rootServices);
+        // M24: the flow that builds the kernel (and, through it, Kestrel's connections) starts with this application's
+        // handler, so the per-request check below finds it already set and writes nothing: no allocation unless
+        // several applications take turns in one flow.
+        Exceptions.ExceptionHandler.Enter(_exceptions);
     }
 
     public async ValueTask<Response> HandleAsync(Request request, CancellationToken ct, HttpResponse? output = null)
     {
+        Exceptions.ExceptionHandler.Enter(_exceptions);
         await using var scope = _rootServices.CreateAsyncScope();
         request.Services = scope.ServiceProvider;
         try
@@ -64,7 +70,7 @@ public sealed class HttpKernel : IHttpKernel
             }
             catch (Exception error)
             {
-                response = HttpExceptionRenderer.TryRender(error, out var rendered) ? rendered : ReportError(request, error);
+                response = await HandleErrorAsync(request, error).ConfigureAwait(false);
             }
 
             // Deferred JSON and custom writers may still need scoped services. A failed
@@ -82,6 +88,7 @@ public sealed class HttpKernel : IHttpKernel
 
     internal async Task ProcessHttpAsync(DefaultHttpContext context, ObjectPool<Request> requestPool)
     {
+        Exceptions.ExceptionHandler.Enter(_exceptions);
         var request = requestPool.Get();
         try
         {
@@ -100,7 +107,7 @@ public sealed class HttpKernel : IHttpKernel
             }
             catch (Exception error)
             {
-                response = HttpExceptionRenderer.TryRender(error, out var rendered) ? rendered : ReportError(request, error);
+                response = await HandleErrorAsync(request, error).ConfigureAwait(false);
             }
 
             await response.WriteToAsync(context.Response, ct).ConfigureAwait(false);
@@ -111,21 +118,10 @@ public sealed class HttpKernel : IHttpKernel
         }
     }
 
-    private static Response ReportError(Request request, Exception error)
-    {
-        var correlationId = request.Header("X-Correlation-Id");
-        if (string.IsNullOrEmpty(correlationId) || correlationId.Length > 128 ||
-            correlationId.AsSpan().ContainsAnyExceptInRange('!', '~'))
-            correlationId = request.Raw?.HttpContext.TraceIdentifier ?? Guid.NewGuid().ToString("N");
-
-        var logger = request.Services.GetService<ILogger<HttpKernel>>();
-        if (logger is not null)
-            logger.LogError(error, "Unhandled request failure {CorrelationId}", correlationId);
-        else
-            Console.Error.WriteLine($"Unhandled request failure {correlationId} {error}");
-
-        return CachedServerError.WithHeader("X-Correlation-Id", correlationId);
-    }
+    // M24: a non-web route's exception: reported with a correlation ID unless Laravel leaves it out, then rendered as
+    // Laravel's JSON ({"message": "Server Error"} for a 500, the HTTP exception's message otherwise).
+    private ValueTask<Response> HandleErrorAsync(Request request, Exception error)
+        => _exceptions.HandleAsync(request, error, web: false, request.Services.GetService<ILogger<HttpKernel>>(), "Unhandled request failure {CorrelationId}");
 
     private ValueTask<Response> DispatchMatchedRouteAsync(Request request)
     {

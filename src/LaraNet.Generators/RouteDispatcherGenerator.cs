@@ -1347,8 +1347,9 @@ public sealed partial class RouteDispatcherGenerator : IIncrementalGenerator
                 for (var c = 0; c < ep.Policies.Length; c++)
                 {
                     var check = ep.Policies[c];
-                    sb.AppendLine($"        var authz{c} = services.GetRequiredService<{PolicyServiceFqn(check)}>()" +
-                        $".Authorize({userVars[check.UserTypeFqn]}, {argNames[check.ParameterIndex]}, {SymbolDisplay.FormatLiteral(check.Ability, true)});");
+                    // M24: through the gate when one is registered, so Gate::before and after apply to policies too.
+                    sb.AppendLine($"        var authz{c} = global::LaraNet.Core.Auth.RouteAuthorization.Authorize(services, services.GetRequiredService<{PolicyServiceFqn(check)}>(), " +
+                        $"{userVars[check.UserTypeFqn]}, {argNames[check.ParameterIndex]}, {SymbolDisplay.FormatLiteral(check.Ability, true)});");
                     sb.AppendLine($"        if (!authz{c}.IsAllowed) " +
                         Return($"global::LaraNet.Core.Auth.RouteAuthorization.Denied(services, request, authz{c})"));
                 }

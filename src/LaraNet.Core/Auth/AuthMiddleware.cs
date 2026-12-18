@@ -61,6 +61,17 @@ public static class Requires
         return _ => middleware;
     }
 
+    /// <summary>
+    /// M24: Laravel's <c>can:ability</c> for an ability without a model: the gate must allow it for the request's user
+    /// (or a guest). Routes with a model use <c>.Can&lt;TUser, TResource&gt;(ability, parameter)</c> or <c>[Can]</c>.
+    /// </summary>
+    public static Func<IServiceProvider, IMiddleware> Can(string ability)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(ability);
+        var middleware = new GateAbilityMiddleware(ability);
+        return _ => middleware;
+    }
+
     /// <summary>Sanctum's <c>abilities:a,b</c>: the token must have every ability.</summary>
     public static Func<IServiceProvider, IMiddleware> Abilities(params string[] abilities)
     {

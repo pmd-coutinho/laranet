@@ -117,6 +117,7 @@ The `conformance/` folders record what real Laravel answers, and the test suite 
 | `conformance/m18-laravel/run-laravel.sh` | Markdown mail rendering and the CSS inliner |
 | `conformance/m20-laravel/run-laravel.sh` | storage `hashName`, `Content-Disposition`, MIME detection, `Url` and `TemporaryUrl` |
 | `conformance/m22-laravel/run-laravel.sh` | `.env` parsing and `env()`, the config repository, signatures and input, tables, progress bars and components, cron run dates, schedule frequencies and `schedule:list`, `route:list`, `key:generate`, `down`/`up` |
+| `conformance/m24-laravel/run-laravel.sh` (Composer also installs PHPUnit, for the assertion messages) | `Crypt` payloads both ways (LaraNet's payloads are in `recorded/laranet.json`; regenerate them with `LARANET_M24_RECORD=1` and the Crypt conformance tests), PHP `serialize`, the gate and policy case table, the HTTP fake, retry, throw and pool semantics, the exception handler's JSON, `abort()` and an `e()` corpus |
 
 After a run, `git status conformance/` shows whether Laravel's answers changed.
 

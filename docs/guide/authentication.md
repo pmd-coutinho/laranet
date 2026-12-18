@@ -115,6 +115,56 @@ The registrations use `TryAdd`, so your own registration always wins: one made b
 
 To see which class and lifetime serve each binder and policy a route uses, run `dotnet run -- route:list -vv` ([Listing routes](routing.md#listing-routes)) instead of reading the generated registry.
 
+### Gates (M24)
+
+A gate answers abilities that have no resource, or that you prefer to write as a closure: Laravel's `Gate::define`.
+Register one for your user type, beside your policies:
+
+```csharp
+services.AddGate<User>(gate =>
+{
+    gate.Before((user, ability) => user.IsAdmin ? true : null);              // null falls through
+    gate.Define("view-reports", user => user.Role == "manager");
+    gate.Define<Issue>("close", (user, issue) => issue.OwnerId == user.Id
+        ? PolicyResult.Allow()
+        : PolicyResult.DenyAsNotFound());                                    // 404 instead of 403
+    gate.DefineAllowingGuests("view-status", user => true);                  // guests too (Laravel's ?User)
+    gate.After((user, ability, result) => result);                           // fills in only a null result
+});
+```
+
+A callback returns `bool`, a `PolicyResult` or null. `PolicyResult.Allow`, `Denied(message, code)`,
+`DenyWithStatus(status)` and `DenyAsNotFound()` are Laravel's `Response` methods.
+
+Gates fail closed:
+
+- an undefined ability is denied;
+- a guest reaches only abilities defined `AllowingGuests`;
+- an exception thrown in a callback propagates (a 500) and never becomes an allow.
+
+Check abilities from a request:
+
+```csharp
+var gate = request.Gate();
+if (gate.Denies("view-reports")) { ... }
+gate.Authorize("close", issue);            // throws AuthorizationException: 403 or the result's status
+gate.Any("view-reports", "export");        // also Allows, Check (all), None, Inspect, Has, ForUser(other)
+gate.AllowsFor<Issue>("create");           // a policy ability without a model
+```
+
+Outside a request, use `services.GateFor(user)`.
+
+The same check runs everywhere:
+
+- `.Can("view-reports")` on a route or group (Laravel's `can:` middleware);
+- `[Can<User>]` and `.Can<User, Issue>(...)`, which now run the gate's `Before` and `After` hooks around the policy;
+- `@can` in a view (an `IViewAuthorizer` you register yourself replaces the gate there and answers alone);
+- a form request's `Authorize`, which runs after `PrepareForValidation` and before the rules, as in Laravel.
+
+A thrown `AuthorizationException` renders as Laravel does: `{"message": "This action is unauthorized."}`. The route
+middleware's denial keeps M4's `IAuthorizationResponses` shape, `{"error": "..."}`. A gate check allocates almost
+nothing once warm. The [authorization parity table](../parity/authorization.md) lists every difference.
+
 ## Authentication (M17)
 
 Laravel's guards, providers, hashing, remember-me, Sanctum-style API tokens and signed URLs. The [parity table](../parity/auth.md) lists every difference from Laravel 12; the [decision record](../decisions/2026-12-15-m17-auth.md) explains the design. Password reset and email verification come after mail (M18).

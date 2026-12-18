@@ -44,6 +44,14 @@ public interface IFormRequest
     void WithValidator(global::LaraNet.Core.Validation.Validator validator)
     {
     }
+
+    /// <summary>
+    /// M24: Laravel's <c>authorize()</c>, checked before the rules: return <c>request.Gate().Allows("ability")</c>, a
+    /// bool or a <see cref="global::LaraNet.Core.Auth.PolicyResult"/>. A denial throws
+    /// <see cref="global::LaraNet.Core.Auth.AuthorizationException"/>, which the exception handler renders as 403 (or
+    /// the denial's status). Allowed by default, as when Laravel's form request has no <c>authorize()</c>.
+    /// </summary>
+    global::LaraNet.Core.Auth.PolicyResult Authorize(Request request) => global::LaraNet.Core.Auth.PolicyResult.Allow();
 }
 
 /// <summary>Common response contract for generated JSON body binding.</summary>
@@ -140,6 +148,7 @@ public static class FormRequest
     /// otherwise returns null and gives the errors <see cref="IFormRequest.Validate"/> returned, or null when it
     /// returned none, so the dispatcher can add the required-member errors to the same 422.
     /// </summary>
+    [Obsolete("Validates without authorizing: the form's Authorize(Request) is not checked, because there is no request. Use LocalizedValidation.Validate(payload, request), which authorizes after PrepareForValidation as Laravel does, or check form.Authorize(request) yourself.")]
     public static Response? Validate<T>(T payload, out Dictionary<string, string[]>? errors)
     {
         errors = null;
@@ -150,6 +159,7 @@ public static class FormRequest
         return null;
     }
 
+    [Obsolete("Validates without authorizing: the form's Authorize(Request) is not checked, because there is no request. Use LocalizedValidation.Validate(payload, request), which authorizes after PrepareForValidation as Laravel does, or check form.Authorize(request) yourself.")]
     public static Response? Validate<T>(T payload)
     {
         if (payload is null)

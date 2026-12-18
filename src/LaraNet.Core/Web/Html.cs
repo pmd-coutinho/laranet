@@ -9,6 +9,13 @@ public static class Html
     /// <summary>HTML-encodes text for an element body or a quoted attribute value.</summary>
     public static string Encode(string? value) => value is null ? string.Empty : HtmlEncoder.Default.Encode(value);
 
+    /// <summary>
+    /// Laravel's <c>e()</c>: <c>htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', true)</c>. Encodes
+    /// <c>&amp;</c>, <c>&lt;</c>, <c>&gt;</c>, <c>"</c> and <c>'</c> (as <c>&amp;#039;</c>) and nothing else, as
+    /// <c>{{ }}</c> writes text; a lone surrogate becomes U+FFFD when the text is written as UTF-8.
+    /// </summary>
+    public static string E(string? value) => value is null ? string.Empty : Views.HtmlWriter.Encode(value);
+
     /// <summary>The hidden <c>_token</c> field every form on a web route needs (Blade's <c>@csrf</c>).</summary>
     public static string CsrfField(Request request)
         => $"<input type=\"hidden\" name=\"{VerifyCsrfToken.FieldName}\" value=\"{Encode(request.Session().Token)}\">";
@@ -53,6 +60,9 @@ public sealed class DefaultHtmlErrorPages : IHtmlErrorPages
 {
     public Response Render(int statusCode, Request request, string? message)
     {
+        // M24: a compiled errors/{status} (or errors/4xx, errors/5xx) view replaces the built-in page.
+        if (Exceptions.ErrorViews.Create(ErrorPage.For(statusCode, message)) is { } view)
+            return request.View(view, statusCode);
         var title = Title(statusCode);
         // A 500 never shows the exception; the reason for a 403 or 409 is the application's own text.
         var detail = statusCode >= 500 ? "Something went wrong on our side." : message ?? Detail(statusCode);

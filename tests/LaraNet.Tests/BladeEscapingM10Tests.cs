@@ -25,7 +25,7 @@ public sealed class BladeEscapingM10Tests
     [Theory]
     [InlineData("<script>alert(1)</script>", "&lt;script&gt;alert(1)&lt;/script&gt;")]
     [InlineData("\" onmouseover=\"x", "&quot; onmouseover=&quot;x")]
-    [InlineData("' onmouseover='x", "&#39; onmouseover=&#39;x")]
+    [InlineData("' onmouseover='x", "&#039; onmouseover=&#039;x")]
     [InlineData("a & b &amp;", "a &amp; b &amp;amp;")]
     [InlineData("café 😀 ünïcode", "café 😀 ünïcode")]
     [InlineData("", "")]
@@ -68,7 +68,7 @@ public sealed class BladeEscapingM10Tests
     public void AttributeBagsEncodeNamesAndValues()
     {
         var bag = new AttributeBag(("title", "\"><script>"), ("data-x", "a'b"), ("required", true), ("hidden", false), ("id", (string?)null));
-        Assert.Equal("title=\"&quot;&gt;&lt;script&gt;\" data-x=\"a&#39;b\" required", Render(w => w.Write(bag)));
+        Assert.Equal("title=\"&quot;&gt;&lt;script&gt;\" data-x=\"a&#039;b\" required", Render(w => w.Write(bag)));
         Assert.Equal("class=\"base extra\" title=\"t\"", Render(w => w.Write(new AttributeBag(("class", "extra"), ("title", "t")).Merge(("class", "base"), ("title", "default")))));
         Assert.Equal("class=\"p-4 on\"", Render(w => w.Write(AttributeBag.Empty.Class("p-4", ("on", true), ("off", false)))));
         Assert.Equal("a=\"1\"", Render(w => w.Write(new AttributeBag(("a", "1"), ("b", "2")).Only("a"))));

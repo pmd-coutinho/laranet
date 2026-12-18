@@ -16,6 +16,9 @@ public sealed partial class Response
     public static Response Json(JsonNode? value, JsonEncodingOptions options, int statusCode = 200)
         => Utf8(Encoding.UTF8.GetBytes(new JsonEncoder(options).Encode(value)), "application/json", statusCode);
 
+    /// <summary>M24: PHP's <c>json_encode($value, $flags)</c> of a node, as text (the HTTP client's JSON bodies).</summary>
+    internal static string EncodePhpJson(JsonNode? value, JsonEncodingOptions options) => new JsonEncoder(options).Encode(value);
+
     // Write node values directly so PHP's escape flags never rewrite user-supplied backslashes.
     private sealed class JsonEncoder(JsonEncodingOptions options)
     {

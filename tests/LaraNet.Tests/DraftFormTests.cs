@@ -123,7 +123,8 @@ public sealed class DraftFormTests
             request.Headers.Add("X-Correlation-Id", "draft-42");
             using var failed = await client.SendAsync(request);
             Assert.Equal(HttpStatusCode.InternalServerError, failed.StatusCode);
-            Assert.Equal(new ErrorResponse("Internal Server Error"), await failed.Content.ReadFromJsonAsync<ErrorResponse>());
+            // M24: Laravel's handler JSON, {"message": "Server Error"}, with the correlation ID.
+            Assert.Equal("{\n    \"message\": \"Server Error\"\n}", await failed.Content.ReadAsStringAsync());
             Assert.Equal("draft-42", failed.Headers.GetValues("X-Correlation-Id").Single());
             Assert.Contains("draft-42", Assert.Single(log.Entries));
         }

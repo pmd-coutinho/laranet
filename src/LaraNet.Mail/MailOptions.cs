@@ -31,6 +31,18 @@ public sealed class MailOptions
     /// <summary><c>config('app.url')</c>, which the mail header links to.</summary>
     public string AppUrl { get; set; } = "http://localhost";
 
+    /// <summary>
+    /// M24: the most bytes <c>Attachment.FromUrl</c> downloads (10 MiB by default); a longer body fails the message
+    /// instead of filling memory.
+    /// </summary>
+    public long MaxUrlAttachmentBytes { get; set; } = 10 * 1024 * 1024;
+
+    /// <summary>
+    /// M24: lets <c>Attachment.FromUrl</c> fetch from loopback, private and other reserved addresses. Off by default, so a
+    /// URL that reaches the mail from a user cannot read internal services (SSRF).
+    /// </summary>
+    public bool AllowPrivateNetworkAttachments { get; set; }
+
     /// <summary>The Markdown theme settings (<c>markdown</c>).</summary>
     public MarkdownOptions Markdown { get; } = new();
 

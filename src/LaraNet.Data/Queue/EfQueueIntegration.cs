@@ -253,7 +253,9 @@ public static class LaraNetDbContextOptionsExtensions
         ArgumentNullException.ThrowIfNull(services);
         // M23: the Eloquent conventions (soft deletes, timestamps) run after the model events, as in Laravel.
         var eloquent = services.GetService<TimeProvider>() is { } time ? new Eloquent.EloquentInterceptor(time) : Eloquent.EloquentInterceptor.Instance;
-        return options.AddInterceptors(TransactionCallbacksInterceptor.Instance, services.GetRequiredService<Events.ModelEventsInterceptor>(), eloquent, Eloquent.SoftDeleteCascadeInterceptor.Instance);
+        // M24: queries that filter, sort or group on an encrypted column fail instead of quietly matching nothing.
+        return options.AddInterceptors(TransactionCallbacksInterceptor.Instance, services.GetRequiredService<Events.ModelEventsInterceptor>(), eloquent,
+            Eloquent.SoftDeleteCascadeInterceptor.Instance, Encryption.EncryptedQueryGuard.Instance);
     }
 }
 

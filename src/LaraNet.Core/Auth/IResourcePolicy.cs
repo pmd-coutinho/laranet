@@ -10,6 +10,12 @@ namespace LaraNet.Core.Auth;
 public interface IResourcePolicy<in TUser, in TResource>
 {
     PolicyResult Authorize(TUser user, TResource resource, string ability);
+
+    /// <summary>
+    /// M24: an ability without a model instance, such as <c>create</c> (Laravel's <c>Gate::allows('create', Post::class)</c>).
+    /// Null, the default, means the policy has no answer and a gate ability of the same name may answer.
+    /// </summary>
+    PolicyResult? Authorize(TUser user, string ability) => null;
 }
 
 /// <summary>
@@ -26,7 +32,7 @@ public sealed class ServiceProviderAuthorizer(IServiceProvider services) : IAuth
     public PolicyResult Authorize<TUser, TResource>(TUser user, TResource resource, string ability)
     {
         var policy = services.GetRequiredService<IResourcePolicy<TUser, TResource>>();
-        return policy.Authorize(user, resource, ability);
+        return RouteAuthorization.Authorize(services, policy, user, resource, ability);
     }
 }
 

@@ -42,7 +42,7 @@ public sealed class BladeReviewVerification2M10Tests
         var html = RenderPage(Attack,
             ("layouts.l", "<div data-tip='@yield(\"tip\")'>x</div>"),
             ("page", "@model(string)\n@extends('layouts.l')\n@section('tip')It's <i>{{ Model }}</i>@endsection"));
-        Assert.Equal("<div data-tip='It&#39;s &lt;i&gt;a onmouseover=alert(1) b&lt;/i&gt;'>x</div>", html);
+        Assert.Equal("<div data-tip='It&#039;s &lt;i&gt;a onmouseover=alert(1) b&lt;/i&gt;'>x</div>", html);
         Assert.Equal("It's <i>a onmouseover=alert(1) b</i>", DecodedAttribute(html, "data-tip", '\''));
     }
 
@@ -65,7 +65,7 @@ public sealed class BladeReviewVerification2M10Tests
         var html = RenderPage("a&b\"c'd",
             ("partials.p", "@model(string)\nTom &amp; 'Jerry' <b>{{ Model }}</b>"),
             ("page", "@model(string)\n<i title=\"@include('partials.p')\"></i>"));
-        Assert.Equal("<i title=\"Tom &amp;amp; &#39;Jerry&#39; &lt;b&gt;a&amp;b&quot;c&#39;d&lt;/b&gt;\"></i>", html);
+        Assert.Equal("<i title=\"Tom &amp;amp; &#039;Jerry&#039; &lt;b&gt;a&amp;b&quot;c&#039;d&lt;/b&gt;\"></i>", html);
         Assert.Equal("Tom &amp; 'Jerry' <b>a&b\"c'd</b>", DecodedAttribute(html, "title"));
     }
 
@@ -118,7 +118,7 @@ public sealed class BladeReviewVerification2M10Tests
         Assert.DoesNotContain("'", text);
         Assert.DoesNotContain("<", text);
         Assert.DoesNotContain(">", text);
-        Assert.StartsWith("&lt;b title=&quot;x&quot;&gt;&#39;&amp;&lt;/b&gt;&quot;&#39;&lt;&gt;&amp;-12true", text);
+        Assert.StartsWith("&lt;b title=&quot;x&quot;&gt;&#039;&amp;&lt;/b&gt;&quot;&#039;&lt;&gt;&amp;-12true", text);
 
         // {!! !!} is the explicit raw opt-in, in attribute-value mode too.
         var raw = new ArrayBufferWriter<byte>();

@@ -67,10 +67,12 @@ public static class QueryBinding
     /// <c>Validate()</c> returned come first, and a binding error replaces <c>Validate()</c>'s message for its key.
     /// Returns null when there is nothing to report.
     /// </summary>
+    [Obsolete("Validates without authorizing: the query form's Authorize(Request) is not checked, because there is no request. Use LocalizedValidation.ValidateQuery or ValidateAndMerge with the request, or check form.Authorize(request) yourself.")]
     public static Response? Validate(IFormRequest query, Dictionary<string, string[]>? bindingErrors)
         => ValidateAndMerge(query, bindingErrors) is { } errors ? Failed(errors) : null;
 
     /// <summary>Validate once. The result can belong to the validator, so copy it before adding required errors.</summary>
+    [Obsolete("Validates without authorizing: the query form's Authorize(Request) is not checked, because there is no request. Use LocalizedValidation.ValidateQuery or ValidateAndMerge with the request, or check form.Authorize(request) yourself.")]
     public static Dictionary<string, string[]>? ValidateAndMerge(IFormRequest query, Dictionary<string, string[]>? bindingErrors)
     {
         var errors = Validation.FormValidation.Run(query, Localization.ValidationMessages.Default);
@@ -85,8 +87,11 @@ public static class QueryBinding
     }
 
     /// <summary>Compatibility for earlier dispatchers that append required errors directly.</summary>
+    [Obsolete("Validates without authorizing: the query form's Authorize(Request) is not checked, because there is no request. Use LocalizedValidation.ValidateAndMerge with the request.")]
     public static Dictionary<string, string[]>? CollectErrors(IFormRequest query, Dictionary<string, string[]>? bindingErrors)
+#pragma warning disable CS0618 // one obsolete helper calls another
         => ValidateAndMerge(query, bindingErrors) is { } errors ? new(errors, StringComparer.Ordinal) : null;
+#pragma warning restore CS0618
 
     public static bool TryParseBoolean(string value, out bool result)
     {

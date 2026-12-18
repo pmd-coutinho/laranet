@@ -177,7 +177,7 @@ public static class RouteBinding
                 (request.PendingPolicies ??= []).Add((resourceParam, model =>
                 {
                     if (model is not TResource bound) return Response.NotFound();
-                    var result = services.GetRequiredService<IResourcePolicy<TUser, TResource>>().Authorize(user, bound, ability);
+                    var result = RouteAuthorization.Authorize(services, services.GetRequiredService<IResourcePolicy<TUser, TResource>>(), user, bound, ability);
                     return result.IsAllowed ? null : RouteAuthorization.Denied(services, request, result);
                 }));
                 try { return await next(request).ConfigureAwait(false); }
@@ -203,7 +203,7 @@ public static class RouteBinding
                 return await MissingResponseAsync(request, result.missing);
 
             var policy = request.Services.GetRequiredService<IResourcePolicy<TUser, TResource>>();
-            var decision = policy.Authorize(user, resource, ability);
+            var decision = RouteAuthorization.Authorize(request.Services, policy, user, resource, ability);
             if (!decision.IsAllowed)
                 return RouteAuthorization.Denied(request.Services, request, decision);
 

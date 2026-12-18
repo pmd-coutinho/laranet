@@ -2,7 +2,7 @@
 
 ## Errors and logging
 
-An unhandled exception in an action or middleware returns `500 {"error":"Internal Server Error"}` with an `X-Correlation-Id` header (the request's own `X-Correlation-Id` if it sent a valid one). The exception is logged through `ILogger<HttpKernel>` when logging is registered, and written to standard error otherwise. A request that matches no route gets a plain-text `404 Not Found`, or an HTML page when it comes from a browser and the app has web routes. Web routes render HTML error pages ([Browser routes](browser.md#browser-routes)).
+An unhandled exception in an action or middleware returns Laravel's `500 {"message": "Server Error"}` (since M24; it was `{"error":"Internal Server Error"}`) with an `X-Correlation-Id` header (the request's own `X-Correlation-Id` if it sent a valid one). The exception is logged through `ILogger<HttpKernel>` when logging is registered, and written to standard error otherwise. A request that matches no route gets a plain-text `404 Not Found`, or an HTML page when it comes from a browser and the app has web routes. Web routes render HTML error pages ([Browser routes](browser.md#browser-routes)). The exception handler, `WithExceptions`, error views and the debug page are described in [Errors](errors.md).
 
 ## Workers and configuration
 

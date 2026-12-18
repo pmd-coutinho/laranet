@@ -81,7 +81,7 @@ Go-to-definition from a template to C# does not exist in any editor. The `#line`
 
 | Syntax | Behavior |
 |---|---|
-| `{{ expression }}` | Writes the value HTML-encoded: `&` `<` `>` `"` `'` become `&amp;` `&lt;` `&gt;` `&quot;` `&#39;`. `null` writes nothing. Numbers and other `IFormattable` values use the invariant culture. `bool` writes `true` or `false`. See [Where output may go](#where-output-may-go). |
+| `{{ expression }}` | Writes the value HTML-encoded: `&` `<` `>` `"` `'` become `&amp;` `&lt;` `&gt;` `&quot;` `&#039;` (Laravel's `e()`; `&#39;` before M24). `null` writes nothing. Numbers and other `IFormattable` values use the invariant culture. `bool` writes `true` or `false`. See [Where output may go](#where-output-may-go). |
 | `{!! expression !!}` | Writes the value without encoding. **The only raw output in the dialect.** |
 | `@{{ text }}`, `@{!! text !!}` | Writes `{{ text }}` or `{!! text !!}` as text, for Vue and Alpine templates. Also inside component attribute values. |
 | `@verbatim ... @endverbatim` | Writes the content as text. Nothing inside is parsed. |
