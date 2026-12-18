@@ -20,6 +20,10 @@ public sealed class WorkerProcessM16Tests(ITestOutputHelper output) : IAsyncLife
     private NpgsqlDataSource _db = null!;
     private readonly List<Process> _processes = [];
 
+    // Workers that printed "Processing jobs": they handle SIGTERM from then on (the line and the signal registration run
+    // synchronously, before the daemon's first await).
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<int, bool> _working = new();
+
     private static string HostDll
     {
         get
@@ -74,7 +78,14 @@ public sealed class WorkerProcessM16Tests(ITestOutputHelper output) : IAsyncLife
         foreach (var arg in args)
             info.ArgumentList.Add(arg);
         var process = Process.Start(info)!;
-        process.OutputDataReceived += (_, e) => { if (e.Data is not null) Log($"[{process.Id}] {e.Data}"); };
+        process.OutputDataReceived += (_, e) =>
+        {
+            if (e.Data is null)
+                return;
+            if (e.Data.Contains("Processing jobs from", StringComparison.Ordinal))
+                _working[process.Id] = true;
+            Log($"[{process.Id}] {e.Data}");
+        };
         process.ErrorDataReceived += (_, e) => { if (e.Data is not null) Log($"[{process.Id}!] {e.Data}"); };
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
@@ -179,6 +190,8 @@ public sealed class WorkerProcessM16Tests(ITestOutputHelper output) : IAsyncLife
             SELECT count(*) FROM (SELECT key, attempt FROM job_runs GROUP BY key, attempt HAVING count(*) > 1) AS twice
             """));
         Assert.Equal(0, await ScalarAsync("SELECT count(*) FROM failed_jobs"));
+        // The two late workers can find the queue already empty; a TERM before they listen for it kills them (exit 143).
+        await WaitUntilAsync(() => Task.FromResult(workers.Skip(2).All(w => _working.ContainsKey(w.Id))), 30, "every worker to start");
         foreach (var worker in workers.Skip(2))
             SendSignal(worker, "TERM");
         foreach (var worker in workers.Skip(2))
