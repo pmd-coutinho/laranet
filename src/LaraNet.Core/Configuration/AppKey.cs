@@ -43,6 +43,20 @@ public sealed class AppKey
     /// <summary><c>php artisan key:generate</c>'s format: <c>base64:</c> and 32 random bytes.</summary>
     public static string Generate() => "base64:" + Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
 
+    /// <summary>
+    /// M22: <c>app.key</c> and <c>app.previous_keys</c> from the configuration (so a cached configuration carries the key, as
+    /// in Laravel), else <see cref="FromEnvironment"/>.
+    /// </summary>
+    public static AppKey FromConfiguration(ConfigRepository? config)
+    {
+        if (config?.Get("app.key") is string { Length: > 0 } current)
+        {
+            var previous = config.Get("app.previous_keys") is IEnumerable<object?> keys ? keys.OfType<string>() : null;
+            return new AppKey(current, previous);
+        }
+        return FromEnvironment();
+    }
+
     /// <summary>The key from <c>APP_KEY</c> and <c>APP_PREVIOUS_KEYS</c>, or a random ephemeral key when <c>APP_KEY</c> is not set.</summary>
     public static AppKey FromEnvironment()
     {
@@ -55,14 +69,14 @@ public sealed class AppKey
 public static class AppKeyServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers the application key. Without arguments it reads <c>APP_KEY</c> and <c>APP_PREVIOUS_KEYS</c> (see
+    /// Registers the application key. Without arguments it reads <c>app.key</c>, else <c>APP_KEY</c> and <c>APP_PREVIOUS_KEYS</c> (see
     /// <see cref="AppKey.FromEnvironment"/>). The first registration wins.
     /// </summary>
     public static IServiceCollection AddAppKey(this IServiceCollection services, string? key = null, params string[] previousKeys)
     {
         ArgumentNullException.ThrowIfNull(services);
         if (key is null)
-            services.TryAddSingleton(static _ => AppKey.FromEnvironment());
+            services.TryAddSingleton(static sp => AppKey.FromConfiguration(sp.GetService<ConfigRepository>()));
         else
             services.TryAddSingleton(new AppKey(key, previousKeys));
         return services;

@@ -5,12 +5,13 @@ How to use each part of LaraNet, in the order of Laravel's documentation. Each p
 ## Getting started
 
 - [Getting started](getting-started.md): the `laranet-api` template, a project without it, the minimal application and its namespaces.
+- [Configuration](configuration.md): `.env` files, environments, the `config/*.json` repository with dot notation, and `config:cache`.
 - [Errors, workers, configuration and publishing](configuration-and-hosting.md): error responses, hosted workers, `AppConfig`, trimmed and Native AOT publishing.
 
 ## The basics
 
 - [Resource controllers, API resources and streaming responses](resources.md)
-- [Routing and controllers](routing.md): attribute routes, the source generator, build and startup diagnostics, `--routes`, route model binding.
+- [Routing and controllers](routing.md): attribute routes, the source generator, build and startup diagnostics, `route:list -vv`, route model binding.
 - [Middleware](middleware.md)
 - [Requests and responses](requests-and-responses.md)
 - [Form requests and validation](validation.md): Laravel's validation rules, checked at build time, and typed query strings.
@@ -25,6 +26,7 @@ How to use each part of LaraNet, in the order of Laravel's documentation. Each p
 ## Digging deeper
 
 - [Broadcasting](broadcasting.md): the Reverb-compatible websocket server and Inertia live props. The [protocol](broadcasting-protocol.md) is the wire contract.
+- [Artisan console](console.md): one command entry point, signatures checked at build time, the built-in commands, `make:*` and maintenance mode.
 - [Cache](cache.md)
 - [Events](events.md)
 - [File storage](storage.md)
@@ -32,6 +34,7 @@ How to use each part of LaraNet, in the order of Laravel's documentation. Each p
 - [Mail](mail.md)
 - [Notifications](notifications.md)
 - [Queues and jobs](queues.md)
+- [Task scheduling](scheduling.md): `Schedule`, cron and frequency helpers, overlap and one-server locks, `schedule:run` and `schedule:work`.
 
 ## Database
 

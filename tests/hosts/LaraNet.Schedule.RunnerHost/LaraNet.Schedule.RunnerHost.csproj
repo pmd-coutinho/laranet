@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- M22: a scheduler in its own process for the OnOneServer test (LaraNet.Tests/Console/OnOneServerM22Tests). Two
+       copies run schedule:run for the same minutes against a shared Redis or PostgreSQL cache; each run records what it
+       ran in PostgreSQL. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\LaraNet.Core\LaraNet.Core.csproj" />
+    <ProjectReference Include="..\..\..\src\LaraNet.Cache.Redis\LaraNet.Cache.Redis.csproj" />
+    <ProjectReference Include="..\..\..\src\LaraNet.Generators\LaraNet.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <PackageReference Include="Npgsql" Version="10.0.4" />
+  </ItemGroup>
+</Project>

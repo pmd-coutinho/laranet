@@ -51,6 +51,8 @@
     <!-- M20: file storage (local, public, S3, scoped, read-only). -->
     <ProjectReference Include="..\..\src\LaraNet.Storage\LaraNet.Storage.csproj" />
     <ProjectReference Include="..\hosts\LaraNet.Mail.WorkerHost\LaraNet.Mail.WorkerHost.csproj" ReferenceOutputAssembly="false" />
+    <!-- M22: the scheduler process of the OnOneServer test. -->
+    <ProjectReference Include="..\hosts\LaraNet.Schedule.RunnerHost\LaraNet.Schedule.RunnerHost.csproj" ReferenceOutputAssembly="false" />
     <!-- The second strict [FromQuery] consumer: the issue tracker's search query type, compiled here by the
          in-repo generator instead of the packaged one. -->
     <ProjectReference Include="..\..\samples\IssueTracker.Domain\IssueTracker.Domain.csproj" />

@@ -12,7 +12,7 @@ namespace LaraNet.Core.Hosting;
 /// <summary>
 /// Fluent Laravel-inspired application bootstrapper implementing two-phase ServiceProvider initialization.
 /// </summary>
-public sealed class Application : IAsyncDisposable, IDisposable
+public sealed partial class Application : IAsyncDisposable, IDisposable
 {
     public IServiceProvider Services { get; }
     public IRouter Router { get; }
@@ -56,7 +56,7 @@ public sealed class Application : IAsyncDisposable, IDisposable
     public IReadOnlyList<string> ValidationErrors => _validationErrors;
 
     private InvalidOperationException StartupChecksFailed()
-        => new(Header() + Environment.NewLine + Environment.NewLine + string.Join(Environment.NewLine + Environment.NewLine, _validationErrors));
+        => new(Header() + System.Environment.NewLine + System.Environment.NewLine + string.Join(System.Environment.NewLine + System.Environment.NewLine, _validationErrors));
 
     private string Header() => _validationErrors.Count == 1
         ? "1 startup check failed, so the application cannot start:"
@@ -69,37 +69,46 @@ public sealed class Application : IAsyncDisposable, IDisposable
         => ServerBootstrap.RunAsync(Kernel, port, Services.GetServices<IHostedService>(), ct);
 
     /// <summary>
-    /// Runs on the port given as <c>--port 5080</c> or <c>--port=5080</c> in <paramref name="args"/>, or on
-    /// <paramref name="defaultPort"/>. Other arguments are ignored. An invalid port throws <see cref="ArgumentException"/>.
-    /// With <c>--routes</c>, writes the route listing (<see cref="WriteRoutes"/>) to standard output and returns
-    /// without starting Kestrel or any <c>IHostedService</c> worker. The application was already built by then, so
-    /// every provider's <c>Register</c> and <c>Boot</c> has run (see <see cref="DependencyInjection.ServiceProvider.IsListingRoutes"/>
-    /// to skip expensive <c>Boot</c> work). When the application was built with <c>Build(args)</c> and failed
-    /// validation, the validation errors follow the listing on standard error and the exit code is 1.
-    /// Without <c>--routes</c>, an application with <see cref="ValidationErrors"/> writes them to standard error, sets the
-    /// exit code to 1 and returns without starting anything: a configuration error, not a crash with a stack trace.
+    /// Runs the application as its command line asks, in this order:
+    /// <list type="number">
+    /// <item><c>--routes</c> (deprecated): prints a notice on standard error, then runs <c>route:list -vv</c>.</item>
+    /// <item>A first argument that does not start with <c>-</c> is a console command (<c>migrate</c>, <c>queue:work</c>,
+    /// <c>schedule:run</c>; see <see cref="RunConsoleAsync"/>). When the application was built with <c>Build(args)</c> and
+    /// failed its startup checks, the command does not run: the errors go to standard error and the exit code is 1,
+    /// except for the commands that inspect or repair an application (<c>route:list</c>, which lists the routes and then
+    /// the errors, <c>list</c>, <c>help</c>, <c>about</c>, <c>env</c>, <c>key:generate</c>, <c>config:clear</c>,
+    /// <c>down</c>, <c>up</c>, the <c>make:*</c> generators and <c>stub:publish</c>).</item>
+    /// <item>Otherwise the server: with <see cref="ValidationErrors"/>, they go to standard error, the exit code is 1 and
+    /// nothing starts (a configuration error, not a crash with a stack trace); without, Kestrel and the workers start on
+    /// the port given as <c>--port 5080</c> or <c>--port=5080</c>, or on <paramref name="defaultPort"/>. An invalid port
+    /// throws <see cref="ArgumentException"/>.</item>
+    /// </list>
+    /// The application was already built, so every provider's <c>Register</c> and <c>Boot</c> has run (see
+    /// <see cref="DependencyInjection.ServiceProvider.IsListingRoutes"/> to skip expensive <c>Boot</c> work for a listing).
+    /// The process exit code is set from the command's.
     /// </summary>
     public Task RunAsync(string[] args, int defaultPort = 8080, CancellationToken ct = default)
     {
         if (IsRouteListingRequested(args))
         {
-            if (WriteRoutes(Console.Out, Console.Error) != 0)
-                Environment.ExitCode = 1;
-            return Task.CompletedTask;
+            // Deprecated in M22: the same command as route:list -vv, so the two print the same thing on every path.
+            Console.Error.WriteLine("The --routes flag is deprecated; use route:list -vv.");
+            return RunConsoleCommandAsync(["route:list", "-vv"], ct);
         }
+        // M22: a command line (migrate, route:list, queue:work, schedule:run, ...) runs on the console instead of the
+        // server. RunConsoleAsync applies the startup checks, except to the commands that inspect a broken application.
+        if (IsConsoleCommand(args))
+            return RunConsoleCommandAsync(args, ct);
         if (WriteValidationErrors(Console.Error) != 0)
         {
-            Environment.ExitCode = 1;
+            System.Environment.ExitCode = 1;
             return Task.CompletedTask;
         }
-        // M16: queue:work, queue:retry, ... run the command instead of the server.
-        if (Queue.QueueCommands.IsQueueCommand(args))
-            return RunQueueCommandAsync(args, ct);
         return RunAsync(ParsePort(args, defaultPort), ct);
     }
 
-    private async Task RunQueueCommandAsync(string[] args, CancellationToken ct)
-        => Environment.ExitCode = await Queue.QueueCommands.RunAsync(Services, args, ct: ct).ConfigureAwait(false);
+    private async Task RunConsoleCommandAsync(string[] args, CancellationToken ct)
+        => System.Environment.ExitCode = await RunConsoleAsync(args, ct).ConfigureAwait(false);
 
     /// <summary>
     /// Writes <see cref="ValidationErrors"/>, each message as <c>Build()</c> would have thrown it, without a stack trace.
@@ -186,7 +195,7 @@ public sealed class Application : IAsyncDisposable, IDisposable
     }
 }
 
-public sealed class ApplicationBuilder
+public sealed partial class ApplicationBuilder
 {
     private readonly List<LaraServiceProvider> _providers = [];
     private readonly List<Action<IServiceCollection>> _serviceConfigurators = [];
@@ -273,11 +282,12 @@ public sealed class ApplicationBuilder
     /// </summary>
     public Application Build(string[] args)
     {
-        var listing = Application.IsRouteListingRequested(args);
-        return Build(deferValidation: true, listing);
+        ArgumentNullException.ThrowIfNull(args);
+        var listing = Application.IsRouteListingRequested(args) || (args.Length > 0 && args[0] == "route:list");
+        return Build(deferValidation: true, listing, args);
     }
 
-    private Application Build(bool deferValidation, bool listing = false)
+    private Application Build(bool deferValidation, bool listing = false, string[]? args = null)
     {
         var config = _config ?? AppConfig.Load();
         var services = new ServiceCollection();
@@ -288,6 +298,8 @@ public sealed class ApplicationBuilder
 
         services.AddSingleton(config);
         services.AddSingleton<IRouter>(router);
+        // M22: .env, the configuration repository, the console, the schedule and maintenance mode.
+        var console = BootstrapConsole(config, args, services, deferValidation ? validationErrors : null);
 
         // Phase 1: Register all ServiceProviders and service bindings
         foreach (var provider in _providers)
@@ -317,10 +329,20 @@ public sealed class ApplicationBuilder
         Validate(() => RouteBindingValidator.ValidateAuthentication(router.Endpoints, hasGlobalMiddleware: globalMiddlewares.Length > 0));
         Validate(() => Web.UrlGenerator.Build(router.Endpoints));
         // M17: no APP_KEY outside local/development/testing fails here, as Laravel's MissingAppKeyException.
-        Validate(() => Configuration.AppKeyStartup.Validate(serviceProvider, Configuration.AppKeyStartup.EnvironmentName(config)));
+        // M22: the same environment as the console (--env, .env, app.env); AppKeyStartup.EnvironmentName without the console.
+        Validate(() => Configuration.AppKeyStartup.Validate(serviceProvider,
+            serviceProvider.GetService<Configuration.ApplicationEnvironment>()?.Name ?? Configuration.AppKeyStartup.EnvironmentName(config)));
+
+        // The maintenance check runs first and does not count as authentication middleware above.
+        if (console.Maintenance is { } maintenance)
+            globalMiddlewares = [maintenance, .. globalMiddlewares];
+        console.Errors.Errors = validationErrors;
 
         var kernel = new HttpKernel(serviceProvider, router, globalMiddlewares);
-        return new Application(serviceProvider, router, kernel, config, services.ToArray(), globalMiddlewares, validationErrors);
+        var application = new Application(serviceProvider, router, kernel, config, services.ToArray(), globalMiddlewares, validationErrors);
+        console.Errors.Describe = application.DescribeRoutes;
+        console.Errors.WriteErrors = errors => application.WriteValidationErrors(errors);
+        return application;
 
         void Validate(Action check)
         {

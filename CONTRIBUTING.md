@@ -116,6 +116,7 @@ The `conformance/` folders record what real Laravel answers, and the test suite 
 | `conformance/m17-laravel/run-laravel.sh` | hashing, encryption and password reset tokens |
 | `conformance/m18-laravel/run-laravel.sh` | Markdown mail rendering and the CSS inliner |
 | `conformance/m20-laravel/run-laravel.sh` | storage `hashName`, `Content-Disposition`, MIME detection, `Url` and `TemporaryUrl` |
+| `conformance/m22-laravel/run-laravel.sh` | `.env` parsing and `env()`, the config repository, signatures and input, tables, progress bars and components, cron run dates, schedule frequencies and `schedule:list`, `route:list`, `key:generate`, `down`/`up` |
 
 After a run, `git status conformance/` shows whether Laravel's answers changed.
 
@@ -310,7 +311,7 @@ python3 benchmarks/summarize_mixed.py "$M7_OUTPUT/retest"
 
 ## Inspect the generated code
 
-To see what the generated code does for each route (middleware order, user requirement, `[Can]` checks, binders and the registered class and lifetime of each service) without reading it, run an application with `--routes`, for example `dotnet run -c Release --project samples/IssueTracker.LaraNet -- --routes`. See [Listing routes](docs/guide/routing.md#listing-routes).
+To see what the generated code does for each route (middleware order, user requirement, `[Can]` checks, binders and the registered class and lifetime of each service) without reading it, run an application with `route:list -vv`, for example `dotnet run -c Release --project samples/IssueTracker.LaraNet -- route:list -vv`. See [Listing routes](docs/guide/routing.md#listing-routes).
 
 After building `Publishing.App`, inspect the compile-time generated dispatchers and route registry at:
 `samples/Publishing/Publishing.App/obj/Generated/LaraNet.Generators/LaraNet.Generators.RouteDispatcherGenerator/GeneratedRouteRegistry.g.cs`

@@ -35,28 +35,28 @@ benchmarks were run. Paths are relative to the repository root. Test counts come
 | 10 | Vite | High | S | Has manifest, `@vite` and dev proxy. HMR socket is not proxied |
 | 11 | Inertia (v3) | **Full** | S | Differential test against Laravel passes; browser suite runs on Vue only |
 | 12 | Precognition | High | S | Runs the whole `Validate()`; Validate-Only filters the result afterwards |
-| 13 | Cache | **High→Full** | S | Parity table, Laravel tests ported. Missing: memcached/dynamodb/apc drivers and Artisan commands |
+| 13 | Cache | **High→Full** | S | Parity table, Laravel tests ported; `cache:clear` and `cache:forget` since M22. Missing: memcached/dynamodb/apc drivers |
 | 14 | Rate limiting | High | S | `RateLimiter`, `Limit`, `throttle` with headers |
 | 15 | Localization | High | S | 649 cases conformance-checked against Laravel. Missing: non-English `spell`, locales beyond en/pt |
 | 16 | Broadcasting (M12) | High | S–M | Reverb protocol (differential: 0 undocumented differences); official clients work. Notifications broadcast through M18's channel. Since M16, queued broadcasts are durable on the job queue and model broadcasting is automatic |
 | 17 | Events & listeners (M16) | High | S | Class listeners with DI discovered by the generator, subscribers, wildcards, string events, halting, queued listeners, after-commit dispatch, EF model events and observers. `Event::fake` is in M19's testing helpers |
 | 18 | Queues & jobs (M16) | High | S–M | `sync`, `database` (PostgreSQL `SKIP LOCKED`), `redis`, `null`; Laravel's payload, worker, retries, `failed_jobs`, unique jobs, middleware, chains, batches and `queue:*` commands; real-process crash tests. No SQS/Beanstalkd, `queue:listen` or Horizon (`Queue::fake` and `Bus::fake` are in M19's testing helpers); benchmarks pending |
-| 19 | Task scheduling | None | S–M | Cache locks needed for `withoutOverlapping` already exist |
+| 19 | Task scheduling (M22) | High | S | `Schedule` with Laravel's frequency helpers and cron (dragonmantank's rules), filters, environments, maintenance, `WithoutOverlapping`, `OnOneServer` (two real processes on Redis and PostgreSQL), sub-minute tasks, background runs, hooks, pings, `schedule:run`/`work`/`list`/`test`/`interrupt`/`clear-cache`. Commands run in-process; no `emailOutputTo`; benchmarks pending ([parity table](console.md)) |
 | 20 | Mail (M18) | High | S–M | Mailables with Blade and Markdown views (Laravel's components and theme, byte-identical for the shared corpus), own SMTP client, `log`/`array`/`failover`/`roundrobin`, attachments and embeds (including from storage disks, M20), queued mail, localized mail, preview. No SES/Postmark/Mailgun/sendmail; `Mail::fake` is in M19's testing helpers; benchmarks pending |
 | 21 | Notifications (M18) | High | S | `Notifiable`, `Via`, the mail, database (`notifications` table, read/unread) and broadcast channels, queued, on-demand and localized notifications, custom channels. No Slack/SMS channels; `Notification::fake` is in M19's testing helpers; benchmarks pending |
 | 22 | Database (Eloquent, builder, migrations, seeders, factories, pagination) | Partial (via EF Core) | M for DX; L+ and unwise for an Eloquent clone | Deliberate: EF Core is the ORM (M3) |
 | 23 | File storage (M20) | High | S | `LaraNet.Storage`: `local`, `public`, `s3` (AWS SDK v4, AOT-clean, tested on MinIO), `scoped`, `read-only`, streaming `ReadStream`/`WriteStream`/S3 multipart, single-range RFC 9110 responses with sandboxed signed serving, signed local & presigned S3 URLs, `storage:link`, `IFormFile`/`ValidationFile` form-request binding, M18 storage attachments, M19 `Storage.Fake`/`PersistentFake`, Laravel 12 conformance (`conformance/m20-laravel`). Missing: FTP/SFTP drivers; benchmarks pending ([parity table](storage.md)) |
 | 24 | Logging | Partial | S | `Microsoft.Extensions.Logging`, correlation IDs |
 | 25 | Error handling | Partial | S–M | Has JSON/HTML/Inertia error pages. Missing: exception handler registry |
-| 26 | Config & env | Minimal | S | Flat `AppConfig` with env override; no `.env` loading |
+| 26 | Config & env (M22) | High | S | phpdotenv's `.env` rules (corpus-checked) with `.env.{APP_ENV}`, `env()`, `config/*.json` with dot notation and typed getters, `config:cache`/`clear`/`show`, `App.Environment(...)`, maintenance mode. The cache is JSON, not PHP; benchmarks pending ([parity table](console.md)) |
 | 27 | Container, providers, facades | Partial | S | MS DI, Register/Boot providers, registration by convention. No facades, by design |
-| 28 | Artisan & CLI | Minimal | M | `--routes` and a `dotnet new` template only |
+| 28 | Artisan & CLI (M22) | High | S–M | One entry point (also under Native AOT), signatures parsed at build time, Symfony's output styles and questions, `list`/`help`/`about`/`env`/`key:generate`/`down`/`up`/`route:list`/`config:*`, `migrate*`/`db:seed`/`queue:*`/`cache:*`/`storage:link` as commands, `make:*` from stubs and `stub:publish`. No `tinker`, no Laravel Prompts components; benchmarks pending ([parity table](console.md)) |
 | 29 | HTTP client | None (framework) | S–M | .NET `HttpClient` + resilience covers most; missing fluent API and `Http::fake` |
 | 30 | Testing helpers | Minimal | M | In-memory `Kernel.HandleAsync` only. No fluent assertions, `actingAs` or fakes |
 | 31 | Collections, helpers, Str | Minimal | S–M | `Number` only. LINQ stands in for collections |
 | 32 | Octane-style hosting | **Full, and stronger** | — | Long-lived process by design, isolation tests, Native AOT |
 
-By level, over the 33 rows: Full 2, High 9 (Cache counted here), Partial 8, Minimal 8, None 6. Every High or Full row is a milestone from
+By level, over the 33 rows: Full 2, High 22 (Cache counted here), Partial 6, Minimal 2, None 1. Every High or Full row is a milestone from
 M9–M14. The None and Minimal rows are areas no milestone has started.
 
 ---
@@ -85,7 +85,7 @@ response is sent":
 - there are no queues, jobs, scheduler, mail, notifications or file storage;
 - there are no factories or seeders, and no paginator that renders links;
 - there are no fluent HTTP test assertions or fakes;
-- there is no Artisan, so no scaffolding or `migrate`.
+- there was no Artisan, so no scaffolding or `migrate` (M22 added both).
 
 These are what make Laravel productive in its first hour (`make:model -mfs`, `$request->validate([...])`, Breeze, `dispatch()`,
 `Mail::to()`, `Storage::put()`, `$this->actingAs()->post()->assertRedirect()`).
@@ -114,7 +114,7 @@ source-generator approach well, and could give build-time checking that Laravel 
 - The `web`/`api` split (`Web/WebRoutes.cs`).
 - Named routes with `.Name()`, and `route()` (`Web/UrlGenerator.cs`), which is also checked at build time in Blade (LN110).
 - Route model binding through `IRouteModelBinder<TModel,TKey>`, with auto-404 and a nullable opt-out.
-- `--routes`, Laravel's `route:list` (`RouteListing.cs`).
+- `route:list` with Laravel's layout and filters (M22, `Cli/RouteListCommand.cs`); `route:list -vv`, and its deprecated alias `--routes`, prints the detailed binding listing (`RouteListing.cs`).
 - Build-time errors for mismatched parameters (LN004/LN005).
 - Tests: `RadixRouterTests`, `RouteDiagnosticsM6Tests` (`RenamedTemplateParameterIsABuildError`…), `RouteListingM62Tests`, `BrowserM9Tests.MethodSpoofing_OnlyReachesWebRoutes`.
 
@@ -149,7 +149,7 @@ Domain routing remains open. Applications provide EF queries for key columns, re
 - M21 generated resource tables, singleton controllers, Invoke and controller middleware with Only and Except. LN320 and LN321 report missing actions and clashing routes.
 
 **Gaps:**
-- Controller scaffolding waits for Artisan.
+- M22 added `make:controller` (plain, resource, API, invokable, singleton).
 - No generic `$request->input()`/`all()`/`only()` that merges query and body: `Request` exposes `Query`, `Header`, `Cookie`, `RouteParam` and `JsonAsync` (`Http/Request.cs`).
 
 **Stronger:** typed binding with a guaranteed non-null member (M6.2).
@@ -316,7 +316,7 @@ Domain routing remains open. Applications provide EF queries for key columns, re
 
 **Gaps:**
 - No memcached, dynamodb, apc or octane drivers.
-- No `cache:clear` or other Artisan commands.
+- `cache:clear` and `cache:forget` arrived in M22; `cache:table` and `cache:prune-stale-tags` are still missing.
 - Benchmarks against `HybridCache` are pending.
 
 **Stronger:**
@@ -388,11 +388,18 @@ Domain routing remains open. Applications provide EF queries for key columns, re
 
 **Gaps:** no SQS, Beanstalkd or `queue:listen`; no Horizon or `queue:monitor`; `Queue::fake` and `Bus::fake` are in M19's testing helpers; closures are not queueable (use a `QueueCallback` class); benchmarks pending. See [docs/parity/queue.md](queue.md).
 
-### 19. Task scheduling — None (S–M)
-**Gaps:**
-- All of `Schedule::command/job/call`, cron expressions, `withoutOverlapping`, `onOneServer`, `runInBackground`, hooks, and `schedule:run`/`schedule:work`/`schedule:list`.
+### 19. Task scheduling — High (S), M22 implemented, benchmarks pending
+**Exists** (`Scheduling/`):
+- `Schedule.Command`, `Command<T>`, `Call`, `Job` and `Exec`, Laravel's frequency helpers and cron expressions with dragonmantank's rules (checked against a corpus recorded from PHP), time zones, `When`/`Skip`, `Environments`, `EvenInMaintenanceMode`, `Between`/`UnlessBetween`.
+- `WithoutOverlapping` and `OnOneServer` on M13's cache locks; `OnOneServer` is tested with two real processes on Redis and on PostgreSQL.
+- Sub-minute tasks with `schedule:interrupt`, `RunInBackground`, `Before`/`After`/`OnSuccess`/`OnFailure`, output files, pings, task events.
+- `schedule:run`, `schedule:work`, `schedule:list`, `schedule:test`, `schedule:interrupt` and `schedule:clear-cache`.
+- Tests: `SchedulerConformanceM22Tests`, `CronConformanceM22Tests`, `SchedulerRunM22Tests`, `SchedulerApiM22Tests`, `OnOneServerM22Tests`.
 
-**Easy because:** cache locks (`Locks.cs`) give `withoutOverlapping` and `onOneServer` already, and LaraNet is a long-lived process, so a hosted scheduler replaces the system cron entry.
+**Gaps:**
+- Scheduled commands run in the scheduler's process, not as a new `php artisan` process; `RunInBackground` uses tracked tasks.
+- No `emailOutputTo`/`emailOutputOnFailure`.
+- Per-tick benchmarks are pending.
 
 ### 20. Mail — High (S–M), M18 implemented, benchmarks pending
 **Exists** (`LaraNet.Mail`):
@@ -461,13 +468,17 @@ Domain routing remains open. Applications provide EF queries for key columns, re
 - No `ModelNotFoundException`→404 outside binders.
 - No debug page (Ignition) in development.
 
-### 26. Config & env — Minimal (S)
-**Exists:** `Configuration/AppConfig.cs`, a flattened JSON file with an environment-variable override and `Get`/`GetInt`.
+### 26. Config & env — High (S)
+**Exists (M22):**
+- `.env` loading with phpdotenv 5.8's parser rules, checked against a corpus recorded from PHP, plus `.env.{APP_ENV}` and `--env`; real environment variables win (`Configuration/DotEnv/`). Opt-in with `WithEnvironmentFile()`.
+- `env()` with Laravel's `true`/`false`/`null`/`empty` conversions, and a `config/*.json` repository read with dot notation and typed getters that do not allocate (`ConfigRepository.cs`).
+- `config:cache`, `config:clear`, `config:show`, `App.Environment("local", "staging*")`, and maintenance mode with `down`/`up`.
+- Tests: `ConsoleConformanceM22Tests` (the dotenv corpus), `ApplicationConsoleM22Tests`, `ConfigAllocationM22Tests`; differences in [the console parity table](console.md).
 
 **Gaps:**
-- No `.env` loading and no `env()`.
-- No per-file `config/*.php` equivalents or typed options, no `config()` writes and no `config:cache`.
-- No `app()->environment()` and no maintenance mode.
+- The config cache is JSON (`bootstrap/cache/config.json`) with a hash, not PHP.
+- `.env` is loaded only when the application calls `WithEnvironmentFile()`; Laravel always loads it.
+- No typed options classes bound from `config/*.json`.
 
 **.NET:** `Microsoft.Extensions.Configuration` plus Options binding, with the source-generated binder for AOT. The ASP.NET adapter already has it; raw Kestrel should adopt it rather than grow `AppConfig`.
 
@@ -476,25 +487,25 @@ Domain routing remains open. Applications provide EF queries for key columns, re
 - Microsoft DI, and a two-phase `ServiceProvider` with `Register`/`Boot` (`DependencyInjection/ServiceProvider.cs`).
 - Registration by convention with `[RegisterExplicitly]`.
 - Startup validation of missing services, with readable errors.
-- `--routes` lists each service's class and lifetime.
+- `route:list -vv` (formerly `--routes`) lists each service's class and lifetime.
 - Tests: `MiddlewareAndKernelTests.TwoPhaseServiceProviderRunsRegisterBeforeBoot`, `RouteListingM62Tests`.
 
 **Gaps:** no contextual binding, tagging, `make()` with parameters, deferred providers, `app()` helper or method injection outside actions.
 
 **Deliberately different:** **no facades**. Static ambient state is unsafe in a concurrent long-lived process, and the docs say so consistently (the cache and broadcasting parity tables).
 
-### 28. Artisan & CLI — Minimal (M)
-**Exists:** `dotnet run -- --routes` and the `dotnet new laranet-api` template.
+### 28. Artisan & CLI — High (S–M)
+**Exists (M22):**
+- One entry point, `Application.RunConsoleAsync(args)`, also under Native AOT (`tests/aot/LaraNet.Console.AotProof`). Commands are classes with a `[Signature]`, parsed and checked at build time (LN340–LN345).
+- Symfony Console's output styles, verbosity, tables and questions; `list`, `help`, `about`, `env`, `key:generate`, `down`/`up` with a bypass secret, `route:list` and `config:*`.
+- `migrate`, `migrate:fresh`, `migrate:rollback`, `migrate:status` and `db:seed` over EF Core migrations; `queue:*`, `cache:clear`/`forget` and `storage:link`/`unlink` as commands.
+- `make:controller`, `make:request`, `make:job`, `make:mail`, `make:notification`, `make:policy`, `make:test`, from publishable stubs (`stub:publish`).
+- Tests: the `*M22Tests` classes listed in [the console parity table](console.md), and output conformance against Laravel 12 (`conformance/m22-laravel`).
 
 **Gaps:**
-- No command framework (signatures, arguments, prompts, scheduling commands).
-- No `make:*` scaffolding.
-- No `migrate` (delegated to `dotnet ef`), `cache:clear`, `queue:work`, `schedule:run` or `tinker`.
-
-**.NET:**
-- `System.CommandLine` works.
-- `tinker` needs Roslyn scripting (JIT). It is not possible in a Native AOT build. Offer it only in development builds, or skip it.
-- `dotnet new` item templates can carry `make:*`.
+- No `tinker`: Roslyn scripting needs the JIT, so it cannot run under Native AOT.
+- No Laravel Prompts components (`search`, `multiselect`, spinners); questions use Symfony's style.
+- Fewer `make:*` generators than Laravel (no `make:model`, `make:migration`, which belongs to `dotnet ef`, or `make:command`).
 
 ### 29. HTTP client — None at framework level (S–M)
 **Exists:** `HttpClient` used internally (Vite proxy, Pusher broadcaster).
@@ -557,19 +568,19 @@ Ship a `LaraNet.Testing` package.
    - Leave querying to EF.
 6. **Routing completeness.**
    - M17 added signed URLs and M21 implemented the [routing backlog](routing.md). Domain matching remains open.
-7. **Artisan-style CLI.**
+7. **Artisan-style CLI.** Done in M22 (row 28).
    - **M21 · Commands:** add a command framework (signatures, prompts) and `make:*` item templates (controller, request, policy, job, migration), plus `migrate`, `cache:clear`, `route:list` and `queue:work` as commands.
    - Record the time to scaffold a feature, as in the M6 timings.
 8. **Mail and notifications.**
    - **M22 · Mail and notifications:** add mailables rendered from Blade, SMTP, log and array transports (MailKit), markdown mail components, and `Notifiable` with mail, database and broadcast channels, all queued through M17.
-9. **Task scheduling.**
+9. **Task scheduling.** Done in M22 (row 19).
    - **M23 · Scheduler:** add an in-process scheduler with cron expressions, `withoutOverlapping` and `onOneServer` on M13 locks, `schedule:list`/`schedule:run`, and a test clock.
    - Small, because the locks and the long-lived host exist.
 10. **File storage.**
     - **M24 · Storage:** add `Storage` disks (local, public, S3), `put`/`url`/`temporaryUrl` (signed URLs from M20), uploaded-file members in `IFormRequest`, and `Storage.Fake`.
 
 Next tier:
-- Config/`.env` on `Microsoft.Extensions.Configuration` (S).
+- Config/`.env` (S): done in M22 with its own repository (row 26).
 - An exception handler registry with `abort()` (S).
 - Gates and `before` hooks (S).
 - Paginated API resources (M23).

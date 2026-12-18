@@ -4,6 +4,7 @@ using LaraNet.Core.Auth;
 using LaraNet.Core.DependencyInjection;
 using LaraNet.Core.Hosting;
 using LaraNet.Core.Http;
+using LaraNet.Core.Maintenance;
 using LaraNet.Core.Routing;
 using LaraNet.Generated;
 using LaraNet.Generators;
@@ -175,7 +176,8 @@ public sealed class RouteListingM62Tests
         var update = Route(routes, "PUT", "/api/docs/{doc:int}");
         Assert.Equal("M61DocsController.Update", update.Handler);
         Assert.Equal(
-            [(RouteMiddlewareStage.Global, typeof(M62GlobalMiddleware)), (RouteMiddlewareStage.Route, typeof(M62GroupMiddleware)), (RouteMiddlewareStage.Attribute, typeof(M61Authenticate))],
+            // M22: maintenance mode is on by default and runs first.
+            [(RouteMiddlewareStage.Global, typeof(PreventRequestsDuringMaintenance)), (RouteMiddlewareStage.Global, typeof(M62GlobalMiddleware)), (RouteMiddlewareStage.Route, typeof(M62GroupMiddleware)), (RouteMiddlewareStage.Attribute, typeof(M61Authenticate))],
             update.Middleware.Select(static m => (m.Stage, m.Type)));
         Assert.Single(update.Policies);
 
@@ -193,9 +195,10 @@ public sealed class RouteListingM62Tests
         Assert.Contains(
             """
             PUT /api/docs/{doc:int}  ->  M61DocsController.Update
-              middleware  M62GlobalMiddleware  global     scoped
-                          M62GroupMiddleware   route      scoped
-                          M61Authenticate      attribute  scoped
+              middleware  PreventRequestsDuringMaintenance  global     singleton
+                          M62GlobalMiddleware               global     scoped
+                          M62GroupMiddleware                route      scoped
+                          M61Authenticate                   attribute  scoped
             """.ReplaceLineEndings(), text);
         Assert.Contains("GET /ping  ->  lambda in RouteListingM62Tests", text);
         Assert.Contains("(not generated)", text);
@@ -273,14 +276,14 @@ public sealed class RouteListingM62Tests
         Assert.False(update.Policies[0].Policy.IsRegistered);
         Assert.False(update.RouteModels.Single().Service!.IsRegistered);
         Assert.True(update.Controller!.IsRegistered);
-        Assert.False(Route(routes, "GET", "/ping").Middleware.Single().Registration!.IsRegistered);
+        Assert.False(Route(routes, "GET", "/ping").Middleware.Single(static m => m.Stage != RouteMiddlewareStage.Global).Registration!.IsRegistered);
 
         var output = new StringWriter();
         var errors = new StringWriter();
         Assert.Equal(1, app.WriteRoutes(output, errors));
         Assert.Contains("IResourcePolicy<M61User, M61Doc>  NOT REGISTERED", output.ToString());
         Assert.Contains("via IRouteModelBinder<M61Doc, int>  NOT REGISTERED", output.ToString());
-        Assert.Contains("M62UnregisteredMiddleware  route  NOT REGISTERED", output.ToString());
+        Assert.Contains("M62UnregisteredMiddleware         route   NOT REGISTERED", output.ToString());
         Assert.StartsWith(Environment.NewLine + "4 startup checks failed, so the application cannot start:", errors.ToString());
         foreach (var error in app.ValidationErrors)
             Assert.Contains(error, errors.ToString());
@@ -346,7 +349,7 @@ public sealed class RouteListingM62Tests
         using var factory = Application.Configure()
             .WithRoutes(r => r.Map(router => router.Get("/a", static (_, _) => ValueTask.FromResult(Response.Text("a")), static _ => new M62UnregisteredMiddleware())))
             .Build();
-        Assert.Null(Assert.Single(Assert.Single(factory.DescribeRoutes()).Middleware).Type);
+        Assert.Null(Assert.Single(Assert.Single(factory.DescribeRoutes()).Middleware, static m => m.Stage != RouteMiddlewareStage.Global).Type);
         Assert.Contains("custom factory", RouteListing.Format(factory.DescribeRoutes()));
     }
 

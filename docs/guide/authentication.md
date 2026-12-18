@@ -113,7 +113,7 @@ The registrations use `TryAdd`, so your own registration always wins: one made b
 
 `services.AddRouteModelBinder<TModel, TKey, TBinder>()` and `services.AddPolicy<TUser, TResource, TPolicy>()` remain available for explicit registration.
 
-To see which class and lifetime serve each binder and policy a route uses, run `dotnet run -- --routes` ([Listing routes](routing.md#listing-routes)) instead of reading the generated registry.
+To see which class and lifetime serve each binder and policy a route uses, run `dotnet run -- route:list -vv` ([Listing routes](routing.md#listing-routes)) instead of reading the generated registry.
 
 ## Authentication (M17)
 

@@ -7,6 +7,8 @@
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
     <IsRoslynComponent>true</IsRoslynComponent>
     <NoWarn>$(NoWarn);RS2008</NoWarn>
+    <!-- M22: SignatureParser.cs compiles into its own namespace here (see the file). -->
+    <DefineConstants>$(DefineConstants);LARANET_GENERATORS</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
@@ -18,6 +20,8 @@
     <!-- M15: the rule catalog and the PCRE converter, shared with LaraNet.Core so build-time checks read rules as the runtime does. -->
     <Compile Include="..\LaraNet.Core\Validation\RuleCatalog.cs" Link="Validation\RuleCatalog.cs" />
     <Compile Include="..\LaraNet.Core\Validation\PcreSyntax.cs" Link="Validation\PcreSyntax.cs" />
+    <!-- M22: command signatures are parsed at build time with the runtime's parser. -->
+    <Compile Include="..\LaraNet.Core\Cli\SignatureParser.cs" Link="Console\SignatureParser.cs" />
   </ItemGroup>
 
   <ItemGroup>

@@ -7,7 +7,7 @@ An unhandled exception in an action or middleware returns `500 {"error":"Interna
 ## Workers and configuration
 
 - `Application.Configure().WithWorker<TWorker>()` registers an `IHostedService` (for example a `BackgroundService`). `RunAsync` starts it with the server and stops it on shutdown.
-- `Application.Configure().WithConfig("appsettings.json")` loads a flat `AppConfig` (inject `AppConfig`). `config.Get("Section:Key")` checks the `SECTION_KEY` environment variable first.
+- `Application.Configure().WithConfig("appsettings.json")` loads a flat `AppConfig` (inject `AppConfig`). `config.Get("Section:Key")` checks the `SECTION_KEY` environment variable first. For `.env` files, environments and Laravel-style `config/*.json` files read with dot notation, see [configuration](configuration.md).
 
 ## Publishing
 

@@ -196,7 +196,8 @@ the TTL in seconds (`null` for forever). Events are built only when a listener i
 | Laravel | LaraNet | Notes |
 |---|---|---|
 | `CacheBasedSessionHandler` (session driver `redis`, `memcached`, `array` via cache) | `CacheSessionStore`, `services.AddCacheSessions(store: "redis")` | Keeps M9's rule that a save never re-creates a session deleted while the request ran: it checks the key before writing. That check and the write are two operations, so a logout between them can lose to the write; the database session store has no such window |
-| Artisan `cache:clear`, `cache:forget`, `cache:table`, `cache:prune-stale-tags` | Left out | LaraNet has no command runner. The migration is in `Publishing.Data`; `FlushAsync`, `ForgetAsync` and `FlushStaleTagsAsync` are the operations |
+| Artisan `cache:clear`, `cache:forget` | Same (M22) | `cache:clear [store] [--tags=]` and `cache:forget key [store]`; see [console](console.md) |
+| Artisan `cache:table`, `cache:prune-stale-tags` | Left out | The migration is in `Publishing.Data`; `FlushStaleTagsAsync` is the operation |
 
 ## Tests ported from Laravel
 

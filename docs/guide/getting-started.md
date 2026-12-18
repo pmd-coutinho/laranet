@@ -11,7 +11,7 @@ dotnet new install /path/to/packages/LaraNet.Templates.0.4.0-local.nupkg
 dotnet new laranet-api -n MyApi --feed /path/to/packages
 cd MyApi
 dotnet run -- --port 5080          # GET http://localhost:5080/health -> OK
-dotnet run -- --routes             # list every route and exit (see Listing routes)
+dotnet run -- route:list -vv       # list every route and exit (see Listing routes)
 ```
 
 To build the packages yourself, run `scripts/dev/pack-local.sh` in the LaraNet repository. It writes them to `artifacts/packages` ([Contributing](../../CONTRIBUTING.md#packages-and-the-template) has the details).
@@ -63,7 +63,7 @@ var app = Application.Configure()
     .WithRoutes(routes => routes.Map(GeneratedRouteRegistry.MapRoutes))
     .Build(args);   // a failed startup check is printed by RunAsync(args) and exits with code 1
 
-await app.RunAsync(args, defaultPort: 8080);   // honours --port 5080 or --port=5080; --routes lists routes and exits
+await app.RunAsync(args, defaultPort: 8080);   // honours --port 5080 or --port=5080; route:list -vv lists routes and exits
 ```
 
 ```csharp
@@ -103,7 +103,7 @@ public sealed class HelloController
 }
 ```
 
-`Application.Configure()` builds the container in two phases. Every provider's `Register` runs first, then the container is built, then every provider's `Boot` runs. Both also run under `--routes` (see [Listing routes](routing.md#listing-routes), and `IsListingRoutes` to skip `Boot` work there). `WithServices(services => ...)` adds registrations without a provider class. `RunAsync(args, defaultPort)` starts Kestrel on all interfaces and any registered workers, and returns on Ctrl+C or SIGTERM. `RunAsync(port, cancellationToken)` takes the port directly.
+`Application.Configure()` builds the container in two phases. Every provider's `Register` runs first, then the container is built, then every provider's `Boot` runs. Both also run under `route:list` (see [Listing routes](routing.md#listing-routes), and `IsListingRoutes` to skip `Boot` work there). `WithServices(services => ...)` adds registrations without a provider class. `RunAsync(args, defaultPort)` starts Kestrel on all interfaces and any registered workers, and returns on Ctrl+C or SIGTERM. `RunAsync(port, cancellationToken)` takes the port directly.
 
 ### Namespaces
 

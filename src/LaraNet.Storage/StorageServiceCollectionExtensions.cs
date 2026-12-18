@@ -41,6 +41,9 @@ public static class StorageServiceCollectionExtensions
         StorageServing.RejectCaseAliasedScopes(options);
 
         services.AddSingleton(options);
+        // M22: storage:link and storage:unlink on the console.
+        services.AddSingleton(StorageConsoleCommands.Link());
+        services.AddSingleton(StorageConsoleCommands.Unlink());
         // Frozen here: only these disks, with these exact options instances, may sign URLs under these prefixes.
         services.AddSingleton(new StorageServeRegistry(served));
         services.AddSingleton<StorageManager>();

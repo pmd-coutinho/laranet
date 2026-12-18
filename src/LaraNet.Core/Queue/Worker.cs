@@ -171,6 +171,10 @@ public sealed class QueueWorker
         _time = root.GetService<TimeProvider>() ?? TimeProvider.System;
         _signal = root.GetService<QueueSignal>();
         _cache = root.GetService<CacheManager>()?.Store();
+        // Laravel's QueueServiceProvider hands the worker $app->isDownForMaintenance(): while the application is down
+        // (artisan down), the daemon takes no jobs unless --force is given.
+        if (root.GetService<Maintenance.IMaintenanceMode>() is { } maintenance)
+            IsDownForMaintenance = maintenance.Active;
     }
 
     /// <summary>True once the worker was asked to stop after the current job.</summary>
@@ -198,7 +202,7 @@ public sealed class QueueWorker
     /// <summary>Called instead of ending the process (tests); receives the exit status.</summary>
     public Action<int>? ExitOverride { get; set; }
 
-    /// <summary>Is the app in maintenance mode (<c>isDownForMaintenance</c>)?</summary>
+    /// <summary>Is the app in maintenance mode (<c>isDownForMaintenance</c>)? The registered <c>IMaintenanceMode</c> by default.</summary>
     public Func<bool> IsDownForMaintenance { get; set; } = static () => false;
 
     private long Now() => _time.GetUtcNow().ToUnixTimeSeconds();

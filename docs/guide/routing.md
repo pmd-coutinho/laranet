@@ -23,7 +23,7 @@ An action returns `Response`, `Task<Response>` or `ValueTask<Response>`. Its par
 
 Route templates support `{name}`, `{id:int}`, `{id:long}`, `{id:guid}` and `{slug:string}`. An `int` parameter accepts `{id}` or `{id:int}`. A value that does not parse (`/issues/abc` for `int id`) returns 404. Prefer the typed constraint: the router then rejects the path before your action is considered.
 
-To see what each route does without reading generated code, run `dotnet run -- --routes` (see [Listing routes](#listing-routes)). To read the generated code itself, keep these properties in the project file (the template adds them) and look under `obj/Generated` after a build:
+To see what each route does without reading generated code, run `dotnet run -- route:list -vv` (see [Listing routes](#listing-routes)). To read the generated code itself, keep these properties in the project file (the template adds them) and look under `obj/Generated` after a build:
 
 ```xml
 <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
@@ -64,7 +64,7 @@ When a binder or policy class that implements the missing service exists in the 
 parameter 'issue' needs a route model binder: IRouteModelBinder<Issue, int> is not registered. IssueBinder implements it but is marked [RegisterExplicitly], so RegisterControllers skips it. Register it with services.AddRouteModelBinder<Issue, int, IssueBinder>(), or remove [RegisterExplicitly] from IssueBinder.
 ```
 
-Types in these messages are written as in C# and in `--routes`: `IRouteModelBinder<Issue, int>`, not `Int32`.
+Types in these messages are written as in C# and in `route:list -vv`: `IRouteModelBinder<Issue, int>`, not `Int32`.
 
 `Build()` also checks group and global middleware: every type added with `router.Middleware<T>()`, a group's `.Middleware<T>()` or `WithMiddleware(m => m.Use<T>())` must be registered. A missing one throws, naming the middleware, the routes it guards (or "global") and the registration to add, for example `services.AddScoped<T>()`. Without the check, every request through that middleware failed with a logged 500. Middleware added with a hand-written factory (`sp => new MyMiddleware()`) is not checked.
 
@@ -115,15 +115,17 @@ You can also map a plain lambda: `router.Get("/ping", static (services, request)
 
 ### Listing routes
 
-The authorization checks live in the generated dispatcher and binders and policies are registered by convention, so the action and the provider no longer show why a request got 401 or 403, or which class serves a service. `--routes` lists it:
+The authorization checks live in the generated dispatcher and binders and policies are registered by convention, so the action and the provider no longer show why a request got 401 or 403, or which class serves a service. `route:list -vv` lists it:
 
 ```bash
-dotnet run -- --routes
+dotnet run -- route:list -vv
 ```
 
-`RunAsync(args, ...)` prints the listing and returns without starting the server or any worker, so the process exits with code 0. The listing is most useful when the application fails its startup checks, so build it with `Build(args)` (the template does). `Build(args)` keeps the validation errors instead of throwing them, and with `--routes`, `RunAsync(args)` prints the listing, then the same errors on standard error, and the process exits with code 1. Exceptions thrown by your own providers or route definitions are not kept.
+Without `-vv`, `route:list` prints Laravel's table instead ([console](console.md#built-in-commands)). `--routes`, the flag this listing used before M22, still works as a deprecated alias of `route:list -vv`.
 
-`--routes` does not start Kestrel or any worker, but the application is still built: the container is created and every provider's `Register` and `Boot` runs, because the listing shows the real registrations. If `Boot` does work the listing does not need, such as migrating or warming a database or opening connections, skip it when `IsListingRoutes` is true. The property is set on every provider when `Build(args)` sees `--routes`, and is false with `Build()`:
+`RunAsync(args, ...)` prints the listing and returns without starting the server or any worker, so the process exits with code 0. The listing is most useful when the application fails its startup checks, so build it with `Build(args)` (the template does). `Build(args)` keeps the validation errors instead of throwing them, and with `route:list -vv`, `RunAsync(args)` prints the listing, then the same errors on standard error, and the process exits with code 1. Exceptions thrown by your own providers or route definitions are not kept.
+
+The listing does not start Kestrel or any worker, but the application is still built: the container is created and every provider's `Register` and `Boot` runs, because the listing shows the real registrations. If `Boot` does work the listing does not need, such as migrating or warming a database or opening connections, skip it when `IsListingRoutes` is true. The property is set on every provider when `Build(args)` sees `route:list` or `--routes`, and is false with `Build()`:
 
 ```csharp
 using Microsoft.Extensions.DependencyInjection;
@@ -156,7 +158,7 @@ PUT /issues/{issue:int}  ->  IssueController.Update
 - **user**: `required` means the dispatcher answers 401 when no middleware called `SetUser`; `optional` means a nullable `[CurrentUser]`.
 - **can**: each `[Can]` in the order it runs: the ability, the parameter, the policy interface and the class registered for it. A 403 or 409 from a declared policy comes from that class.
 - **parameter**: each action parameter and its source. Route models name the binder and the class that serves it; a body says whether it is an `IFormRequest` (validated, 422).
-- Each service shows its lifetime, and the implementation when another class serves it: `-> transient IssuePolicy`, `instance of …`, `factory (…)`. `(replaces 1 earlier registration)` means a later registration won, for example an `AddPolicy` singleton after `RegisterControllers`. `NOT REGISTERED` marks a service or middleware that would fail at request time. `Build()` rejects it, so you see it only under `--routes` with `Build(args)`, next to the error that names it. When the project has a class that implements the service but the convention skipped it, the row says so: `NOT REGISTERED (IssueBinder implements it but is marked [RegisterExplicitly], so RegisterControllers skips it)`.
+- Each service shows its lifetime, and the implementation when another class serves it: `-> transient IssuePolicy`, `instance of …`, `factory (…)`. `(replaces 1 earlier registration)` means a later registration won, for example an `AddPolicy` singleton after `RegisterControllers`. `NOT REGISTERED` marks a service or middleware that would fail at request time. `Build()` rejects it, so you see it only under `route:list -vv` with `Build(args)`, next to the error that names it. When the project has a class that implements the service but the convention skipped it, the row says so: `NOT REGISTERED (IssueBinder implements it but is marked [RegisterExplicitly], so RegisterControllers skips it)`.
 
 A hand-written handler (a lambda) lists its method, template and middleware, and says the rest is unknown. Middleware added with a custom factory (`sp => new MyMiddleware()`) is listed as `custom factory`.
 

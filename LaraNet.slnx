@@ -25,6 +25,7 @@
     <Project Path="tests/hosts/LaraNet.Broadcasting.NodeHost/LaraNet.Broadcasting.NodeHost.csproj" />
     <Project Path="tests/hosts/LaraNet.Mail.WorkerHost/LaraNet.Mail.WorkerHost.csproj" />
     <Project Path="tests/hosts/LaraNet.Queue.WorkerHost/LaraNet.Queue.WorkerHost.csproj" />
+    <Project Path="tests/hosts/LaraNet.Schedule.RunnerHost/LaraNet.Schedule.RunnerHost.csproj" />
     <Project Path="tests/LaraNet.Tests/LaraNet.Tests.csproj" />
   </Folder>
   <Project Path="samples/Publishing/Publishing.App/Publishing.App.csproj" />

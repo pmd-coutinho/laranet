@@ -1,6 +1,6 @@
 # LaraNet
 
-LaraNet is a Laravel-inspired web framework for .NET 10. It brings Laravel's way of building an application (routes and controllers, [resource controllers, JSON resources and streaming responses](docs/guide/resources.md), middleware, form requests with Laravel's validation rules, policies and guards, Blade-style views, Inertia, broadcasting, cache, queues, events, mail, notifications, file storage, localization and feature tests) to C#. It runs directly on Kestrel, and a source generator turns controllers, views and jobs into reflection-free code at build time, so applications start fast and publish with Native AOT.
+LaraNet is a Laravel-inspired web framework for .NET 10. It brings Laravel's way of building an application (routes and controllers, [resource controllers, JSON resources and streaming responses](docs/guide/resources.md), middleware, form requests with Laravel's validation rules, policies and guards, Blade-style views, Inertia, broadcasting, cache, queues, events, mail, notifications, file storage, localization, [`.env` configuration](docs/guide/configuration.md), an [Artisan-style console](docs/guide/console.md), [task scheduling](docs/guide/scheduling.md) and feature tests) to C#. It runs directly on Kestrel, and a source generator turns controllers, views and jobs into reflection-free code at build time, so applications start fast and publish with Native AOT.
 
 LaraNet is an independent project, inspired by Laravel and not affiliated with or endorsed by Laravel or its maintainers. "Laravel" is a trademark of its owner.
 
@@ -92,11 +92,20 @@ None of this makes the code production-proven. It means the claims in this repos
 
 LaraNet is an experimental feasibility project, not a released or production-ready framework: its APIs may change without notice, the packages are built locally, and nothing runs in production yet. Every milestone so far ends with a [decision record](docs/decisions/) and has benchmarks, run or scheduled, against ASP.NET Core Minimal API under fixed [comparison rules](ROADMAP.md#comparison-rules).
 
-- **Done:** the HTTP runtime and its benchmarks (M0–M7), browser foundations and Blade-style views (M9–M10), full Inertia v3 with Vue (M11), broadcasting with a Reverb-compatible websocket server (M12), and Laravel parity for cache, localization, validation, queues and events, authentication, mail and notifications, testing helpers, and file storage (M13–M20). M21 adds routing, resource controllers and API resources.
+- **Done:** the HTTP runtime and its benchmarks (M0–M7), browser foundations and Blade-style views (M9–M10), full Inertia v3 with Vue (M11), broadcasting with a Reverb-compatible websocket server (M12), and Laravel parity for cache, localization, validation, queues and events, authentication, mail and notifications, testing helpers, and file storage (M13–M20). M21 adds routing, resource controllers and API resources. M22 adds `.env` configuration, the Artisan-style console with `make:*` generators, and task scheduling (benchmarks pending).
 - **Pending:** none for M12–M21. All M12–M21 benchmarks have run on macOS, followed by four rounds of performance fixes (P1–P4). After the P4 macOS rerun, M14, M15, M16, M18, M20 and M21 are kept, and M12 is kept for a Native AOT host with Workstation GC. Still revise: M12 on a JIT host (memory per connection), the M13 `remember` miss (1.23× `HybridCache`) and the M17 guards and argon2id. Each reason is given in the [ROADMAP](ROADMAP.md).
-- **Next:** Artisan and configuration, database developer experience, the HTTP client and error handling, the request layer, helpers, and a starter kit with a usability test (M22–M27); then the pilot and Laravel's first-party packages.
+- **Next:** database developer experience, the HTTP client and error handling, the request layer, helpers, and a starter kit with a usability test (M23–M27); then the pilot and Laravel's first-party packages.
 
 The [ROADMAP](ROADMAP.md) has the status of every milestone, and the [parity report](docs/parity/overview.md) rates each Laravel area against LaraNet and ranks the biggest gaps.
+
+### Upgrading an application to M22
+
+- **`.env` is read only when you ask.** Call `WithEnvironmentFile()` on the builder to load `.env` with phpdotenv's rules. Without it nothing changes, so a `.env` your application never read (a docker-compose file, say) cannot stop it starting `key:generate` needs it: without it, the command prints a key for you to set as `APP_KEY` and exits 1.
+- **Maintenance mode is on.** The maintenance middleware is now in every application's global pipeline, so `down` returns 503 for every request. Call `WithoutMaintenanceMode()` to leave it out.
+- **The first argument can be a command.** `dotnet App.dll something` used to start the server and ignore `something`; now it runs the command `something`, or prints `Command "something" is not defined.` and exits 1. Arguments that start with `-` (`--port 8080`) still start the server.
+- **Commands check the application first.** A command such as `queue:work` exits 1 with the startup errors when a check fails, as the server does; the framework's `list`, `help`, `about`, `env`, `route:list`, `key:generate`, `config:clear`, `down`, `up` and `make:*` generators still run. `--version` or `-V` after a command prints the version and runs nothing, as in Laravel.
+- **`--routes` is deprecated.** It prints a notice on standard error and then what `route:list -vv` prints.
+- **Fewer public types.** Implementation types of the console and the configuration loader (`DotEnvParser`, `RouteListRow`, `TextWidth`, `FrameworkConfig` and others) are now internal.
 
 ## Quick start
 

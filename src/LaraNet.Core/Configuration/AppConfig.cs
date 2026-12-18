@@ -3,11 +3,20 @@ using System.Text.Json;
 namespace LaraNet.Core.Configuration;
 
 /// <summary>
-/// Minimal configuration store supporting appsettings.json and environment variable overrides.
+/// Minimal configuration store supporting appsettings.json and environment variable overrides. Since M22 it is one
+/// layer of the application's <see cref="ConfigRepository"/>: its values are copied into the repository under dot
+/// notation (<c>Section:Key</c> becomes <c>Section.Key</c>), below the configuration files, and <see cref="Get"/> falls
+/// back to the repository for keys it does not hold itself.
 /// </summary>
 public sealed class AppConfig
 {
     private readonly Dictionary<string, string> _values = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The application's configuration repository, attached when the application is built.</summary>
+    public ConfigRepository? Repository { get; internal set; }
+
+    /// <summary>The values loaded or set on this object (not the environment overrides).</summary>
+    public IEnumerable<KeyValuePair<string, string>> Values => _values;
 
     public static AppConfig Load(string? jsonFilePath = null)
     {
@@ -30,7 +39,17 @@ public sealed class AppConfig
         if (!string.IsNullOrEmpty(envVal))
             return envVal;
 
-        return _values.TryGetValue(key, out var val) ? val : defaultValue;
+        if (_values.TryGetValue(key, out var val))
+            return val;
+        return Repository?.Get(key.Replace(':', '.')) switch
+        {
+            null => defaultValue,
+            string s => s,
+            bool b => b ? "true" : "false",
+            long l => l.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            double d => d.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            _ => defaultValue,
+        };
     }
 
     public int GetInt(string key, int defaultValue)

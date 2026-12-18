@@ -1,0 +1,9 @@
+/vendor/
+/bootstrap/cache/*.php
+/storage/framework/down
+/storage/framework/maintenance.php
+/storage/framework/views/*
+/storage/framework/cache/*
+/storage/framework/sessions/*
+/storage/logs/*
+/.env

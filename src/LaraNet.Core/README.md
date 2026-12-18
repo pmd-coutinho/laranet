@@ -11,7 +11,7 @@ dotnet new install /path/to/packages/LaraNet.Templates.0.4.0-local.nupkg
 dotnet new laranet-api -n MyApi --feed /path/to/packages
 cd MyApi
 dotnet run -- --port 5080          # GET http://localhost:5080/health -> OK
-dotnet run -- --routes             # list every route and exit
+dotnet run -- route:list -vv       # list every route and exit
 ```
 
 ## Documentation
