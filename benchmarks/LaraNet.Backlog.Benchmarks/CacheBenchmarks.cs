@@ -112,6 +112,10 @@ public abstract class CacheBenchmarksBase
 
     [Benchmark] public Task DistributedPut() => Distributed!.SetAsync(_putKey + ":d", JsonSerializer.SerializeToUtf8Bytes(Value, BenchCacheJson.Default.BenchPost), DistributedTtl);
 
+    /// <summary>
+    /// The reference for a LaraNet <c>remember</c> miss (owner's decision, 2026-12-18): forget first, as
+    /// <see cref="LaraNetRememberMiss"/> does, then get, compute and await the set, as Laravel's <c>remember</c> does.
+    /// </summary>
     [Benchmark]
     public async ValueTask<BenchPost> DistributedRememberMiss()
     {
