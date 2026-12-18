@@ -648,11 +648,13 @@ The behaviour tests pass on the old and the new code:
   timeout, counted once, and not as over capacity, while a reader on the same channel gets every event and stays
   subscribed; readers that keep up are never counted, with a 100 ms timeout and pauses between bursts.
 - `ServerConnectionSendTimeoutTests`, over a stream whose writes the test controls: writes that each wait less than
-  the timeout, for longer than it in all, are never counted; a write that never completes is counted once and drops
-  the transport; a write that ignores cancellation and completes late still ends the connection; an abort, or an
+  the timeout, for longer than it in all, are never counted; a write stuck after such writes still times out (the
+  timer is re-armed); a write that never completes is counted once and drops the transport; a write that ignores cancellation and completes late still ends the connection; an abort, or an
   over-capacity close, during a pending write is not a send timeout, even after the timeout has passed; a timeout
   that races the write completing ends cleanly 200 times; and a first write that waits does not hold up the caller
-  of `RunAsync`, now that the writer loop starts without `Task.Run`.
+  of `RunAsync`, now that the writer loop starts without `Task.Run`. A thread-pool stall as long as the timeout
+  times a write out, on a CI runner as in production, so the tests that expect no timeout check how long each write
+  could have kept the timer armed, and try again after an attempt that stalled.
 
 **Runtime settings for a JIT host, measured** (new code, Workstation GC, KB per connection; "growth" is from idle to
 the end of the soak, in MB):
