@@ -35,7 +35,16 @@ internal sealed class TrackerSnapshot
 
     private readonly List<Entry> _entries;
 
-    private TrackerSnapshot(List<Entry> entries) => _entries = entries;
+    // The cascade timing goes back too: a soft delete removed before the transaction while it was Immediate was
+    // cascaded by EF Core, and the save interceptor undoes that cascade only while the timing says it can have run
+    // (the first save moves it to OnSaveChanges).
+    private readonly CascadeTiming _cascadeDeleteTiming;
+
+    private TrackerSnapshot(List<Entry> entries, CascadeTiming cascadeDeleteTiming)
+    {
+        _entries = entries;
+        _cascadeDeleteTiming = cascadeDeleteTiming;
+    }
 
     public static TrackerSnapshot Take(DbContext db)
     {
@@ -63,7 +72,7 @@ internal sealed class TrackerSnapshot
             }
             entries.Add(new(entry.Entity, entry.Metadata, entry.State, properties, [.. navigations]));
         }
-        return new TrackerSnapshot(entries);
+        return new TrackerSnapshot(entries, db.ChangeTracker.CascadeDeleteTiming);
     }
 
     public void Restore(DbContext db, Exception error)
@@ -94,6 +103,7 @@ internal sealed class TrackerSnapshot
                 if (current.State != entry.State)
                     current.State = entry.State;
             }
+            tracker.CascadeDeleteTiming = _cascadeDeleteTiming;
         }
         catch (TransactionRetryException)
         {

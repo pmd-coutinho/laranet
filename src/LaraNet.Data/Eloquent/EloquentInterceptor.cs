@@ -22,7 +22,9 @@ namespace LaraNet.Data.Eloquent;
 /// interceptor). A soft delete then becomes an update before EF cascades anything, and a force delete still cascades,
 /// at <c>SaveChanges</c>. <see cref="CascadeTiming.Never"/> is left alone. If the cascade already ran (an entity
 /// was removed before LaraNet saw the context), the soft delete undoes it: the dependents it deleted or whose foreign
-/// keys it cleared are put back, and then a dependent the code removed itself in the same save is kept too.
+/// keys it cleared are put back, and then a dependent the code removed itself in the same save is kept too,
+/// unless it is force deleted (<c>ForceDeleteAsync</c>). A transaction retry restores the cascade timing with the
+/// change tracker, so a cascade put back for the retry is undone again.
 /// </remarks>
 public sealed class EloquentInterceptor(TimeProvider? time = null) : SaveChangesInterceptor
 {
@@ -133,7 +135,9 @@ public sealed class EloquentInterceptor(TimeProvider? time = null) : SaveChanges
         {
             foreach (var dependent in entries)
             {
-                if (ReferenceEquals(dependent.Entity, principal.Entity) || restored.Contains(dependent.Entity) || !candidate(dependent.Entity))
+                // A dependent being force deleted in the same save stays deleted, and its own cascade with it.
+                if (ReferenceEquals(dependent.Entity, principal.Entity) || restored.Contains(dependent.Entity) || !candidate(dependent.Entity)
+                    || SoftDeleteFlags.IsForceDeleting(dependent.Entity))
                     continue;
                 foreach (var foreignKey in dependent.Metadata.GetForeignKeys())
                 {
