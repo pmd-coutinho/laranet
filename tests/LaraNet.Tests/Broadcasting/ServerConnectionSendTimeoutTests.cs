@@ -73,9 +73,10 @@ public sealed class ServerConnectionSendTimeoutTests(ITestOutputHelper output)
             for (var i = 0; i < 26 && connection.Send(Frame); i++)
                 await stream.WaitForWritesAsync(i + 1, orClosed: connection);
             await Task.Delay(Timeout1s + TimeSpan.FromMilliseconds(500));
-            // A write's timer is armed within its start and the next write's start: only a gap as long as the timeout
+            // A write's timer is armed within its start and the next write's start, or the transport's abort for a last
+            // write that was still waiting (not the 26th, which never arms it): only a window as long as the timeout
             // could let it fire.
-            if (server.Diagnostics.SendTimeouts > 0 && stream.LongestGapBetweenWriteStarts() > Timeout1s / 2)
+            if (server.Diagnostics.SendTimeouts > 0 && stream.LongestArmedWindow(lastWriteArms: stream.Writes <= 25) > Timeout1s / 2)
             {
                 connection.Abort();
                 await Completes(run, TimeSpan.FromSeconds(10));
@@ -239,6 +240,7 @@ public sealed class ServerConnectionSendTimeoutTests(ITestOutputHelper output)
         private readonly TaskCompletionSource _aborted = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource _reading = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly long[] _writeStarts = new long[64];
+        private long _abortedAt;
         private int _writes;
         private int _transportAborts;
 
@@ -248,6 +250,7 @@ public sealed class ServerConnectionSendTimeoutTests(ITestOutputHelper output)
 
         public void AbortTransport()
         {
+            Interlocked.CompareExchange(ref _abortedAt, Stopwatch.GetTimestamp(), 0);
             Interlocked.Increment(ref _transportAborts);
             _aborted.TrySetResult();
         }
@@ -262,15 +265,26 @@ public sealed class ServerConnectionSendTimeoutTests(ITestOutputHelper output)
             }
         }
 
-        /// <summary>The longest time between the starts of two writes in a row (the first ones, up to 64).</summary>
-        public TimeSpan LongestGapBetweenWriteStarts()
+        /// <summary>
+        /// The longest time a write's send timer could have been armed: from its start to the next write's start, and
+        /// for the last write, if it arms the timer, to the transport's abort (the first 64 writes).
+        /// </summary>
+        public TimeSpan LongestArmedWindow(bool lastWriteArms)
         {
+            var count = Math.Min(Writes, _writeStarts.Length);
             var longest = TimeSpan.Zero;
-            for (var i = 1; i < Math.Min(Writes, _writeStarts.Length); i++)
+            for (var i = 1; i < count; i++)
             {
                 var gap = Stopwatch.GetElapsedTime(Volatile.Read(ref _writeStarts[i - 1]), Volatile.Read(ref _writeStarts[i]));
                 if (gap > longest)
                     longest = gap;
+            }
+            var abortedAt = Interlocked.Read(ref _abortedAt);
+            if (lastWriteArms && count > 0 && abortedAt != 0)
+            {
+                var last = Stopwatch.GetElapsedTime(Volatile.Read(ref _writeStarts[count - 1]), abortedAt);
+                if (last > longest)
+                    longest = last;
             }
             return longest;
         }
