@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.Intrinsics;
 using LaraNet.Core.Hashing;
 
 namespace LaraNet.Core.Auth;
@@ -123,14 +124,20 @@ public abstract class UserProvider<TUser>(IHasher hasher) : IUserProvider where 
     private TUser Typed(object user)
         => user as TUser ?? throw new InvalidOperationException($"This provider serves {typeof(TUser).Name}, not {user.GetType().Name}.");
 
-    async ValueTask<object?> IUserProvider.RetrieveByIdAsync(string identifier, CancellationToken ct) => await RetrieveByIdAsync(identifier, ct).ConfigureAwait(false);
+    // P5: a lookup that is already complete (an in-memory provider, a cache hit) is passed on without an async step.
+    ValueTask<object?> IUserProvider.RetrieveByIdAsync(string identifier, CancellationToken ct) => AsObject(RetrieveByIdAsync(identifier, ct));
 
-    async ValueTask<object?> IUserProvider.RetrieveByTokenAsync(string identifier, string token, CancellationToken ct) => await RetrieveByTokenAsync(identifier, token, ct).ConfigureAwait(false);
+    ValueTask<object?> IUserProvider.RetrieveByTokenAsync(string identifier, string token, CancellationToken ct) => AsObject(RetrieveByTokenAsync(identifier, token, ct));
 
     ValueTask IUserProvider.UpdateRememberTokenAsync(object user, string token, CancellationToken ct) => UpdateRememberTokenAsync(Typed(user), token, ct);
 
-    async ValueTask<object?> IUserProvider.RetrieveByCredentialsAsync(IReadOnlyDictionary<string, string?> credentials, CancellationToken ct)
-        => await RetrieveByCredentialsAsync(credentials, ct).ConfigureAwait(false);
+    ValueTask<object?> IUserProvider.RetrieveByCredentialsAsync(IReadOnlyDictionary<string, string?> credentials, CancellationToken ct)
+        => AsObject(RetrieveByCredentialsAsync(credentials, ct));
+
+    private static ValueTask<object?> AsObject(ValueTask<TUser?> pending)
+        => pending.IsCompletedSuccessfully ? new ValueTask<object?>(pending.Result) : Awaited(pending);
+
+    private static async ValueTask<object?> Awaited(ValueTask<TUser?> pending) => await pending.ConfigureAwait(false);
 
     ValueTask<bool> IUserProvider.ValidateCredentialsAsync(object user, IReadOnlyDictionary<string, string?> credentials, CancellationToken ct)
         => ValidateCredentialsAsync(Typed(user), credentials, ct);
@@ -277,18 +284,36 @@ public static class FixedTime
             System.Text.Encoding.UTF8.GetBytes(user));
     }
 
-    internal static bool AreEqualUtf8(string? known, ReadOnlySpan<byte> userUtf8)
+    /// <summary>
+    /// True when both spans hold the same bytes. Like <c>CryptographicOperations.FixedTimeEquals</c>, the time taken
+    /// depends only on the lengths, never on the contents: every byte is XORed and ORed into an accumulator, with no
+    /// early exit, and the result is read once at the end. It does so 16 bytes at a time (<c>Vector128</c>, which
+    /// arm64 and x64 accelerate and every other platform emulates without branches) where the framework method, built
+    /// without optimisation, takes ~3.5 ns a byte (P5: ~118 ns for Sanctum's 32 bytes on the Linux machine).
+    /// The framework method turns optimisation off so that the JIT cannot add an early exit. Here, the loops count only
+    /// to the length, and the accumulator is reduced once with OR and a single compare, so the JIT has no branch on
+    /// the data to optimise. The P5 review read the optimised x64 code (load, <c>vpxor</c>, <c>vpor</c>, then
+    /// <c>sete</c>) and the arm64 code. Any change here needs that check again.
+    /// </summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    internal static bool AreEqual(ReadOnlySpan<byte> left, ReadOnlySpan<byte> right)
     {
-        if (known is null)
+        if (left.Length != right.Length)
             return false;
-        var maxKnown = System.Text.Encoding.UTF8.GetMaxByteCount(known.Length);
-        if (maxKnown <= 256)
+        ref var l = ref System.Runtime.InteropServices.MemoryMarshal.GetReference(left);
+        ref var r = ref System.Runtime.InteropServices.MemoryMarshal.GetReference(right);
+        var length = (nuint)left.Length;
+        nuint i = 0;
+        var differences = Vector128<byte>.Zero;
+        for (; i + 16 <= length; i += 16)
         {
-            Span<byte> a = stackalloc byte[256];
-            var lenA = System.Text.Encoding.UTF8.GetBytes(known, a);
-            return System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(a[..lenA], userUtf8);
+            differences |= Vector128.LoadUnsafe(ref l, i)
+                           ^ Vector128.LoadUnsafe(ref r, i);
         }
-        return System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
-            System.Text.Encoding.UTF8.GetBytes(known), userUtf8);
+        var tail = 0u;
+        for (; i < length; i++)
+            tail |= (uint)(System.Runtime.CompilerServices.Unsafe.Add(ref l, i) ^ System.Runtime.CompilerServices.Unsafe.Add(ref r, i));
+        var words = Vector128.AsUInt64(differences);
+        return (words.GetElement(0) | words.GetElement(1) | tail) == 0;
     }
 }

@@ -61,6 +61,28 @@ public sealed class CryptoCorpusM17Tests
         Assert.Contains(rows, r => Bytes(r[7]).Length > 0 && Bytes(r[8]).Length > 0);
     }
 
+    // P5: the same vectors through each compression kernel explicitly (Argon2.Hash above runs the machine's own), so
+    // the scalar reference, the portable vector logic and this machine's native vector operations all meet libargon2.
+    [Theory]
+    [InlineData((int)Argon2.Kernel.Scalar)]
+    [InlineData((int)Argon2.Kernel.Vector128Portable)]
+    [InlineData((int)Argon2.Kernel.Vector128Native)]
+    public void Argon2_EveryKernel_MatchesTheRfc9106Vectors_AndLibargon2(int kernel)
+    {
+        string? Mismatch(JsonElement row)
+        {
+            var expected = Bytes(row[9]);
+            var tag = new byte[expected.Length];
+            Argon2.Hash((Argon2.Kernel)kernel, (Argon2Type)row[0].GetInt32(), row[1].GetInt32(), Bytes(row[5]), Bytes(row[6]),
+                row[2].GetInt32(), row[3].GetInt32(), row[4].GetInt32(), tag, Bytes(row[7]), Bytes(row[8]));
+            return tag.AsSpan().SequenceEqual(expected) ? null
+                : $"{(Argon2.Kernel)kernel}: type {row[0]} v{row[1]} m={row[2]} t={row[3]} p={row[4]} tag {expected.Length} bytes";
+        }
+
+        AllMatch("rfc9106", Mismatch, 3);
+        AllMatch("argon2", Mismatch, 1200);
+    }
+
     private static string? CryptMismatch(byte[] password, string setting, string expected)
     {
         var actual = Bcrypt.Hash(password, setting);

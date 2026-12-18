@@ -57,6 +57,18 @@ public sealed partial class BenchUser
 /// <c>api_token</c> over an in-memory provider, <c>Requires.Auth("api")</c>); and the Sanctum guard (a personal access
 /// token in the in-memory store, <c>Requires.Auth("sanctum")</c>). Each route answers with the user's name.
 /// </summary>
+/// <remarks>
+/// P5: every route, the reference ones included, calls a scoped controller, resolved from the request scope exactly
+/// as a generated dispatcher does (<c>services.GetRequiredService&lt;TController&gt;()</c>; the generator registers
+/// controllers as scoped). That is how the publishing app serves every route, the hand-written check's included. Until
+/// P5 the routes were closures over singletons, so the request scope stayed empty, and the guards' one scoped
+/// resolution (<c>Auth()</c> links the request's <c>current_password</c> verifier) also paid for the scope's
+/// resolved-service table, 184 B that a controller route has already paid. Through Kestrel and the web group (P5
+/// record), that link costs 24 B on a controller route and 208 B on a closure route with no scoped service.
+/// Closure routes are real too (<c>router.Get(path, (sp, request) =&gt; ...)</c>), so the <c>*Closure</c> benchmarks
+/// keep P4's shape: the hand-written check and both guards as closures over singletons. Each guard is compared with
+/// the hand-written check on the same kind of route; the records report both pairs.
+/// </remarks>
 [MemoryDiagnoser]
 public class GuardBenchmarks
 {
@@ -84,6 +96,7 @@ public class GuardBenchmarks
             .WithServices(s =>
             {
                 s.AddSingleton(authenticator);
+                s.AddScoped<GuardController>(); // as the route generator registers controllers
                 s.AddAuth(o =>
                 {
                     // No session guard here (the guards under test read a bearer token), so the default guard is the
@@ -96,8 +109,12 @@ public class GuardBenchmarks
             })
             .WithRoutes(r => r.Map(router =>
             {
-                router.Get("/api/none", static (_, _) => ValueTask.FromResult(Response.Text("Ada")));
-                router.Get("/api/hand", static (sp, request) =>
+                router.Get("/api/none", static (sp, request) => sp.GetRequiredService<GuardController>().None(request));
+                router.Get("/api/hand", static (sp, request) => sp.GetRequiredService<GuardController>().Hand(request));
+                router.Get("/api/token", static (sp, request) => sp.GetRequiredService<GuardController>().Show(request), Requires.Auth("api"));
+                router.Get("/api/sanctum", static (sp, request) => sp.GetRequiredService<GuardController>().Show(request), Requires.Auth("sanctum"));
+                // P4's shape: closures over singletons, so the request scope holds only what the guard resolves.
+                router.Get("/closure/hand", static (sp, request) =>
                 {
                     var result = sp.GetRequiredService<AuthorTokenAuthenticator>().Authenticate(request.Header("Authorization"));
                     if (!result.IsAuthenticated)
@@ -105,8 +122,8 @@ public class GuardBenchmarks
                     request.SetUser(result.Author!);
                     return ValueTask.FromResult(Response.Text(result.Author!.Name));
                 });
-                router.Get("/api/token", static (_, request) => ValueTask.FromResult(Response.Text(request.GetUser<BenchUser>()!.Name)), Requires.Auth("api"));
-                router.Get("/api/sanctum", static (_, request) => ValueTask.FromResult(Response.Text(request.GetUser<BenchUser>()!.Name)), Requires.Auth("sanctum"));
+                router.Get("/closure/token", static (_, request) => ValueTask.FromResult(Response.Text(request.GetUser<BenchUser>()!.Name)), Requires.Auth("api"));
+                router.Get("/closure/sanctum", static (_, request) => ValueTask.FromResult(Response.Text(request.GetUser<BenchUser>()!.Name)), Requires.Auth("sanctum"));
             }))
             .Build();
         var tokens = _app.Services.GetRequiredService<PersonalAccessTokens>();
@@ -114,7 +131,11 @@ public class GuardBenchmarks
         _handHeaders = new() { ["Authorization"] = "Bearer " + authenticator.CreateToken(1) };
         _tokenHeaders = new() { ["Authorization"] = "Bearer " + ApiToken };
         _sanctumHeaders = new() { ["Authorization"] = "Bearer " + created.PlainTextToken };
-        foreach (var (path, headers) in new[] { ("/api/hand", _handHeaders), ("/api/token", _tokenHeaders), ("/api/sanctum", _sanctumHeaders) })
+        foreach (var (path, headers) in new[]
+                 {
+                     ("/api/hand", _handHeaders), ("/api/token", _tokenHeaders), ("/api/sanctum", _sanctumHeaders),
+                     ("/closure/hand", _handHeaders), ("/closure/token", _tokenHeaders), ("/closure/sanctum", _sanctumHeaders),
+                 })
         {
             var response = _app.Kernel.HandleAsync(Request.Create("GET", path, headers: headers), CancellationToken.None).AsTask().GetAwaiter().GetResult();
             if (response.StatusCode != 200)
@@ -126,4 +147,24 @@ public class GuardBenchmarks
     [Benchmark] public ValueTask<Response> HandWrittenBearer() => _app.Kernel.HandleAsync(Request.Create("GET", "/api/hand", headers: _handHeaders), CancellationToken.None);
     [Benchmark] public ValueTask<Response> TokenGuard() => _app.Kernel.HandleAsync(Request.Create("GET", "/api/token", headers: _tokenHeaders), CancellationToken.None);
     [Benchmark] public ValueTask<Response> SanctumGuard() => _app.Kernel.HandleAsync(Request.Create("GET", "/api/sanctum", headers: _sanctumHeaders), CancellationToken.None);
+    [Benchmark] public ValueTask<Response> HandWrittenBearerClosure() => _app.Kernel.HandleAsync(Request.Create("GET", "/closure/hand", headers: _handHeaders), CancellationToken.None);
+    [Benchmark] public ValueTask<Response> TokenGuardClosure() => _app.Kernel.HandleAsync(Request.Create("GET", "/closure/token", headers: _tokenHeaders), CancellationToken.None);
+    [Benchmark] public ValueTask<Response> SanctumGuardClosure() => _app.Kernel.HandleAsync(Request.Create("GET", "/closure/sanctum", headers: _sanctumHeaders), CancellationToken.None);
+}
+
+/// <summary>The controller behind every <see cref="GuardBenchmarks"/> route (scoped, as generated dispatchers resolve controllers).</summary>
+public sealed class GuardController(AuthorTokenAuthenticator authenticator)
+{
+    public ValueTask<Response> None(Request request) => ValueTask.FromResult(Response.Text("Ada"));
+
+    public ValueTask<Response> Hand(Request request)
+    {
+        var result = authenticator.Authenticate(request.Header("Authorization"));
+        if (!result.IsAuthenticated)
+            return ValueTask.FromResult(request.Unauthenticated());
+        request.SetUser(result.Author!);
+        return ValueTask.FromResult(Response.Text(result.Author!.Name));
+    }
+
+    public ValueTask<Response> Show(Request request) => ValueTask.FromResult(Response.Text(request.GetUser<BenchUser>()!.Name));
 }

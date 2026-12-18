@@ -14,31 +14,28 @@ internal sealed record ActingAsHook(object User, string? Guard);
 // while it acts as the user, and each request's manager sets the user on the guard when it builds that guard.
 public sealed partial class AuthManager
 {
-    private ActingAsHook? _actingAs;
-    private bool _actingAsQuiet;
-
     internal void UseActingAsGuard()
     {
         if (Request.GetItem<ActingAsHook>(TestingHooks.ActingAsKey) is not { } hook)
             return;
-        _actingAs = hook;
+        (_overflow ??= new Overflow()).ActingAs = hook;
         ShouldUse(hook.Guard);
     }
 
     private void ActAs(string name, IGuard guard)
     {
-        if (_actingAs is not { } hook || !string.Equals(hook.Guard ?? Options.DefaultGuard, name, StringComparison.Ordinal))
+        if (_overflow?.ActingAs is not { } hook || !string.Equals(hook.Guard ?? Options.DefaultGuard, name, StringComparison.Ordinal))
             return;
         // Laravel sets the user once, at actingAs time, and its guard keeps it; here each request's guard takes it, so
         // the guard's events (Authenticated) are not raised again: the test client raised them when ActingAs was called.
-        _actingAsQuiet = true;
+        _overflow.ActingAsQuiet = true;
         try
         {
             guard.SetUser(hook.User);
         }
         finally
         {
-            _actingAsQuiet = false;
+            _overflow.ActingAsQuiet = false;
         }
     }
 
@@ -47,6 +44,6 @@ public sealed partial class AuthManager
     {
         if (_guard0 is not null && string.Equals(_guard0Name, name, StringComparison.Ordinal))
             return _guard0;
-        return _overflowGuards?.GetValueOrDefault(name);
+        return _overflow?.Guards?.GetValueOrDefault(name);
     }
 }

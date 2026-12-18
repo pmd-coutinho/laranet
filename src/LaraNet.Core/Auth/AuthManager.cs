@@ -16,13 +16,23 @@ public sealed partial class AuthManager
 {
     private string? _guard0Name;
     private IGuard? _guard0;
-    private Dictionary<string, IGuard>? _overflowGuards;
 
     private string? _provider0Name;
     private IUserProvider? _provider0;
-    private Dictionary<string, IUserProvider>? _overflowProviders;
 
     private string? _defaultGuard;
+
+    // P5: what most requests never need (a second guard or provider, M19's ActingAs hook) is kept in one object, made
+    // on first use, so the manager every authenticated request builds is 80 B instead of 104 B.
+    private Overflow? _overflow;
+
+    private sealed class Overflow
+    {
+        internal Dictionary<string, IGuard>? Guards;
+        internal Dictionary<string, IUserProvider>? Providers;
+        internal ActingAsHook? ActingAs;
+        internal bool ActingAsQuiet;
+    }
 
     internal AuthManager(Request request, AuthOptions options)
     {
@@ -45,7 +55,7 @@ public sealed partial class AuthManager
         name ??= DefaultGuardName;
         if (_guard0 is not null && string.Equals(_guard0Name, name, StringComparison.Ordinal))
             return _guard0;
-        if (_overflowGuards is not null && _overflowGuards.TryGetValue(name, out var guard))
+        if (_overflow?.Guards is { } overflowGuards && overflowGuards.TryGetValue(name, out var guard))
             return guard;
         if (!Options.Guards.TryGetValue(name, out var definition))
             throw new InvalidOperationException($"Auth guard [{name}] is not defined.");
@@ -57,8 +67,7 @@ public sealed partial class AuthManager
         }
         else
         {
-            _overflowGuards ??= new Dictionary<string, IGuard>(StringComparer.Ordinal);
-            _overflowGuards[name] = guard;
+            ((_overflow ??= new Overflow()).Guards ??= new Dictionary<string, IGuard>(StringComparer.Ordinal))[name] = guard;
         }
         if (TestingHooks.On)
             ActAs(name, guard); // M19: ActingAs sets the test's user on the guard
@@ -89,7 +98,7 @@ public sealed partial class AuthManager
             return null;
         if (_provider0 is not null && string.Equals(_provider0Name, name, StringComparison.Ordinal))
             return _provider0;
-        if (_overflowProviders is not null && _overflowProviders.TryGetValue(name, out var provider))
+        if (_overflow?.Providers is { } overflowProviders && overflowProviders.TryGetValue(name, out var provider))
             return provider;
         var factory = Options.ProviderFactory(name)
                       ?? throw new InvalidOperationException($"Authentication user provider [{name}] is not defined.");
@@ -101,8 +110,7 @@ public sealed partial class AuthManager
         }
         else
         {
-            _overflowProviders ??= new Dictionary<string, IUserProvider>(StringComparer.Ordinal);
-            _overflowProviders[name] = provider;
+            ((_overflow ??= new Overflow()).Providers ??= new Dictionary<string, IUserProvider>(StringComparer.Ordinal))[name] = provider;
         }
         return provider;
     }
@@ -165,7 +173,7 @@ public sealed partial class AuthManager
 
     internal void Dispatch<TEvent>(Func<TEvent> create) where TEvent : class
     {
-        if (TestingHooks.On && _actingAsQuiet)
+        if (TestingHooks.On && _overflow is { ActingAsQuiet: true })
             return; // M19: ActingAs raised Authenticated once, when it was called, as Laravel's be() does
         if (Request.Services?.GetService(typeof(IEventDispatcher)) is IEventDispatcher events && events.HasListeners<TEvent>())
             events.Dispatch(create());
@@ -173,7 +181,7 @@ public sealed partial class AuthManager
 
     internal void Dispatch<TEvent, T1>(T1 arg1, Func<T1, TEvent> create) where TEvent : class
     {
-        if (TestingHooks.On && _actingAsQuiet)
+        if (TestingHooks.On && _overflow is { ActingAsQuiet: true })
             return;
         if (Request.Services?.GetService(typeof(IEventDispatcher)) is IEventDispatcher events && events.HasListeners<TEvent>())
             events.Dispatch(create(arg1));
@@ -181,7 +189,7 @@ public sealed partial class AuthManager
 
     internal void Dispatch<TEvent, T1, T2>(T1 arg1, T2 arg2, Func<T1, T2, TEvent> create) where TEvent : class
     {
-        if (TestingHooks.On && _actingAsQuiet)
+        if (TestingHooks.On && _overflow is { ActingAsQuiet: true })
             return;
         if (Request.Services?.GetService(typeof(IEventDispatcher)) is IEventDispatcher events && events.HasListeners<TEvent>())
             events.Dispatch(create(arg1, arg2));
@@ -189,7 +197,7 @@ public sealed partial class AuthManager
 
     internal void Dispatch<TEvent, T1, T2, T3>(T1 arg1, T2 arg2, T3 arg3, Func<T1, T2, T3, TEvent> create) where TEvent : class
     {
-        if (TestingHooks.On && _actingAsQuiet)
+        if (TestingHooks.On && _overflow is { ActingAsQuiet: true })
             return;
         if (Request.Services?.GetService(typeof(IEventDispatcher)) is IEventDispatcher events && events.HasListeners<TEvent>())
             events.Dispatch(create(arg1, arg2, arg3));

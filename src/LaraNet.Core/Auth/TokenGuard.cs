@@ -92,6 +92,7 @@ public sealed class TokenGuard : IGuard
 
     internal static string Sha256(string value) => Sha256(value.AsSpan());
 
+    [System.Runtime.CompilerServices.SkipLocalsInit]
     internal static string Sha256(ReadOnlySpan<char> value)
     {
         Span<byte> hash = stackalloc byte[32];
@@ -100,6 +101,8 @@ public sealed class TokenGuard : IGuard
     }
 
     /// <summary>The SHA-256 of the UTF-8 bytes of <paramref name="value"/>; the plaintext bytes are cleared after hashing.</summary>
+    // P5: SkipLocalsInit: the 256-byte buffer is not zeroed first; only the bytes written are read, then cleared.
+    [System.Runtime.CompilerServices.SkipLocalsInit]
     internal static void WriteSha256(ReadOnlySpan<char> value, Span<byte> hash)
     {
         var maxBytes = Encoding.UTF8.GetMaxByteCount(value.Length);

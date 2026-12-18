@@ -26,7 +26,11 @@ public sealed class PersonalAccessToken : IAccessToken
     public string Token { get; set; } = string.Empty;
 
     /// <summary><c>abilities</c>: <c>["*"]</c> for every ability.</summary>
-    public IReadOnlyList<string> Abilities { get; set; } = ["*"];
+    public IReadOnlyList<string> Abilities { get; set; } = AllAbilities;
+
+    // P5: one shared, read-only ["*"] for every token that does not set its own (a collection expression typed as
+    // IReadOnlyList allocates a fresh list for each new row, including each one a store reads back).
+    internal static readonly IReadOnlyList<string> AllAbilities = Array.AsReadOnly(new[] { "*" });
 
     public DateTimeOffset? LastUsedAt { get; set; }
 
@@ -37,7 +41,18 @@ public sealed class PersonalAccessToken : IAccessToken
     public DateTimeOffset UpdatedAt { get; set; }
 
     /// <summary><c>can($ability)</c>: the token has the ability, or <c>*</c>.</summary>
-    public bool Can(string ability) => Abilities.Contains("*") || Abilities.Contains(ability);
+    public bool Can(string ability)
+    {
+        // in_array('*', $abilities) || array_key_exists($ability, array_flip($abilities)), without LINQ.
+        var abilities = Abilities;
+        for (var i = 0; i < abilities.Count; i++)
+        {
+            var granted = abilities[i];
+            if (string.Equals(granted, "*", StringComparison.Ordinal) || string.Equals(granted, ability, StringComparison.Ordinal))
+                return true;
+        }
+        return false;
+    }
 
     /// <summary><c>cant($ability)</c>.</summary>
     public bool Cant(string ability) => !Can(ability);
@@ -83,7 +98,9 @@ public sealed class InMemoryPersonalAccessTokenStore : IPersonalAccessTokenStore
     public ValueTask<PersonalAccessToken> CreateAsync(PersonalAccessToken token, CancellationToken ct = default)
     {
         token.Id = Interlocked.Increment(ref _nextId);
-        _tokens[token.Id] = Copy(token);
+        var stored = Copy(token);
+        stored.Abilities = Freeze(token.Abilities); // P5: the stored row's abilities are read-only, so copies share them
+        _tokens[token.Id] = stored;
         return ValueTask.FromResult(token);
     }
 
@@ -91,7 +108,14 @@ public sealed class InMemoryPersonalAccessTokenStore : IPersonalAccessTokenStore
         => ValueTask.FromResult(_tokens.TryGetValue(id, out var token) ? Copy(token) : null);
 
     public ValueTask<PersonalAccessToken?> FindByHashAsync(string hash, CancellationToken ct = default)
-        => ValueTask.FromResult(_tokens.Values.FirstOrDefault(t => t.Token == hash) is { } token ? Copy(token) : null);
+    {
+        foreach (var (_, token) in _tokens)
+        {
+            if (token.Token == hash)
+                return ValueTask.FromResult<PersonalAccessToken?>(Copy(token));
+        }
+        return ValueTask.FromResult<PersonalAccessToken?>(null);
+    }
 
     public ValueTask UpdateLastUsedAtAsync(long id, DateTimeOffset at, CancellationToken ct = default)
     {
@@ -122,11 +146,16 @@ public sealed class InMemoryPersonalAccessTokenStore : IPersonalAccessTokenStore
         return ValueTask.FromResult(count);
     }
 
+    // A copy shares the stored row's abilities: they are a read-only list (Freeze), so a caller can replace them on
+    // its copy but never change the stored ones.
     private static PersonalAccessToken Copy(PersonalAccessToken t) => new()
     {
         Id = t.Id, TokenableType = t.TokenableType, TokenableId = t.TokenableId, Name = t.Name, Token = t.Token,
-        Abilities = t.Abilities.ToArray(), LastUsedAt = t.LastUsedAt, ExpiresAt = t.ExpiresAt, CreatedAt = t.CreatedAt, UpdatedAt = t.UpdatedAt,
+        Abilities = t.Abilities, LastUsedAt = t.LastUsedAt, ExpiresAt = t.ExpiresAt, CreatedAt = t.CreatedAt, UpdatedAt = t.UpdatedAt,
     };
+
+    private static IReadOnlyList<string> Freeze(IReadOnlyList<string> abilities)
+        => ReferenceEquals(abilities, PersonalAccessToken.AllAbilities) ? abilities : Array.AsReadOnly(abilities.ToArray());
 }
 
 /// <summary>
@@ -159,7 +188,7 @@ public sealed class PersonalAccessTokens(IPersonalAccessTokenStore store, AuthOp
             TokenableId = tokenableId,
             Name = name,
             Token = TokenGuard.Sha256(plain),
-            Abilities = abilities?.ToArray() ?? ["*"],
+            Abilities = abilities?.ToArray() ?? PersonalAccessToken.AllAbilities,
             ExpiresAt = expiresAt,
             CreatedAt = now,
             UpdatedAt = now,
@@ -197,51 +226,54 @@ public sealed class PersonalAccessTokens(IPersonalAccessTokenStore store, AuthOp
     }
 
     /// <summary><see cref="FindTokenAsync(string, CancellationToken)"/> for the token <c>text.AsSpan(start, length)</c>, read in place.</summary>
-    internal async ValueTask<PersonalAccessToken?> FindTokenAsync(string text, int start, int length, CancellationToken ct)
+    internal ValueTask<PersonalAccessToken?> FindTokenAsync(string text, int start, int length, CancellationToken ct)
     {
-        var bar = text.AsSpan(start, length).IndexOf('|');
+        var token = text.AsSpan(start, length);
+        var bar = token.IndexOf('|');
         if (bar < 0)
-            return await store.FindByHashAsync(TokenGuard.Sha256(text.AsSpan(start, length)), ct).ConfigureAwait(false);
-        if (!long.TryParse(text.AsSpan(start, bar), NumberStyles.None, CultureInfo.InvariantCulture, out var id))
-            return null;
-        var instance = await store.FindAsync(id, ct).ConfigureAwait(false);
+            return store.FindByHashAsync(TokenGuard.Sha256(token), ct);
+        if (!long.TryParse(token[..bar], NumberStyles.None, CultureInfo.InvariantCulture, out var id))
+            return default;
+        // P5: a store that answers at once (in memory, a cache) needs no async step here.
+        var pending = store.FindAsync(id, ct);
+        if (pending.IsCompletedSuccessfully)
+        {
+            var instance = pending.Result;
+            return new ValueTask<PersonalAccessToken?>(
+                instance is not null && MatchesSecret(instance.Token, token[(bar + 1)..]) ? instance : null);
+        }
+        return AwaitFind(pending, text, start + bar + 1, length - bar - 1);
+    }
+
+    private static async ValueTask<PersonalAccessToken?> AwaitFind(ValueTask<PersonalAccessToken?> pending, string text, int secretStart, int secretLength)
+    {
+        var instance = await pending.ConfigureAwait(false);
         if (instance is null)
             return null;
-        return MatchesSecret(instance.Token, text.AsSpan(start + bar + 1, length - bar - 1)) ? instance : null;
+        return MatchesSecret(instance.Token, text.AsSpan(secretStart, secretLength)) ? instance : null;
     }
 
     // The stored hash against the SHA-256 of the secret, in fixed time (hash_equals). Not inline in the async method:
     // a stackalloc cannot cross an await.
-    // A stored hash of 64 lowercase hex digits (what CreateTokenAsync and Laravel write) is compared as its 32 bytes,
-    // with the same fixed-time comparison: lowercase hex is one-to-one, so the result is hash_equals' over the text,
-    // in half the bytes. Anything else is compared as text, as before.
+    // P5: the digest is written as its 64 lowercase hex digits on the stack and compared with the stored text as
+    // UTF-16, in fixed time (FixedTime.AreEqual: no early exit, vectorised). That is hash_equals over the text: a
+    // stored value that is not exactly those 64 characters (upper case, another length, a non-hex or non-ASCII
+    // character) never matches, as hex digits are ASCII. Only the stored hash's length is branched on, as hash_equals
+    // does; never the presented token.
     // A null stored hash (a custom store's row without one) never matches, as hash_equals(null, ...) fails in PHP.
+    [System.Runtime.CompilerServices.SkipLocalsInit]
     internal static bool MatchesSecret(string? storedHash, ReadOnlySpan<char> secret)
     {
         if (storedHash is null)
             return false;
         Span<byte> digest = stackalloc byte[32];
         TokenGuard.WriteSha256(secret, digest);
-        if (storedHash.Length == 64 && IsLowerHex(storedHash))
-        {
-            Span<byte> stored = stackalloc byte[32];
-            Convert.FromHexString(storedHash, stored, out _, out _);
-            return System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(stored, digest);
-        }
-        Span<byte> hashHex = stackalloc byte[64];
-        Convert.TryToHexStringLower(digest, hashHex, out _);
-        return FixedTime.AreEqualUtf8(storedHash, hashHex);
-    }
-
-    // Branches on the stored hash only, never on the presented token.
-    private static bool IsLowerHex(string value)
-    {
-        foreach (var c in value)
-        {
-            if (!char.IsAsciiDigit(c) && c is not (>= 'a' and <= 'f'))
-                return false;
-        }
-        return true;
+        Span<char> hex = stackalloc char[64];
+        Convert.TryToHexStringLower(digest, hex, out _);
+        return storedHash.Length == hex.Length
+               && FixedTime.AreEqual(
+                   System.Runtime.InteropServices.MemoryMarshal.AsBytes(storedHash.AsSpan()),
+                   System.Runtime.InteropServices.MemoryMarshal.AsBytes((ReadOnlySpan<char>)hex));
     }
 }
 
