@@ -19,8 +19,9 @@ public sealed class UrlSigner(UrlGenerator urls, AppKey key, TimeProvider? time 
     private readonly TimeProvider _time = time ?? TimeProvider.System;
 
     /// <summary>
-    /// The scheme and host absolute URLs use, for example <c>https://example.com</c> (Laravel's <c>URL::forceRootUrl</c>
-    /// or <c>APP_URL</c>). Null: the request's own scheme and host (through trusted proxies on web routes).
+    /// The root absolute URLs use, for example <c>https://example.com</c> or <c>https://example.com/app</c> (Laravel's
+    /// <c>URL::forceRootUrl</c> or <c>APP_URL</c>); it is used as it is and no base path is added to it. Null: the
+    /// request's own root (<see cref="RequestRootExtensions.Root"/>: scheme, host and base path, through trusted proxies).
     /// </summary>
     public string? Root { get; init; }
 
@@ -109,7 +110,7 @@ public sealed class UrlSigner(UrlGenerator urls, AppKey key, TimeProvider? time 
     public bool HasCorrectSignature(Request request, bool absolute = true, IReadOnlyCollection<string>? ignoreQuery = null)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var target = WebRequests.PathAndQuery(request);
+        var target = WebRequests.PathInfoAndQuery(request);
         var question = target.IndexOf('?');
         var path = question >= 0 ? target[..question] : target;
         var query = question >= 0 ? target[(question + 1)..] : string.Empty;
@@ -164,11 +165,14 @@ public sealed class UrlSigner(UrlGenerator urls, AppKey key, TimeProvider? time 
         if (request is null)
             throw new InvalidOperationException("An absolute signed URL needs the request, or UrlSigner.Root (APP_URL).");
         if (request.WebState is { Host: { Length: > 0 } host } state)
-            return state.Scheme + "://" + host;
-        var scheme = request.Raw?.Scheme ?? "http";
-        var requestHost = request.Header("Host") ?? request.Raw?.Host.Value
+            return state.Scheme + "://" + host + request.BaseUrl();
+        // M25: a trusted proxy's scheme and host (TrustProxies), else the connection's.
+        var scheme = RequestUrlExtensions.OriginScheme(request);
+        var requestHost = RequestUrlExtensions.OriginHost(request) ?? request.Raw?.Host.Value
                           ?? throw new InvalidOperationException("The request has no Host header; set UrlSigner.Root.");
-        return scheme + "://" + requestHost;
+        // The one root (Laravel's Request::root()): behind a path prefix it is part of what is signed and of what is
+        // checked, so a URL signed under /app is valid only under /app.
+        return scheme + "://" + requestHost + request.BaseUrl();
     }
 
     private static string Sign(string url, string appKey)

@@ -60,7 +60,17 @@ public static class FormBinding
         {
             try
             {
-                return new(await ReadRawAsync(raw, options, request.Aborted).ConfigureAwait(false), null);
+                var form = await ReadRawAsync(raw, options, request.Aborted).ConfigureAwait(false);
+                // M25: TrimStrings and ConvertEmptyStringsToNull. The transformed form replaces the cached one, so
+                // every later reader (CSRF, the dispatcher, old input) sees the same values.
+                if (Http.Middleware.RequestInput.Active(request) &&
+                    Http.Middleware.RequestInput.Form(request, form) is var transformed && !ReferenceEquals(transformed, form) &&
+                    raw.HttpContext.Features.Get<IFormFeature>() is { } feature)
+                {
+                    feature.Form = transformed;
+                    form = transformed;
+                }
+                return new(form, null);
             }
             catch (Exception error) when (IsTooLarge(error))
             {
@@ -76,10 +86,12 @@ public static class FormBinding
         // A standalone test request (Request.Create): urlencoded only.
         if (request.WebState is { TestForm: { } cached })
             return new(cached, null);
-        var form = await ReadTestFormAsync(request).ConfigureAwait(false);
+        var testForm = await ReadTestFormAsync(request).ConfigureAwait(false);
+        if (Http.Middleware.RequestInput.Active(request))
+            testForm = Http.Middleware.RequestInput.Form(request, testForm);
         if (request.WebState is { } state)
-            state.TestForm = form;
-        return new(form, null);
+            state.TestForm = testForm;
+        return new(testForm, null);
     }
 
     /// <summary>The form when it can be read, otherwise null.</summary>

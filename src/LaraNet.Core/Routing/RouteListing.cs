@@ -244,7 +244,7 @@ public static class RouteListing
             if (route.Middleware.Count == 0)
                 rows.Add(("middleware", ["none"]));
             foreach (var mw in route.Middleware)
-                rows.Add(("middleware", [mw.Name, mw.Stage.ToString().ToLowerInvariant(), mw.Registration is null ? "custom factory" : Registered(mw.Registration)]));
+                rows.Add(("middleware", [mw.Name, mw.Stage.ToString().ToLowerInvariant(), mw.Registration is not null ? Registered(mw.Registration) : mw.Type is null ? "custom factory" : "framework"]));
 
             if (!route.IsGenerated)
             {
@@ -350,7 +350,11 @@ public static class RouteListing
         RouteMiddlewareStage stage, Func<IServiceProvider, IMiddleware> factory, RegistrationLookup lookup)
         => MiddlewareFactory.TypeOf(factory) is { } type
             ? new RouteMiddlewareDescription(stage, type, TypeName(type), lookup.Find(type))
-            : new RouteMiddlewareDescription(stage, null, DescribeHandler(factory.Method), null);
+            // M25: middleware the framework builds itself (the default global stack, aliases such as throttle:60,1)
+            // are named by their type or alias; they need no registration.
+            : MiddlewareFactory.PriorityTypeOf(factory) is { } built
+                ? new RouteMiddlewareDescription(stage, built, MiddlewareFactory.DisplayNameOf(factory) ?? TypeName(built), null)
+                : new RouteMiddlewareDescription(stage, null, DescribeHandler(factory.Method), null);
 
     // A lambda's method is "<Define>b__1_0" on a compiler-generated class: name the method it was written in.
     private static string DescribeHandler(MethodInfo method)

@@ -207,6 +207,8 @@ public sealed partial class ApplicationBuilder
     private readonly List<LaraServiceProvider> _providers = [];
     private readonly List<Action<IServiceCollection>> _serviceConfigurators = [];
     private readonly List<Func<IServiceProvider, IMiddleware>> _globalMiddlewares = [];
+    // M25: Laravel's default global stack, its options, prepends, removals, and the aliases, groups and priority.
+    private readonly GlobalMiddlewareStack _middlewareStack = new();
     private readonly List<Action<IRouter>> _routeConfigurators = [];
     private AppConfig? _config;
 
@@ -269,7 +271,7 @@ public sealed partial class ApplicationBuilder
 
     public ApplicationBuilder WithMiddleware(Action<MiddlewareRegistry> configure)
     {
-        var registry = new MiddlewareRegistry(_globalMiddlewares, _serviceConfigurators);
+        var registry = new MiddlewareRegistry(_globalMiddlewares, _serviceConfigurators, _middlewareStack);
         configure(registry);
         return this;
     }
@@ -310,13 +312,14 @@ public sealed partial class ApplicationBuilder
     {
         var config = _config ?? AppConfig.Load();
         var services = new ServiceCollection();
-        var router = new RadixRouter();
+        var router = new RadixRouter { Catalog = _middlewareStack.Catalog };
         var validationErrors = new List<string>();
         if (deferValidation)
             router.DeferredValidationErrors = validationErrors;
 
         services.AddSingleton(config);
         services.AddSingleton<IRouter>(router);
+        services.AddSingleton(_middlewareStack.Catalog);
         // M22: .env, the configuration repository, the console, the schedule and maintenance mode.
         var console = BootstrapConsole(config, args, services, deferValidation ? validationErrors : null);
 
@@ -329,6 +332,9 @@ public sealed partial class ApplicationBuilder
         foreach (var configureServices in _serviceConfigurators)
             configureServices(services);
 
+        _middlewareStack.ConfigureServices(services);
+        // M25: config/session.php, when the application has one.
+        Web.SessionConfig.Apply(services);
         var serviceProvider = services.BuildServiceProvider();
 
         // Phase 2: Boot all ServiceProviders (safe to resolve registered services)
@@ -340,11 +346,14 @@ public sealed partial class ApplicationBuilder
             configureRoutes(router);
 
         router.DeferredValidationErrors = null;
-        var globalMiddlewares = _globalMiddlewares.ToArray();
+        // The application's own global middleware (prepended and appended): the defaults below are framework instances.
+        var globalMiddlewares = _middlewareStack.UserMiddleware(_globalMiddlewares);
 
         // Fail at startup, not on the first request, when a route needs an unregistered service or middleware.
         Validate(() => RouteBindingValidator.ValidateServices(router.Endpoints, serviceProvider));
         Validate(() => RouteBindingValidator.ValidateMiddleware(router.Endpoints, globalMiddlewares, serviceProvider));
+        // M25: can:ability,Namespace\Type names a model class a policy is registered for; an unknown one fails here.
+        Validate(() => Auth.GateModelMiddleware.BindAll(router.Endpoints, serviceProvider, globalMiddlewares));
         Validate(() => RouteBindingValidator.ValidateAuthentication(router.Endpoints, hasGlobalMiddleware: globalMiddlewares.Length > 0));
         Validate(() => Web.UrlGenerator.Build(router.Endpoints));
         // M17: no APP_KEY outside local/development/testing fails here, as Laravel's MissingAppKeyException.
@@ -356,9 +365,10 @@ public sealed partial class ApplicationBuilder
         // M24: the exception handler's debug mode, and a warning when APP_DEBUG is on where it is ignored.
         Validate(() => Exceptions.ExceptionHandlerStartup.Validate(serviceProvider));
 
-        // The maintenance check runs first and does not count as authentication middleware above.
-        if (console.Maintenance is { } maintenance)
-            globalMiddlewares = [maintenance, .. globalMiddlewares];
+        // M25: Laravel's global stack around the application's: ValidatePathEncoding, TrustProxies, TrustHosts (when enabled), HandleCors,
+        // the maintenance check, ValidatePostSize, TrimStrings, ConvertEmptyStringsToNull. None of them counts as
+        // authentication middleware above.
+        Validate(() => globalMiddlewares = _middlewareStack.Compose(serviceProvider, console.Maintenance, _globalMiddlewares));
         console.Errors.Errors = validationErrors;
 
         var kernel = new HttpKernel(serviceProvider, router, globalMiddlewares);
@@ -401,7 +411,7 @@ public sealed class ProviderRegistry(List<LaraServiceProvider> providers)
     }
 }
 
-public sealed class MiddlewareRegistry(
+public sealed partial class MiddlewareRegistry(
     List<Func<IServiceProvider, IMiddleware>> globalMiddlewares,
     List<Action<IServiceCollection>> serviceConfigurators)
 {

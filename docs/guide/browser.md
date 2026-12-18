@@ -39,7 +39,7 @@ On web routes `RenderWebErrors` turns an error response (status 400 or above tha
 | `IdleTimeout` | 2 hours | Session ends after this long without a request |
 | `AbsoluteTimeout` | 12 hours | Session ends this long after it started, whatever the activity. Laravel has no equivalent |
 | `SecureCookies` | `SameAsRequest` | `Always` forces `Secure` even when the request looks like plain HTTP |
-| `TrustedProxies` | empty | Proxies (`IPNetwork`) whose `X-Forwarded-Proto` and `X-Forwarded-Host` are believed. Behind a TLS-terminating proxy, list it so the request counts as HTTPS: cookies get `Secure` and `Redirect.Back` accepts the browser's `https` `Referer`. Empty ignores forwarded headers from everyone |
+| `TrustedProxies` | empty | Proxies (`IPNetwork`) whose `X-Forwarded-Proto` and `X-Forwarded-Host` are believed. Behind a TLS-terminating proxy, list it so the request counts as HTTPS: cookies get `Secure` and `Redirect.Back` accepts the browser's `https` `Referer`. Empty ignores forwarded headers from everyone. Still read; since M25 prefer `m.TrustProxies(at: [...])` in `WithMiddleware`, which also sets the client IP ([Middleware](middleware.md#trusted-proxies)) |
 | `SameSite` | `Lax` | Blocks cross-site POSTs with the cookie but keeps it on top-level links |
 | `MaxRequestBodyBytes`, `MaxFileBytes` | 10 MiB, 5 MiB | Form body and per-upload limits |
 | `CsrfExcept` | empty | Paths without CSRF checks; a trailing `*` matches a prefix |
@@ -52,6 +52,8 @@ There are three stores. Each request reads the session once and writes it once; 
 - `InMemorySessionStore` is for tests and single-process demos.
 
 Any other store implements `ISessionStore` and is registered with `services.AddSessionStore<T>()`.
+
+M25 adds the `file` and `redis` stores, typed values, `keep`, `push`, `increment` and `config/session.php`: see [Sessions](sessions.md).
 
 ### Cookies
 
@@ -78,7 +80,7 @@ An HTML form can only `POST`. Add `_method=PUT`, `PATCH` or `DELETE` (`Html.Meth
 
 ### Redirects and named routes
 
-Name a route with `.Name("posts.edit")` right after mapping it. Inject `UrlGenerator` and call `urls.Route("posts.edit", ("post", slug))`. Values fill `{post}` in the template, are escaped, and extra values go into the query string.
+Name a route with `.Name("posts.edit")` right after mapping it. Inject `UrlGenerator` and call `urls.Route("posts.edit", ("post", slug))`, or `urls.Route(request, "posts.edit", ("post", slug))` to put the request's base URL in front (a trusted proxy's `X-Forwarded-Prefix`, `UsePathBase`; `urls.AbsoluteRoute(request, ...)` adds the scheme and host, as Laravel's `route()` does). Views, `Redirect.Route` and the login redirects use the request form. Values fill `{post}` in the template, are escaped, and extra values go into the query string.
 
 | Helper | Goes to |
 |---|---|
@@ -105,7 +107,9 @@ services.AddVite(new ViteOptions { PublicPath = Path.Combine(AppContext.BaseDire
 
 Static files are served only for `GET` and `HEAD` requests that match no route, so they cost routed requests nothing. Responses have a strong `ETag`, `Last-Modified` and `304 Not Modified`. Files under `/build/assets/` (Vite's hashed output) are cached for a year as `immutable`; other files revalidate. A `.br` or `.gz` file next to the original is sent when the client accepts it, with `Vary: Accept-Encoding`. Paths with `..`, hidden segments, backslashes or unknown file types return 404. Range requests are not supported.
 
-`vite.Tags("resources/js/app.js")` writes the `<script>`, `<link rel="modulepreload">` and stylesheet tags from `public/build/manifest.json`. When `public/hot` exists (written by `laravel-vite-plugin`) or `DevServerUrl` is set, it points at the Vite dev server instead. `ViteDevProxy` forwards Vite's own paths (`/@vite/`, `/resources/`, `/node_modules/` and similar) to the dev server, but not the HMR WebSocket: point the browser at the dev server for that. It forwards the path still percent-encoded and refuses (400) one whose decoded form holds `?` or `#`. It forwards only requests from a loopback address that are addressed to a loopback host, as Vite's own `server.allowedHosts` does. A client on the network can send any `Host`, so the host list is not an access control: to serve other machines on purpose (a dev container), set `ViteOptions.ProxyAllowRemoteClients` and list the names in `ProxyAllowedHosts`. A `public/hot` file left in a deployment turns the proxy on, so never ship one.
+`vite.Tags("resources/js/app.js")` writes the `<script>`, `<link rel="modulepreload">` and stylesheet tags from `public/build/manifest.json`. When `public/hot` exists (written by `laravel-vite-plugin`) or `DevServerUrl` is set, it points at the Vite dev server instead. `ViteDevProxy` forwards Vite's own paths (`/@vite/`, `/resources/`, `/node_modules/` and similar) to the dev server. It forwards the path still percent-encoded and refuses (400) one whose decoded form holds `?` or `#`. It forwards only requests from a loopback address that are addressed to a loopback host, as Vite's own `server.allowedHosts` does. A client on the network can send any `Host`, so the host list is not an access control: to serve other machines on purpose (a dev container), set `ViteOptions.ProxyAllowRemoteClients` and list the names in `ProxyAllowedHosts`. A `public/hot` file left in a deployment turns the proxy on, so never ship one.
+
+Since M25 the HMR WebSocket is proxied too, so a page served by LaraNet reloads live while `vite dev` runs. `ViteHmrProxy` takes a WebSocket upgrade that asks for Vite's `vite-hmr` (or `vite-ping`) subprotocol on the application's own port. It connects only to `DevServerUrl` and takes the same clients and hosts as the HTTP proxy. It also checks the WebSocket's `Origin`: it must have the request's scheme and port, and the page's own host or an allowed host, so another site, another app on another port of `localhost`, or a sandboxed page (`Origin: null`) cannot open it. It answers 403 otherwise, and 502 when the dev server is down. `AddVite` registers the HMR proxy only in the `local` and `development` environments (never in `staging`, `testing`, `production` or an application without an environment, whatever `public/hot` says) and the HTTP proxy in no environment named `production`; both stay idle while no dev server is configured. A proxied socket is closed after `ViteOptions.HmrIdleTimeout` without traffic (one hour) and after `HmrMaxLifetime` (twelve hours); `null`, zero or more than about 49.7 days (`TimeSpan.FromDays(365)`) means no limit; Vite's client then reloads the page. Leave `server.hmr` in `vite.config.js` at its default, or point `clientPort` at the application's port.
 
 ### Hosting
 

@@ -179,6 +179,13 @@ public abstract class QueueBase : IQueue
             else w.WriteNull("batchId");
             w.WriteEndObject();
             w.WriteNumber("createdAt", CurrentTime());
+            // M25: Laravel's ContextServiceProvider payload hook: the dispatching code's Context (data and hidden),
+            // as JSON of the safe subset, when there is any.
+            if (Logging.Context.DehydrateForPayload() is { } dehydrated)
+            {
+                w.WritePropertyName(Logging.ContextPayload.Key);
+                w.WriteRawValue(dehydrated, skipInputValidation: true);
+            }
             WriteDriverKeys(w);
             w.WriteEndObject();
         }
@@ -582,6 +589,9 @@ public sealed class SyncQueue(IServiceProvider services, TimeProvider? time = nu
     {
         var job = new SyncQueuedJob(context?.Services ?? Services, payload, ConnectionName, queue) { CancellationToken = ct };
         var events = Services.GetService<IEventDispatcher>();
+        // M25: the job runs with the context its payload carries, in its own scope: the dispatching request's
+        // context is unchanged afterwards (this method's flow ends here).
+        Logging.Context.EnterJob(job.Payload);
         events?.DispatchIfListened(new JobProcessing(ConnectionName, job));
         try
         {

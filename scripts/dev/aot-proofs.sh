@@ -10,7 +10,7 @@
 # Needs a native toolchain. On NixOS: nix shell nixpkgs#clang nixpkgs#lld nixpkgs#zlib -c scripts/dev/aot-proofs.sh
 # On Ubuntu: apt-get install clang zlib1g-dev. On macOS: Apple Command Line Tools and Microsoft's official .NET 10
 # SDK (installed at /usr/local/share/dotnet or ~/.dotnet; override with DOTNET=/path/to/dotnet).
-# Cache, Queue and the others that use PostgreSQL read LARANET_TEST_CONNECTION_STRING; Cache.Redis reads
+# Cache, Queue and the others that use PostgreSQL read LARANET_TEST_CONNECTION_STRING; Cache.Redis and RequestLayer read
 # LARANET_REDIS (127.0.0.1:6379 by default); Storage reads LARANET_TEST_MINIO_ENDPOINT.
 # OUT (default: a new temporary directory) keeps the published binaries and the logs. CPU_PIN= runs unpinned.
 set -euo pipefail

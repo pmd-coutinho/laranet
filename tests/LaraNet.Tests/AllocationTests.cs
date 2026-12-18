@@ -196,6 +196,7 @@ public sealed class AllocationTests(ITestOutputHelper output)
     private static long Measure(Action action)
     {
         const int count = 64;
+        using var isolated = LaraNet.Core.Logging.Context.IsolateForTests();
         for (var i = 0; i < count; i++) action();
         var before = GC.GetAllocatedBytesForCurrentThread();
         for (var i = 0; i < count; i++) action();

@@ -13,7 +13,8 @@ public static class WebRoutes
 {
     internal static readonly Func<IServiceProvider, IMiddleware> SessionFactory = MiddlewareFactory.For<StartSession>();
 
-    private static List<Func<IServiceProvider, IMiddleware>> WebGroup() =>
+    /// <summary>The four middleware of LaraNet's default <c>web</c> group, in order.</summary>
+    internal static Func<IServiceProvider, IMiddleware>[] WebGroupFactories() =>
     [
         MiddlewareFactory.For<RenderWebErrors>(),
         SessionFactory,
@@ -21,11 +22,20 @@ public static class WebRoutes
         MiddlewareFactory.For<AuthenticateSession>()
     ];
 
-    /// <summary>The web group: browser routes with sessions, CSRF protection and HTML error pages. Needs <c>services.AddWeb()</c>.</summary>
-    public static RouteGroupBuilder Web(this IRouter router) => new(router, string.Empty, WebGroup());
+    private static readonly Func<IServiceProvider, IMiddleware> WebGroupName = Http.Middleware.RouteMiddleware.Named("web");
+    private static readonly Func<IServiceProvider, IMiddleware> ApiGroupName = Http.Middleware.RouteMiddleware.Named("api");
 
-    /// <summary>The API group: no web middleware. Equivalent to mapping on the router directly; use it to make the split explicit.</summary>
-    public static RouteGroupBuilder Api(this IRouter router) => new(router, string.Empty, []);
+    /// <summary>
+    /// The web group: browser routes with sessions, CSRF protection and HTML error pages. Needs <c>services.AddWeb()</c>.
+    /// M25: the router resolves the application's <c>web</c> group (<c>m.AppendToGroup("web", ...)</c> reaches it).
+    /// </summary>
+    public static RouteGroupBuilder Web(this IRouter router) => new(router, string.Empty, [WebGroupName]);
+
+    /// <summary>
+    /// The API group: the application's <c>api</c> group, empty by default (Laravel's adds only <c>SubstituteBindings</c>,
+    /// which LaraNet's generated dispatchers do themselves).
+    /// </summary>
+    public static RouteGroupBuilder Api(this IRouter router) => new(router, string.Empty, [ApiGroupName]);
 }
 
 /// <summary>Route naming on the root router.</summary>

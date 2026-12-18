@@ -169,7 +169,7 @@ public class HandleInertiaRequests : IMiddleware
             return;
         if (request.Header(InertiaHeaders.PartialComponent) is { Length: > 0 } && response.GetHeader(InertiaHeaders.Inertia) == "true")
             return;
-        request.Session().Put(Session.PreviousUrlKey, WebRequests.PathAndQuery(request));
+        request.Session().Put(Session.PreviousUrlKey, WebRequests.BrowserPathAndQuery(request));
     }
 
     private async ValueTask<Response> ConvertWebFailuresAsync(Request request, Response response)
@@ -184,11 +184,11 @@ public class HandleInertiaRequests : IMiddleware
             var login = LoginRouteName ?? Cookies.WebState(request).Options.LoginRouteName;
             if (urls.Has(login))
             {
-                var redirect = StartSession.RedirectToLogin(request, request.Session(), urls.Route(login));
+                var redirect = StartSession.RedirectToLogin(request, request.Session(), urls.Route(request, login));
                 // Laravel's redirect()->guest() keeps the intended URL for any GET that does not expect JSON; an
                 // Inertia visit is an XHR that does not, so it is kept too (M9 skips XHRs).
                 if (request.Method == "GET" && request.IsInertia())
-                    request.Session().Put(Session.IntendedUrlKey, WebRequests.PathAndQuery(request));
+                    request.Session().Put(Session.IntendedUrlKey, WebRequests.BrowserPathAndQuery(request));
                 return redirect;
             }
         }

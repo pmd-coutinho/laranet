@@ -221,3 +221,14 @@ public static class ErrorViews
             : null;
     }
 }
+
+/// <summary>
+/// M25: Laravel's <c>PostTooLargeException</c>, a 413: <c>ValidatePostSize</c> throws it with "The POST data is too large."
+/// and <c>TrimStrings</c>/<c>ConvertEmptyStringsToNull</c> with "The cumulative size of the input keys is too large."
+/// </summary>
+public class PostTooLargeException(string? message = null, Exception? innerException = null, IReadOnlyDictionary<string, string>? headers = null)
+    : HttpException(413, message, innerException, headers);
+
+/// <summary>M25: Laravel's <c>MalformedUrlException</c>, a 400 "Malformed URL." from <c>ValidatePathEncoding</c>.</summary>
+public class MalformedUrlException(Exception? innerException = null)
+    : HttpException(400, "Malformed URL.", innerException, null);

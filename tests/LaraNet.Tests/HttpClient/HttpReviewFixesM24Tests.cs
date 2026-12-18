@@ -181,10 +181,11 @@ public sealed class HttpReviewFixesM24Tests
         await using var server = await M24TestServer.StartAsync(context => context.Response.WriteAsync("ok"));
         var http = Factory();
         await http.GetAsync(server.Url("/"));
-        var before = HttpFactory.HandlerCount;
+        var first = Assert.Single(http.HandlersUsed);
         for (var ms = 1001; ms < 1021; ms++)
             Assert.Equal("ok", (await http.Request().ConnectTimeout(TimeSpan.FromMilliseconds(ms)).GetAsync(server.Url("/"))).Body());
-        Assert.Equal(before, HttpFactory.HandlerCount);
+        // Counted on this factory, not process-wide, so a test running in parallel cannot change the answer.
+        Assert.Same(first, Assert.Single(http.HandlersUsed));
         Assert.True(HttpFactory.HandlerCount <= 4);
     }
 }

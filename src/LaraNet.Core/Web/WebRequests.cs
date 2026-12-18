@@ -55,51 +55,51 @@ public static class WebRequests
         return raw.PathBase.ToUriComponent() + raw.Path.ToUriComponent() + raw.QueryString.ToUriComponent();
     }
 
-    /// <summary>Sets the scheme and host the browser used, believing forwarded headers only from a trusted proxy.</summary>
+    /// <summary>
+    /// The path and query string the browser requested: <see cref="PathAndQuery"/> behind a trusted proxy's
+    /// <c>X-Forwarded-Prefix</c>. This is what a redirect back to the page, or an intended URL, must carry.
+    /// </summary>
+    public static string BrowserPathAndQuery(Request request)
+        => request.TrustedPrefix() is { } prefix ? prefix + PathAndQuery(request) : PathAndQuery(request);
+
+    /// <summary>
+    /// Symfony's <c>getPathInfo()</c> with the query string: the target as the client sent it, without the
+    /// <c>PathBase</c> that <c>UsePathBase</c> moved out of the path (it is part of <see cref="RequestRootExtensions.BaseUrl"/>,
+    /// the root's share). A trusted prefix was never in the target. Signatures cover the root and this.
+    /// </summary>
+    public static string PathInfoAndQuery(Request request)
+    {
+        var target = PathAndQuery(request);
+        if (request.Raw is { } raw && raw.PathBase.HasValue)
+        {
+            var pathBase = raw.PathBase.ToUriComponent();
+            if (target.StartsWith(pathBase, StringComparison.OrdinalIgnoreCase) && (target.Length == pathBase.Length || target[pathBase.Length] is '/' or '?'))
+                return target.Length == pathBase.Length ? "/" : target[pathBase.Length..];
+        }
+        return target;
+    }
+
+    /// <summary>
+    /// Sets the scheme and host the browser used, believing forwarded headers only from a trusted proxy (M25: the
+    /// <c>TrustProxies</c> middleware, or <see cref="WebOptions.TrustedProxies"/>).
+    /// </summary>
     internal static void ResolveOrigin(Request request, WebOptions options, WebRequestState state)
     {
-        state.Scheme = request.Raw?.Scheme ?? "http";
+        _ = options;
+        state.Scheme = request.Raw is null ? "http" : request.Scheme();
         state.Host = request.Header("Host");
-        if (options.TrustedProxies.Count == 0 || request.Raw?.HttpContext.Connection.RemoteIpAddress is not { } remote)
+        var trusted = RequestUrlExtensions.TrustedHeadersOf(request);
+        if ((trusted & (Http.Middleware.TrustedHeaders.XForwardedHost | Http.Middleware.TrustedHeaders.XForwardedPort)) == 0)
             return;
-        if (remote.IsIPv4MappedToIPv6)
-            remote = remote.MapToIPv4();
-        var trusted = false;
-        foreach (var network in options.TrustedProxies)
-        {
-            if (network.Contains(remote))
-            {
-                trusted = true;
-                break;
-            }
-        }
-        if (!trusted)
+        if (request.Header("X-Forwarded-Host") is null && request.Header("X-Forwarded-Port") is null)
             return;
-
-        if (Rightmost(request.Header("X-Forwarded-Proto")) is { } proto &&
-            (proto.Equals("https", StringComparison.OrdinalIgnoreCase) || proto.Equals("http", StringComparison.OrdinalIgnoreCase)))
-            state.Scheme = proto.ToLowerInvariant();
-        if (Rightmost(request.Header("X-Forwarded-Host")) is { } host && IsPlainHost(host))
-            state.Host = host;
-    }
-
-    private static string? Rightmost(string? header)
-    {
-        if (string.IsNullOrEmpty(header))
-            return null;
-        var comma = header.LastIndexOf(',');
-        var value = (comma >= 0 ? header[(comma + 1)..] : header).Trim();
-        return value.Length == 0 ? null : value;
-    }
-
-    // host[:port] or [v6]:port: no path, user info, whitespace or controls.
-    private static bool IsPlainHost(string host)
-    {
-        foreach (var c in host)
+        try
         {
-            if (!(char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or ':' or '[' or ']' or '_'))
-                return false;
+            state.Host = request.HttpHost();
         }
-        return true;
+        catch (Exceptions.NotFoundHttpException)
+        {
+            // A malformed forwarded host is ignored here; TrustHosts or the route answers it.
+        }
     }
 }

@@ -43,6 +43,15 @@ public sealed class ViteOptions
     /// not an access control. Turn it on only for a deliberate setup, such as a dev container reached from the host.
     /// </summary>
     public bool ProxyAllowRemoteClients { get; init; }
+
+    /// <summary>
+    /// How long a proxied HMR WebSocket may stay open with no traffic either way before <see cref="ViteHmrProxy"/>
+    /// closes it. Default one hour; null for no limit. Vite's client reloads the page when its socket closes.
+    /// </summary>
+    public TimeSpan? HmrIdleTimeout { get; init; } = TimeSpan.FromHours(1);
+
+    /// <summary>The longest a proxied HMR WebSocket stays open. Default twelve hours; null for no limit.</summary>
+    public TimeSpan? HmrMaxLifetime { get; init; } = TimeSpan.FromHours(12);
 }
 
 /// <summary>
@@ -75,16 +84,23 @@ public sealed class Vite(ViteOptions options)
     public string ManifestPath => Path.Combine(options.PublicPath, options.BuildDirectory, ".vite", "manifest.json");
 
     /// <summary>The HTML tags for <paramref name="entries"/>, such as <c>resources/js/app.ts</c>.</summary>
-    public string Tags(params string[] entries)
+    public string Tags(params string[] entries) => TagsBehind(string.Empty, entries);
+
+    /// <summary>
+    /// The HTML tags for <paramref name="entries"/>, with <paramref name="basePath"/> (the request's
+    /// <see cref="Http.RequestRootExtensions.BaseUrl"/>) in front of every same-origin URL, as Laravel's <c>asset()</c> has
+    /// the root.  The path in front is the proxy's or <c>UsePathBase</c>'s, which has taken it off before the dev proxy or a route sees the request.
+    /// </summary>
+    public string TagsBehind(string basePath, string[] entries)
     {
         var html = new StringBuilder();
         if (DevServerUrl is not null)
         {
-            html.Append("<script type=\"module\" src=\"/@vite/client\"></script>");
+            html.Append("<script type=\"module\" src=\"").Append(Html.Encode(basePath)).Append("/@vite/client\"></script>");
             foreach (var entry in entries)
             {
                 // A stylesheet entry is a <link> in both modes, as in Laravel (Vite serves it as CSS to a link).
-                var url = "/" + Html.Encode(entry.TrimStart('/'));
+                var url = Html.Encode(basePath) + "/" + Html.Encode(entry.TrimStart('/'));
                 html.Append(IsStylesheet(entry) ? $"<link rel=\"stylesheet\" href=\"{url}\">" : $"<script type=\"module\" src=\"{url}\"></script>");
             }
             return html.ToString();
@@ -100,13 +116,13 @@ public sealed class Vite(ViteOptions options)
             if (IsStylesheet(chunk.File))
             {
                 if (styled.Add(chunk.File))
-                    html.Append("<link rel=\"stylesheet\" href=\"").Append(Html.Encode(Asset(chunk.File))).Append("\">");
+                    html.Append("<link rel=\"stylesheet\" href=\"").Append(Html.Encode(basePath + Asset(chunk.File))).Append("\">");
                 continue;
             }
-            AppendCss(html, manifest, chunk, styled, []);
+            AppendCss(html, basePath, manifest, chunk, styled, []);
             foreach (var import in chunk.Imports ?? [])
-                AppendPreload(html, manifest, import, preloaded);
-            html.Append("<script type=\"module\" src=\"").Append(Html.Encode(Asset(chunk.File))).Append("\"></script>");
+                AppendPreload(html, basePath, manifest, import, preloaded);
+            html.Append("<script type=\"module\" src=\"").Append(Html.Encode(basePath + Asset(chunk.File))).Append("\"></script>");
         }
         return html.ToString();
     }
@@ -133,27 +149,27 @@ public sealed class Vite(ViteOptions options)
     /// <summary>The public URL of a built file, for example <c>/build/assets/app-4ed993c7.js</c>.</summary>
     public string Asset(string file) => "/" + options.BuildDirectory.Trim('/') + "/" + file.TrimStart('/');
 
-    private void AppendCss(StringBuilder html, Dictionary<string, ViteChunk> manifest, ViteChunk chunk, HashSet<string> styled, HashSet<string> visited)
+    private void AppendCss(StringBuilder html, string basePath, Dictionary<string, ViteChunk> manifest, ViteChunk chunk, HashSet<string> styled, HashSet<string> visited)
     {
         foreach (var css in chunk.Css ?? [])
         {
             if (styled.Add(css))
-                html.Append("<link rel=\"stylesheet\" href=\"").Append(Html.Encode(Asset(css))).Append("\">");
+                html.Append("<link rel=\"stylesheet\" href=\"").Append(Html.Encode(basePath + Asset(css))).Append("\">");
         }
         foreach (var import in chunk.Imports ?? [])
         {
             if (visited.Add(import) && manifest.TryGetValue(import, out var imported))
-                AppendCss(html, manifest, imported, styled, visited);
+                AppendCss(html, basePath, manifest, imported, styled, visited);
         }
     }
 
-    private void AppendPreload(StringBuilder html, Dictionary<string, ViteChunk> manifest, string key, HashSet<string> preloaded)
+    private void AppendPreload(StringBuilder html, string basePath, Dictionary<string, ViteChunk> manifest, string key, HashSet<string> preloaded)
     {
         if (!manifest.TryGetValue(key, out var chunk) || !preloaded.Add(chunk.File))
             return;
-        html.Append("<link rel=\"modulepreload\" href=\"").Append(Html.Encode(Asset(chunk.File))).Append("\">");
+        html.Append("<link rel=\"modulepreload\" href=\"").Append(Html.Encode(basePath + Asset(chunk.File))).Append("\">");
         foreach (var import in chunk.Imports ?? [])
-            AppendPreload(html, manifest, import, preloaded);
+            AppendPreload(html, basePath, manifest, import, preloaded);
     }
 
     /// <summary>The manifest, read again when the file changes (a new build while the app runs).</summary>

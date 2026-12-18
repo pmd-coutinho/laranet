@@ -83,7 +83,11 @@ public static class FormRequest
     public static ValueTask<T?> ReadJsonAsync<T>(Request request, JsonTypeInfo<T> typeInfo)
         where T : class, IFormRequest
     {
-        // Bound the extra syntax pass. Only inspect a complete body already buffered by Kestrel.
+        // M25: TrimStrings and ConvertEmptyStringsToNull rewrite the body's strings first.
+        if (Middleware.RequestInput.Active(request))
+            return Middleware.RequestInput.ReadJsonAsync(request, typeInfo, static (body, info) => DeserializeForm(body.Span, info));
+
+                // Bound the extra syntax pass. Only inspect a complete body already buffered by Kestrel.
         const int maxProbeBytes = 4096;
         if (request.Raw is not { ContentLength: > 0 and <= maxProbeBytes } raw ||
             typeInfo.Kind != JsonTypeInfoKind.Object)

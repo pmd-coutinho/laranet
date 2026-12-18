@@ -51,22 +51,54 @@ public static class Throttle
     public static Func<IServiceProvider, IMiddleware> Using(string name)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
-        return services => new ThrottleRequests(services.GetRequiredService<RateLimiter>(), services.GetRequiredService<ThrottleOptions>(), name);
+        return Http.MiddlewareFactory.Tag(
+            services => new ThrottleRequests(services.GetRequiredService<RateLimiter>(), services.GetRequiredService<ThrottleOptions>(), name),
+            typeof(ThrottleRequests));
     }
+
+    /// <summary>
+    /// M25: the <c>throttle</c> alias's parameters, as <c>ThrottleRequests::handle($request, $next, $maxAttempts = 60,
+    /// $decayMinutes = 1, $prefix = '')</c> reads them: one non-numeric parameter names a limiter (<c>throttle:api</c>);
+    /// otherwise the maximum attempts (<c>60</c>, or <c>60|120</c> for guests|users), the decay in minutes and a key prefix.
+    /// </summary>
+    public static Func<IServiceProvider, IMiddleware> FromParameters(string[] parameters)
+    {
+        ArgumentNullException.ThrowIfNull(parameters);
+        if (parameters.Length == 1 && parameters[0].Length > 0 && !parameters[0].Contains('|') &&
+            !int.TryParse(parameters[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
+            return Using(parameters[0]);
+        var max = 60;
+        int? userMax = null;
+        if (parameters.Length > 0 && parameters[0].Length > 0)
+        {
+            var bar = parameters[0].IndexOf('|');
+            max = ParseInt(bar < 0 ? parameters[0] : parameters[0][..bar], "maximum attempts");
+            if (bar >= 0)
+                userMax = ParseInt(parameters[0][(bar + 1)..], "maximum attempts for signed-in users");
+        }
+        var decay = parameters.Length > 1 && parameters[1].Length > 0 ? ParseInt(parameters[1], "decay minutes") : 1;
+        var prefix = parameters.Length > 2 ? parameters[2] : string.Empty;
+        return With(max, decay, prefix, userMax);
+    }
+
+    private static int ParseInt(string value, string what)
+        => int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
+            ? parsed
+            : throw new InvalidOperationException($"throttle: the {what} must be a whole number (got '{value}'). Named limiters take a single parameter: throttle:api.");
 
     /// <summary>
     /// <c>throttle:60,1,prefix</c>: <paramref name="maxAttempts"/> per <paramref name="decayMinutes"/> for each user or IP.
     /// <paramref name="userMaxAttempts"/> is Laravel's <c>60|120</c> form: a different limit for signed-in users.
     /// </summary>
     public static Func<IServiceProvider, IMiddleware> With(int maxAttempts = 60, int decayMinutes = 1, string prefix = "", int? userMaxAttempts = null)
-        => services => new ThrottleRequests(
+        => Http.MiddlewareFactory.Tag(services => new ThrottleRequests(
             services.GetRequiredService<RateLimiter>(),
             services.GetRequiredService<ThrottleOptions>(),
             null,
             maxAttempts,
             decayMinutes,
             prefix,
-            userMaxAttempts);
+            userMaxAttempts), typeof(ThrottleRequests));
 }
 
 /// <summary>

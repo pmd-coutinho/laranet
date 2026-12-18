@@ -19,11 +19,12 @@ public sealed record SessionState(
     long LastActivity);
 
 /// <summary>
-/// One browser session, Laravel-style: string values, flash data that lives for the next request, a CSRF token,
-/// and ID regeneration. Values are strings; store structured data as JSON with a source-generated context.
+/// One browser session, Laravel-style: values, flash data that lives for the next request, a CSRF token, and ID
+/// regeneration. Values are kept as text: <see cref="Put(string, string)"/> stores a string as it is, and M25's typed
+/// overloads store any other value as JSON through a source-generated context (see <c>Session.Values.cs</c>).
 /// Get it with <c>request.Session()</c> on a web route.
 /// </summary>
-public sealed class Session
+public sealed partial class Session
 {
     internal const string TokenKey = "_token";
     internal const string ErrorsKey = "errors";
@@ -70,7 +71,7 @@ public sealed class Session
     public DateTimeOffset CreatedAt { get; }
 
     /// <summary>True while the session still has the ID this request loaded from the store: saving updates it, never re-creates it.</summary>
-    internal bool Exists => !IsNew && RetiredIds is null;
+    internal bool ExistsInStore => !IsNew && RetiredIds is null;
 
     /// <summary>The IDs this request retired. The store deletes them when the session is saved.</summary>
     internal List<string>? RetiredIds { get; private set; }

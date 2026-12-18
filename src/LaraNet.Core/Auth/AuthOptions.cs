@@ -250,6 +250,15 @@ public sealed class SanctumOptions
     /// <summary>The <c>tokenable_type</c> stored with tokens of each user type. Defaults to the provider name.</summary>
     public string? TokenableType { get; set; }
 
+    /// <summary>
+    /// M25: <c>middleware.validate_csrf_token</c>: stateful requests check the CSRF token (Sanctum's default). Turn it
+    /// off only when another layer checks it.
+    /// </summary>
+    public bool ValidateCsrfToken { get; set; } = true;
+
+    /// <summary>M25: <c>middleware.authenticate_session</c>: stateful requests end when the password changes (Sanctum's default).</summary>
+    public bool AuthenticateSession { get; set; } = true;
+
     /// <summary>Update <c>last_used_at</c> when a token authenticates (Sanctum's default).</summary>
     public bool TrackLastUsedAt { get; set; } = true;
 }

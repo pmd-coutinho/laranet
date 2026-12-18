@@ -503,6 +503,9 @@ public sealed class QueueWorker
         var exceptionOccurred = false;
         try
         {
+            // M25: Laravel's JobProcessing listener: the job's own Context, from its payload, never the previous
+            // job's. A context the safe subset cannot read fails the job like any other exception.
+            Logging.Context.EnterJob(job.Payload);
             _events?.DispatchIfListened(new JobProcessing(connectionName, job));
             await MarkJobAsFailedIfAlreadyExceedsMaxAttemptsAsync(job, options.MaxTries).ConfigureAwait(false);
             if (job.IsDeleted)

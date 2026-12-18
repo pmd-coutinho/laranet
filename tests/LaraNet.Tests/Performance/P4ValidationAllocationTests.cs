@@ -96,6 +96,8 @@ public sealed class P4ValidationAllocationTests(ITestOutputHelper output)
 
     private static long MeasurePerOp(int iterations, Action action)
     {
+        // M25: whatever another test read from Context must not change what a request allocates here.
+        using var isolated = LaraNet.Core.Logging.Context.IsolateForTests();
         var hooks = TestingHooks.Active;
         TestingHooks.Active = false;
         try

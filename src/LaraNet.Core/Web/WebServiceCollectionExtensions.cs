@@ -54,6 +54,16 @@ public static class WebServiceCollectionExtensions
         return services;
     }
 
+    /// <summary>
+    /// M25: Laravel's <c>file</c> session driver: <see cref="FileSessionStore"/> in <paramref name="directory"/>
+    /// (default <c>storage/framework/sessions</c>), with the web options' idle timeout as the lifetime.
+    /// </summary>
+    public static IServiceCollection AddFileSessions(this IServiceCollection services, string? directory = null)
+        => services.AddSessionStore(sp => new FileSessionStore(
+            directory ?? Path.Combine((sp.GetService<Configuration.ApplicationPaths>() ?? new Configuration.ApplicationPaths()).StoragePath, "framework", "sessions"),
+            sp.GetRequiredService<WebOptions>().IdleTimeout,
+            sp.GetService<TimeProvider>()));
+
     /// <summary>Restores signed-in users from the session with <typeparamref name="TProvider"/> (a singleton).</summary>
     public static IServiceCollection AddSessionUsers<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TProvider>(this IServiceCollection services)
         where TProvider : class, ISessionUserProvider
@@ -85,12 +95,29 @@ public static class WebServiceCollectionExtensions
         if (!services.Any(static d => d.ServiceType == typeof(ViteDevProxyRegistration)))
         {
             services.AddSingleton<ViteDevProxyRegistration>();
-            services.AddSingleton<IUnmatchedRequestHandler>(static sp => new ViteDevProxy(
-                sp.GetRequiredService<Vite>(),
-                new HttpClient { Timeout = TimeSpan.FromSeconds(30) }));
+            // M25: neither proxy exists in production, even when a stray public/hot file names a dev server.
+            services.AddSingleton<IUnmatchedRequestHandler>(static sp => IsProduction(sp)
+                ? NoUnmatchedHandler.Instance
+                : new ViteDevProxy(sp.GetRequiredService<Vite>(), new HttpClient { Timeout = TimeSpan.FromSeconds(30) }));
+            // The HMR proxy holds long-lived sockets to the dev server, so it is narrower still: only an environment
+            // named local or development has it.
+            services.AddSingleton(static sp => IsDevelopment(sp) ? new ViteHmrProxy(sp.GetRequiredService<Vite>()) : null!);
         }
         return services;
     }
 
     private sealed class ViteDevProxyRegistration;
+
+    private static bool IsDevelopment(IServiceProvider services)
+        => services.GetService<Configuration.ApplicationEnvironment>() is { } environment && environment.Is("local", "development");
+
+    private static bool IsProduction(IServiceProvider services)
+        => services.GetService<Configuration.ApplicationEnvironment>() is { } environment && environment.IsProduction();
+
+    private sealed class NoUnmatchedHandler : IUnmatchedRequestHandler
+    {
+        public static readonly NoUnmatchedHandler Instance = new();
+
+        public ValueTask<Http.Response?> TryHandleAsync(Http.Request request) => new((Http.Response?)null);
+    }
 }

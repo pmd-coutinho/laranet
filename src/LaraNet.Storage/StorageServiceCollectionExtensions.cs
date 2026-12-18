@@ -223,7 +223,7 @@ internal sealed class StorageServeHandler(IReadOnlyList<ServedDisk> served, Time
         if (request.Method is not ("GET" or "HEAD"))
             return null;
 
-        var target = WebRequests.PathAndQuery(request);
+        var target = WebRequests.PathInfoAndQuery(request);
         var question = target.IndexOf('?');
         var rawPath = question >= 0 ? target[..question] : target;
 

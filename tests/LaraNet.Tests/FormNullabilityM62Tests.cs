@@ -234,6 +234,8 @@ public sealed class FormNullabilityM62Tests
             GeneratedRouteRegistry.RegisterControllers(s);
             s.AddSingleton<M62Calls>();
         })
+        // M25: these tests pin the binder itself; TrimStrings and ConvertEmptyStringsToNull (on by default) are tested in M25's.
+        .WithMiddleware(m => m.Remove<LaraNet.Core.Http.Middleware.TrimStrings>().Remove<LaraNet.Core.Http.Middleware.ConvertEmptyStringsToNull>())
         .WithRoutes(r => r.Map(router =>
         {
             router.Post("/m62/forgetful", GeneratedDispatchers.M62FormsController_Forgetful);

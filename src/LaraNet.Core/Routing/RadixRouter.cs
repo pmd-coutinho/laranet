@@ -42,6 +42,15 @@ public sealed class RadixRouter : IRouter
     /// <summary>Set by ApplicationBuilder.Build(args) under --routes: template binding errors are collected here instead of thrown.</summary>
     internal List<string>? DeferredValidationErrors { get; set; }
 
+    /// <summary>
+    /// M25: the middleware aliases, groups and priority this router resolves route middleware with. Laravel's defaults
+    /// unless the application configured its own (<c>WithMiddleware(m =&gt; m.Alias(...))</c>).
+    /// </summary>
+    public Http.Middleware.MiddlewareCatalog Catalog { get; set; } = Http.Middleware.MiddlewareCatalog.Default;
+
+    private RouteEndpoint NewEndpoint(string method, string template, RouteHandler handler, Func<IServiceProvider, IMiddleware>[] middlewares)
+        => new(method, template, handler, Catalog.Prepare(middlewares)) { Catalog = Catalog };
+
     /// <summary>Registers a global parameter regex constraint (Laravel's <c>Route::pattern</c>).</summary>
     public void Pattern(string parameterName, string regex)
     {
@@ -55,10 +64,8 @@ public sealed class RadixRouter : IRouter
     public RouteEndpoint SetFallback(RouteHandler handler, params Func<IServiceProvider, IMiddleware>[] middlewares)
     {
         ArgumentNullException.ThrowIfNull(handler);
-        var endpoint = new RouteEndpoint("GET", "/{fallbackPlaceholder}", handler, middlewares)
-        {
-            IsFallback = true
-        };
+        var endpoint = NewEndpoint("GET", "/{fallbackPlaceholder}", handler, middlewares);
+        endpoint.IsFallback = true;
         RegisterFallback(endpoint);
         _fallbackEndpoint = endpoint;
         _lastBatch = [endpoint];
@@ -68,7 +75,8 @@ public sealed class RadixRouter : IRouter
     internal RouteEndpoint GroupFallback(string prefix, RouteHandler handler, Func<IServiceProvider, IMiddleware>[] middlewares)
     {
         if (string.IsNullOrEmpty(prefix) || prefix == "/") return SetFallback(handler, middlewares);
-        var endpoint = new RouteEndpoint("GET", prefix + "/{fallbackPlaceholder}", handler, middlewares) { IsFallback = true };
+        var endpoint = NewEndpoint("GET", prefix + "/{fallbackPlaceholder}", handler, middlewares);
+        endpoint.IsFallback = true;
         RegisterFallback(endpoint);
         (_groupFallbacks ??= []).Add((prefix.TrimEnd('/') + "/", endpoint));
         _lastBatch = [endpoint];
@@ -103,7 +111,7 @@ public sealed class RadixRouter : IRouter
     {
         var normalizedMethod = method.ToUpperInvariant();
         var normalizedTemplate = NormalizeTemplate(template);
-        var endpoint = new RouteEndpoint(normalizedMethod, normalizedTemplate, handler, middlewares);
+        var endpoint = NewEndpoint(normalizedMethod, normalizedTemplate, handler, middlewares);
         if (DeferredValidationErrors is null)
         {
             RouteBindingValidator.Validate(normalizedMethod, normalizedTemplate, handler, endpoint);

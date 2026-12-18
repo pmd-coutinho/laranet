@@ -52,6 +52,9 @@ internal static class WildcardKey
     /// </summary>
     public static bool Glob(string pattern, string value) => SegmentMatches(pattern.AsSpan(), value.AsSpan(), 0);
 
+    /// <summary>M25: <see cref="Glob(string, string)"/> on spans, for per-request path checks that must not allocate.</summary>
+    public static bool Glob(ReadOnlySpan<char> pattern, ReadOnlySpan<char> value) => SegmentMatches(pattern, value, 0);
+
     // Glob match within one segment: '*' takes at least `min` characters, the rest is literal. The greedy algorithm with
     // one backtrack point (the last star) is exact for this pattern language.
     private static bool SegmentMatches(ReadOnlySpan<char> pattern, ReadOnlySpan<char> text, int min)

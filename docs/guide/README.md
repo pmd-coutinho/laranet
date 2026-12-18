@@ -6,6 +6,7 @@ How to use each part of LaraNet, in the order of Laravel's documentation. Each p
 
 - [Getting started](getting-started.md): the `laranet-api` template, a project without it, the minimal application and its namespaces.
 - [Configuration](configuration.md): `.env` files, environments, the `config/*.json` repository with dot notation, and `config:cache`.
+- [Logging](logging.md): `config/logging.php` channels, `Log`, `Log.WithContext` and `ShareContext`, and `Context` in logs and queued jobs.
 - [Errors](errors.md): the exception handler and `WithExceptions`, `Abort`, `Report` and `Rescue`, error views and the debug page.
 - [Errors, workers, configuration and publishing](configuration-and-hosting.md): error responses, hosted workers, `AppConfig`, trimmed and Native AOT publishing.
 
@@ -13,10 +14,11 @@ How to use each part of LaraNet, in the order of Laravel's documentation. Each p
 
 - [Resource controllers, API resources and streaming responses](resources.md)
 - [Routing and controllers](routing.md): attribute routes, the source generator, build and startup diagnostics, `route:list -vv`, route model binding.
-- [Middleware](middleware.md)
+- [Middleware](middleware.md): Laravel's global stack, named middleware with parameters, groups and priority, trusted proxies and hosts, input trimming, cache headers and CORS.
 - [Requests and responses](requests-and-responses.md)
 - [Form requests and validation](validation.md): Laravel's validation rules, checked at build time, and typed query strings.
-- [Sessions, cookies, CSRF and forms](browser.md): browser routes, redirects and named routes, uploads, static files and Vite.
+- [Sessions, cookies, CSRF and forms](browser.md): browser routes, redirects and named routes, uploads, static files, Vite and its HMR proxy.
+- [Sessions](sessions.md): the file and Redis stores, typed values and `config/session.php`.
 - [Views](views.md): Blade-style server-rendered views. The [dialect specification](blade-dialect.md) defines the template language.
 - [Inertia](inertia.md): Vue pages through the Inertia v3 protocol.
 

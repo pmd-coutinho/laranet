@@ -73,7 +73,7 @@ public static class InertiaRequests
     /// </summary>
     public static string InertiaUrl(this Request request)
     {
-        var target = WebRequests.PathAndQuery(request);
+        var target = WebRequests.BrowserPathAndQuery(request);
         var question = target.IndexOf('?');
         var path = question >= 0 ? target[..question] : target;
         var query = question >= 0 ? NormalizeQuery(target[(question + 1)..]) : string.Empty;
@@ -89,8 +89,8 @@ public static class InertiaRequests
     /// <summary>The absolute URL of the request (Laravel's <c>fullUrl()</c>), for <c>X-Inertia-Location</c>.</summary>
     public static string InertiaFullUrl(this Request request)
     {
-        var scheme = request.WebState?.Scheme ?? request.Raw?.Scheme ?? "http";
-        var host = request.WebState?.Host ?? request.Header("Host") ?? "localhost";
+        var scheme = RequestUrlExtensions.OriginScheme(request);
+        var host = RequestUrlExtensions.OriginHost(request) ?? "localhost";
         return scheme + "://" + host + InertiaUrl(request);
     }
 

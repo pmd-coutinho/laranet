@@ -1,4 +1,5 @@
 using System.Text;
+using LaraNet.Core.Http;
 using LaraNet.Core.Routing;
 
 namespace LaraNet.Core.Web;
@@ -71,6 +72,24 @@ public sealed class UrlGenerator
         }
         return path.ToString();
     }
+
+    /// <summary>
+    /// The named route's path behind the request's base path (<see cref="RequestRootExtensions.BaseUrl"/>: a trusted
+    /// <c>X-Forwarded-Prefix</c> and <c>UsePathBase</c>), the form a browser can follow. Laravel's <c>route()</c>
+    /// returns the absolute URL, root included; <see cref="AbsoluteRoute"/> does that too.
+    /// </summary>
+    public string Route(Request request, string name, params (string Name, string? Value)[] values)
+        => request.BaseUrl() + Route(name, values);
+
+    /// <summary>Laravel's <c>route($name, $parameters)</c>: the request's root (<see cref="RequestRootExtensions.Root"/>) and the route's path.</summary>
+    public string AbsoluteRoute(Request request, string name, params (string Name, string? Value)[] values)
+        => request.Root() + Route(name, values);
+
+    /// <summary>
+    /// Laravel's <c>url($path)</c> without the scheme and host: <paramref name="path"/> behind the request's base path.
+    /// </summary>
+    public static string Url(Request request, string path)
+        => request.BaseUrl() + (path.StartsWith('/') ? path : "/" + path);
 
     /// <summary>The template of the named route (M17: signed URLs build Laravel's exact URL from it).</summary>
     internal string Template(string name)

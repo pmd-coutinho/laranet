@@ -150,14 +150,14 @@ public sealed class WebViewEnvironment(Request request) : ViewEnvironment
         var strings = new (string Name, string? Value)[values.Length];
         for (var i = 0; i < values.Length; i++)
             strings[i] = (values[i].Name, Format(values[i].Value));
-        return urls.Route(name, strings);
+        return urls.Route(request, name, strings);
     }
 
     public override string ViteTags(string[] entries)
     {
         var vite = request.Services.GetService<Vite>()
             ?? throw new InvalidOperationException("@vite needs the Vite integration: call services.AddVite(...).");
-        return vite.Tags(entries);
+        return vite.TagsBehind(request.BaseUrl(), entries);
     }
 
     public override string? InertiaBody(string id) => Inertia.InertiaViewDirectives.Body(request, id);

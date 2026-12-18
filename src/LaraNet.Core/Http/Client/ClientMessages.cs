@@ -207,7 +207,8 @@ public sealed class ClientRequest
             case JsonValueKind.String:
                 return element.GetString();
             case JsonValueKind.Number:
-                return element.TryGetInt64(out var integer) ? integer : element.GetDouble();
+                // (object) on the integer branch: without it the conditional is a double, and 5 would come back as 5.0.
+                return element.TryGetInt64(out var integer) ? (object)integer : element.GetDouble();
             case JsonValueKind.True:
                 return true;
             case JsonValueKind.False:

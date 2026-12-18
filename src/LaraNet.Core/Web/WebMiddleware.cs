@@ -102,7 +102,7 @@ public sealed class StartSession(
             if (response.StatusCode == 422 && WebRequests.ValidationErrors(response) is { } errors)
                 response = await RedirectBackWithErrorsAsync(request, session, errors).ConfigureAwait(false);
             else if (response.StatusCode == 401 && urls.Has(options.LoginRouteName))
-                response = RedirectToLogin(request, session, urls.Route(options.LoginRouteName));
+                response = RedirectToLogin(request, session, urls.Route(request, options.LoginRouteName));
         }
 
         // M11: Inertia's EnsureGetOnRedirect. A 302 after an Inertia PUT, PATCH or DELETE becomes 303, also when an
@@ -113,14 +113,27 @@ public sealed class StartSession(
 
         // Laravel's _previous.url: the last page the browser displayed, for Redirect.Back without a usable Referer.
         if (request.Method == "GET" && !WebRequests.IsAjax(request) && response.StatusCode == 200 && WebRequests.IsHtml(response))
-            session.Put(Session.PreviousUrlKey, WebRequests.PathAndQuery(request));
+            session.Put(Session.PreviousUrlKey, WebRequests.BrowserPathAndQuery(request));
 
         var saved = session.ToState(now);
-        var cookieValue = await store.SaveAsync(saved, now + options.IdleTimeout, session.Exists, request.Aborted).ConfigureAwait(false);
+        var cookieValue = await store.SaveAsync(saved, now + options.IdleTimeout, session.ExistsInStore, request.Aborted).ConfigureAwait(false);
         if (session.RetiredIds is { } retired)
         {
             foreach (var id in retired)
                 await store.DestroyAsync(id, request.Aborted).ConfigureAwait(false);
+        }
+        // M25: Laravel's collectGarbage, on the configured share of requests, for stores that can.
+        if (store is ISessionGarbageCollector collector &&
+            FileSessionStore.HitsLottery(options.SessionLotteryChances, options.SessionLotteryOutOf))
+        {
+            try
+            {
+                await collector.CollectGarbageAsync(options.IdleTimeout, request.Aborted).ConfigureAwait(false);
+            }
+            catch (IOException)
+            {
+                // A failed sweep must not fail the response; the next lottery win tries again.
+            }
         }
 
         // Null: another request revoked this session (logout, regeneration) while this one ran. Send no session or
@@ -177,7 +190,7 @@ public sealed class StartSession(
     internal static Response RedirectToLogin(Request request, Session session, string loginUrl)
     {
         if (request.Method == "GET" && !WebRequests.IsAjax(request))
-            session.Put(Session.IntendedUrlKey, WebRequests.PathAndQuery(request));
+            session.Put(Session.IntendedUrlKey, WebRequests.BrowserPathAndQuery(request));
         return Response.Redirect(loginUrl);
     }
 }

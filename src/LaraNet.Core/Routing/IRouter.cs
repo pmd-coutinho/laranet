@@ -70,6 +70,9 @@ public sealed class RouteEndpoint
         Method = method;
         Template = template;
         RouteMiddlewares = routeMiddlewares ?? [];
+        // M25: names (RouteMiddleware.Named, router.Web()) the router did not resolve: Laravel's default catalog.
+        if (Http.Middleware.RouteMiddleware.HasNames(RouteMiddlewares))
+            RouteMiddlewares = Http.Middleware.MiddlewareCatalog.Default.Prepare(RouteMiddlewares);
         IsWeb = Array.IndexOf(RouteMiddlewares, Web.WebRoutes.SessionFactory) >= 0;
         // A web route runs the generated dispatcher's form-capable twin, when it has one; API routes never do.
         if (IsWeb)
@@ -116,12 +119,16 @@ public sealed class RouteEndpoint
         return true;
     }
 
+    /// <summary>M25: the catalog the router resolved this route's middleware names with, for middleware added later.</summary>
+    internal Http.Middleware.MiddlewareCatalog? Catalog { get; set; }
+
     internal void AppendMiddleware(Func<IServiceProvider, IMiddleware> middleware)
     {
         var next = new Func<IServiceProvider, IMiddleware>[RouteMiddlewares.Length + 1];
         Array.Copy(RouteMiddlewares, next, RouteMiddlewares.Length);
         next[^1] = middleware;
-        RouteMiddlewares = next;
+        // M25: Laravel gathers and sorts a route's middleware however it was added (->middleware() after ->get()).
+        RouteMiddlewares = (Catalog ?? Http.Middleware.MiddlewareCatalog.Default).Prepare(next);
         IsWeb = Array.IndexOf(RouteMiddlewares, Web.WebRoutes.SessionFactory) >= 0;
         Pipeline = BuildPipeline(Handler, RouteMiddlewares);
     }
@@ -137,7 +144,7 @@ public sealed class RouteEndpoint
         var kept = new List<Func<IServiceProvider, IMiddleware>>(RouteMiddlewares.Length);
         for (var i = 0; i < RouteMiddlewares.Length; i++)
         {
-            if (MiddlewareFactory.TypeOf(RouteMiddlewares[i]) != target)
+            if (!MiddlewareFactory.Builds(RouteMiddlewares[i], target))
                 kept.Add(RouteMiddlewares[i]);
         }
         if (kept.Count == RouteMiddlewares.Length)
@@ -267,11 +274,19 @@ public sealed class RouteGroupBuilder
         return new RouteGroupBuilder(_root, _prefix, next, _namePrefix, _scopeBindings, _excluded);
     }
 
+    /// <summary>
+    /// M25: middleware by name, Laravel's <c>Route::middleware(['auth', 'throttle:60,1'])</c>: aliases with their
+    /// parameters, or groups. Resolved against the router's <see cref="Http.Middleware.MiddlewareCatalog"/> when each
+    /// route is mapped.
+    /// </summary>
+    public RouteGroupBuilder Middleware(params string[] names)
+        => Middleware(Http.Middleware.RouteMiddleware.Named(names));
+
     /// <summary>Removes a middleware type inherited from an outer group.</summary>
     public RouteGroupBuilder WithoutMiddleware<TMiddleware>() where TMiddleware : class, IMiddleware
     {
         var target = typeof(TMiddleware);
-        var next = _middlewares.Where(m => MiddlewareFactory.TypeOf(m) != target).ToList();
+        var next = _middlewares.Where(m => !MiddlewareFactory.Builds(m, target)).ToList();
         return new RouteGroupBuilder(_root, _prefix, next, _namePrefix, _scopeBindings, [.._excluded, target]);
     }
 
@@ -420,10 +435,14 @@ public sealed class ScopedRouter
         return new RouteGroupBuilder(_root, _prefix, next, _namePrefix, _scopeBindings, _excluded);
     }
 
+    /// <summary>M25: middleware by name (aliases with parameters, or groups) for a nested group.</summary>
+    public RouteGroupBuilder Middleware(params string[] names)
+        => Middleware(Http.Middleware.RouteMiddleware.Named(names));
+
     public RouteGroupBuilder WithoutMiddleware<TMiddleware>() where TMiddleware : class, IMiddleware
     {
         var target = typeof(TMiddleware);
-        var next = _middlewares.Where(m => MiddlewareFactory.TypeOf(m) != target).ToList();
+        var next = _middlewares.Where(m => !MiddlewareFactory.Builds(m, target)).ToList();
         return new RouteGroupBuilder(_root, _prefix, next, _namePrefix, _scopeBindings, [.._excluded, target]);
     }
 

@@ -176,8 +176,11 @@ public sealed class RouteListingM62Tests
         var update = Route(routes, "PUT", "/api/docs/{doc:int}");
         Assert.Equal("M61DocsController.Update", update.Handler);
         Assert.Equal(
-            // M22: maintenance mode is on by default and runs first.
-            [(RouteMiddlewareStage.Global, typeof(PreventRequestsDuringMaintenance)), (RouteMiddlewareStage.Global, typeof(M62GlobalMiddleware)), (RouteMiddlewareStage.Route, typeof(M62GroupMiddleware)), (RouteMiddlewareStage.Attribute, typeof(M61Authenticate))],
+            // M22: maintenance mode is on by default. M25: Laravel's default global stack around it, then the application's.
+            [(RouteMiddlewareStage.Global, typeof(LaraNet.Core.Http.Middleware.ValidatePathEncoding)), (RouteMiddlewareStage.Global, typeof(LaraNet.Core.Http.Middleware.TrustProxies)), (RouteMiddlewareStage.Global, typeof(LaraNet.Core.Http.Middleware.HandleCors)),
+             (RouteMiddlewareStage.Global, typeof(PreventRequestsDuringMaintenance)), (RouteMiddlewareStage.Global, typeof(LaraNet.Core.Http.Middleware.ValidatePostSize)),
+             (RouteMiddlewareStage.Global, typeof(LaraNet.Core.Http.Middleware.TrimStrings)), (RouteMiddlewareStage.Global, typeof(LaraNet.Core.Http.Middleware.ConvertEmptyStringsToNull)),
+             (RouteMiddlewareStage.Global, typeof(M62GlobalMiddleware)), (RouteMiddlewareStage.Route, typeof(M62GroupMiddleware)), (RouteMiddlewareStage.Attribute, typeof(M61Authenticate))],
             update.Middleware.Select(static m => (m.Stage, m.Type)));
         Assert.Single(update.Policies);
 
@@ -195,7 +198,13 @@ public sealed class RouteListingM62Tests
         Assert.Contains(
             """
             PUT /api/docs/{doc:int}  ->  M61DocsController.Update
-              middleware  PreventRequestsDuringMaintenance  global     singleton
+              middleware  ValidatePathEncoding              global     framework
+                          TrustProxies                      global     framework
+                          HandleCors                        global     framework
+                          PreventRequestsDuringMaintenance  global     singleton
+                          ValidatePostSize                  global     framework
+                          TrimStrings                       global     framework
+                          ConvertEmptyStringsToNull         global     framework
                           M62GlobalMiddleware               global     scoped
                           M62GroupMiddleware                route      scoped
                           M61Authenticate                   attribute  scoped

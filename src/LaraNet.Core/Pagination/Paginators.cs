@@ -113,10 +113,11 @@ public static class Paginator
         }
         else
         {
-            scheme = request.Raw?.Scheme ?? "http";
-            host = request.Header("Host") ?? (request.Raw?.Host.HasValue == true ? request.Raw.Host.Value! : "localhost");
+            // M25: a trusted proxy's scheme and host (TrustProxies), else the connection's.
+            scheme = RequestUrlExtensions.OriginScheme(request);
+            host = RequestUrlExtensions.OriginHost(request) ?? (request.Raw?.Host.HasValue == true ? request.Raw.Host.Value! : "localhost");
         }
-        var path = request.Raw is { } raw ? raw.PathBase.ToUriComponent() + raw.Path.ToUriComponent() : request.Path;
+        var path = request.Raw is { } raw ? request.BaseUrl() + raw.Path.ToUriComponent() : request.Path;
         return (scheme + "://" + host + path).TrimEnd('/');
     }
 

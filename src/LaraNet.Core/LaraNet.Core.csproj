@@ -29,6 +29,8 @@
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <!-- M25: XXH128 for SetCacheHeaders' ETag (Laravel hashes the content with hash('xxh128')). -->
+    <PackageReference Include="System.IO.Hashing" Version="10.0.3" />
   </ItemGroup>
 
   <!-- M9: the session tests drive Session's internal load/save steps without a server. -->

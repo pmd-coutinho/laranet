@@ -97,6 +97,8 @@ public sealed class QueryBindingReviewM62Tests(ITestOutputHelper output)
             s.AddSingleton<M62ReviewController>();
             s.AddSingleton<M62QueryController>();
         })
+        // M25: these tests pin the binder itself; TrimStrings and ConvertEmptyStringsToNull (on by default) are tested in M25's.
+        .WithMiddleware(m => m.Remove<LaraNet.Core.Http.Middleware.TrimStrings>().Remove<LaraNet.Core.Http.Middleware.ConvertEmptyStringsToNull>())
         .WithRoutes(r => r.Map(router =>
         {
             router.Get("/m62r/normalize", GeneratedDispatchers.M62ReviewController_Normalize);

@@ -307,6 +307,31 @@ public static class RouterExtensions
         return router;
     }
 
+    /// <summary>
+    /// M25: a group with middleware by name, Laravel's <c>Route::middleware(['auth', 'throttle:60,1'])-&gt;group(...)</c>.
+    /// For one route, pass <c>RouteMiddleware.Named("auth")</c> with its handler.
+    /// </summary>
+    public static RouteGroupBuilder Middleware(this IRouter router, params string[] names)
+        => new(router, string.Empty, [Http.Middleware.RouteMiddleware.Named(names)]);
+
+    /// <summary>M25: adds middleware by name to the route mapped last (Laravel's <c>Route::get(...)-&gt;middleware('auth')</c>).</summary>
+    public static IRouter WithMiddleware(this IRouter router, params string[] names)
+    {
+        var mw = Http.Middleware.RouteMiddleware.Named(names);
+        foreach (var ep in LastEndpoints(router))
+            ep.AppendMiddleware(mw);
+        return router;
+    }
+
+    /// <inheritdoc cref="WithMiddleware(IRouter, string[])"/>
+    public static ScopedRouter WithMiddleware(this ScopedRouter router, params string[] names)
+    {
+        var mw = Http.Middleware.RouteMiddleware.Named(names);
+        foreach (var ep in LastEndpoints(router))
+            ep.AppendMiddleware(mw);
+        return router;
+    }
+
     public static IRouter WithoutMiddleware<TMiddleware>(this IRouter router) where TMiddleware : class, IMiddleware
     {
         foreach (var ep in LastEndpoints(router))
@@ -321,7 +346,7 @@ public static class RouterExtensions
         return router;
     }
 
-    /// <summary>M24: <c>-&gt;can('ability')</c> without a model: the gate must allow the ability (see <see cref="Auth.Requires.Can"/>).</summary>
+    /// <summary>M24: <c>-&gt;can('ability')</c> without a model: the gate must allow the ability (see <see cref="Auth.Requires.Can(string)"/>).</summary>
     public static IRouter Can(this IRouter router, string ability)
     {
         var mw = Auth.Requires.Can(ability);

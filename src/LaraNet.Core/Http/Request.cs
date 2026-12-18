@@ -38,6 +38,14 @@ public sealed class Request
     // Per-request AuthManager, stored directly so Auth() avoids a string lookup and an overflow item dictionary.
     internal Auth.AuthManager? AuthManager;
     private string? _realMethod;
+    // M25: set by TrustProxies (the proxies whose forwarded headers are believed) and by TrimStrings and
+    // ConvertEmptyStringsToNull (input is transformed where it is read). Null and false on every other request.
+    // One reference (see RequestLayerState), so the request object is no larger than before M25.
+    internal Middleware.RequestLayerState? Layer;
+    internal Middleware.TrustProxies? ProxyTrust => Layer?.Trust;
+    internal Middleware.TrimStrings? TrimInput => Layer?.Trim;
+    internal bool ConvertEmptyInput => Layer is { Convert: true };
+    internal bool ConvertBeforeTrim => Layer is { ConvertBeforeTrim: true };
 
     public HttpRequest? Raw { get; private set; }
     /// <summary>
@@ -109,6 +117,7 @@ public sealed class Request
         WebState = null;
         AuthManager = null;
         _realMethod = null;
+        Layer = null;
     }
 
     internal void OverrideMethod(string method)
@@ -175,6 +184,18 @@ public sealed class Request
 
     public string? Query(string name)
     {
+        if (TrimInput is not null || ConvertEmptyInput)
+        {
+            // M25: TrimStrings and ConvertEmptyStringsToNull, as $request->query($name) after them: a single empty
+            // value is null. Several values are joined, as before, after trimming.
+            var raw = RawQueryValues(name);
+            if (raw.Count == 0)
+                return null;
+            if (raw.Count == 1)
+                return Middleware.RequestInput.Transform(this, Middleware.RequestInput.DottedBase(name), raw[0] ?? string.Empty);
+            return Middleware.RequestInput.Values(this, name, raw).ToString();
+        }
+
         if (Raw is not null)
             return Raw.Query.TryGetValue(name, out var val) ? val.ToString() : null;
 
@@ -189,6 +210,12 @@ public sealed class Request
     /// The strings are the ones the query parser already allocated.
     /// </summary>
     public Microsoft.Extensions.Primitives.StringValues QueryValues(string name)
+    {
+        var values = RawQueryValues(name);
+        return TrimInput is not null || ConvertEmptyInput ? Middleware.RequestInput.Values(this, name, values) : values;
+    }
+
+    private Microsoft.Extensions.Primitives.StringValues RawQueryValues(string name)
     {
         if (Raw is not null)
             return Raw.Query.TryGetValue(name, out var val) ? val : Microsoft.Extensions.Primitives.StringValues.Empty;
@@ -280,6 +307,8 @@ public sealed class Request
         var stream = Raw?.Body ?? _testBody;
         if (stream is null)
             return ValueTask.FromResult<T?>(default);
+        if (TrimInput is not null || ConvertEmptyInput)
+            return ReadTransformedAsync<T>(token);
 
         return JsonSerializer.DeserializeAsync<T>(stream, DefaultJsonOptions, token);
     }
@@ -293,7 +322,18 @@ public sealed class Request
         var stream = Raw?.Body ?? _testBody;
         if (stream is null)
             return ValueTask.FromResult<T?>(default);
+        // M25: TrimStrings and ConvertEmptyStringsToNull rewrite the JSON body's strings before it is bound.
+        if (TrimInput is not null || ConvertEmptyInput)
+            return Middleware.RequestInput.ReadJsonAsync(this, jsonTypeInfo);
 
         return JsonSerializer.DeserializeAsync(stream, jsonTypeInfo, token);
+    }
+
+    [RequiresUnreferencedCode("Reflection-based JSON. Pass a source-generated JsonTypeInfo for trimmed or Native AOT apps.")]
+    [RequiresDynamicCode("Reflection-based JSON. Pass a source-generated JsonTypeInfo for trimmed or Native AOT apps.")]
+    private async ValueTask<T?> ReadTransformedAsync<T>(CancellationToken token)
+    {
+        await using var transformed = await Middleware.RequestInput.ReadJsonStreamAsync(this, DefaultJsonOptions).ConfigureAwait(false);
+        return await JsonSerializer.DeserializeAsync<T>(transformed, DefaultJsonOptions, token).ConfigureAwait(false);
     }
 }

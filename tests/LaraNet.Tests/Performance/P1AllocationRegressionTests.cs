@@ -46,6 +46,8 @@ public sealed partial class P1AllocationRegressionTests(ITestOutputHelper output
         // Measure what a production process runs. Any test application switches M19's testing hooks on for the whole
         // process for good, and they turn off fast paths (the session guard's guest path). This collection runs alone,
         // so nothing else sees them off meanwhile.
+        // M25: whatever another test read from Context must not change what a request allocates here.
+        using var isolated = LaraNet.Core.Logging.Context.IsolateForTests();
         var hooks = TestingHooks.Active;
         TestingHooks.Active = false;
         try

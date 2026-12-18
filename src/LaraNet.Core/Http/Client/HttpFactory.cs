@@ -108,8 +108,23 @@ namespace LaraNet.Core.Http.Client
         /// <summary>The fake, while one is installed (guarded by <see cref="TestingHooks.On"/>).</summary>
         internal IHttpFakeSeam? Fake { get; set; }
 
-        /// <summary>How many distinct handlers this process has created (for tests: handlers are reused).</summary>
+        /// <summary>How many distinct handlers this process has created.</summary>
         internal static int HandlerCount => s_clients.Count;
+
+        // The shared clients this factory's requests went through, for tests: another test's factory never shows up
+        // here, so a test can assert reuse while other tests create handlers in parallel. TryAdd of a known key does
+        // not allocate.
+        private readonly ConcurrentDictionary<HttpClient, byte> _used = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>The shared clients (one per handler) this factory's requests have used.</summary>
+        internal IReadOnlyCollection<HttpClient> HandlersUsed => (IReadOnlyCollection<HttpClient>)_used.Keys;
+
+        internal HttpClient Use(bool verify, bool denyPrivate)
+        {
+            var client = ClientFor(verify, denyPrivate);
+            _used.TryAdd(client, 0);
+            return client;
+        }
 
         internal IEventDispatcher? Events
         {

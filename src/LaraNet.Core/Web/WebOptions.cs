@@ -35,7 +35,23 @@ public sealed class WebOptions
     /// browser sends them on top-level navigation from another site (a link in an email keeps the user signed in)
     /// but not on a cross-site POST, image or frame. CSRF tokens are checked either way.
     /// </summary>
-    public SameSiteMode SameSite { get; set; } = SameSiteMode.Lax;
+    public SameSiteMode SameSite
+    {
+        get => _sameSite;
+        set
+        {
+            _sameSite = value;
+            SameSiteSetInCode = true;
+        }
+    }
+
+    private SameSiteMode _sameSite = SameSiteMode.Lax;
+
+    /// <summary>True once code assigned <see cref="SameSite"/>, even to <c>Lax</c>: the session file then only raises it.</summary>
+    internal bool SameSiteSetInCode { get; private set; }
+
+    /// <summary>The session file's <c>same_site</c>: it is not "set in code", so a later file read may still apply.</summary>
+    internal void SetSameSiteFromFile(SameSiteMode mode) => _sameSite = mode;
 
     /// <summary>The largest request body a web form may send, files included. Default 10 MiB. Larger is 413.</summary>
     public long MaxRequestBodyBytes { get; set; } = 10 * 1024 * 1024;
@@ -84,4 +100,14 @@ public sealed class WebOptions
     /// contains <c>password</c>. Default: <c>_token</c> and <c>_method</c>.
     /// </summary>
     public ISet<string> DontFlash { get; } = new HashSet<string>(StringComparer.Ordinal) { "_token", "_method" };
+
+    /// <summary>
+    /// M25: Laravel's <c>session.lottery</c>: on this many requests out of <see cref="SessionLotteryOutOf"/>, a store
+    /// that implements <see cref="ISessionGarbageCollector"/> (the file store) deletes expired sessions. Default 2 in
+    /// 100, as Laravel; 0 turns it off.
+    /// </summary>
+    public int SessionLotteryChances { get; set; } = 2;
+
+    /// <summary>The second number of <c>session.lottery</c> (default 100).</summary>
+    public int SessionLotteryOutOf { get; set; } = 100;
 }

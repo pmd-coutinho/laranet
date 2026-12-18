@@ -59,6 +59,10 @@ public static class AuthServiceCollectionExtensions
         where TPolicy : class, IResourcePolicy<TUser, TResource>
     {
         services.AddSingleton<IResourcePolicy<TUser, TResource>, TPolicy>();
+        // M25: lets a string can:update,post middleware reach this policy from the bound model's runtime type.
+        services.AddSingleton(new PolicyRegistration(typeof(TResource), static (sp, gate, user, ability, model)
+            => gate.Inspect(sp, user, ability, (TResource)model),
+            static (sp, gate, user, ability) => gate.InspectFor<TResource>(sp, user, ability)));
         return services;
     }
 }

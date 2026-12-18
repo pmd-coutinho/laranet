@@ -21,14 +21,14 @@ public static class Requires
     public static Func<IServiceProvider, IMiddleware> Auth(params string[] guards)
     {
         var middleware = new Authenticate(guards);
-        return _ => middleware;
+        return MiddlewareFactory.Tag(_ => middleware, typeof(Authenticate));
     }
 
     /// <summary><c>guest</c> / <c>guest:guard</c>: a signed-in user is redirected to <c>dashboard</c>, <c>home</c> or <c>/</c>.</summary>
     public static Func<IServiceProvider, IMiddleware> Guest(params string[] guards)
     {
         var middleware = new RedirectIfAuthenticated(guards);
-        return _ => middleware;
+        return MiddlewareFactory.Tag(_ => middleware, typeof(RedirectIfAuthenticated));
     }
 
     /// <summary>
@@ -38,7 +38,7 @@ public static class Requires
     public static Func<IServiceProvider, IMiddleware> PasswordConfirm(string? redirectToRoute = null, int? timeoutSeconds = null)
     {
         var middleware = new RequirePassword(redirectToRoute, timeoutSeconds);
-        return _ => middleware;
+        return MiddlewareFactory.Tag(_ => middleware, typeof(RequirePassword));
     }
 
     /// <summary>
@@ -48,17 +48,20 @@ public static class Requires
     public static Func<IServiceProvider, IMiddleware> Verified(string? redirectToRoute = null)
     {
         var middleware = new EnsureEmailIsVerified(redirectToRoute);
-        return _ => middleware;
+        return MiddlewareFactory.Tag(_ => middleware, typeof(EnsureEmailIsVerified));
     }
 
     /// <summary><c>auth.session</c>: signs the session out when the user's password hash changed (after <c>logoutOtherDevices</c>).</summary>
-    public static Func<IServiceProvider, IMiddleware> Session() => static _ => AuthenticateSessionPassword.Instance;
+    public static Func<IServiceProvider, IMiddleware> Session() => SessionFactory;
+
+    private static readonly Func<IServiceProvider, IMiddleware> SessionFactory
+        = MiddlewareFactory.Tag(static _ => AuthenticateSessionPassword.Instance, typeof(AuthenticateSessionPassword));
 
     /// <summary><c>signed</c> / <c>signed:relative</c>: 403 unless the URL carries a valid, unexpired signature.</summary>
     public static Func<IServiceProvider, IMiddleware> Signed(bool relative = false, params string[] ignoreQuery)
     {
         var middleware = new ValidateSignature(relative, ignoreQuery);
-        return _ => middleware;
+        return MiddlewareFactory.Tag(_ => middleware, typeof(ValidateSignature));
     }
 
     /// <summary>
@@ -69,21 +72,37 @@ public static class Requires
     {
         ArgumentException.ThrowIfNullOrEmpty(ability);
         var middleware = new GateAbilityMiddleware(ability);
-        return _ => middleware;
+        return MiddlewareFactory.Tag(_ => middleware, typeof(GateAbilityMiddleware));
+    }
+
+    /// <summary>
+    /// M25: Laravel's <c>can:update,post</c>: the gate (and the policy of the bound model's type) decides
+    /// <paramref name="ability"/> with the route parameters <paramref name="models"/> as arguments. A parameter the
+    /// route's generated dispatcher binds to a model is checked against that model once it is bound; any other is
+    /// passed as its string value, as Laravel passes an unbound route parameter.
+    /// </summary>
+    public static Func<IServiceProvider, IMiddleware> Can(string ability, params string[] models)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(ability);
+        ArgumentNullException.ThrowIfNull(models);
+        if (models.Length == 0)
+            return Can(ability);
+        var middleware = new GateModelMiddleware(ability, models);
+        return MiddlewareFactory.Tag(_ => middleware, typeof(GateModelMiddleware));
     }
 
     /// <summary>Sanctum's <c>abilities:a,b</c>: the token must have every ability.</summary>
     public static Func<IServiceProvider, IMiddleware> Abilities(params string[] abilities)
     {
         var middleware = new CheckAbilities(abilities, any: false);
-        return _ => middleware;
+        return MiddlewareFactory.Tag(_ => middleware, typeof(CheckAbilities));
     }
 
     /// <summary>Sanctum's <c>ability:a,b</c>: the token must have at least one of the abilities.</summary>
     public static Func<IServiceProvider, IMiddleware> Ability(params string[] abilities)
     {
         var middleware = new CheckAbilities(abilities, any: true);
-        return _ => middleware;
+        return MiddlewareFactory.Tag(_ => middleware, typeof(CheckAbilities));
     }
 
     /// <summary>Sanctum's <c>EnsureFrontendRequestsAreStateful</c>, for API routes an SPA calls with the session cookie.</summary>
@@ -93,7 +112,7 @@ public static class Requires
     public static Func<IServiceProvider, IMiddleware> Basic(string? guard = null, string field = "email")
     {
         var middleware = new AuthenticateWithBasicAuth(guard, field);
-        return _ => middleware;
+        return MiddlewareFactory.Tag(_ => middleware, typeof(AuthenticateWithBasicAuth));
     }
 
     /// <summary><c>{"message": "..."}</c>, Laravel's JSON error shape for these middleware.</summary>
@@ -116,7 +135,7 @@ public static class Requires
 /// Without a user it returns the application's 401, which a web route turns into a redirect to the <c>login</c>
 /// route remembering the intended URL.
 /// </summary>
-public sealed class Authenticate : IMiddleware
+public sealed class Authenticate : IMiddleware, Http.Middleware.IAuthenticatesRequests
 {
     private readonly string?[] _guards;
 
@@ -181,7 +200,7 @@ public sealed class RedirectIfAuthenticated : IMiddleware
             foreach (var name in (ReadOnlySpan<string>)["dashboard", "home"])
             {
                 if (urls.Has(name))
-                    return urls.Route(name);
+                    return urls.Route(request, name);
             }
         }
         if (request.Services.GetService<IRouter>() is { } router)
@@ -221,11 +240,11 @@ public sealed class RequirePassword(string? redirectToRoute = null, int? timeout
 
         // Redirector::guest: the intended URL is this page for a GET, otherwise the previous page.
         if (request.Method == "GET")
-            session.Put("url.intended", WebRequests.PathAndQuery(request));
+            session.Put("url.intended", WebRequests.BrowserPathAndQuery(request));
         else if (session.Get("_previous.url") is { } previous)
             session.Put("url.intended", previous);
         var urls = request.Services.GetRequiredService<UrlGenerator>();
-        return ValueTask.FromResult(Response.Redirect(urls.Route(redirectToRoute ?? "password.confirm")));
+        return ValueTask.FromResult(Response.Redirect(urls.Route(request, redirectToRoute ?? "password.confirm")));
     }
 }
 
@@ -248,7 +267,7 @@ public static class PasswordConfirmationExtensions
 /// the hash no longer matches (the password changed, or <c>logoutOtherDevices</c> ran on another device) the session
 /// is signed out and flushed, and the request gets the 401 (a redirect to <c>login</c>).
 /// </summary>
-public sealed class AuthenticateSessionPassword : IMiddleware
+public sealed class AuthenticateSessionPassword : IMiddleware, Http.Middleware.IAuthenticatesSessions
 {
     internal static readonly AuthenticateSessionPassword Instance = new();
 
@@ -346,7 +365,11 @@ public sealed class EnsureFrontendRequestsAreStateful(AuthOptions options, Start
             return next(request);
         request.SetItem("sanctum", true);
         // Sanctum's default middleware list: StartSession, ValidateCsrfToken, then its AuthenticateSession.
-        return session.HandleAsync(request, r => csrf.HandleAsync(r, s => AuthenticateSessionPassword.Instance.HandleAsync(s, next)));
+        // M25: sanctum.middleware.validate_csrf_token and .authenticate_session can be turned off.
+        var sanctum = options.Sanctum;
+        NextMiddleware inner = sanctum.AuthenticateSession ? s => AuthenticateSessionPassword.Instance.HandleAsync(s, next) : next;
+        NextMiddleware afterSession = sanctum.ValidateCsrfToken ? r => csrf.HandleAsync(r, inner) : inner;
+        return session.HandleAsync(request, afterSession);
     }
 
     /// <summary><c>fromFrontend($request)</c>.</summary>
@@ -364,11 +387,24 @@ public sealed class EnsureFrontendRequestsAreStateful(AuthOptions options, Start
         {
             if (string.IsNullOrWhiteSpace(entry))
                 continue;
-            var uri = entry == "__SANCTUM_CURRENT_REQUEST_HOST__" ? request.Header("Host") ?? string.Empty : entry;
+            // M25: getHttpHost(), through TrustProxies, as Sanctum reads it.
+            var uri = entry == "__SANCTUM_CURRENT_REQUEST_HOST__" ? CurrentHost(request) : entry;
             if (StrIs(uri.Trim() + "/*", domain))
                 return true;
         }
         return false;
+    }
+
+    private static string CurrentHost(Request request)
+    {
+        try
+        {
+            return Http.RequestUrlExtensions.HttpHost(request);
+        }
+        catch (Exceptions.NotFoundHttpException)
+        {
+            return string.Empty;
+        }
     }
 
     private static string ReplaceFirst(string value, string search)

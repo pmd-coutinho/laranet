@@ -31,6 +31,7 @@ public sealed class HttpKernel : IHttpKernel
     private readonly Web.WebOptions? _web;
     private readonly bool _hasWebRoutes;
     private readonly Web.IUnmatchedRequestHandler[] _unmatched;
+    private readonly Web.ViteHmrProxy? _viteHmr;
     // M24: Laravel's exception handler: reports and renders what the pipeline throws.
     private readonly Exceptions.ExceptionHandler _exceptions;
 
@@ -45,6 +46,8 @@ public sealed class HttpKernel : IHttpKernel
         _web = rootServices.GetService<Web.WebOptions>();
         _hasWebRoutes = _web is not null && router.Endpoints.Any(static e => e.IsWeb);
         _unmatched = rootServices.GetServices<Web.IUnmatchedRequestHandler>().ToArray();
+        // M25: Vite's HMR WebSocket proxy, registered by AddVite outside production only.
+        _viteHmr = rootServices.GetService<Web.ViteHmrProxy>();
         _exceptions = Exceptions.ExceptionHandler.For(rootServices);
         // M24: the flow that builds the kernel (and, through it, Kestrel's connections) starts with this application's
         // handler, so the per-request check below finds it already set and writes nothing: no allocation unless
@@ -55,6 +58,9 @@ public sealed class HttpKernel : IHttpKernel
     public async ValueTask<Response> HandleAsync(Request request, CancellationToken ct, HttpResponse? output = null)
     {
         Exceptions.ExceptionHandler.Enter(_exceptions);
+        // M25: an empty Context for this request (once the application uses Context; nothing is written before).
+        // An async method restores the caller's on return, so it never reaches the next request.
+        Logging.Context.EnterRequest();
         await using var scope = _rootServices.CreateAsyncScope();
         request.Services = scope.ServiceProvider;
         try
@@ -89,6 +95,12 @@ public sealed class HttpKernel : IHttpKernel
     internal async Task ProcessHttpAsync(DefaultHttpContext context, ObjectPool<Request> requestPool)
     {
         Exceptions.ExceptionHandler.Enter(_exceptions);
+        Logging.Context.EnterRequest();
+        if (_viteHmr is not null && Web.ViteHmrProxy.IsHmrRequest(context.Request))
+        {
+            await _viteHmr.HandleAsync(context).ConfigureAwait(false);
+            return;
+        }
         var request = requestPool.Get();
         try
         {

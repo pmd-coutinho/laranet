@@ -122,6 +122,9 @@ public static class Precognition
 /// </summary>
 public sealed class HandlePrecognitiveRequests : IMiddleware
 {
+    /// <summary>The shared instance (the middleware has no state), for the <c>precognitive</c> alias without <c>AddInertia</c>.</summary>
+    internal static readonly HandlePrecognitiveRequests Instance = new();
+
     public async ValueTask<Response> HandleAsync(Request request, NextMiddleware next)
     {
         if (request.Header("Precognition") != "true")

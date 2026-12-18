@@ -145,12 +145,12 @@ public sealed class EnsureEmailIsVerified(string? redirectToRoute = null) : IMid
         {
             var session = request.Session();
             if (request.Method == "GET")
-                session.Put(Session.IntendedUrlKey, WebRequests.PathAndQuery(request));
+                session.Put(Session.IntendedUrlKey, WebRequests.BrowserPathAndQuery(request));
             else if (session.Get(Session.PreviousUrlKey) is { } previous)
                 session.Put(Session.IntendedUrlKey, previous);
         }
         var urls = request.Services.GetRequiredService<UrlGenerator>();
-        return Response.Redirect(urls.Route(RedirectToRoute ?? "verification.notice"));
+        return Response.Redirect(urls.Route(request, RedirectToRoute ?? "verification.notice"));
     }
 }
 

@@ -734,7 +734,7 @@ public sealed class PendingRequest
 
     private async Task<ClientResponse> TransportAsync(ClientRequest request, CancellationToken ct)
     {
-        var client = HttpFactory.ClientFor(_verify, _denyPrivate);
+        var client = _factory.Use(_verify, _denyPrivate);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         if (_timeout > TimeSpan.Zero)
             timeout.CancelAfter(_timeout);

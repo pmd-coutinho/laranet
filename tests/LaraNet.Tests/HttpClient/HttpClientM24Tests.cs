@@ -242,10 +242,14 @@ public sealed class HttpClientM24Tests
         await using var server = await M24TestServer.StartAsync(context => context.Response.WriteAsync("ok"));
         var http = Factory();
         await http.GetAsync(server.Url("/"));
-        var handlers = HttpFactory.HandlerCount;
+        var shared = Assert.Single(http.HandlersUsed);
         for (var i = 0; i < 20; i++)
-            await Factory().Timeout(TimeSpan.FromSeconds(5)).GetAsync(server.Url("/"));
-        // Same TLS, connect-timeout and private-network settings: no new handler, whatever the factory or timeout.
-        Assert.Equal(handlers, HttpFactory.HandlerCount);
+        {
+            var other = Factory();
+            await other.Timeout(TimeSpan.FromSeconds(5)).GetAsync(server.Url("/"));
+            // Same TLS, connect-timeout and private-network settings: the same handler, whatever the factory or timeout.
+            // Counted per factory, so handlers other tests create in parallel do not count.
+            Assert.Same(shared, Assert.Single(other.HandlersUsed));
+        }
     }
 }

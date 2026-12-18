@@ -30,6 +30,8 @@ public sealed class P4AuthTests(ITestOutputHelper output)
     // measuring thread's counter does not see; the collection runs alone, so the process-wide counter is close.
     private static long MeasurePerOp(int iterations, Action action, bool processWide)
     {
+        // M25: whatever another test read from Context must not change what a request allocates here.
+        using var isolated = LaraNet.Core.Logging.Context.IsolateForTests();
         var hooks = TestingHooks.Active;
         TestingHooks.Active = false;
         try

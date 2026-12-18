@@ -156,9 +156,9 @@ public static class RouteBinding
     internal static Func<IServiceProvider, IMiddleware> CanMiddleware<TUser, TResource>(string ability, string resourceParam)
         where TUser : class
         where TResource : class
-        => _ => new RouteCanMiddleware<TUser, TResource>(ability, resourceParam);
+        => MiddlewareFactory.Tag(_ => new RouteCanMiddleware<TUser, TResource>(ability, resourceParam), typeof(RouteCanMiddleware<TUser, TResource>));
 
-    private sealed class RouteCanMiddleware<TUser, TResource>(string ability, string resourceParam) : IMiddleware
+    private sealed class RouteCanMiddleware<TUser, TResource>(string ability, string resourceParam) : IMiddleware, Http.Middleware.IAuthorizesRequests
         where TUser : class
         where TResource : class
     {

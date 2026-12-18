@@ -23,16 +23,16 @@ benchmarks were run. Paths are relative to the repository root. Test counts come
 | # | Area | Level | Effort for the rest | Note |
 |---|---|---|---|---|
 | 1 | Routing | High | S | [M21](routing.md) · Optional segments, constraints, fallback, 405, HEAD and OPTIONS, scoped and keyed model binders. Domain routing remains open |
-| 2 | Middleware | High | S | Mechanism is complete. Missing: aliases and string parameters, most built-in middleware |
+| 2 | Middleware (M25) | High | S | Laravel's default global stack, aliases with string parameters (`throttle:60,1`, `can:update,post`, `can:move,post,folder`), groups, priority sorting, `TrimStrings`/`ConvertEmptyStringsToNull` (top-level passwords untouched), `TrustProxies` (trusts nothing by default; `X-Forwarded-Prefix` checked as Laravel checks it, through one request root), `TrustHosts` (anchored patterns), `ValidatePostSize` (the server's limit), `cache.headers`, `config/cors.php` and `HandleCors` on error responses too (never `*` with credentials), conformance-checked. `can:` class names must name a registered policy, no terminable middleware, at most two `can:` arguments; benchmarks pending ([parity table](middleware.md)) |
 | 3 | Controllers | High | S | [M21](routing.md) · Generated resources, single-action controllers and middleware filters. Scaffolding follows in M22 |
 | 4 | Form requests & validation | High | S | M15: all 109 rules of 12.x, checked at build time and matching a Laravel recording ([parity table](validation.md)). Missing: `array_keys` (13.x), `Rule::can`, named error bags on redirects. Rules see the typed form, which is not filtered (read `request.Validated()`); regex runs on .NET's engine (10 differences in the table) |
 | 5 | Responses | High | S | [M21](routing.md) · Downloads, streams, SSE, JSON options and API resources. Paginated resources (`links`/`meta`) since [M23](database.md) |
 | 6 | Authentication | High | S | M17: guards, providers over EF Core, remember-me, throttling, `password.confirm`, Sanctum-style tokens and SPA auth, signed URLs; password reset, email verification and Breeze-style pages in Blade and Vue (phase 2). Missing: Passport, Socialite, two-factor |
 | 7 | Authorization (M24) | High | S | Policies (M4) and gates share one path: `Define`, `Before`/`After`, guests, `Allows`/`Denies`/`Check`/`Any`/`None`/`Authorize`, Laravel's `Response` (`DenyWithStatus`, `DenyAsNotFound`), the `can` middleware, `@can` (or an application's own `IViewAuthorizer`) and form request `Authorize` after `PrepareForValidation`; 41 cases match a Laravel recording. Missing: `Gate::resource`, string callables, `@canany`, `Rule::can`; benchmarks pending ([parity table](authorization.md)) |
-| 8a | Sessions, CSRF, cookies | High | S | Missing: Redis/file session stores (cache store covers part), non-string session values |
+| 8a | Sessions, CSRF, cookies (M25) | High | S | M25: `file` and `redis` stores (no path traversal, atomic writes, garbage collection, prefixed keys), typed values as JSON through source-generated contexts, `flash`/`now`/`reflash`/`keep` matching a Laravel recording, `config/session.php` (never weakening `secure`/`same_site` set in code). No session blocking; benchmarks pending ([parity table](session.md)) |
 | 8b | Encryption & hashing (M24) | High | S | `Hash` in PHP's formats (M17); M24's `Encrypter` in Laravel's payload format (CBC and GCM, 128 and 256 bits), decrypting both ways with PHP, `APP_PREVIOUS_KEYS` rotation, a safe, bounded `serialize()` subset and EF Core `encrypted` casts whose columns cannot be filtered or sorted by mistake (the query throws). Cookies still use Data Protection, not `APP_KEY`; benchmarks pending ([parity table](encryption.md)) |
 | 9 | Blade | High | S–M | Build-checked dialect; left-out list is documented and honest |
-| 10 | Vite | High | S | Has manifest, `@vite` and dev proxy. HMR socket is not proxied |
+| 10 | Vite | High | S | Manifest, `@vite`, the dev proxy and (M25) the HMR WebSocket proxy (`local` and `development` only, a full-origin check, idle and lifetime limits). No `Vite::asset()`, prefetch or CSP nonce |
 | 11 | Inertia (v3) | **Full** | S | Differential test against Laravel passes; browser suite runs on Vue only |
 | 12 | Precognition | High | S | Runs the whole `Validate()`; Validate-Only filters the result afterwards |
 | 13 | Cache | **High→Full** | S | Parity table, Laravel tests ported; `cache:clear` and `cache:forget` since M22. Missing: memcached/dynamodb/apc drivers |
@@ -46,7 +46,7 @@ benchmarks were run. Paths are relative to the repository root. Test counts come
 | 21 | Notifications (M18) | High | S | `Notifiable`, `Via`, the mail, database (`notifications` table, read/unread) and broadcast channels, queued, on-demand and localized notifications, custom channels. No Slack/SMS channels; `Notification::fake` is in M19's testing helpers; benchmarks pending |
 | 22 | Database (Eloquent, builder, migrations, seeders, factories, pagination) | High for DX (via EF Core, M23) | M for DX; L+ and unwise for an Eloquent clone | EF Core stays the ORM (M3). M23: Laravel's three paginators (JSON, URLs and the eight `links()` views byte-identical, conformance-checked), `FindOrFail` → 404, soft deletes and global scopes as named query filters (with `WithTrashed` route binding), timestamps, `DB::transaction` with deadlock retry and savepoints, `Prunable`/`MassPrunable` and `model:prune`, Laravel's `migrate*`/`db:wipe`/`db:seed` over EF migrations with batches. No active-record API; benchmarks pending ([parity table](database.md)) |
 | 23 | File storage (M20) | High | S | `LaraNet.Storage`: `local`, `public`, `s3` (AWS SDK v4, AOT-clean, tested on MinIO), `scoped`, `read-only`, streaming `ReadStream`/`WriteStream`/S3 multipart, single-range RFC 9110 responses with sandboxed signed serving, signed local & presigned S3 URLs, `storage:link`, `IFormFile`/`ValidationFile` form-request binding, M18 storage attachments, M19 `Storage.Fake`/`PersistentFake`, Laravel 12 conformance (`conformance/m20-laravel`). Missing: FTP/SFTP drivers; benchmarks pending ([parity table](storage.md)) |
-| 24 | Logging | Partial | S | `Microsoft.Extensions.Logging`, correlation IDs |
+| 24 | Logging (M25) | High | S | `config/logging.php` channels (`single`, `daily`, `stack`, `stderr`, `syslog`, `errorlog`, `null`, `custom`) with Monolog's line format, `Log::withContext`/`shareContext`, Laravel's `Context` in log records, queued jobs and broadcasts (a safe JSON subset), `ILogger` to the default channel. `slack`/`papertrail` documented only, no `Log::fake`; benchmarks pending ([parity table](logging.md)) |
 | 25 | Error handling (M24) | High | S | Laravel's handler: `WithExceptions` (`Report`, `Render`, `DontReport`, `Throttle`, `Context`, `Map`, `Level`), `Abort`/`Report`/`Rescue`, Laravel's JSON (`{"message": "Server Error"}`), `errors/{status}` views (per process) and a debug page in development only that masks secret environment, configuration, connection-string and user-secrets values; Blade's `e()` writes `&#039;`. Throttling is per process; benchmarks pending ([parity table](errors.md)) |
 | 26 | Config & env (M22) | High | S | phpdotenv's `.env` rules (corpus-checked) with `.env.{APP_ENV}`, `env()`, `config/*.json` with dot notation and typed getters, `config:cache`/`clear`/`show`, `App.Environment(...)`, maintenance mode. The cache is JSON, not PHP; benchmarks pending ([parity table](console.md)) |
 | 27 | Container, providers, facades | Partial | S | MS DI, Register/Boot providers, registration by convention. No facades, by design |
@@ -56,8 +56,8 @@ benchmarks were run. Paths are relative to the repository root. Test counts come
 | 31 | Collections, helpers, Str | Minimal | S–M | `Number` only. LINQ stands in for collections |
 | 32 | Octane-style hosting | **Full, and stronger** | — | Long-lived process by design, isolation tests, Native AOT |
 
-By level, over the 33 rows: Full 2, High 26 (Cache counted here), Partial 3, Minimal 2, None 0. Every High or Full row is a milestone's
-work (M9–M24); M24 moved authorization, encryption, error handling and the HTTP client up. The Minimal rows are areas no milestone has finished.
+By level, over the 33 rows: Full 2, High 27 (Cache counted here), Partial 2, Minimal 2, None 0. Every High or Full row is a milestone's
+work (M9–M25); M24 moved authorization, encryption, error handling and the HTTP client up, and M25 logging. The Minimal rows are areas no milestone has finished.
 
 ---
 
@@ -123,7 +123,7 @@ source-generator approach well, and could give build-time checking that Laravel 
 
 Domain routing remains open. Applications provide EF queries for key columns, relationships and soft-deleted objects.
 
-### 2. Middleware — High (S)
+### 2. Middleware — High (S), M25 implemented, benchmarks pending
 **Exists:**
 - `IMiddleware` with `next`.
 - Global middleware (`WithMiddleware`), group middleware, and `[Middleware<T>]` on a controller or action.
@@ -131,10 +131,13 @@ Domain routing remains open. Applications provide EF queries for key columns, re
 - An "after the response" hook in the rate limiter.
 - Tests: `MiddlewareAndKernelTests` (`KernelExecutesGlobalAndRouteMiddlewareInOrderWithPerRequestScope`).
 
+- M25 ([parity table](middleware.md), [decision record](../decisions/2026-12-18-m25-request-layer.md)): Laravel's default global stack (`ValidatePathEncoding`, `TrustProxies`, `TrustHosts`, `HandleCors`, maintenance, `ValidatePostSize`, `TrimStrings`, `ConvertEmptyStringsToNull`), built once at startup; `MiddlewareCatalog` with Laravel's aliases (`auth`, `can`, `throttle`, `cache.headers`, `signed`, `verified`, `precognitive` ...) and string parameters parsed once when the route is mapped; groups (`web`, `api`, your own) and Laravel's priority sorting; `m.Remove/Replace/UseOnly`; `config/cors.php`. Conformance recorded from Laravel 12 (`conformance/m25-laravel`).
+- Tests: `MiddlewareM25Tests`, `RequestLayerConformanceM25Tests`, `NamesSessionContextConformanceM25Tests`, `RequestLayerAllocationM25Tests`, `CanMiddlewareM25Tests`, `CanGeneratedDispatcherM25Tests`, `ApiGroupM25Tests`, `PrecognitiveAliasM25Tests`, `DefaultInputNormalizationM25Tests`.
+
 **Gaps:**
-- No string aliases with parameters (`'throttle:60,1'`, `'can:update,post'`).
-- No middleware priority, no `withoutMiddleware`, and no terminable middleware in general.
-- Most built-ins are missing: `auth`/`guest`/`verified`/`password.confirm`, `TrimStrings`, `ConvertEmptyStringsToNull`, CORS, `ValidatePostSize`, maintenance mode. `TrustProxies` is only a `WebOptions` setting.
+- ~~No string aliases with parameters~~: M25 adds them. ~~No middleware priority~~: M25 adds it. `WithoutMiddleware<T>()` exists on routes and groups.
+- No terminable middleware in general.
+- ~~Most built-ins are missing~~: M25 adds `TrimStrings`, `ConvertEmptyStringsToNull`, CORS, `ValidatePostSize`, `TrustProxies`, `TrustHosts`, `SetCacheHeaders`. Differences (anchored host patterns, the rightmost forwarded value, no reflected origin with credentials) are in the parity table.
 
 **Different:** middleware is typed instead of string-keyed, deliberately: the generator can check it.
 
@@ -216,7 +219,7 @@ Domain routing remains open. Applications provide EF queries for key columns, re
 - No `@canany`, no `Rule::can`.
 - A route middleware denial keeps M4's `{"error": ...}` body; a thrown `AuthorizationException` renders Laravel's `{"message": ...}`.
 
-### 8a. Sessions, CSRF, cookies — High (S)
+### 8a. Sessions, CSRF, cookies — High (S), M25 implemented, benchmarks pending
 **Exists:**
 - `Session` with `Get/Put/Has/Remove/Pull/Flash/Now/Reflash/Regenerate/Invalidate`, old input and errors (`Web/Session.cs`).
 - Session stores: cookie (encrypted), in-memory, PostgreSQL (`LaraNet.Data/Sessions`) and cache-backed (`Cache/CacheSessionStore.cs`, M13).
@@ -225,9 +228,11 @@ Domain routing remains open. Applications provide EF queries for key columns, re
 - Signed and encrypted cookies (`Web/Cookies.cs`), and `_method` spoofing.
 - Adversarial tests in `BrowserM9Tests`: CSRF bypass, cookie tampering, open redirects, fixation, logout race, session isolation.
 
+- M25 ([parity table](session.md)): `FileSessionStore` and `RedisSessionStore` (LaraNet.Cache.Redis), garbage collection with Laravel's lottery, typed values (`Put<T>`/`Get<T>` with a `JsonTypeInfo<T>`, numbers, booleans), `push`/`increment`/`remember`/`keep`/`only`/`except`, `config/session.php`. Tests: `SessionM25Tests`, `NamesSessionContextConformanceM25Tests`.
+
 **Gaps:**
-- Session values are strings (`Put(string,string)`), where Laravel stores any serializable value.
-- No `file` or `redis` store directly. A cache-backed store over Redis covers this.
+- ~~Session values are strings~~: M25 stores other values as JSON through source-generated contexts (never a type-named serializer).
+- ~~No `file` or `redis` store~~: M25 adds both.
 - No session blocking (`->block()`).
 - The PostgreSQL store writes on every request (known M9 gap).
 
@@ -274,8 +279,10 @@ Domain routing remains open. Applications provide EF queries for key columns, re
 - Static files with ETag and precompressed variants (`Web/StaticFiles.cs`).
 - Tests: `InertiaViteM11Tests`, `BrowserM9Tests.StaticFiles_…`, `ViteDevProxy_…`.
 
+- M25: the HMR WebSocket proxy (`ViteHmrProxy`), mapped only outside production, forwarding only to the configured dev server and only from the application's own `Origin`. Tests: `ViteHmrProxyM25Tests`.
+
 **Gaps:**
-- The HMR websocket is not proxied.
+- ~~The HMR websocket is not proxied~~: M25 proxies it.
 - No `Vite::asset()`, `Vite::prefetch`, CSP nonce or `@viteReactRefresh`.
 - Static files have no Range requests.
 
@@ -449,12 +456,13 @@ Domain routing remains open. Applications provide EF queries for key columns, re
 
 **Gaps:** no FTP/SFTP adapters (register via `Extend`); no local temporary upload URLs; benchmarks pending. The documented differences are in the [parity table](storage.md#documented-differences). See [2026-12-16-m20-storage.md](../decisions/2026-12-16-m20-storage.md).
 
-### 24. Logging — Partial (S)
+### 24. Logging — High (S), M25 implemented, benchmarks pending
 **Exists:** `ILogger<T>` (Microsoft.Extensions.Logging), correlation IDs on 500s, and the broadcast log driver.
+- M25 ([parity table](logging.md)): `LogManager` and `Log` over `config/logging.php` (`single`, `daily`, `stack`, `stderr`, `syslog`, `errorlog`, `null`, `custom` via `Extend`, `Log.Build`, the emergency logger), Monolog's `LineFormatter` and placeholders; `Log.WithContext`/`WithoutContext`/`ShareContext`; Laravel's `Context` (data and hidden, stacks, scopes, callbacks) in log records and carried in job payloads (`illuminate:log:context`) to queued jobs and broadcasts; `AddLogChannels` makes `ILogger` write to the default channel. Tests: `ContextLoggingM25Tests`, `NamesSessionContextConformanceM25Tests`.
 
-**Gaps:** no `config/logging.php` channels and stacks (daily, slack, papertrail), no `Log::withContext`/`Context`, and no `Log::fake`.
+**Gaps:** `slack` and `papertrail` are documented only (register a handler with `LogManager.Extend`); other Monolog handlers are not mapped; no `Log::fake`.
 
-**Deliberate:** the MEL ecosystem (Serilog, OpenTelemetry) replaces Monolog channels. Document the mapping rather than build channels.
+**Deliberate:** channels are LaraNet's own handlers that follow Monolog's; the logging parity table maps each to its Microsoft.Extensions.Logging counterpart, and Serilog or OpenTelemetry providers can sit beside them.
 
 ### 25. Error handling — High (S), M24 implemented, benchmarks pending
 **Exists:**
