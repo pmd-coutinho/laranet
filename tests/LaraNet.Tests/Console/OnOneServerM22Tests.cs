@@ -134,13 +134,14 @@ public sealed class OnOneServerM22Tests(ITestOutputHelper output) : IAsyncLifeti
             foreach (var minute in minutes)
                 Assert.Equal([a.Id, b.Id], runs.Where(r => r.Task == "every-server" && r.Minute == minute).Select(static r => r.Pid).Order());
 
-            // With WithoutOverlapping too: never twice in a minute, and always in the first. The two hosts run their
-            // minutes as fast as they can, so one can start minute N while the other still runs minute N-1's task. Then,
-            // as in Laravel (Event::run creates the overlap mutex after serverShouldRun), the first process wins minute N's
-            // server mutex but skips the run because the task overlaps, and the second skips because minute N is taken.
+            // With WithoutOverlapping too: never twice in a minute, but a minute can be missed, the first one included. The
+            // two hosts run their minutes as fast as they can, so one can be in minute N+1, holding the overlap lock, while
+            // the other is still in minute N. Then, as in Laravel (Event::run creates the overlap mutex after
+            // serverShouldRun), the slower process wins minute N's server mutex but skips the run because the task
+            // overlaps. CI hit this for the first minute (runs at minutes 1, 3 and 4 of 5).
             var noOverlap = runs.Where(static r => r.Task == "one-server-no-overlap").ToList();
+            Assert.NotEmpty(noOverlap);
             Assert.All(noOverlap.GroupBy(static r => r.Minute), static g => Assert.Single(g));
-            Assert.Single(noOverlap, r => r.Minute == firstMinute);
             Assert.All(noOverlap, r => Assert.Contains(r.Minute, minutes));
         }
         finally
