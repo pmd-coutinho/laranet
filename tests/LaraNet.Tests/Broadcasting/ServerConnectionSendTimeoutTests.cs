@@ -31,21 +31,31 @@ public sealed class ServerConnectionSendTimeoutTests
     private static async Task Completes(Task task, TimeSpan within)
         => Assert.Same(task, await Task.WhenAny(task, Task.Delay(within)));
 
+    private static async Task WaitUntilAsync(Func<bool> condition, int milliseconds)
+    {
+        var deadline = Environment.TickCount64 + milliseconds;
+        while (!condition() && Environment.TickCount64 < deadline)
+            await Task.Delay(5);
+    }
+
     [Fact]
     public async Task Pending_writes_shorter_than_the_timeout_never_time_out_however_many()
     {
-        var (server, app) = Server(TimeSpan.FromSeconds(1));
+        // Each write waits 100 ms, far inside the 2.5 s timeout even on a busy machine; 35 of them, one after the other,
+        // take 3.5 s in all, longer than the timeout. A timer that kept running across writes would fire during them,
+        // and one left armed after the last write would fire during the wait that follows.
+        var timeout = TimeSpan.FromMilliseconds(2500);
+        var (server, app) = Server(timeout);
         var stream = new ControlledStream(static (_, _) => new ValueTask(Task.Delay(100)));
         var connection = new ServerConnection(server, app, null, stream, stream.AbortTransport);
         var run = connection.RunAsync();
-        // 25 writes of 100 ms each, one after the other: 2.5 s in all, two and a half times the timeout. A timer left
-        // running across writes, or not re-armed for each, would fire.
-        for (var i = 0; i < 25; i++)
+        for (var i = 0; i < 35; i++)
         {
-            Assert.True(connection.Send(Frame));
+            Assert.True(connection.Send(Frame), $"closed before write {i + 1} (send timeouts: {server.Diagnostics.SendTimeouts})");
             await stream.WaitForWritesAsync(i + 1);
         }
-        await Task.Delay(1200);
+        await stream.WaitForCompletedWritesAsync(35);
+        await Task.Delay(timeout + TimeSpan.FromMilliseconds(500));
         Assert.Equal(0, server.Diagnostics.SendTimeouts);
         Assert.True(connection.IsOpen);
         Assert.Equal(0, stream.TransportAborts);
@@ -74,14 +84,15 @@ public sealed class ServerConnectionSendTimeoutTests
     [Fact]
     public async Task A_write_that_ignores_cancellation_and_completes_late_still_ends_the_connection()
     {
-        // The timeout fires while the write is pending; the write then completes successfully anyway.
+        // The timeout fires while the write is pending; the write then completes successfully anyway: as soon as the
+        // timeout is counted, or after 3 s (the code before P5 counted only once the write had returned).
         var (server, app) = Server(TimeSpan.FromMilliseconds(100));
-        var stream = new ControlledStream(static (_, _) => new ValueTask(Task.Delay(400)), abortFailsWrites: false);
+        var stream = new ControlledStream((_, _) => new ValueTask(WaitUntilAsync(() => server.Diagnostics.SendTimeouts > 0, 3_000)), abortFailsWrites: false);
         var connection = new ServerConnection(server, app, null, stream, stream.AbortTransport);
         var run = connection.RunAsync();
         connection.Send(Frame);
         connection.Send(Frame);
-        await Completes(run, TimeSpan.FromSeconds(5));
+        await Completes(run, TimeSpan.FromSeconds(10));
         Assert.Equal(1, server.Diagnostics.SendTimeouts);
         Assert.Equal(1, stream.Writes);
         Assert.Equal(0, connection.QueuedBytes);
@@ -90,7 +101,7 @@ public sealed class ServerConnectionSendTimeoutTests
     [Fact]
     public async Task An_abort_during_a_pending_write_is_not_a_send_timeout()
     {
-        var (server, app) = Server(TimeSpan.FromMilliseconds(500));
+        var (server, app) = Server(TimeSpan.FromSeconds(2));
         var stream = new ControlledStream(static (_, token) => new ValueTask(Task.Delay(Timeout.Infinite, token)));
         var connection = new ServerConnection(server, app, null, stream, stream.AbortTransport);
         var run = connection.RunAsync();
@@ -99,16 +110,16 @@ public sealed class ServerConnectionSendTimeoutTests
         connection.Abort();
         await Completes(run, TimeSpan.FromSeconds(5));
         // Past the timeout: the timer was disarmed and disposed, and fires nothing late.
-        await Task.Delay(1000);
+        await Task.Delay(TimeSpan.FromSeconds(2.5));
         Assert.Equal(0, server.Diagnostics.SendTimeouts);
     }
 
     [Fact]
     public async Task Over_capacity_during_a_stuck_write_closes_as_over_capacity_not_as_a_send_timeout()
     {
-        // The over-capacity grace (1 s) ends before the send timeout (3 s): the connection is aborted by the close, and
-        // the send timeout, still armed for the stuck write, must not count it.
-        var (server, app) = Server(TimeSpan.FromSeconds(3), maxMessages: 4);
+        // The over-capacity grace (1 s) ends well before the send timeout (4 s): the connection is aborted by the close,
+        // and the send timeout, still armed for the stuck write, must not count it.
+        var (server, app) = Server(TimeSpan.FromSeconds(4), maxMessages: 4);
         var stream = new ControlledStream(static (_, token) => new ValueTask(Task.Delay(Timeout.Infinite, token)));
         var connection = new ServerConnection(server, app, null, stream, stream.AbortTransport);
         var run = connection.RunAsync();
@@ -116,7 +127,7 @@ public sealed class ServerConnectionSendTimeoutTests
             connection.Send(Frame);
         await Completes(run, TimeSpan.FromSeconds(5));
         Assert.Equal(1, server.Diagnostics.OverCapacityDisconnects);
-        await Task.Delay(TimeSpan.FromSeconds(3));
+        await Task.Delay(TimeSpan.FromSeconds(4));
         Assert.Equal(0, server.Diagnostics.SendTimeouts);
     }
 
@@ -170,6 +181,7 @@ public sealed class ServerConnectionSendTimeoutTests
         private readonly TaskCompletionSource _aborted = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource _reading = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int _writes;
+        private int _completedWrites;
         private int _transportAborts;
 
         public int Writes => Volatile.Read(ref _writes);
@@ -192,6 +204,16 @@ public sealed class ServerConnectionSendTimeoutTests
             }
         }
 
+        public async Task WaitForCompletedWritesAsync(int count)
+        {
+            var deadline = Environment.TickCount64 + 10_000;
+            while (Volatile.Read(ref _completedWrites) < count)
+            {
+                Assert.True(Environment.TickCount64 < deadline, $"{Volatile.Read(ref _completedWrites)} writes completed of {count}");
+                await Task.Delay(5);
+            }
+        }
+
         public Task WaitForReadAsync() => _reading.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
         public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
@@ -204,6 +226,7 @@ public sealed class ServerConnectionSendTimeoutTests
                     throw new IOException("aborted");
             }
             await pending.ConfigureAwait(false);
+            Interlocked.Increment(ref _completedWrites);
         }
 
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
