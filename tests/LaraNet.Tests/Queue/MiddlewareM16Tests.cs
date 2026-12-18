@@ -238,7 +238,9 @@ public sealed class MiddlewareM16Tests(QueueDatabaseFixture db) : IClassFixture<
         Assert.Equal(["overlap:start", "overlap:end"], host.Ledger.Entries);
         Assert.Equal(1, await JobRowsAsync());
 
-        await Task.Delay(1200);
+        // available_at rounds up to a whole second, so a one-second release is ready up to two seconds after it.
+        // The release finished before WhenAll returned, so two seconds from here is always enough.
+        await Task.Delay(2100);
         await host.DrainAsync();
         Assert.Equal(["overlap:start", "overlap:end", "overlap:start", "overlap:end"], host.Ledger.Entries);
         Assert.Equal(0, await JobRowsAsync());
