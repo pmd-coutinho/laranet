@@ -64,7 +64,7 @@ public sealed class HttpKernel : IHttpKernel
             }
             catch (Exception error)
             {
-                response = ReportError(request, error);
+                response = HttpExceptionRenderer.TryRender(error, out var rendered) ? rendered : ReportError(request, error);
             }
 
             // Deferred JSON and custom writers may still need scoped services. A failed
@@ -100,7 +100,7 @@ public sealed class HttpKernel : IHttpKernel
             }
             catch (Exception error)
             {
-                response = ReportError(request, error);
+                response = HttpExceptionRenderer.TryRender(error, out var rendered) ? rendered : ReportError(request, error);
             }
 
             await response.WriteToAsync(context.Response, ct).ConfigureAwait(false);

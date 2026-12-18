@@ -971,6 +971,9 @@ public abstract class JsonResource
     }
 
     protected virtual JsonObject? With(Request request) => null;
+
+    // M23: the links and meta of a paginated collection; null for everything else.
+    private protected virtual JsonObject? PaginationInformationFor(Request request) => null;
     protected virtual Response WithResponse(Request request, Response response) => response;
     public abstract JsonNode Resolve(Request request);
 
@@ -1021,6 +1024,12 @@ public abstract class JsonResource
 
         var data = ResolveValue(request);
         var with = With(request);
+        // M23: a paginated collection's links and meta come first, then With, then Additional (array_merge_recursive).
+        if (PaginationInformationFor(request) is { } pagination)
+        {
+            Merge(pagination, with);
+            with = pagination;
+        }
         var hasExtra = with is { Count: > 0 } || additional is { Count: > 0 };
         var shouldWrap = (wrap != null && !data.ContainsKey(wrap)) || (wrap == null && hasExtra);
         var wrapKey = shouldWrap ? wrap ?? "data" : null;
@@ -1092,6 +1101,84 @@ public abstract class JsonResource<T>(T model) : JsonResource
 /// </summary>
 public class ResourceCollection(IEnumerable<JsonResource> items) : JsonResource
 {
+    private readonly Pagination.PaginatorBase? _paginator;
+    private bool _preserveQuery;
+    private IEnumerable<KeyValuePair<string, object?>>? _queryParameters;
+
+    /// <summary>
+    /// M23: a collection of one page of a paginator (Laravel's <c>PostResource::collection($posts-&gt;paginate())</c>):
+    /// the response adds Laravel's <c>links</c> (<c>first</c>, <c>last</c>, <c>prev</c>, <c>next</c>) and <c>meta</c>
+    /// (the paginator's other fields) after <c>data</c>.
+    /// </summary>
+    public ResourceCollection(Pagination.PaginatorBase paginator, IEnumerable<JsonResource> items) : this(items)
+    {
+        _paginator = paginator ?? throw new ArgumentNullException(nameof(paginator));
+    }
+
+    /// <summary>A paginated collection with each item of <paramref name="paginator"/> made a resource by <paramref name="resource"/>.</summary>
+    public static ResourceCollection For<T, TPaginator>(Pagination.AbstractPaginator<T, TPaginator> paginator, Func<T, JsonResource> resource)
+        where TPaginator : Pagination.AbstractPaginator<T, TPaginator>
+    {
+        ArgumentNullException.ThrowIfNull(paginator);
+        ArgumentNullException.ThrowIfNull(resource);
+        var items = new JsonResource[paginator.Count];
+        for (var i = 0; i < items.Length; i++)
+            items[i] = resource(paginator[i]);
+        return new ResourceCollection(paginator, items);
+    }
+
+    /// <summary>The paginator of a paginated collection, or null.</summary>
+    public Pagination.IPaginator? Paginator => _paginator;
+
+    /// <summary>Adds the request's whole query string to the pagination links (<c>preserveQuery()</c>).</summary>
+    public ResourceCollection PreserveQuery()
+    {
+        _preserveQuery = true;
+        return this;
+    }
+
+    /// <summary>Adds <paramref name="query"/> to the pagination links (<c>withQuery()</c>).</summary>
+    public ResourceCollection WithQuery(IEnumerable<KeyValuePair<string, object?>> query)
+    {
+        _preserveQuery = false;
+        _queryParameters = query ?? throw new ArgumentNullException(nameof(query));
+        return this;
+    }
+
+    /// <summary>
+    /// Customizes the <c>links</c> and <c>meta</c> of a paginated collection (Laravel's
+    /// <c>paginationInformation($request, $paginated, $default)</c>). <paramref name="paginated"/> is the paginator's
+    /// JSON without <c>data</c>; return <paramref name="default"/>, changed or not, or a new object.
+    /// </summary>
+    protected virtual JsonObject PaginationInformation(Request request, JsonObject paginated, JsonObject @default) => @default;
+
+    private protected sealed override JsonObject? PaginationInformationFor(Request request)
+    {
+        if (_paginator is null)
+            return null;
+        // Laravel appends the query to the paginator itself; here a resolve leaves the paginator as it was, so
+        // resolving the collection twice (or for two requests) does not add the query twice.
+        var paginated = _preserveQuery
+            ? _paginator.ToPaginationArrayWithQuery(Pagination.Paginator.ResolveQueryString(request))
+            : _queryParameters is not null
+                ? _paginator.ToPaginationArrayWithQuery(_queryParameters)
+                : _paginator.ToPaginationArray();
+        var links = new JsonObject
+        {
+            ["first"] = paginated["first_page_url"]?.DeepClone(),
+            ["last"] = paginated["last_page_url"]?.DeepClone(),
+            ["prev"] = paginated["prev_page_url"]?.DeepClone(),
+            ["next"] = paginated["next_page_url"]?.DeepClone(),
+        };
+        var meta = new JsonObject();
+        foreach (var (key, value) in paginated)
+        {
+            if (key is not ("first_page_url" or "last_page_url" or "prev_page_url" or "next_page_url"))
+                meta[key] = value?.DeepClone();
+        }
+        return PaginationInformation(request, paginated, new JsonObject { ["links"] = links, ["meta"] = meta });
+    }
+
     public sealed override JsonNode Resolve(Request request)
         => new JsonArray(items.Select(item => item.Resolve(request)).ToArray());
 

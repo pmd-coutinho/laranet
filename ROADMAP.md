@@ -35,7 +35,7 @@ The table gives each milestone's decision and status. The results of M0–M10 ar
 | M20 · File storage | Can LaraNet match Laravel's `Storage` disks (local, public, S3), uploads, URLs and fakes? | Kept: macOS APFS containment holds, 1 MB–1 GB streaming is bounded in RSS, S3 multipart uploads pass (`s3-put-16m` 183.4% / P99 0.56× vs `PutObjectAsync`, 223.3% / P99 0.45× vs `TransferUtility`; `s3-put-64m` 201.1% / P99 0.50× vs `PutObjectAsync`, 247.5% / P99 0.38× vs `TransferUtility`; `s3-put-1m` control 101.2% / P99 0.96×), all 12 macOS Native AOT proofs pass (0 warnings), `upload-local-4m` passes at 93.7% throughput, P99 1.07× and +14.8 KB/op (down from +503.3 KB/op), and after `4d97009` 16 MiB downloads converged onto `Results.File` at 106.5% local / 96.5% public with P99 0.83–0.84× (down from 117.7% / 112.7% on `01babac` due to 4 KiB `PinnedBlockMemoryPool` blocks increasing `sendmsg` scatter-gather work, still passing all targets), with zero regressions on the 7-route transport control (98.0–101.0%, P99 0.961–1.092×, −24 to −314 B/req) ([decision](docs/decisions/2026-12-16-m20-storage.md), [round 3](docs/evidence/m20-bench/macos/round3/README.md), [P2 rerun](docs/evidence/p2-bench/macos/README.md), [P3 check](docs/evidence/p3-bench/macos/README.md), [parity table](docs/parity/storage.md)) |
 | M21 · Routing, controllers and API resources | Does LaraNet route like Laravel: resource routes, 405/HEAD/OPTIONS, fallback, API Resources? | Kept: existing routes pass all targets against `c1ccb00` (98.2–100.0% throughput, P99 0.960–1.060×, +0 B in-memory; 350-route BDN 1.01–1.05×, 0 B), and after `a1e9098` all `JsonResource` HTTP pairs pass against a plain source-generated DTO: single **99.6%** / P99 **1.01×** (+168 B/req), conditional **99.5%** / P99 **1.02×** (+480 B/req), and 100-item `ResourceCollection` **98.1%** / P99 **1.07×** (+14.3 KB/req, BDN **1.02×** down from 1.41×) (macOS) ([decision](docs/decisions/2026-12-17-m21-routing.md#2026-12-17--p3-rerun-macos-jsonresource-after-a1e9098), [benchmarks](docs/evidence/m21-bench/macos/README.md), [P3 rerun](docs/evidence/p3-bench/macos/README.md), [parity table](docs/parity/routing.md)) |
 | M22 · Artisan, configuration and scheduling | Can LaraNet match Laravel's `.env` and config, the Artisan console and the task scheduler? | Implemented and reviewed (an independent review, a fix round and a recheck), benchmarks pending in the final benchmark round: the dotenv, cron and scheduler corpora match Laravel (plus about 180,000 differential fuzz cases against the PHP libraries in the review, whose one mismatch is a PHP crash), `OnOneServer` ran once per minute across two real processes on Redis and PostgreSQL, and the console passes its Native AOT proof through the binary's own `Main` ([decision](docs/decisions/2026-12-17-m22-console.md), [plan](#m22--artisan-configuration-and-task-scheduling), [parity table](docs/parity/console.md)) |
-| M23 · Database developer experience | Can EF Core apps get Laravel's pagination, soft deletes, `findOrFail` and migration commands? | Planned, after M22 ([plan](#m23--database-developer-experience-on-ef-core)) |
+| M23 · Database developer experience | Can EF Core apps get Laravel's pagination, soft deletes, `findOrFail` and migration commands? | Implemented and reviewed (an independent review, a fix round, a recheck and a second fix round), benchmarks pending in the final benchmark round: the paginators' JSON (71 pages, 22 cursor walks, 2,475 URL windows), the eight `links()` views (132 renders, byte for byte), paginated resources, soft deletes, `model:prune` and the migration commands match a recorded Laravel 12 corpus, with no more queries than Laravel; tampered cursors are a 400; a retried transaction keeps every change, many-to-many links included; a soft delete updates only its own row, as Laravel's does; queued restoration lifts scopes from the root model only; out-of-order migrations are refused; pagination passes its Native AOT proof ([decision](docs/decisions/2026-12-18-m23-database.md), [plan](#m23--database-developer-experience-on-ef-core), [parity table](docs/parity/database.md)) |
 | M24 · HTTP client, gates, encryption, errors | Can LaraNet match Laravel's `Http` client and fake, Gates, `Crypt` and exception handler? | Planned, after M23 ([plan](#m24--http-client-gates-encryption-and-error-handling)) |
 | M25 · Request layer | Do middleware, sessions, CORS, Vite HMR and logging context behave like Laravel's? | Planned, after M24 ([plan](#m25--finish-the-request-layer)) |
 | M26 · Helpers | Can Laravel code that leans on `Str`, `Arr`, `Collection`, `Pipeline` and `Process` port naturally? | Planned, after M25 ([plan](#m26--helpers-str-arr-collections-and-friends)) |
@@ -565,23 +565,25 @@ Add Laravel's [configuration](https://laravel.com/docs/12.x/configuration), an [
 
 M3 kept EF Core as the ORM, and an Eloquent clone stays out of scope. Add the [Laravel database conveniences](https://laravel.com/docs/12.x/pagination) that EF Core apps miss most.
 
-- [ ] **Pagination.**
+- [x] **Pagination.**
   - `Paginate`, `SimplePaginate` and `CursorPaginate` on `IQueryable`.
   - The JSON shape is identical to Laravel's: `current_page`, `data`, `links`, `meta` and the rest.
   - `WithQueryString`, `Appends`, `Fragment` and `OnEachSide`.
   - Laravel's Tailwind and Bootstrap `links()` views, ported to the Blade dialect, with the same HTML.
   - Inertia props and the `meta`/`links` of M21's paginated API resource collections.
   - No more queries than Laravel runs: one count plus one page query.
-- [ ] **Model conveniences.**
+- [x] **Model conveniences.**
   - `FindOrFail` and `FirstOrFail`, returning a 404 as Laravel's `ModelNotFoundException` does.
   - Soft deletes through EF global query filters: `WithTrashed`, `OnlyTrashed`, `Restore` and `ForceDelete`, plus `WithTrashed` route binding (M21).
   - Automatic timestamps, and global scopes through query filters.
   - `DB.Transaction` with retry attempts on deadlock, as Laravel's `attempts` argument does.
   - `Prunable` and `MassPrunable` with `model:prune`.
-- [ ] **Migrations and seeding through the console (M22).**
+- [x] **Migrations and seeding through the console (M22).**
   - `migrate`, `migrate:rollback`, `migrate:fresh`, `migrate:status` and `migrate:install`, over EF Core migrations.
   - `db:seed` with M19's seeders.
 - [ ] **Benchmarks.** `Paginate` against hand-written `Skip`/`Take` plus `Count`.
+
+**Review.** An independent review found five majors and several minors; a fix round closed them, and a recheck confirmed the fixes and found two more majors (a retry lost many-to-many changes; a soft delete let EF Core's tracked cascade delete loaded children). A second fix round closed those, each with a test that fails on the tree before it ([decision](docs/decisions/2026-12-18-m23-database.md#review-history)).
 
 **Keep** when:
 - the pagination JSON and link HTML match Laravel for a recorded corpus;

@@ -1,0 +1,47 @@
+{{-- Ported from Laravel (laravel/framework), MIT License, Copyright (c) Taylor Otwell: src/Illuminate/Pagination/resources/views/default.blade.php. See THIRD-PARTY-NOTICES.md. --}}@model(LaraNet.Core.Pagination.PaginationView)
+@if (Model.HasPages)
+    <nav>
+        <ul class="pagination">
+            {{-- Previous Page Link --}}
+            @if (Model.OnFirstPage)
+                <li class="disabled" aria-disabled="true" aria-label="{!! Model.Trans("pagination.previous") !!}">
+                    <span aria-hidden="true">&lsaquo;</span>
+                </li>
+            @else
+                <li>
+                    <a href="{{ Model.PreviousPageUrl }}" rel="prev" aria-label="{!! Model.Trans("pagination.previous") !!}">&lsaquo;</a>
+                </li>
+            @endif
+
+            {{-- Pagination Elements --}}
+            @foreach (var element in Model.Elements)
+                {{-- "Three Dots" Separator --}}
+                @if (element.IsSeparator)
+                    <li class="disabled" aria-disabled="true"><span>{{ element.Separator }}</span></li>
+                @endif
+
+                {{-- Array Of Links --}}
+                @if (element.IsPages)
+                    @foreach (var (page, url) in element.Pages)
+                        @if (page == Model.CurrentPage)
+                            <li class="active" aria-current="page"><span>{{ page }}</span></li>
+                        @else
+                            <li><a href="{{ url }}">{{ page }}</a></li>
+                        @endif
+                    @endforeach
+                @endif
+            @endforeach
+
+            {{-- Next Page Link --}}
+            @if (Model.HasMorePages)
+                <li>
+                    <a href="{{ Model.NextPageUrl }}" rel="next" aria-label="{!! Model.Trans("pagination.next") !!}">&rsaquo;</a>
+                </li>
+            @else
+                <li class="disabled" aria-disabled="true" aria-label="{!! Model.Trans("pagination.next") !!}">
+                    <span aria-hidden="true">&rsaquo;</span>
+                </li>
+            @endif
+        </ul>
+    </nav>
+@endif

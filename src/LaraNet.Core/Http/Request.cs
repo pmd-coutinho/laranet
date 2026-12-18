@@ -167,6 +167,12 @@ public sealed class Request
         return null;
     }
 
+    // M23: the query string as sent, without '?', for a paginator's WithQueryString (parsed with PHP's parse_str rules).
+    internal string? RawQueryString
+        => Raw is not null
+            ? Raw.QueryString.HasValue ? Raw.QueryString.Value![1..] : null
+            : _testQuery is null ? null : string.Join('&', _testQuery.Select(static p => Uri.EscapeDataString(p.Key) + "=" + Uri.EscapeDataString(p.Value)));
+
     public string? Query(string name)
     {
         if (Raw is not null)

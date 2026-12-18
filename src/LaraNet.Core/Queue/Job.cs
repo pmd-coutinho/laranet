@@ -238,13 +238,32 @@ public interface IQueueModelResolver
     ValueTask<TModel?> FindAsync<TModel, TKey>(TKey id, CancellationToken ct) where TModel : class;
 }
 
-/// <summary>Thrown when a job's model no longer exists (Laravel's <c>ModelNotFoundException</c>).</summary>
-public sealed class ModelNotFoundException(string model, string id)
-    : Exception($"No query results for model [{model}] {id}")
+/// <summary>
+/// Thrown when a model does not exist (Laravel's <c>ModelNotFoundException</c>): a job's model that was deleted, or
+/// <c>FindOrFailAsync</c> and <c>FirstOrFailAsync</c> (M23). The HTTP kernel answers it with a 404.
+/// </summary>
+public sealed class ModelNotFoundException : Exception
 {
-    public string Model { get; } = model;
+    public ModelNotFoundException(string model, string id)
+        : this(model, string.IsNullOrEmpty(id) ? [] : [id])
+    {
+    }
 
-    public string Id { get; } = id;
+    /// <summary>Laravel's <c>setModel($model, $ids)</c>: the message lists the ids, or ends with a dot when there are none.</summary>
+    public ModelNotFoundException(string model, IReadOnlyList<string> ids)
+        : base(ids.Count == 0 ? $"No query results for model [{model}]." : $"No query results for model [{model}] {string.Join(", ", ids)}")
+    {
+        Model = model;
+        Ids = ids;
+    }
+
+    public string Model { get; }
+
+    /// <summary>The first id, or an empty string when there is none.</summary>
+    public string Id => Ids.Count == 0 ? "" : Ids[0];
+
+    /// <summary>The ids that were asked for (<c>getIds()</c>).</summary>
+    public IReadOnlyList<string> Ids { get; }
 }
 
 /// <summary>

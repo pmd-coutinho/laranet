@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- M23 proof: a Native AOT publish of an app that paginates (length-aware, simple and cursor paginators), writes
+       their JSON with source-generated serialization, renders Laravel's Tailwind and Bootstrap links() views, encodes
+       and decodes cursors, answers a paginated API resource collection with links and meta, and turns a model that is
+       not found and a tampered cursor into 404 and 400 through the HTTP kernel, with zero trim/AOT warnings. The EF
+       Core side of M23 (LaraNet.Data) is not proven here: EF Core's own Native AOT support is experimental. -->
+  <Import Project="..\..\..\src\LaraNet.Core\buildTransitive\LaraNet.Core.props" />
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\LaraNet.Core\LaraNet.Core.csproj" />
+    <ProjectReference Include="..\..\..\src\LaraNet.Generators\LaraNet.Generators.csproj"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <Import Project="..\..\..\src\LaraNet.Core\buildTransitive\LaraNet.Core.targets" />
+</Project>

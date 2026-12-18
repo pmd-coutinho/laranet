@@ -90,6 +90,10 @@ public sealed class TransactionCallbacksInterceptor : DbTransactionInterceptor
     }
 
     /// <summary>Released: the savepoint's callbacks join the level around it (Laravel's <c>stageTransactions</c>).</summary>
+    // M23: Laravel's nested commit (and rollback to a savepoint) ends the level without releasing the savepoint, and
+    // hands its callbacks to the level around it, as releasing it does.
+    internal static void EndLevel(DbTransaction transaction) => Merge(transaction);
+
     private static void Merge(DbTransaction transaction)
     {
         if (!Pending.TryGetValue(transaction, out var levels))
@@ -208,25 +212,48 @@ public class EfContextTransactions(DbContext db) : IDatabaseTransactions
 public sealed class EfDatabaseTransactions<TDbContext>(TDbContext db) : EfContextTransactions(db)
     where TDbContext : DbContext;
 
-/// <summary>Fetches a job's models again by key (Laravel's <c>SerializesModels</c> restoring a model).</summary>
+/// <summary>
+/// Fetches a job's models again by key (Laravel's <c>SerializesModels</c> restoring a model). As Laravel's
+/// <c>newQueryForRestoration</c> (<c>newQueryWithoutScopes()-&gt;whereKey($id)</c>), the query ignores every query
+/// filter: a model soft deleted after the job was dispatched is still found, and so is one a global scope would hide
+/// in the worker (a tenant scope with no tenant set, say). The key came from a model the dispatching code had loaded.
+/// </summary>
 public sealed class EfQueueModelResolver<TDbContext>(TDbContext db) : IQueueModelResolver
     where TDbContext : DbContext
 {
     public async ValueTask<TModel?> FindAsync<TModel, TKey>(TKey id, CancellationToken ct) where TModel : class
-        => await db.Set<TModel>().FindAsync([id], ct).ConfigureAwait(false);
+    {
+        var entity = db.Model.FindEntityType(typeof(TModel));
+        if (entity?.FindPrimaryKey() is not { Properties.Count: 1 } key)
+            return await db.Set<TModel>().FindAsync([id], ct).ConfigureAwait(false);
+        var property = key.Properties[0];
+        if (!Eloquent.ModelQueryExtensions.TryKey(id, property.ClrType, out var value))
+            return null;
+        // A model already tracked by this context is returned as FindAsync returns it.
+        if (db.ChangeTracker.Entries<TModel>().FirstOrDefault(e => Equals(e.Property(property.Name).CurrentValue, value)) is { } tracked)
+            return tracked.Entity;
+        return await db.Set<TModel>().IgnoreQueryFilters()
+            .Where(Eloquent.ModelQueryExtensions.KeyEquals<TModel>(property, value))
+            .FirstOrDefaultAsync(ct).ConfigureAwait(false);
+    }
 }
 
 public static class LaraNetDbContextOptionsExtensions
 {
     /// <summary>
     /// Adds LaraNet's EF Core interceptors: after-commit callbacks and model events (creating, created, updating,
-    /// updated, saving, saved, deleting, deleted), observers and automatic model broadcasting.
+    /// updated, saving, saved, deleting, deleted), observers and automatic model broadcasting, and the Eloquent
+    /// conventions: soft deletes (a delete of an <see cref="Eloquent.ISoftDeletes"/> model becomes an update of
+    /// <c>DeletedAt</c>, and EF's cascade waits for <c>SaveChanges</c> so related rows are left alone) and timestamps
+    /// (<c>CreatedAt</c>/<c>UpdatedAt</c>, from the registered <see cref="TimeProvider"/>).
     /// </summary>
     public static DbContextOptionsBuilder AddLaraNetInterceptors(this DbContextOptionsBuilder options, IServiceProvider services)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(services);
-        return options.AddInterceptors(TransactionCallbacksInterceptor.Instance, services.GetRequiredService<Events.ModelEventsInterceptor>());
+        // M23: the Eloquent conventions (soft deletes, timestamps) run after the model events, as in Laravel.
+        var eloquent = services.GetService<TimeProvider>() is { } time ? new Eloquent.EloquentInterceptor(time) : Eloquent.EloquentInterceptor.Instance;
+        return options.AddInterceptors(TransactionCallbacksInterceptor.Instance, services.GetRequiredService<Events.ModelEventsInterceptor>(), eloquent, Eloquent.SoftDeleteCascadeInterceptor.Instance);
     }
 }
 

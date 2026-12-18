@@ -70,6 +70,8 @@ internal sealed class BladeEmitter
 
     private bool IsComponent => Signature.IsComponent;
 
+    private const string PaginationViewPrefix = "vendor.pagination.";
+
     private string ModelType => ValidModel is { } model ? model.Trim().Text : "object?";
 
     /// <summary>The @model type when there is one and it is a valid C# type; otherwise the view is untyped.</summary>
@@ -456,6 +458,18 @@ internal sealed class BladeEmitter
         {
             code.Line("/// <summary>The text part of this Markdown mail: the same view with the text mail components.</summary>");
             code.Line($"public {ViewsNs}.Template CreateTextView() => new {cls}{MailViews.TwinSuffix}(Model);");
+            code.Line(string.Empty);
+        }
+        // M23: a view under vendor/pagination/ whose model is the PaginationView is one of the views a paginator's
+        // Links() renders (Laravel's pagination:: namespace). The app's view with the same name replaces the package's.
+        if (!stub && !_twin && !untyped && Signature.ViewName.StartsWith(PaginationViewPrefix, StringComparison.Ordinal)
+            && (ModelType == "PaginationView" || ModelType.EndsWith(".PaginationView", StringComparison.Ordinal)))
+        {
+            code.Line("/// <summary>Registers this view for paginators' Links() (Laravel's pagination:: views).</summary>");
+            code.Line("#pragma warning disable CA2255");
+            code.Line("[global::System.Runtime.CompilerServices.ModuleInitializer]");
+            code.Line("#pragma warning restore CA2255");
+            code.Line($"internal static void __RegisterPaginationView() => global::LaraNet.Core.Pagination.PaginationViews.Register(\"{Signature.ViewName}\", static model => new {cls}(model));");
             code.Line(string.Empty);
         }
         if (!stub && !_twin && Signature.ViewName == MailViews.NotificationEmail)

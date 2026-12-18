@@ -39,6 +39,8 @@ How to use each part of LaraNet, in the order of Laravel's documentation. Each p
 ## Database
 
 - [Database](database.md): EF Core helpers (scopes, pagination, transactions), model events, factories and seeders.
+- [Pagination](pagination.md): Laravel's three paginators over EF Core queries, their JSON, URLs, `links()` views, API resources and Inertia.
+- [Database conveniences](database-conveniences.md): `FindOrFail` and its 404, soft deletes, timestamps, global scopes, transactions with deadlock retry, pruning, and the migration commands.
 
 ## Testing
 

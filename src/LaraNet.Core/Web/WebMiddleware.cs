@@ -25,6 +25,11 @@ public sealed class RenderWebErrors(IHtmlErrorPages pages, ILogger<RenderWebErro
         {
             throw;
         }
+        catch (Exception error) when (HttpExceptionRenderer.TryRender(error, out var rendered))
+        {
+            // M23: a ModelNotFoundException or an IHttpStatusException is the page of its status, as in Laravel.
+            response = rendered;
+        }
         catch (Exception error)
         {
             var correlationId = request.Raw?.HttpContext.TraceIdentifier ?? Guid.NewGuid().ToString("N");

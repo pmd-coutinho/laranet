@@ -96,8 +96,13 @@ public sealed class BladeEscapingM10Tests
         Assert.True(typeof(AttributeBag).IsSealed);
         Assert.True(typeof(TranslatedHtml).IsSealed);
         Assert.Empty(typeof(TranslatedHtml).GetConstructors());
-        var subclasses = typeof(HtmlContent).Assembly.GetTypes().Where(static t => t.IsSubclassOf(typeof(HtmlContent)));
-        Assert.Equal(["AttributeBag", "Slot", "TranslatedHtml"], subclasses.Select(static t => t.Name).Order());
+        var subclasses = typeof(HtmlContent).Assembly.GetTypes().Where(static t => t.IsSubclassOf(typeof(HtmlContent))).ToList();
+        // M23's PaginationLinks (a paginator's Links()) is internal and sealed: it renders a compiled pagination view,
+        // which encodes every value it writes.
+        Assert.Equal(["AttributeBag", "PaginationLinks", "Slot", "TranslatedHtml"], subclasses.Select(static t => t.Name).Order());
+        var links = subclasses.Single(static t => t.Name == "PaginationLinks");
+        Assert.True(links.IsSealed);
+        Assert.False(links.IsVisible); // no other assembly can name it, let alone construct one
     }
 
     [Fact]

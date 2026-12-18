@@ -67,6 +67,8 @@
   <ItemGroup>
     <None Include="buildTransitive\LaraNet.Core.props" Pack="true" PackagePath="buildTransitive/" />
     <None Include="buildTransitive\LaraNet.Core.props" Pack="true" PackagePath="build/" />
+    <!-- M23: the pagination views, compiled into the app by buildTransitive/LaraNet.Core.targets. -->
+    <None Include="laranet-defaults\**\*.blade.html" Pack="true" PackagePath="laranet-defaults/%(RecursiveDir)" />
     <None Include="buildTransitive\LaraNet.Core.targets" Pack="true" PackagePath="buildTransitive/" />
     <None Include="buildTransitive\LaraNet.Core.targets" Pack="true" PackagePath="build/" />
   </ItemGroup>

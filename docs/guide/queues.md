@@ -48,6 +48,30 @@ var batch = await bus.Batch([new Import(1), new Import(2)]).Then(new ImportDone(
 A property whose type implements `IQueueableEntity<TKey>` is stored by key and fetched again before `Handle` runs,
 as `SerializesModels` does (`services.AddQueueData<TDbContext>()` from `LaraNet.Data` fetches it with EF Core).
 
+The model is fetched without any query filter or global scope, as Laravel's `newQueryForRestoration` does. A model
+soft deleted after dispatch is still found, and **so is a model a tenant scope would hide in the worker**: the key came
+from a model the dispatching code could see, and the payload is server-side data. In a multi-tenant app the job
+therefore runs with whatever model the key names. When the job must not act across tenants, carry the tenant with
+the job and check it in `Handle`:
+
+```csharp
+public sealed class SendInvoice(Order order, int tenantId) : Job, IShouldQueue
+{
+    public Order Order { get; } = order;          // Order : IQueueableEntity<int>, fetched again by key
+    public int TenantId { get; } = tenantId;      // the tenant at dispatch
+
+    public async Task Handle(IMailer mailer, CancellationToken ct)
+    {
+        if (Order.TenantId != TenantId)
+        {
+            await FailAsync("The order belongs to another tenant.");   // never act on another tenant's order
+            return;
+        }
+        await mailer.SendInvoiceAsync(Order.Id, ct);
+    }
+}
+```
+
 Run a worker as a separate process, as Laravel does: route the command line to `QueueCommands.RunAsync` (the
 `Application` host does it for arguments starting with `queue:`), then `app queue:work database --queue=high,default
 --tries=3 --timeout=60`. `queue:restart`, `queue:failed`, `queue:retry all`, `queue:forget`, `queue:flush`,

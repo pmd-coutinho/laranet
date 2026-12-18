@@ -26,6 +26,8 @@ var posts = db.Posts.Apply(new Published()).WhereIf(authorId is not null, p => p
 
 `PageRequest.FromQuery(request.Query("page"), request.Query("pageSize"))` parses and clamps the values (default size 20, maximum 100). `ToPageAsync` runs a count query and a page query on an **ordered** query and returns `PagedResult<TDto>` (`Items`, `Page`, `PageSize`, `TotalCount`, `TotalPages`, `HasPrevious`, `HasNext`). Include a unique tie-breaker in the ordering.
 
+For Laravel's paginators (`PaginateAsync`, `SimplePaginateAsync`, `CursorPaginateAsync`) with Laravel's JSON, URLs and `links()` views, see [pagination](pagination.md). `FindOrFail`, soft deletes, timestamps, global scopes, `TransactionAsync` with deadlock retry, pruning and the migration commands are in [database conveniences](database-conveniences.md).
+
 ```csharp
 var page = await db.Posts.OrderByDescending(p => p.Id)
     .ToPageAsync(p => new PostSummary(p.Id, p.Title), PageRequest.FromQuery(request.Query("page"), request.Query("pageSize")), ct);
@@ -63,7 +65,8 @@ Unlike the cookie store, it can revoke sessions. Logout and session ID regenerat
 
 ## Model events and the queue
 
-EF Core gets Eloquent's model events and the queue's transaction support from two interceptors. Add them to the
+EF Core gets Eloquent's model events and the queue's transaction support from two interceptors; a third adds
+[soft deletes and timestamps](database-conveniences.md). `AddLaraNetInterceptors` adds all three. Add them to the
 context and register the queue's EF services:
 
 ```csharp

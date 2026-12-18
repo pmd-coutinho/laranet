@@ -26,7 +26,7 @@ benchmarks were run. Paths are relative to the repository root. Test counts come
 | 2 | Middleware | High | S | Mechanism is complete. Missing: aliases and string parameters, most built-in middleware |
 | 3 | Controllers | High | S | [M21](routing.md) · Generated resources, single-action controllers and middleware filters. Scaffolding follows in M22 |
 | 4 | Form requests & validation | High | S | M15: all 109 rules of 12.x, checked at build time and matching a Laravel recording ([parity table](validation.md)). Missing: `array_keys` (13.x), `Rule::can`, named error bags on redirects. Rules see the typed form, which is not filtered (read `request.Validated()`); regex runs on .NET's engine (10 differences in the table) |
-| 5 | Responses | High | S | [M21](routing.md) · Downloads, streams, SSE, JSON options and API resources. Pagination follows in M23 |
+| 5 | Responses | High | S | [M21](routing.md) · Downloads, streams, SSE, JSON options and API resources. Paginated resources (`links`/`meta`) since [M23](database.md) |
 | 6 | Authentication | High | S | M17: guards, providers over EF Core, remember-me, throttling, `password.confirm`, Sanctum-style tokens and SPA auth, signed URLs; password reset, email verification and Breeze-style pages in Blade and Vue (phase 2). Missing: Passport, Socialite, two-factor |
 | 7 | Authorization | Partial | S–M | Has resource policies with `[Can]` and `@can`. Missing: Gates, `before`, non-resource abilities |
 | 8a | Sessions, CSRF, cookies | High | S | Missing: Redis/file session stores (cache store covers part), non-string session values |
@@ -44,7 +44,7 @@ benchmarks were run. Paths are relative to the repository root. Test counts come
 | 19 | Task scheduling (M22) | High | S | `Schedule` with Laravel's frequency helpers and cron (dragonmantank's rules), filters, environments, maintenance, `WithoutOverlapping`, `OnOneServer` (two real processes on Redis and PostgreSQL), sub-minute tasks, background runs, hooks, pings, `schedule:run`/`work`/`list`/`test`/`interrupt`/`clear-cache`. Commands run in-process; no `emailOutputTo`; benchmarks pending ([parity table](console.md)) |
 | 20 | Mail (M18) | High | S–M | Mailables with Blade and Markdown views (Laravel's components and theme, byte-identical for the shared corpus), own SMTP client, `log`/`array`/`failover`/`roundrobin`, attachments and embeds (including from storage disks, M20), queued mail, localized mail, preview. No SES/Postmark/Mailgun/sendmail; `Mail::fake` is in M19's testing helpers; benchmarks pending |
 | 21 | Notifications (M18) | High | S | `Notifiable`, `Via`, the mail, database (`notifications` table, read/unread) and broadcast channels, queued, on-demand and localized notifications, custom channels. No Slack/SMS channels; `Notification::fake` is in M19's testing helpers; benchmarks pending |
-| 22 | Database (Eloquent, builder, migrations, seeders, factories, pagination) | Partial (via EF Core) | M for DX; L+ and unwise for an Eloquent clone | Deliberate: EF Core is the ORM (M3) |
+| 22 | Database (Eloquent, builder, migrations, seeders, factories, pagination) | High for DX (via EF Core, M23) | M for DX; L+ and unwise for an Eloquent clone | EF Core stays the ORM (M3). M23: Laravel's three paginators (JSON, URLs and the eight `links()` views byte-identical, conformance-checked), `FindOrFail` → 404, soft deletes and global scopes as named query filters (with `WithTrashed` route binding), timestamps, `DB::transaction` with deadlock retry and savepoints, `Prunable`/`MassPrunable` and `model:prune`, Laravel's `migrate*`/`db:wipe`/`db:seed` over EF migrations with batches. No active-record API; benchmarks pending ([parity table](database.md)) |
 | 23 | File storage (M20) | High | S | `LaraNet.Storage`: `local`, `public`, `s3` (AWS SDK v4, AOT-clean, tested on MinIO), `scoped`, `read-only`, streaming `ReadStream`/`WriteStream`/S3 multipart, single-range RFC 9110 responses with sandboxed signed serving, signed local & presigned S3 URLs, `storage:link`, `IFormFile`/`ValidationFile` form-request binding, M18 storage attachments, M19 `Storage.Fake`/`PersistentFake`, Laravel 12 conformance (`conformance/m20-laravel`). Missing: FTP/SFTP drivers; benchmarks pending ([parity table](storage.md)) |
 | 24 | Logging | Partial | S | `Microsoft.Extensions.Logging`, correlation IDs |
 | 25 | Error handling | Partial | S–M | Has JSON/HTML/Inertia error pages. Missing: exception handler registry |
@@ -178,7 +178,7 @@ Domain routing remains open. Applications provide EF queries for key columns, re
 - [M21 resources and responses](../guide/resources.md) include conditional JSON, collection wrapping and metadata, downloads, streams, server-sent events and JSON encoding options.
 
 **Gaps:**
-- M23 supplies pagination links and metadata.
+- ~~Pagination links and metadata~~: M23 adds them (`ResourceCollection` over a paginator, [parity table](database.md#api-resources-and-inertia)).
 - No response macros and no JSONP.
 
 **Different:** JSON goes through source-generated `JsonTypeInfo` (AOT). Reflection is a fallback only.
@@ -420,20 +420,21 @@ Domain routing remains open. Applications provide EF queries for key columns, re
 
 **Gaps:** no Slack, SMS or other vendor channels; `Notification::fake` is in M19's testing helpers ([parity](testing.md#notifications)); no `deleteWhenMissingModels`; the database channel's queries are methods, not Eloquent scopes. See [docs/parity/mail.md](mail.md).
 
-### 22. Database layer — Partial, via EF Core (M for developer experience; L+ and unwise for an Eloquent clone)
+### 22. Database layer — High for developer experience via EF Core, M23 implemented, benchmarks pending
 **Exists:**
 - EF Core with PostgreSQL. The M3 decision makes direct EF the default.
 - `LaraNet.Data`: `IQueryScope`, `WhereIf`, `ToPageAsync` → `PagedResult` with constant query count, `TransactionRunner`, and `HttpQueryExtensions`.
 - EF migrations (`Publishing.Data/Migrations`, 5 migrations) and a repeatable seed.
 - Tests: `DataAccessM3Tests` (`MigrationHasNoPendingChangesCreatesSchemaAndBulkDraftSeedWorks`).
+- M23 ([parity table](database.md), [decision record](../decisions/2026-12-18-m23-database.md)): `PaginateAsync`, `SimplePaginateAsync` and `CursorPaginateAsync` with Laravel's JSON, URLs, `links()` views (Tailwind and Bootstrap 3/4/5, byte-identical), paginated API resources and Inertia scroll metadata; `FindOrFailAsync`/`FirstOrFailAsync`/`SoleAsync` and the 404; soft deletes (`ISoftDeletes`, `WithTrashed`, `RestoreAsync`, `ForceDeleteAsync`, `.WithTrashed()` route binding), timestamps and global scopes on EF Core named query filters and an interceptor; `TransactionAsync` with concurrency-error retry, savepoints and EF execution strategies; `Prunable`, `MassPrunable` and `model:prune`; `migrate`, `migrate:install`/`status`/`rollback`/`reset`/`refresh`/`fresh`, `db:wipe` and `db:seed` with Laravel's batches and output. Conformance recorded from Laravel 12 (`conformance/m23-laravel`).
 
 **Gaps against Laravel:**
 - No active-record Eloquent API. That is deliberate: EF covers relations, eager loading, casts and global filters for soft deletes.
 - No **factories** with states or relationships, and no **seeders** with `db:seed`.
 - ~~No model events or observers~~: M16 adds them through EF interceptors (§17).
-- No `paginate()` with links rendered in Blade, no `simplePaginate` and no `cursorPaginate`.
+- ~~No `paginate()`, `simplePaginate` or `cursorPaginate`~~: M23 adds them.
 - No query builder separate from LINQ (EF, or Dapper, fills this).
-- No `migrate:fresh` or `migrate:rollback` workflow: `dotnet ef` is the CLI.
+- ~~No `migrate:fresh` or `migrate:rollback` workflow~~: M22 and M23 add Laravel's commands over EF migrations. `dotnet ef migrations add` still writes migrations; rollback of an older batch, `--path`, views and types, and `schema:dump` are missing (M23 parity table).
 
 **.NET:** owning a query translator or migrations is unwise (the M3 rule). Factories, seeders, a paginator with Blade and Inertia links, and model events through EF interceptors are S–M each.
 

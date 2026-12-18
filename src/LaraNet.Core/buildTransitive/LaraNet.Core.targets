@@ -11,6 +11,8 @@
     <CompilerVisibleProperty Include="RootNamespace" />
     <CompilerVisibleProperty Include="LaraNetViewsRoot" />
     <AdditionalFiles Include="$(LaraNetViewsRoot)**/*.blade.html" />
+    <!-- M23: Laravel's pagination views (vendor.pagination.*), which an app view with the same name replaces. -->
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)../laranet-defaults/Views/**/*.blade.html" />
     <!-- dotnet watch: a template edit rebuilds and restarts the app. -->
     <Watch Include="$(LaraNetViewsRoot)**/*.blade.html" />
   </ItemGroup>

@@ -24,6 +24,13 @@ public static class ModelEventNames
     public const string Deleting = "deleting";
     public const string Deleted = "deleted";
 
+    // M23 · soft deletes (Laravel's SoftDeletes trait).
+    public const string Trashed = "trashed";
+    public const string Restoring = "restoring";
+    public const string Restored = "restored";
+    public const string ForceDeleting = "forceDeleting";
+    public const string ForceDeleted = "forceDeleted";
+
     /// <summary>The string event Laravel dispatches: <c>eloquent.created: App\Models\Post</c> (here the CLR full name).</summary>
     public static string For(string @event, Type model) => $"eloquent.{@event}: {model.FullName}";
 }
@@ -74,6 +81,21 @@ public abstract class ModelObserver<TModel> : IModelObserver where TModel : clas
     public virtual ValueTask<bool> Deleting(TModel model, CancellationToken ct) => new(true);
     public virtual ValueTask Deleted(TModel model, CancellationToken ct) => default;
 
+    /// <summary>M23: after a soft delete, before <see cref="Deleted"/>.</summary>
+    public virtual ValueTask Trashed(TModel model, CancellationToken ct) => default;
+
+    /// <summary>M23: before a restore; false cancels it.</summary>
+    public virtual ValueTask<bool> Restoring(TModel model, CancellationToken ct) => new(true);
+
+    /// <summary>M23: after a restore, after <see cref="Saved"/>.</summary>
+    public virtual ValueTask Restored(TModel model, CancellationToken ct) => default;
+
+    /// <summary>M23: before a force delete, before <see cref="Deleting"/>; false cancels it.</summary>
+    public virtual ValueTask<bool> ForceDeleting(TModel model, CancellationToken ct) => new(true);
+
+    /// <summary>M23: after a force delete, after <see cref="Deleted"/>.</summary>
+    public virtual ValueTask ForceDeleted(TModel model, CancellationToken ct) => default;
+
     async ValueTask<bool> IModelObserver.OnAsync(string @event, object model, IServiceProvider services, CancellationToken ct)
     {
         Services = services;
@@ -84,10 +106,15 @@ public abstract class ModelObserver<TModel> : IModelObserver where TModel : clas
             case ModelEventNames.Creating: return await Creating(m, ct).ConfigureAwait(false);
             case ModelEventNames.Updating: return await Updating(m, ct).ConfigureAwait(false);
             case ModelEventNames.Deleting: return await Deleting(m, ct).ConfigureAwait(false);
+            case ModelEventNames.Restoring: return await Restoring(m, ct).ConfigureAwait(false);
+            case ModelEventNames.ForceDeleting: return await ForceDeleting(m, ct).ConfigureAwait(false);
             case ModelEventNames.Saved: await Saved(m, ct).ConfigureAwait(false); break;
             case ModelEventNames.Created: await Created(m, ct).ConfigureAwait(false); break;
             case ModelEventNames.Updated: await Updated(m, ct).ConfigureAwait(false); break;
             case ModelEventNames.Deleted: await Deleted(m, ct).ConfigureAwait(false); break;
+            case ModelEventNames.Trashed: await Trashed(m, ct).ConfigureAwait(false); break;
+            case ModelEventNames.Restored: await Restored(m, ct).ConfigureAwait(false); break;
+            case ModelEventNames.ForceDeleted: await ForceDeleted(m, ct).ConfigureAwait(false); break;
         }
         return true;
     }
@@ -177,7 +204,7 @@ public static class ModelEventsDbContextExtensions
 /// </remarks>
 public sealed class ModelEventsInterceptor(EventDispatcher events, IServiceScopeFactory scopes) : SaveChangesInterceptor
 {
-    private sealed record Change(object Entity, EntityState State);
+    private sealed record Change(object Entity, EntityState State, bool Force = false, bool Restore = false);
 
     private sealed class Pending
     {
@@ -213,12 +240,17 @@ public sealed class ModelEventsInterceptor(EventDispatcher events, IServiceScope
                 var model = entry.Entity;
                 var proceed = state switch
                 {
-                    EntityState.Deleted => await FireAsync(ModelEventNames.Deleting, model, services, halt: true, cancellationToken).ConfigureAwait(false),
-                    _ => await FireAsync(ModelEventNames.Saving, model, services, halt: true, cancellationToken).ConfigureAwait(false)
+                    // M23: forceDelete() fires forceDeleting before deleting; restore() fires restoring before saving.
+                    EntityState.Deleted => (!Eloquent.SoftDeleteFlags.IsForceDeleting(model)
+                                            || await FireAsync(ModelEventNames.ForceDeleting, model, services, halt: true, cancellationToken).ConfigureAwait(false))
+                                           && await FireAsync(ModelEventNames.Deleting, model, services, halt: true, cancellationToken).ConfigureAwait(false),
+                    _ => (state != EntityState.Modified || !Eloquent.SoftDeleteFlags.IsRestoring(model)
+                          || await FireAsync(ModelEventNames.Restoring, model, services, halt: true, cancellationToken).ConfigureAwait(false))
+                         && await FireAsync(ModelEventNames.Saving, model, services, halt: true, cancellationToken).ConfigureAwait(false)
                          && await FireAsync(state == EntityState.Added ? ModelEventNames.Creating : ModelEventNames.Updating, model, services, halt: true, cancellationToken).ConfigureAwait(false),
                 };
                 if (proceed)
-                    changes.Add(new Change(model, state));
+                    changes.Add(new Change(model, state, Eloquent.SoftDeleteFlags.IsForceDeleting(model), state == EntityState.Modified && Eloquent.SoftDeleteFlags.IsRestoring(model)));
                 else
                     cancelled.Add((entry, state));
             }
@@ -286,12 +318,20 @@ public sealed class ModelEventsInterceptor(EventDispatcher events, IServiceScope
             {
                 if (change.State == EntityState.Deleted)
                 {
+                    // M23: a soft delete (the row is still tracked) fires trashed before deleted, as runSoftDelete does.
+                    var soft = !change.Force && change.Entity is Eloquent.ISoftDeletes && context.Entry(change.Entity).State != EntityState.Detached;
+                    if (soft)
+                        await FireAsync(ModelEventNames.Trashed, change.Entity, services, halt: false, cancellationToken).ConfigureAwait(false);
                     await FireAsync(ModelEventNames.Deleted, change.Entity, services, halt: false, cancellationToken).ConfigureAwait(false);
+                    if (change.Force)
+                        await FireAsync(ModelEventNames.ForceDeleted, change.Entity, services, halt: false, cancellationToken).ConfigureAwait(false);
                 }
                 else if (context.Entry(change.Entity).State != EntityState.Detached)
                 {
                     await FireAsync(change.State == EntityState.Added ? ModelEventNames.Created : ModelEventNames.Updated, change.Entity, services, halt: false, cancellationToken).ConfigureAwait(false);
                     await FireAsync(ModelEventNames.Saved, change.Entity, services, halt: false, cancellationToken).ConfigureAwait(false);
+                    if (change.Restore)
+                        await FireAsync(ModelEventNames.Restored, change.Entity, services, halt: false, cancellationToken).ConfigureAwait(false);
                 }
             }
         }

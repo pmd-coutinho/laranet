@@ -1,0 +1,47 @@
+{{-- Ported from Laravel (laravel/framework), MIT License, Copyright (c) Taylor Otwell: src/Illuminate/Pagination/resources/views/bootstrap-4.blade.php. See THIRD-PARTY-NOTICES.md. --}}@model(LaraNet.Core.Pagination.PaginationView)
+@if (Model.HasPages)
+    <nav>
+        <ul class="pagination">
+            {{-- Previous Page Link --}}
+            @if (Model.OnFirstPage)
+                <li class="page-item disabled" aria-disabled="true" aria-label="{!! Model.Trans("pagination.previous") !!}">
+                    <span class="page-link" aria-hidden="true">&lsaquo;</span>
+                </li>
+            @else
+                <li class="page-item">
+                    <a class="page-link" href="{{ Model.PreviousPageUrl }}" rel="prev" aria-label="{!! Model.Trans("pagination.previous") !!}">&lsaquo;</a>
+                </li>
+            @endif
+
+            {{-- Pagination Elements --}}
+            @foreach (var element in Model.Elements)
+                {{-- "Three Dots" Separator --}}
+                @if (element.IsSeparator)
+                    <li class="page-item disabled" aria-disabled="true"><span class="page-link">{{ element.Separator }}</span></li>
+                @endif
+
+                {{-- Array Of Links --}}
+                @if (element.IsPages)
+                    @foreach (var (page, url) in element.Pages)
+                        @if (page == Model.CurrentPage)
+                            <li class="page-item active" aria-current="page"><span class="page-link">{{ page }}</span></li>
+                        @else
+                            <li class="page-item"><a class="page-link" href="{{ url }}">{{ page }}</a></li>
+                        @endif
+                    @endforeach
+                @endif
+            @endforeach
+
+            {{-- Next Page Link --}}
+            @if (Model.HasMorePages)
+                <li class="page-item">
+                    <a class="page-link" href="{{ Model.NextPageUrl }}" rel="next" aria-label="{!! Model.Trans("pagination.next") !!}">&rsaquo;</a>
+                </li>
+            @else
+                <li class="page-item disabled" aria-disabled="true" aria-label="{!! Model.Trans("pagination.next") !!}">
+                    <span class="page-link" aria-hidden="true">&rsaquo;</span>
+                </li>
+            @endif
+        </ul>
+    </nav>
+@endif

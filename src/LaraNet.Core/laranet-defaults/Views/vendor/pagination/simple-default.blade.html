@@ -1,0 +1,20 @@
+{{-- Ported from Laravel (laravel/framework), MIT License, Copyright (c) Taylor Otwell: src/Illuminate/Pagination/resources/views/simple-default.blade.php. See THIRD-PARTY-NOTICES.md. --}}@model(LaraNet.Core.Pagination.PaginationView)
+@if (Model.HasPages)
+    <nav>
+        <ul class="pagination">
+            {{-- Previous Page Link --}}
+            @if (Model.OnFirstPage)
+                <li class="disabled" aria-disabled="true"><span>{!! Model.Trans("pagination.previous") !!}</span></li>
+            @else
+                <li><a href="{{ Model.PreviousPageUrl }}" rel="prev">{!! Model.Trans("pagination.previous") !!}</a></li>
+            @endif
+
+            {{-- Next Page Link --}}
+            @if (Model.HasMorePages)
+                <li><a href="{{ Model.NextPageUrl }}" rel="next">{!! Model.Trans("pagination.next") !!}</a></li>
+            @else
+                <li class="disabled" aria-disabled="true"><span>{!! Model.Trans("pagination.next") !!}</span></li>
+            @endif
+        </ul>
+    </nav>
+@endif

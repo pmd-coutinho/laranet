@@ -11,7 +11,7 @@
     <PackageId>LaraNet.Data</PackageId>
     <Version>$(LaraNetPackageVersion)</Version>
     <Authors>LaraNet contributors</Authors>
-    <Description>Optional EF Core helpers for LaraNet: query scopes, pagination and explicit transactions.</Description>
+    <Description>Optional EF Core helpers for LaraNet: query scopes, Laravel-style pagination, soft deletes, timestamps, transactions with deadlock retry, pruning and migration commands.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
 

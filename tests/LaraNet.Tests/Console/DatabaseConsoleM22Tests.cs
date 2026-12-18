@@ -113,7 +113,12 @@ public sealed class DatabaseConsoleM22Tests : IAsyncLifetime
     [Fact]
     public async Task Migrate_status_rollback_fresh_and_seed()
     {
+        // M23: as Laravel's, status needs the migration table.
         var (code, output) = await Run("migrate:status");
+        Assert.Equal(1, code);
+        Assert.Equal("\n   ERROR  Migration table not found.  \n\n", output);
+        Assert.Equal(0, (await Run("migrate:install")).Code);
+        (code, output) = await Run("migrate:status");
         Assert.Equal(0, code);
         Assert.Matches(@"20250101000000_CreateFlights \.+ Pending", output);
 
@@ -125,13 +130,14 @@ public sealed class DatabaseConsoleM22Tests : IAsyncLifetime
         Assert.Equal("\n   INFO  Nothing to migrate.  \n\n", output);
 
         (code, output) = await Run("migrate:status");
-        Assert.Matches(@"20250102000000_CreateAirports \.+ Ran", output);
+        Assert.Matches(@"20250102000000_CreateAirports \.+ \[1\] Ran", output);
         Assert.Equal("\n   INFO  No pending migrations.  \n\n", (await Run("migrate:status", "--pending")).Output);
 
+        // M23: as Laravel's, rollback reverts the last batch (both migrations ran in batch 1).
         (code, output) = await Run("migrate:rollback");
         Assert.Equal(0, code);
-        Assert.Equal("\n   INFO  Rolling back migrations.  \n\n  20250102000000_CreateAirports DONE\n\n", output);
-        Assert.Matches(@"20250102000000_CreateAirports \.+ Pending", (await Run("migrate:status")).Output);
+        Assert.Equal("\n   INFO  Rolling back migrations.  \n\n  20250102000000_CreateAirports DONE\n  20250101000000_CreateFlights DONE\n\n", output);
+        Assert.Matches(@"20250101000000_CreateFlights \.+ Pending", (await Run("migrate:status")).Output);
 
         (code, output) = await Run("migrate", "--seed");
         Assert.Equal(0, code);
@@ -147,7 +153,8 @@ public sealed class DatabaseConsoleM22Tests : IAsyncLifetime
 
         (code, output) = await Run("migrate:fresh", "--seed", "--seeder=FlightSeeder");
         Assert.Equal(0, code);
-        Assert.StartsWith("  Rolling back all migrations DONE\n\n   INFO  Running migrations.", output, StringComparison.Ordinal);
+        // M23: fresh drops every table of the schema, as Laravel's db:wipe does.
+        Assert.StartsWith("\n  Dropping all tables DONE\n\n   INFO  Preparing database.", output, StringComparison.Ordinal);
         Assert.Equal(["LN-2"], await FlightsAsync());
 
         (code, output) = await Run("migrate:rollback", "--step=2");

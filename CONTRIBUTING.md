@@ -76,7 +76,7 @@ The tests start `node` from `PATH` (or from `LARANET_NODE`, if set), so keep Nod
 
 ### Native AOT proofs
 
-Each project in `tests/aot/` is a small app that exercises one feature (views, Inertia, broadcasting, cache, the Redis cache, validation, queues, authentication, mail, storage, routing, the testing helpers) and checks its own results. `scripts/dev/aot-proofs.sh` publishes each one with Native AOT for the host RID (`linux-x64` on x86_64 Linux, `osx-arm64` on Apple Silicon macOS; override with `RID=...`), fails on any trim or AOT warning, runs the binary and requires exit code 0:
+Each project in `tests/aot/` is a small app that exercises one feature (views, Inertia, broadcasting, cache, the Redis cache, validation, queues, authentication, mail, storage, routing, the console, pagination, the testing helpers) and checks its own results. `scripts/dev/aot-proofs.sh` publishes each one with Native AOT for the host RID (`linux-x64` on x86_64 Linux, `osx-arm64` on Apple Silicon macOS; override with `RID=...`), fails on any trim or AOT warning, runs the binary and requires exit code 0:
 
 ```bash
 scripts/dev/aot-proofs.sh                 # all of them
