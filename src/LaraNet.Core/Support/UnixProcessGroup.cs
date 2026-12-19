@@ -26,12 +26,33 @@ internal static partial class UnixProcessGroup
     private const int O_RDONLY = 0;
     private const int O_CLOEXEC_MAC = 0x1000000;
     private const int F_SETFD = 2;
+    private const int F_GETFL = 3;
+    private const int F_SETFL = 4;
     private const int FD_CLOEXEC = 1;
+    private const int O_NONBLOCK_LINUX = 0x0800;
+    private const int O_NONBLOCK_MAC = 0x0004;
     private const int EINTR = 4;
+    private const int EAGAIN_LINUX = 11;
+    private const int EAGAIN_MAC = 35;
     private const int ENOENT = 2;
     private const int ENOEXEC = 8;
     private const int EACCES = 13;
     private const int WNOHANG = 1;
+    private const nuint FionReadLinux = 0x541B;
+    private const nuint FionReadMac = 0x4004667F;
+    private const short POLLIN = 0x0001;
+    private const short POLLOUT = 0x0004;
+    private const short POLLERR = 0x0008;
+    private const short POLLHUP = 0x0010;
+    private const short POLLNVAL = 0x0020;
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct PollFd
+    {
+        public int Fd;
+        public short Events;
+        public short Revents;
+    }
 
     private static readonly bool IsMacArm64 = OperatingSystem.IsMacOS() && RuntimeInformation.ProcessArchitecture == Architecture.Arm64;
 
@@ -195,6 +216,388 @@ internal static partial class UnixProcessGroup
             _ = FcntlAppleArm64(fd, F_SETFD, 0, 0, 0, 0, 0, 0, FD_CLOEXEC);
         else
             _ = Fcntl(fd, F_SETFD, FD_CLOEXEC);
+    }
+
+    internal static void SetNonBlocking(int fd)
+    {
+        if (fd < 0)
+            return;
+        var flags = IsMacArm64
+            ? FcntlAppleArm64(fd, F_GETFL, 0, 0, 0, 0, 0, 0, 0)
+            : Fcntl(fd, F_GETFL, 0);
+        if (flags < 0)
+            return;
+        var nonBlock = OperatingSystem.IsMacOS() ? O_NONBLOCK_MAC : O_NONBLOCK_LINUX;
+        if (IsMacArm64)
+            _ = FcntlAppleArm64(fd, F_SETFL, 0, 0, 0, 0, 0, 0, flags | nonBlock);
+        else
+            _ = Fcntl(fd, F_SETFL, flags | nonBlock);
+    }
+
+    internal static SafeHandle? GetPipeSafeHandle(Stream? stream) => stream switch
+    {
+        FileStream fs => fs.SafeFileHandle,
+        PipeStream ps => ps.SafePipeHandle,
+        _ => null,
+    };
+
+    /// <summary>
+    /// Queries unread bytes buffered in the kernel pipe for <paramref name="reader"/> using <c>ioctl(fd, FIONREAD)</c>.
+    /// Returns 0 when the stream is closed, unsupported, or has no unread bytes.
+    /// </summary>
+    internal static int GetUnreadPipeBytes(StreamReader? reader)
+    {
+        if (reader is null || (!OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS()))
+            return 0;
+
+        SafeHandle? handle;
+        try
+        {
+            handle = GetPipeSafeHandle(reader.BaseStream);
+        }
+        catch (ObjectDisposedException)
+        {
+            return 0;
+        }
+
+        if (handle is null || handle.IsInvalid || handle.IsClosed)
+            return 0;
+
+        var addedRef = false;
+        try
+        {
+            handle.DangerousAddRef(ref addedRef);
+            var fd = (int)handle.DangerousGetHandle();
+            if (fd < 0)
+                return 0;
+
+            int rc;
+            int unread;
+            if (OperatingSystem.IsLinux())
+            {
+                rc = Ioctl(fd, FionReadLinux, out unread);
+            }
+            else if (IsMacArm64)
+            {
+                // On Apple arm64, ioctl(int, unsigned long, ...) is variadic so the third arg goes on the stack.
+                rc = IoctlAppleArm64(fd, FionReadMac, 0, 0, 0, 0, 0, 0, out unread);
+            }
+            else
+            {
+                rc = Ioctl(fd, FionReadMac, out unread);
+            }
+            return rc == 0 && unread > 0 ? unread : 0;
+        }
+        catch (ObjectDisposedException)
+        {
+            return 0;
+        }
+        finally
+        {
+            if (addedRef)
+                handle.DangerousRelease();
+        }
+    }
+
+    internal static unsafe ProcessResult RunSyncPollLoop(
+        string command,
+        int pgid,
+        System.Diagnostics.Process? dotNetProc,
+        MacSpawnedProcess? macProc,
+        StreamReader stdoutReader,
+        StreamReader stderrReader,
+        StreamWriter? stdinWriter,
+        string? inputText,
+        TimeSpan? timeout,
+        TimeSpan? idleTimeout,
+        long maxOutputBytes,
+        Action<ProcessOutputType, string>? callback)
+    {
+        var outHandle = GetPipeSafeHandle(stdoutReader.BaseStream);
+        var errHandle = GetPipeSafeHandle(stderrReader.BaseStream);
+        var inHandle = inputText is not null && stdinWriter is not null ? GetPipeSafeHandle(stdinWriter.BaseStream) : null;
+
+        var outRef = false;
+        var errRef = false;
+        var inRef = false;
+        var outFd = -1;
+        var errFd = -1;
+        var inFd = -1;
+
+        var stdout = new StringBuilder();
+        var stderr = new StringBuilder();
+        var outDecoder = Encoding.UTF8.GetDecoder();
+        var errDecoder = Encoding.UTF8.GetDecoder();
+        long stdoutBytes = 0;
+        long stderrBytes = 0;
+
+        var inputBytes = inputText is not null ? Encoding.UTF8.GetBytes(inputText) : null;
+        var inputOffset = 0;
+
+        var started = Stopwatch.GetTimestamp();
+        var lastActivity = started;
+        var eagain = OperatingSystem.IsMacOS() ? EAGAIN_MAC : EAGAIN_LINUX;
+
+        var byteBuf = new byte[4096];
+        var charBuf = new char[4096];
+
+        void CloseStdin()
+        {
+            if (inRef && inHandle is not null)
+            {
+                inHandle.DangerousRelease();
+                inRef = false;
+            }
+            inFd = -1;
+            try { stdinWriter?.Close(); } catch (IOException) { } catch (ObjectDisposedException) { }
+        }
+
+        bool DrainFd(int fd, ProcessOutputType type, Decoder decoder, StringBuilder sb, ref long byteCount)
+        {
+            // Returns false on EOF/fatal read error (fd should be closed from polling), true if still open (EAGAIN).
+            fixed (byte* pBytes = byteBuf)
+            {
+                while (true)
+                {
+                    var n = ReadFd(fd, pBytes, (nuint)byteBuf.Length);
+                    if (n > 0)
+                    {
+                        var readCount = (int)n;
+                        lastActivity = Stopwatch.GetTimestamp();
+                        byteCount += readCount;
+                        if (byteCount > maxOutputBytes)
+                        {
+                            Process.SafeKillTree(dotNetProc, pgid);
+                            throw new ProcessOutputLimitException(command, maxOutputBytes);
+                        }
+                        var charCount = decoder.GetChars(byteBuf, 0, readCount, charBuf, 0, flush: false);
+                        if (charCount > 0)
+                        {
+                            sb.Append(charBuf, 0, charCount);
+                            if (callback is not null)
+                            {
+                                try
+                                {
+                                    callback(type, new string(charBuf, 0, charCount));
+                                }
+                                catch
+                                {
+                                    Process.SafeKillTree(dotNetProc, pgid);
+                                    throw;
+                                }
+                            }
+                        }
+                    }
+                    else if (n == 0)
+                    {
+                        return false;
+                    }
+                    else
+                    {
+                        var err = Marshal.GetLastPInvokeError();
+                        if (err == EINTR)
+                            continue;
+                        if (err == eagain)
+                            return true;
+                        return false;
+                    }
+                }
+            }
+        }
+
+        void FlushDecoder(ProcessOutputType type, Decoder decoder, StringBuilder sb)
+        {
+            var charCount = decoder.GetChars(Array.Empty<byte>(), 0, 0, charBuf, 0, flush: true);
+            if (charCount > 0)
+            {
+                sb.Append(charBuf, 0, charCount);
+                if (callback is not null)
+                {
+                    try
+                    {
+                        callback(type, new string(charBuf, 0, charCount));
+                    }
+                    catch
+                    {
+                        Process.SafeKillTree(dotNetProc, pgid);
+                        throw;
+                    }
+                }
+            }
+        }
+
+        try
+        {
+            if (outHandle is not null && !outHandle.IsInvalid && !outHandle.IsClosed)
+            {
+                outHandle.DangerousAddRef(ref outRef);
+                outFd = (int)outHandle.DangerousGetHandle();
+                SetNonBlocking(outFd);
+            }
+            if (errHandle is not null && !errHandle.IsInvalid && !errHandle.IsClosed)
+            {
+                errHandle.DangerousAddRef(ref errRef);
+                errFd = (int)errHandle.DangerousGetHandle();
+                SetNonBlocking(errFd);
+            }
+            if (inHandle is not null && !inHandle.IsInvalid && !inHandle.IsClosed)
+            {
+                if (inputBytes is { Length: > 0 })
+                {
+                    inHandle.DangerousAddRef(ref inRef);
+                    inFd = (int)inHandle.DangerousGetHandle();
+                    SetNonBlocking(inFd);
+                }
+                else
+                {
+                    CloseStdin();
+                }
+            }
+
+            var childExited = false;
+            var exitCode = -1;
+            var fds = stackalloc PollFd[3];
+
+            while (true)
+            {
+                if (!childExited)
+                {
+                    if (dotNetProc is not null && dotNetProc.HasExited)
+                    {
+                        childExited = true;
+                        try { exitCode = dotNetProc.ExitCode; } catch (InvalidOperationException) { exitCode = -1; }
+                    }
+                    else if (macProc is not null && macProc.ExitCodeTask.IsCompleted)
+                    {
+                        childExited = true;
+                        exitCode = macProc.ExitCodeTask.GetAwaiter().GetResult();
+                    }
+                }
+
+                if (childExited && (pgid <= 0 || !IsProcessGroupAlive(pgid)))
+                {
+                    CloseStdin();
+                    // Direct child and its process group have exited: drain every byte currently buffered in
+                    // both kernel pipes, then close so an escaped setsid descendant cannot hold the call open.
+                    if (outFd >= 0)
+                        _ = DrainFd(outFd, ProcessOutputType.Out, outDecoder, stdout, ref stdoutBytes);
+                    if (errFd >= 0)
+                        _ = DrainFd(errFd, ProcessOutputType.Err, errDecoder, stderr, ref stderrBytes);
+                    break;
+                }
+
+                if (timeout is { } total && Stopwatch.GetElapsedTime(started) >= total)
+                {
+                    Process.SafeKillTree(dotNetProc, pgid);
+                    throw new ProcessTimedOutException(command, total, isIdleTimeout: false);
+                }
+                if (idleTimeout is { } idle && Stopwatch.GetElapsedTime(lastActivity) >= idle)
+                {
+                    Process.SafeKillTree(dotNetProc, pgid);
+                    throw new ProcessTimedOutException(command, idle, isIdleTimeout: true);
+                }
+
+                uint nfds = 0;
+                var outIdx = -1;
+                var errIdx = -1;
+                var inIdx = -1;
+                if (outFd >= 0)
+                {
+                    outIdx = (int)nfds;
+                    fds[nfds++] = new PollFd { Fd = outFd, Events = POLLIN };
+                }
+                if (errFd >= 0)
+                {
+                    errIdx = (int)nfds;
+                    fds[nfds++] = new PollFd { Fd = errFd, Events = POLLIN };
+                }
+                if (inFd >= 0)
+                {
+                    inIdx = (int)nfds;
+                    fds[nfds++] = new PollFd { Fd = inFd, Events = POLLOUT };
+                }
+
+                if (nfds == 0)
+                {
+                    Thread.Sleep(5);
+                    continue;
+                }
+
+                var ready = Poll(fds, nfds, 20);
+                if (ready < 0)
+                {
+                    var err = Marshal.GetLastPInvokeError();
+                    if (err == EINTR)
+                        continue;
+                    break;
+                }
+                if (ready == 0)
+                    continue;
+
+                if (inIdx >= 0 && fds[inIdx].Revents != 0)
+                {
+                    if ((fds[inIdx].Revents & (POLLERR | POLLHUP | POLLNVAL)) != 0)
+                    {
+                        CloseStdin();
+                    }
+                    else if ((fds[inIdx].Revents & POLLOUT) != 0 && inputBytes is not null)
+                    {
+                        fixed (byte* pIn = inputBytes)
+                        {
+                            while (inputOffset < inputBytes.Length)
+                            {
+                                var written = WriteFd(inFd, pIn + inputOffset, (nuint)(inputBytes.Length - inputOffset));
+                                if (written > 0)
+                                {
+                                    inputOffset += (int)written;
+                                }
+                                else
+                                {
+                                    var err = Marshal.GetLastPInvokeError();
+                                    if (err == EINTR)
+                                        continue;
+                                    if (err == eagain)
+                                        break;
+                                    // EPIPE or other write error: child closed stdin.
+                                    inputOffset = inputBytes.Length;
+                                    break;
+                                }
+                            }
+                        }
+                        if (inputOffset >= inputBytes.Length)
+                            CloseStdin();
+                    }
+                }
+
+                if (outIdx >= 0 && fds[outIdx].Revents != 0)
+                {
+                    if (!DrainFd(outFd, ProcessOutputType.Out, outDecoder, stdout, ref stdoutBytes))
+                        outFd = -1;
+                }
+
+                if (errIdx >= 0 && fds[errIdx].Revents != 0)
+                {
+                    if (!DrainFd(errFd, ProcessOutputType.Err, errDecoder, stderr, ref stderrBytes))
+                        errFd = -1;
+                }
+            }
+
+            FlushDecoder(ProcessOutputType.Out, outDecoder, stdout);
+            FlushDecoder(ProcessOutputType.Err, errDecoder, stderr);
+
+            return new ProcessResult(command, stdout.ToString(), stderr.ToString(), exitCode);
+        }
+        finally
+        {
+            if (inRef && inHandle is not null)
+                inHandle.DangerousRelease();
+            if (outRef && outHandle is not null)
+                outHandle.DangerousRelease();
+            if (errRef && errHandle is not null)
+                errHandle.DangerousRelease();
+            if (pgid > 0)
+                UnregisterLiveGroup(pgid);
+        }
     }
 
     internal sealed class MacSpawnedProcess : IDisposable
@@ -450,6 +853,21 @@ internal static partial class UnixProcessGroup
 
     [LibraryImport("libc", EntryPoint = "fcntl", SetLastError = true)]
     private static partial int FcntlAppleArm64(int fd, int cmd, nint pad2, nint pad3, nint pad4, nint pad5, nint pad6, nint pad7, nint arg);
+
+    [LibraryImport("libc", EntryPoint = "ioctl", SetLastError = true)]
+    private static partial int Ioctl(int fd, nuint request, out int value);
+
+    [LibraryImport("libc", EntryPoint = "ioctl", SetLastError = true)]
+    private static partial int IoctlAppleArm64(int fd, nuint request, nint pad2, nint pad3, nint pad4, nint pad5, nint pad6, nint pad7, out int value);
+
+    [LibraryImport("libc", EntryPoint = "poll", SetLastError = true)]
+    private static unsafe partial int Poll(PollFd* fds, uint nfds, int timeout);
+
+    [LibraryImport("libc", EntryPoint = "read", SetLastError = true)]
+    private static unsafe partial nint ReadFd(int fd, byte* buf, nuint count);
+
+    [LibraryImport("libc", EntryPoint = "write", SetLastError = true)]
+    private static unsafe partial nint WriteFd(int fd, byte* buf, nuint count);
 
     [LibraryImport("libc", EntryPoint = "waitpid", SetLastError = true)]
     private static partial int WaitPid(int pid, out int status, int options);

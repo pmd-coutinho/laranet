@@ -64,13 +64,6 @@ public sealed class StrConformanceM26Tests
             // PHP Str::charAt returns false on empty/out-of-range; C# returns null (string?).
             "empty.charAt_0",
             "empty.charAt_neg",
-            // PHP str_word_count is byte-oriented Latin-1; LaraNet counts Unicode words.
-            "accented_nfc.wordCount",
-            "cjk.wordCount",
-            "emoji.wordCount",
-            "whitespace.wordCount",
-            "combining.wordCount",
-            "single_char.wordCount",
             // AsciiTables.g.cs carries voku/portable-ascii's to_ascii table (not the larger CJK/emoji to_transliterate map).
             "accented_nfd.transliterate",
             "cjk.transliterate",

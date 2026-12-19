@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.ExceptionServices;
 using System.Text;
 
 namespace LaraNet.Core.Support;
@@ -83,12 +84,11 @@ public static class Process
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(60);
 
     /// <summary>
-    /// Post-exit pipe idle drain window (200 ms). After the direct child exits and its process group is empty,
-    /// stdout and stderr continue draining until EOF as long as data keeps arriving or an output callback is
-    /// actively running; pipes are only closed early if both streams remain completely idle for this duration
-    /// (for example, when an escaped <c>setsid</c> descendant keeps a pipe open without writing).
+    /// Confirmation poll interval (20 ms) used after the direct child and its process group exit while checking
+    /// whether both kernel pipes are drained (<c>FIONREAD == 0</c>), both pumps are parked in a pending read,
+    /// and no output callback is running.
     /// </summary>
-    public static readonly TimeSpan PostExitIdleDrainWindow = TimeSpan.FromMilliseconds(200);
+    internal static readonly TimeSpan PostExitDrainPollInterval = TimeSpan.FromMilliseconds(20);
 
     internal static readonly AsyncLocal<IProcessInterceptor?> ScopedInterceptor = new();
     internal static IProcessInterceptor? GlobalInterceptor;
@@ -435,7 +435,14 @@ public sealed class PendingProcess
 
     /// <summary>Runs the process synchronously.</summary>
     public ProcessResult Run(Action<ProcessOutputType, string>? output = null)
-        => RunAsync(output).GetAwaiter().GetResult();
+    {
+        OutputCallback = IsQuiet ? null : output;
+        if (Process.CurrentInterceptor is { } fake)
+            return fake.RunAsync(this, default).GetAwaiter().GetResult();
+        if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
+            return ExecuteSyncUnix();
+        return ExecuteAsync(default).GetAwaiter().GetResult();
+    }
 
     /// <summary>Runs the process asynchronously.</summary>
     public Task<ProcessResult> RunAsync(Action<ProcessOutputType, string>? output = null, CancellationToken cancellationToken = default)
@@ -455,10 +462,92 @@ public sealed class PendingProcess
         return StartReal(cancellationToken);
     }
 
+    private ProcessResult ExecuteSyncUnix()
+    {
+        var startInfo = Process.CreateStartInfo(this);
+        if (OperatingSystem.IsMacOS())
+        {
+            using var spawned = UnixProcessGroup.SpawnOnMacOS(startInfo, CommandText, InputText is not null);
+            if (spawned.SpawnFailureResult is { } failure)
+                return failure;
+            return UnixProcessGroup.RunSyncPollLoop(
+                CommandText,
+                spawned.Pid,
+                dotNetProc: null,
+                macProc: spawned,
+                spawned.StandardOutput,
+                spawned.StandardError,
+                spawned.StandardInput,
+                InputText,
+                TimeoutDuration,
+                IdleTimeoutDuration,
+                MaxOutputLimit,
+                OutputCallback);
+        }
+
+        var ownsGroup = false;
+        if (OperatingSystem.IsLinux())
+        {
+            if (UnixProcessGroup.HasLinuxSetsid)
+            {
+                var targetFile = startInfo.FileName;
+                var originalArgs = startInfo.ArgumentList.ToArray();
+                startInfo.FileName = "/usr/bin/setsid";
+                startInfo.ArgumentList.Clear();
+                startInfo.ArgumentList.Add("--");
+                startInfo.ArgumentList.Add(targetFile);
+                foreach (var arg in originalArgs)
+                    startInfo.ArgumentList.Add(arg);
+                ownsGroup = true;
+            }
+            else
+            {
+                UnixProcessGroup.WarnSetsidMissingOnce();
+            }
+        }
+
+        using var proc = new System.Diagnostics.Process { StartInfo = startInfo, EnableRaisingEvents = true };
+        try
+        {
+            if (!proc.Start())
+                throw new InvalidOperationException($"Failed to start process \"{CommandText}\".");
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode is 2 or 8 or 13)
+        {
+            var exitCode = ex.NativeErrorCode == 2 ? 127 : 126;
+            var reason = ex.NativeErrorCode == 2 ? "No such file or directory" : "Permission denied";
+            return new ProcessResult(CommandText, string.Empty, $"{startInfo.FileName}: {reason}\n", exitCode);
+        }
+
+        var pgid = ownsGroup ? proc.Id : 0;
+        if (pgid > 0)
+            UnixProcessGroup.RegisterLiveGroup(pgid);
+        if (InputText is null)
+        {
+            try { proc.StandardInput.Close(); } catch (IOException) { } catch (ObjectDisposedException) { }
+        }
+
+        return UnixProcessGroup.RunSyncPollLoop(
+            CommandText,
+            pgid,
+            dotNetProc: proc,
+            macProc: null,
+            proc.StandardOutput,
+            proc.StandardError,
+            InputText is not null ? proc.StandardInput : null,
+            InputText,
+            TimeoutDuration,
+            IdleTimeoutDuration,
+            MaxOutputLimit,
+            OutputCallback);
+    }
+
     private async Task<ProcessResult> ExecuteAsync(CancellationToken cancellationToken)
     {
         var invoked = StartReal(cancellationToken);
-        return await invoked.WaitAsync(cancellationToken).ConfigureAwait(false);
+        // Cancellation is already wired through StartReal -> MonitorAsync, so awaiting WaitAsync() without
+        // short-circuiting ensures any in-progress output callback finishes before RunAsync throws (F4).
+        return await invoked.WaitAsync().ConfigureAwait(false);
     }
 
     private InvokedProcess StartReal(CancellationToken cancellationToken)
@@ -522,6 +611,8 @@ public sealed class InvokedProcess : IDisposable
 {
     private readonly System.Diagnostics.Process? _process;
     private readonly UnixProcessGroup.MacSpawnedProcess? _macProcess;
+    private readonly StreamReader? _stdoutReader;
+    private readonly StreamReader? _stderrReader;
     private readonly int _processGroupId;
     private readonly string _command;
     private readonly TimeSpan? _timeout;
@@ -537,6 +628,11 @@ public sealed class InvokedProcess : IDisposable
     private long _stderrBytes;
     private long _lastActivityTicks;
     private int _activeCallbacks;
+    private Task<int>? _stdoutPendingRead;
+    private Task<int>? _stderrPendingRead;
+    private int _stdoutDone;
+    private int _stderrDone;
+    private int _groupExited;
     private Exception? _fatalError;
     private readonly Task<ProcessResult> _waitTask;
     private readonly CancellationTokenSource _internalCts;
@@ -565,6 +661,8 @@ public sealed class InvokedProcess : IDisposable
         CancellationToken cancellationToken)
     {
         _macProcess = spawned;
+        _stdoutReader = spawned.StandardOutput;
+        _stderrReader = spawned.StandardError;
         _processGroupId = spawned.Pid;
         _command = command;
         _timeout = timeout;
@@ -598,6 +696,8 @@ public sealed class InvokedProcess : IDisposable
         CancellationToken cancellationToken)
     {
         _process = process;
+        _stdoutReader = process.StandardOutput;
+        _stderrReader = process.StandardError;
         _processGroupId = processGroupId;
         _command = command;
         _timeout = timeout;
@@ -655,12 +755,7 @@ public sealed class InvokedProcess : IDisposable
     private void Terminate()
     {
         Process.SafeKillTree(_process, _processGroupId);
-        try { _internalCts.Cancel(); } catch (ObjectDisposedException) { }
-        // Close pipe handles so any blocked synchronous ReadAsync on a grandchild's inherited pipe unblocks promptly.
-        try { _macProcess?.StandardOutput.Dispose(); } catch { }
-        try { _macProcess?.StandardError.Dispose(); } catch { }
-        try { _process?.StandardOutput.Dispose(); } catch { }
-        try { _process?.StandardError.Dispose(); } catch { }
+        ClosePipes();
     }
 
     /// <summary>The OS process ID (or 0 for a faked process).</summary>
@@ -746,16 +841,54 @@ public sealed class InvokedProcess : IDisposable
         }
     }
 
+    private void SetPendingRead(ProcessOutputType type, Task<int>? task)
+    {
+        if (type == ProcessOutputType.Out)
+            Volatile.Write(ref _stdoutPendingRead, task);
+        else
+            Volatile.Write(ref _stderrPendingRead, task);
+    }
+
+    private void SetDone(ProcessOutputType type)
+    {
+        if (type == ProcessOutputType.Out)
+            Volatile.Write(ref _stdoutDone, 1);
+        else
+            Volatile.Write(ref _stderrDone, 1);
+    }
+
     private async Task PumpStreamAsync(StreamReader reader, ProcessOutputType type)
     {
+        // Yield once so Start()/RunAsync() always return immediately and never run a blocking user callback
+        // synchronously on the caller's thread if the child already wrote to the pipe before ReadAsync.
+        await Task.Yield();
         var buffer = new char[4096];
         try
         {
             while (true)
             {
-                var read = await reader.ReadAsync(buffer.AsMemory(), _internalCts.Token).ConfigureAwait(false);
+                var vt = reader.ReadAsync(buffer.AsMemory(), _internalCts.Token);
+                int read;
+                if (vt.IsCompleted)
+                {
+                    read = await vt.ConfigureAwait(false);
+                }
+                else
+                {
+                    var pending = vt.AsTask();
+                    SetPendingRead(type, pending);
+                    try
+                    {
+                        read = await pending.ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        SetPendingRead(type, null);
+                    }
+                }
                 if (read == 0)
                     break;
+                // Record output activity BEFORE invoking the callback, matching Symfony's idle-timeout semantics (F3).
                 Interlocked.Exchange(ref _lastActivityTicks, Stopwatch.GetTimestamp());
                 var span = buffer.AsSpan(0, read);
                 var bytes = Encoding.UTF8.GetByteCount(span);
@@ -785,18 +918,22 @@ public sealed class InvokedProcess : IDisposable
                     Terminate();
                     break;
                 }
-                if (_callback is not null)
+                if (_callback is not null && !_internalCts.IsCancellationRequested)
                 {
                     Interlocked.Increment(ref _activeCallbacks);
                     try
                     {
                         _callback(type, new string(span));
                     }
+                    catch (Exception ex)
+                    {
+                        // Surface callback exceptions immediately and terminate the process (F5).
+                        Interlocked.CompareExchange(ref _fatalError, ex, null);
+                        Terminate();
+                        break;
+                    }
                     finally
                     {
-                        // Refresh activity before decrementing so the post-exit idle check never observes
-                        // _activeCallbacks == 0 with a pre-callback timestamp.
-                        Interlocked.Exchange(ref _lastActivityTicks, Stopwatch.GetTimestamp());
                         Interlocked.Decrement(ref _activeCallbacks);
                     }
                 }
@@ -810,6 +947,11 @@ public sealed class InvokedProcess : IDisposable
         }
         catch (IOException)
         {
+        }
+        finally
+        {
+            SetPendingRead(type, null);
+            SetDone(type);
         }
     }
 
@@ -826,7 +968,7 @@ public sealed class InvokedProcess : IDisposable
         int exitCode = -1;
         try
         {
-            // Wait for the direct child to exit, or for timeout/cancellation/output-limit to fire.
+            // Wait for the direct child to exit, or for timeout/cancellation/output-limit/callback-exception to fire.
             try
             {
                 exitCode = await exitTask.WaitAsync(_internalCts.Token).ConfigureAwait(false);
@@ -837,34 +979,38 @@ public sealed class InvokedProcess : IDisposable
 
             if (_internalCts.IsCancellationRequested)
             {
-                // Hard timeout/cancellation bound (N2): Terminate() already killed the group and closed pipes.
-                // Never block on an escaped descendant holding stdout/stderr open.
-                try { await pipesTask.WaitAsync(TimeSpan.FromMilliseconds(50)).ConfigureAwait(false); } catch { }
+                // Timeout, cancellation, output limit, or throwing callback fired: Terminate() already killed the group
+                // and closed pipes. Wait for any in-progress callback to finish so no callback runs after return (F4).
+                await WaitForPumpsAfterCloseAsync(outTask, errTask, inTask).ConfigureAwait(false);
             }
             else if (_processGroupId > 0 && UnixProcessGroup.IsProcessGroupAlive(_processGroupId))
             {
                 // A grandchild in OUR process group is still alive (e.g. backgrounded child holding stdout open).
-                // Keep watching timeouts while our group is alive; if every descendant later leaves our process group
-                // (e.g. via setsid()), keep draining until EOF or idle (N2).
+                // Keep watching timeouts while our group is alive; once our group is empty, stop timeouts (F2)
+                // and drain buffered pipe data until FIONREAD == 0 and both pumps are parked (F1).
                 while (!_internalCts.IsCancellationRequested && !pipesTask.IsCompleted)
                 {
                     if (!UnixProcessGroup.IsProcessGroupAlive(_processGroupId))
                     {
-                        await DrainPipesUntilEofOrIdleAsync(pipesTask).ConfigureAwait(false);
+                        Volatile.Write(ref _groupExited, 1);
+                        await DrainPipesUntilDrainedAsync(pipesTask, outTask, errTask, inTask).ConfigureAwait(false);
                         break;
                     }
                     try { await pipesTask.WaitAsync(TimeSpan.FromMilliseconds(25), _internalCts.Token).ConfigureAwait(false); }
                     catch (TimeoutException) { }
                     catch (OperationCanceledException) { break; }
                 }
+
+                if (_internalCts.IsCancellationRequested)
+                    await WaitForPumpsAfterCloseAsync(outTask, errTask, inTask).ConfigureAwait(false);
             }
             else
             {
-                // Direct child exited and our process group is empty (normal exit, or an escaped setsid descendant).
-                // Keep draining both pipes until EOF; only close early if both streams stay completely idle for
-                // Process.PostExitIdleDrainWindow so slow callbacks never lose data while escaped descendants
-                // cannot hold the call open indefinitely (N2).
-                await DrainPipesUntilEofOrIdleAsync(pipesTask).ConfigureAwait(false);
+                // Direct child exited and our process group is empty: disable total timeout so a process that
+                // already exited 0 is never reported as timed out (F2), while keeping idle timeout active during
+                // callback execution (F3), then drain until both kernel pipes are empty and both pumps are parked (F1).
+                Volatile.Write(ref _groupExited, 1);
+                await DrainPipesUntilDrainedAsync(pipesTask, outTask, errTask, inTask).ConfigureAwait(false);
             }
         }
         finally
@@ -880,41 +1026,78 @@ public sealed class InvokedProcess : IDisposable
 
         var fatal = Volatile.Read(ref _fatalError);
         if (fatal is not null)
-            throw fatal;
+            ExceptionDispatchInfo.Capture(fatal).Throw();
         if (externalCt.IsCancellationRequested)
             externalCt.ThrowIfCancellationRequested();
 
         return new ProcessResult(_command, Output, ErrorOutput, exitCode);
     }
 
-    private async Task DrainPipesUntilEofOrIdleAsync(Task pipesTask)
+    private bool TryGetDrainedSnapshot(out Task<int>? outPending, out Task<int>? errPending)
     {
-        if (pipesTask.IsCompleted)
+        outPending = null;
+        errPending = null;
+
+        if (Volatile.Read(ref _activeCallbacks) != 0)
+            return false;
+
+        if (Volatile.Read(ref _stdoutDone) == 0)
         {
-            if (!_internalCts.IsCancellationRequested)
-                await pipesTask.ConfigureAwait(false);
-            return;
+            var pending = Volatile.Read(ref _stdoutPendingRead);
+            if (pending is null || pending.IsCompleted)
+                return false;
+            if (UnixProcessGroup.GetUnreadPipeBytes(_stdoutReader) > 0)
+                return false;
+            outPending = pending;
         }
 
-        var drainStarted = Stopwatch.GetTimestamp();
-        var pollInterval = TimeSpan.FromMilliseconds(20);
+        if (Volatile.Read(ref _stderrDone) == 0)
+        {
+            var pending = Volatile.Read(ref _stderrPendingRead);
+            if (pending is null || pending.IsCompleted)
+                return false;
+            if (UnixProcessGroup.GetUnreadPipeBytes(_stderrReader) > 0)
+                return false;
+            errPending = pending;
+        }
+
+        return true;
+    }
+
+    private async Task DrainPipesUntilDrainedAsync(Task pipesTask, Task outTask, Task errTask, Task inTask)
+    {
+        if (pipesTask.IsCompleted)
+            return;
+
+        var wasDrained = false;
+        Task<int>? prevOutPending = null;
+        Task<int>? prevErrPending = null;
 
         while (!_internalCts.IsCancellationRequested && !pipesTask.IsCompleted)
         {
-            if (Volatile.Read(ref _activeCallbacks) == 0)
+            if (TryGetDrainedSnapshot(out var outPending, out var errPending))
             {
-                var lastActivity = Interlocked.Read(ref _lastActivityTicks);
-                var idleSince = lastActivity > drainStarted ? lastActivity : drainStarted;
-                if (Stopwatch.GetElapsedTime(idleSince) >= Process.PostExitIdleDrainWindow)
+                if (wasDrained && ReferenceEquals(outPending, prevOutPending) && ReferenceEquals(errPending, prevErrPending))
                 {
+                    // Both kernel pipes reported FIONREAD == 0, both pumps remained parked in the exact same
+                    // incomplete reads, and no callbacks ran across two consecutive polls: close pipes now.
                     ClosePipes();
                     break;
                 }
+                wasDrained = true;
+                prevOutPending = outPending;
+                prevErrPending = errPending;
+            }
+            else
+            {
+                wasDrained = false;
+                prevOutPending = null;
+                prevErrPending = null;
             }
 
             try
             {
-                await pipesTask.WaitAsync(pollInterval, _internalCts.Token).ConfigureAwait(false);
+                await pipesTask.WaitAsync(Process.PostExitDrainPollInterval, _internalCts.Token).ConfigureAwait(false);
                 break;
             }
             catch (TimeoutException)
@@ -927,17 +1110,28 @@ public sealed class InvokedProcess : IDisposable
             }
         }
 
-        if (_internalCts.IsCancellationRequested && !pipesTask.IsCompleted)
+        if (_internalCts.IsCancellationRequested)
+            await WaitForPumpsAfterCloseAsync(outTask, errTask, inTask).ConfigureAwait(false);
+    }
+
+    private static async Task WaitForPumpsAfterCloseAsync(Task outTask, Task errTask, Task inTask)
+    {
+        // Pipes are already closed and _internalCts is cancelled, so reads unblock promptly; waiting for
+        // outTask/errTask guarantees any in-progress output callback finishes before RunAsync returns/throws (F4).
+        try { await Task.WhenAll(outTask, errTask).ConfigureAwait(false); } catch { }
+        if (!inTask.IsCompleted)
         {
-            try { await pipesTask.WaitAsync(TimeSpan.FromMilliseconds(50)).ConfigureAwait(false); } catch { }
+            try { await inTask.WaitAsync(TimeSpan.FromMilliseconds(50)).ConfigureAwait(false); } catch { }
         }
     }
 
     private void ClosePipes()
     {
         try { _internalCts.Cancel(); } catch (ObjectDisposedException) { }
+        try { _macProcess?.StandardInput?.Dispose(); } catch { }
         try { _macProcess?.StandardOutput.Dispose(); } catch { }
         try { _macProcess?.StandardError.Dispose(); } catch { }
+        try { _process?.StandardInput.Dispose(); } catch { }
         try { _process?.StandardOutput.Dispose(); } catch { }
         try { _process?.StandardError.Dispose(); } catch { }
     }
@@ -947,15 +1141,13 @@ public sealed class InvokedProcess : IDisposable
         var pollInterval = TimeSpan.FromMilliseconds(25);
         while (!ct.IsCancellationRequested)
         {
-            if (_timeout is { } total && Stopwatch.GetElapsedTime(started) >= total)
+            if (_timeout is { } total && Volatile.Read(ref _groupExited) == 0 && Stopwatch.GetElapsedTime(started) >= total)
             {
                 Interlocked.CompareExchange(ref _fatalError, new ProcessTimedOutException(_command, total, isIdleTimeout: false), null);
                 Terminate();
                 return;
             }
-            if (_idleTimeout is { } idle
-                && Volatile.Read(ref _activeCallbacks) == 0
-                && Stopwatch.GetElapsedTime(Interlocked.Read(ref _lastActivityTicks)) >= idle)
+            if (_idleTimeout is { } idle && Stopwatch.GetElapsedTime(Interlocked.Read(ref _lastActivityTicks)) >= idle)
             {
                 Interlocked.CompareExchange(ref _fatalError, new ProcessTimedOutException(_command, idle, isIdleTimeout: true), null);
                 Terminate();

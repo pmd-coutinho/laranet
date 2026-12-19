@@ -344,6 +344,148 @@ public sealed class ProcessAndConcurrencyM26Tests
     }
 
     [Fact]
+    public async Task ThreadPoolStarvationNeverLosesOutputSyncOrAsync()
+    {
+        // Regression for F1: saturate the thread pool while running concurrent async (with blocking callbacks)
+        // and synchronous Process.Run calls; neither may lose buffered output at exit 0.
+        var expectedOut = new System.Text.StringBuilder(20_000);
+        var expectedErr = new System.Text.StringBuilder(20_000);
+        for (var i = 0; i < 2_000; i++)
+        {
+            expectedOut.Append('o').Append(i.ToString("D8", System.Globalization.CultureInfo.InvariantCulture)).Append('\n');
+            expectedErr.Append('e').Append(i.ToString("D8", System.Globalization.CultureInfo.InvariantCulture)).Append('\n');
+        }
+        var expOutStr = expectedOut.ToString();
+        var expErrStr = expectedErr.ToString();
+
+        var blockers = Enumerable.Range(0, Math.Max(Environment.ProcessorCount * 2, 16))
+            .Select(_ => Task.Run(() => Thread.Sleep(400)))
+            .ToArray();
+
+        var asyncTasks = Enumerable.Range(0, 16).Select(async _ =>
+        {
+            var cbOut = new System.Text.StringBuilder(20_000);
+            var cbErr = new System.Text.StringBuilder(20_000);
+            var res = await LaraNet.Core.Support.Process
+                .Command(["/usr/bin/env", "perl", "-e",
+                    "my $o=join('',map{sprintf \"o%08d\\n\",$_}0..1999); my $e=join('',map{sprintf \"e%08d\\n\",$_}0..1999);" +
+                    "my $p=fork(); if($p==0){print STDERR $e; exit 0} print STDOUT $o; waitpid($p,0); exit 0"])
+                .Timeout(60)
+                .RunAsync((type, chunk) =>
+                {
+                    Thread.Sleep(50);
+                    lock (cbOut)
+                    {
+                        if (type == ProcessOutputType.Out)
+                            cbOut.Append(chunk);
+                        else
+                            cbErr.Append(chunk);
+                    }
+                });
+            Assert.True(res.Successful);
+            Assert.Equal(expOutStr, res.Output);
+            Assert.Equal(expErrStr, res.ErrorOutput);
+            Assert.Equal(expOutStr, cbOut.ToString());
+            Assert.Equal(expErrStr, cbErr.ToString());
+        }).ToArray();
+
+        var syncTasks = Enumerable.Range(0, 32).Select(_ => Task.Run(() =>
+        {
+            var res = LaraNet.Core.Support.Process
+                .Command(["/usr/bin/env", "perl", "-e", "print STDOUT join('',map{sprintf \"o%08d\\n\",$_}0..1999); exit 0"])
+                .Timeout(60)
+                .Run();
+            Assert.True(res.Successful);
+            Assert.Equal(expOutStr, res.Output);
+        })).ToArray();
+
+        await Task.WhenAll(blockers);
+        await Task.WhenAll(asyncTasks);
+        await Task.WhenAll(syncTasks);
+    }
+
+    [Fact]
+    public async Task EscapedSlowWriterGrandchildReturnsPromptlyAndSucceeds()
+    {
+        // Regression for F2: a detached setsid descendant writing every 100 ms must not hold the call open
+        // or turn a successful exit 0 into a ProcessTimedOutException.
+        var sw = Stopwatch.StartNew();
+        var result = await LaraNet.Core.Support.Process
+            .Command(["/usr/bin/env", "perl", "-MPOSIX", "-e",
+                "my $p=fork(); if($p==0){POSIX::setsid(); $|=1; for(1..30){print STDOUT 'x'; select(undef,undef,undef,0.1)} exit 0} $|=1; print \"started\\n\"; exit 0"])
+            .Timeout(3)
+            .RunAsync();
+        sw.Stop();
+
+        Assert.True(result.Successful);
+        Assert.Equal("started", result.Output.Split('\n')[0]);
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(1.5), $"Escaped slow writer held call for {sw.Elapsed}");
+    }
+
+    [Fact]
+    public async Task IdleTimeoutCountsSlowCallbackTimeMatchingSymfony()
+    {
+        // Regression for F3: idle timeout measures from output receipt before callback execution (Symfony parity).
+        var ex = await Assert.ThrowsAsync<ProcessTimedOutException>(() =>
+            LaraNet.Core.Support.Process
+                .Command(["/usr/bin/env", "perl", "-e", "$|=1; for(1..20){print \"line $_\\n\"; select(undef,undef,undef,0.05)} exit 0"])
+                .Timeout(10)
+                .IdleTimeout(0.5)
+                .RunAsync((_, _) => Thread.Sleep(800)));
+
+        Assert.True(ex.IsIdleTimeout);
+    }
+
+    [Fact]
+    public async Task NoCallbacksRunAfterCancellationThrows()
+    {
+        // Regression for F4: RunAsync must wait for any in-progress callback to finish before returning/throwing.
+        using var cts = new CancellationTokenSource();
+        var returned = false;
+        var finishedAfterReturn = 0;
+
+        var task = LaraNet.Core.Support.Process
+            .Command(["/usr/bin/env", "perl", "-e", "print STDOUT join('',map{sprintf \"o%08d\\n\",$_}0..9999); exit 0"])
+            .Timeout(60)
+            .RunAsync((_, _) =>
+            {
+                Thread.Sleep(200);
+                if (Volatile.Read(ref returned))
+                    Interlocked.Increment(ref finishedAfterReturn);
+            }, cts.Token);
+
+        cts.CancelAfter(500);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
+        Volatile.Write(ref returned, true);
+
+        await Task.Delay(500);
+        Assert.Equal(0, Volatile.Read(ref finishedAfterReturn));
+    }
+
+    [Fact]
+    public async Task ThrowingCallbackTerminatesProcessAndSurfacesImmediately()
+    {
+        // Regression for F5: a throwing output callback must terminate the process and rethrow immediately,
+        // never blocking until Timeout.
+        var sw = Stopwatch.StartNew();
+        var calls = 0;
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            LaraNet.Core.Support.Process
+                .Command(["/usr/bin/env", "perl", "-e", "print STDOUT join('',map{sprintf \"o%08d\\n\",$_}0..99999); exit 0"])
+                .Timeout(6)
+                .RunAsync((_, _) =>
+                {
+                    Interlocked.Increment(ref calls);
+                    throw new InvalidOperationException("callback boom");
+                }));
+        sw.Stop();
+
+        Assert.Equal("callback boom", ex.Message);
+        Assert.Equal(1, calls);
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(2), $"Throwing callback took too long to surface: {sw.Elapsed}");
+    }
+
+    [Fact]
     public async Task ProcessFakeReachesAcrossAsyncHelpersAndIntegratesWithTestApplication()
     {
         // Regression for M3 (probe F1): fake started inside an async helper must still intercept caller!

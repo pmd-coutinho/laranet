@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # M26 conformance: records Laravel 12's Str, Stringable, Arr, Collection, LazyCollection, Number,
 # Lottery, Pipeline and Sleep outputs in recorded/laravel.json.
+# Canonical environment: Linux with PHP 8.4.28 via `nix shell nixpkgs#php84 nixpkgs#php84Packages.composer`.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 cd "$here"

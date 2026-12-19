@@ -872,9 +872,9 @@ public static partial class Str
         return start == 0 && end == span.Length ? value : value[start..end];
     }
 
-    internal static string PhpTrim(string value, string characters = " \n\r\t\v\f\0") => PhpTrimChars(value, characters, true, true);
+    internal static string PhpTrim(string value, string characters = " \n\r\t\v\0") => PhpTrimChars(value, characters, true, true);
 
-    internal static string PhpRtrim(string value, string characters = " \n\r\t\v\f\0") => PhpTrimChars(value, characters, false, true);
+    internal static string PhpRtrim(string value, string characters = " \n\r\t\v\0") => PhpTrimChars(value, characters, false, true);
 
     // PHP's trim() character list, with "a..z" ranges.
     private static string PhpTrimChars(string value, string characters, bool left, bool right)
@@ -1227,6 +1227,8 @@ public static partial class Str
         for (var i = 0; i < value.Length; i++)
         {
             var c = value[i];
+            if (c == '\0')
+                continue;
             if (c == '<' && i + 1 < value.Length && !char.IsWhiteSpace(value[i + 1]))
             {
                 var close = value.IndexOf('>', i + 1);
