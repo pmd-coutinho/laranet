@@ -634,6 +634,8 @@ public sealed class InvokedProcess : IDisposable
     private int _stderrDone;
     private int _groupExited;
     private int _terminated;
+    private long _postExitOutSnapshot = long.MaxValue;
+    private long _postExitErrSnapshot = long.MaxValue;
     private long _postExitOutCap = long.MaxValue;
     private long _postExitErrCap = long.MaxValue;
     private Exception? _fatalError;
@@ -866,16 +868,34 @@ public sealed class InvokedProcess : IDisposable
         // Yield once so Start()/RunAsync() always return immediately and never run a blocking user callback
         // synchronously on the caller's thread if the child already wrote to the pipe before ReadAsync.
         await Task.Yield();
-        var buffer = new char[4096];
+
+        // Read raw bytes directly from BaseStream with a stateful UTF-8 Decoder (matching sync RunSyncPollLoop):
+        // - counts exact raw pipe bytes against FIONREAD / MaxOutputBytes (never inflated by U+FFFD re-encoding, H1);
+        // - eliminates StreamReader's hidden internal char buffer between FIONREAD and the pump.
+        Stream baseStream;
+        try
+        {
+            baseStream = reader.BaseStream;
+        }
+        catch (ObjectDisposedException)
+        {
+            SetDone(type);
+            return;
+        }
+
+        var byteBuf = new byte[4096];
+        var charBuf = new char[Encoding.UTF8.GetMaxCharCount(byteBuf.Length + 4)];
+        var decoder = Encoding.UTF8.GetDecoder();
+
         try
         {
             while (true)
             {
-                var vt = reader.ReadAsync(buffer.AsMemory(), _internalCts.Token);
-                int read;
+                var vt = baseStream.ReadAsync(byteBuf.AsMemory(), _internalCts.Token);
+                int rawRead;
                 if (vt.IsCompleted)
                 {
-                    read = await vt.ConfigureAwait(false);
+                    rawRead = await vt.ConfigureAwait(false);
                 }
                 else
                 {
@@ -883,41 +903,73 @@ public sealed class InvokedProcess : IDisposable
                     SetPendingRead(type, pending);
                     try
                     {
-                        read = await pending.ConfigureAwait(false);
+                        rawRead = await pending.ConfigureAwait(false);
                     }
                     finally
                     {
                         SetPendingRead(type, null);
                     }
                 }
-                if (read == 0)
+                if (rawRead == 0)
+                {
+                    var tailChars = decoder.GetChars(Array.Empty<byte>(), 0, 0, charBuf, 0, flush: true);
+                    if (tailChars > 0)
+                    {
+                        var tailSpan = charBuf.AsSpan(0, tailChars);
+                        lock (_outLock)
+                        {
+                            if (type == ProcessOutputType.Out)
+                                _stdout.Append(tailSpan);
+                            else
+                                _stderr.Append(tailSpan);
+                        }
+                        if (_callback is not null && Volatile.Read(ref _terminated) == 0)
+                        {
+                            Interlocked.Increment(ref _activeCallbacks);
+                            try
+                            {
+                                _callback(type, new string(tailSpan));
+                            }
+                            catch (Exception ex)
+                            {
+                                Interlocked.CompareExchange(ref _fatalError, ex, null);
+                                Terminate();
+                            }
+                            finally
+                            {
+                                Interlocked.Decrement(ref _activeCallbacks);
+                            }
+                        }
+                    }
                     break;
+                }
+
                 // Record output activity BEFORE invoking the callback, matching Symfony's idle-timeout semantics (F3).
                 Interlocked.Exchange(ref _lastActivityTicks, Stopwatch.GetTimestamp());
-                var span = buffer.AsSpan(0, read);
-                var bytes = Encoding.UTF8.GetByteCount(span);
+                var charCount = decoder.GetChars(byteBuf, 0, rawRead, charBuf, 0, flush: false);
+                var span = charBuf.AsSpan(0, charCount);
                 var limitExceeded = false;
                 var postExitCapExceeded = false;
                 lock (_outLock)
                 {
                     if (type == ProcessOutputType.Out)
                     {
-                        _stdoutBytes += bytes;
+                        _stdoutBytes += rawRead;
                         if (_stdoutBytes > Volatile.Read(ref _postExitOutCap))
                             postExitCapExceeded = true;
                         else if (_stdoutBytes > _maxOutputBytes)
                             limitExceeded = true;
-                        else
+                        else if (charCount > 0)
                             _stdout.Append(span);
                     }
                     else
                     {
-                        _stderrBytes += bytes;
+                        _stderrBytes += rawRead;
                         if (_stderrBytes > Volatile.Read(ref _postExitErrCap))
                             postExitCapExceeded = true;
                         else if (_stderrBytes > _maxOutputBytes)
                             limitExceeded = true;
-                        else
+                        else if (charCount > 0)
                             _stderr.Append(span);
                     }
                 }
@@ -941,7 +993,7 @@ public sealed class InvokedProcess : IDisposable
                 }
                 // Skip callbacks only when the process was terminated (timeout/cancel/limit/throwing callback),
                 // never on a normal post-exit drain close (G5).
-                if (_callback is not null && Volatile.Read(ref _terminated) == 0)
+                if (charCount > 0 && _callback is not null && Volatile.Read(ref _terminated) == 0)
                 {
                     Interlocked.Increment(ref _activeCallbacks);
                     try
@@ -1092,16 +1144,21 @@ public sealed class InvokedProcess : IDisposable
         if (pipesTask.IsCompleted)
             return;
 
-        // Snapshot bytes owed at group exit (FIONREAD plus a 16 KiB margin for bytes already buffered inside
-        // StreamReader) so an escaped fast writer cannot hold the call open or trigger MaxOutputBytes (G3).
+        // Snapshot raw bytes owed at group exit (FIONREAD plus a 4 KiB margin for a single in-flight read buffer)
+        // so an escaped fast writer cannot hold the call open or trigger MaxOutputBytes (G3), while invalid UTF-8
+        // bytes are counted 1:1 as raw pipe bytes (H1) and all snapshotted bytes are always delivered (H2).
         var outUnreadAtExit = Volatile.Read(ref _stdoutDone) == 0 ? UnixProcessGroup.GetUnreadPipeBytes(_stdoutReader) : 0;
         var errUnreadAtExit = Volatile.Read(ref _stderrDone) == 0 ? UnixProcessGroup.GetUnreadPipeBytes(_stderrReader) : 0;
-        const long inFlightMargin = 16 * 1024;
+        const long inFlightMargin = 4 * 1024;
         long outCapBytes, errCapBytes;
         lock (_outLock)
         {
-            outCapBytes = _stdoutBytes + outUnreadAtExit + inFlightMargin;
-            errCapBytes = _stderrBytes + errUnreadAtExit + inFlightMargin;
+            var outSnap = _stdoutBytes + outUnreadAtExit;
+            var errSnap = _stderrBytes + errUnreadAtExit;
+            outCapBytes = outSnap + inFlightMargin;
+            errCapBytes = errSnap + inFlightMargin;
+            Volatile.Write(ref _postExitOutSnapshot, outSnap);
+            Volatile.Write(ref _postExitErrSnapshot, errSnap);
             Volatile.Write(ref _postExitOutCap, outCapBytes);
             Volatile.Write(ref _postExitErrCap, errCapBytes);
         }
@@ -1210,14 +1267,30 @@ public sealed class InvokedProcess : IDisposable
             {
                 if (Volatile.Read(ref _groupExited) != 0)
                 {
-                    // Direct child and its group already exited: bound the call by Timeout without turning
-                    // an exit-0 run into ProcessTimedOutException (G3).
-                    ClosePipes();
+                    // Never cut off snapshotted post-exit bytes at Timeout (H2); only close once both streams
+                    // have finished draining their exit snapshot and an escaped writer is still keeping pipes open.
+                    var outSnap = Volatile.Read(ref _postExitOutSnapshot);
+                    var errSnap = Volatile.Read(ref _postExitErrSnapshot);
+                    long curOut, curErr;
+                    lock (_outLock)
+                    {
+                        curOut = _stdoutBytes;
+                        curErr = _stderrBytes;
+                    }
+                    var outSatisfied = Volatile.Read(ref _stdoutDone) != 0 || curOut >= outSnap;
+                    var errSatisfied = Volatile.Read(ref _stderrDone) != 0 || curErr >= errSnap;
+                    if (outSatisfied && errSatisfied && Volatile.Read(ref _activeCallbacks) == 0)
+                    {
+                        ClosePipes();
+                        return;
+                    }
+                }
+                else
+                {
+                    Interlocked.CompareExchange(ref _fatalError, new ProcessTimedOutException(_command, total, isIdleTimeout: false), null);
+                    Terminate();
                     return;
                 }
-                Interlocked.CompareExchange(ref _fatalError, new ProcessTimedOutException(_command, total, isIdleTimeout: false), null);
-                Terminate();
-                return;
             }
             if (_idleTimeout is { } idle && Stopwatch.GetElapsedTime(Interlocked.Read(ref _lastActivityTicks)) >= idle)
             {

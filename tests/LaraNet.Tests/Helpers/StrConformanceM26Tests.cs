@@ -457,7 +457,8 @@ public sealed class StrConformanceM26Tests
     [Fact]
     public void StripTagsMatchesRecordedPhp84Cases()
     {
-        // Regression for G4: all 17 cases recorded on Linux PHP 8.4.28 (including NUL bytes inside allowed tags and trailing '<').
+        // Regression for G4 & M1: all 32 cases recorded on Linux PHP 8.4.28 (NUL bytes inside/outside tags,
+        // ASCII-only whitespace after '<', quoted '>' inside attributes, nested '<<b>>', trailing '<', and NUL in allowed tags).
         var cases = new (string Input, string? Allowed, string Expected)[]
         {
             ("a\0b", null, "ab"),
@@ -477,6 +478,21 @@ public sealed class StrConformanceM26Tests
             ("<\0b>bold</b>", "<b>", "<b>bold</b>"),
             ("\0\0", null, ""),
             ("<p>para</p>\0<i>it</i>", "<p>", "<p>para</p>it"),
+            ("<", null, ""),
+            ("a<b", null, "a"),
+            ("1 <2", null, "1 "),
+            ("a < b > c", "<b>", "a < b > c"),
+            ("a<\u00A0b>c", null, "ac"),
+            ("<a href=\"x>y\">t</a>", null, "t"),
+            ("<b title='a>b'>x</b>", "<b>", "<b title='ab'>x</b>"),
+            ("<<b>>x", null, "x"),
+            ("<b><i>x</i></b>", "<b>", "<b>x</b>"),
+            ("x<br/>y", "<br>", "x<br/>y"),
+            ("<B>x</B>", "<b>", "<B>x</B>"),
+            ("<!-- c -->d", "<b>", "d"),
+            ("a<\tb>c", null, "a<\tb>c"),
+            ("a\0<", null, "a"),
+            ("<b>\0x", "<b\0>", "x"),
         };
 
         foreach (var (input, allowed, expected) in cases)

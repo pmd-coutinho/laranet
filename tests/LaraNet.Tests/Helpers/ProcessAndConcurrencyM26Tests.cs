@@ -579,6 +579,104 @@ public sealed class ProcessAndConcurrencyM26Tests
     }
 
     [Fact]
+    public async Task InvalidUtf8AndFourByteChars200KWithSlowCallbackDeliverEveryByteSyncAndAsync()
+    {
+        // Regression for H1: raw pipe bytes (not decoded/re-encoded UTF-8 bytes) must be counted against the
+        // post-exit snapshot so 200,000 invalid UTF-8 bytes (0xE9 -> U+FFFD, 3x UTF-8 expansion) and 200,000 bytes
+        // of 4-byte emoji are delivered completely with exit 0 on both sync and async paths.
+        string[] latin1Cmd = ["/usr/bin/env", "perl", "-e", "binmode STDOUT; print \"\\xE9\" x 200000; exit 0"];
+        string[] emojiCmd = ["/usr/bin/env", "perl", "-e", "binmode STDOUT; print \"\\xF0\\x9F\\x98\\x80\" x 50000; exit 0"];
+
+        var cbAsyncLatin1 = 0;
+        var resAsyncLatin1 = await LaraNet.Core.Support.Process.Command(latin1Cmd).Timeout(60).RunAsync((t, c) =>
+        {
+            if (t == ProcessOutputType.Out)
+            {
+                Thread.Sleep(15);
+                Interlocked.Add(ref cbAsyncLatin1, c.Length);
+            }
+        });
+        Assert.True(resAsyncLatin1.Successful);
+        Assert.Equal(200_000, resAsyncLatin1.Output.Length);
+        Assert.Equal(200_000, cbAsyncLatin1);
+        Assert.All(resAsyncLatin1.Output, ch => Assert.Equal('\uFFFD', ch));
+
+        var cbSyncLatin1 = 0;
+        var resSyncLatin1 = LaraNet.Core.Support.Process.Command(latin1Cmd).Timeout(60).Run((t, c) =>
+        {
+            if (t == ProcessOutputType.Out)
+            {
+                Thread.Sleep(15);
+                cbSyncLatin1 += c.Length;
+            }
+        });
+        Assert.True(resSyncLatin1.Successful);
+        Assert.Equal(200_000, resSyncLatin1.Output.Length);
+        Assert.Equal(200_000, cbSyncLatin1);
+        Assert.All(resSyncLatin1.Output, ch => Assert.Equal('\uFFFD', ch));
+
+        var cbAsyncEmoji = new System.Text.StringBuilder(100_000);
+        var resAsyncEmoji = await LaraNet.Core.Support.Process.Command(emojiCmd).Timeout(60).RunAsync((t, c) =>
+        {
+            if (t == ProcessOutputType.Out)
+            {
+                Thread.Sleep(15);
+                cbAsyncEmoji.Append(c);
+            }
+        });
+        Assert.True(resAsyncEmoji.Successful);
+        Assert.Equal(100_000, resAsyncEmoji.Output.Length);
+        Assert.Equal(resAsyncEmoji.Output, cbAsyncEmoji.ToString());
+
+        var cbSyncEmoji = new System.Text.StringBuilder(100_000);
+        var resSyncEmoji = LaraNet.Core.Support.Process.Command(emojiCmd).Timeout(60).Run((t, c) =>
+        {
+            if (t == ProcessOutputType.Out)
+            {
+                Thread.Sleep(15);
+                cbSyncEmoji.Append(c);
+            }
+        });
+        Assert.True(resSyncEmoji.Successful);
+        Assert.Equal(100_000, resSyncEmoji.Output.Length);
+        Assert.Equal(resSyncEmoji.Output, cbSyncEmoji.ToString());
+    }
+
+    [Fact]
+    public async Task PostExitSnapshottedOutputIsNeverCutAtShortTimeoutSyncAndAsync()
+    {
+        // Regression for H2: once the direct child exits 0, all bytes already buffered in the pipe must be
+        // delivered in full even if a slow callback causes total elapsed time to exceed Timeout.
+        string[] fillCmd = ["/usr/bin/env", "perl", "-e", "print 'x' x 65536; exit 0"];
+
+        var cbAsync = 0;
+        var resAsync = await LaraNet.Core.Support.Process.Command(fillCmd).Timeout(1).RunAsync((t, c) =>
+        {
+            if (t == ProcessOutputType.Out)
+            {
+                Thread.Sleep(150);
+                Interlocked.Add(ref cbAsync, c.Length);
+            }
+        });
+        Assert.True(resAsync.Successful);
+        Assert.Equal(65_536, resAsync.Output.Length);
+        Assert.Equal(65_536, cbAsync);
+
+        var cbSync = 0;
+        var resSync = LaraNet.Core.Support.Process.Command(fillCmd).Timeout(1).Run((t, c) =>
+        {
+            if (t == ProcessOutputType.Out)
+            {
+                Thread.Sleep(150);
+                cbSync += c.Length;
+            }
+        });
+        Assert.True(resSync.Successful);
+        Assert.Equal(65_536, resSync.Output.Length);
+        Assert.Equal(65_536, cbSync);
+    }
+
+    [Fact]
     public async Task ProcessFakeReachesAcrossAsyncHelpersAndIntegratesWithTestApplication()
     {
         // Regression for M3 (probe F1): fake started inside an async helper must still intercept caller!

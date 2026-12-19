@@ -1200,18 +1200,19 @@ public static partial class Str
     {
     }
 
+    private static bool IsAsciiSpace(char c) => c is ' ' or '\t' or '\n' or '\r' or '\v' or '\f';
+
     /// <summary><c>strip_tags</c>, as Laravel's <c>Str::limit</c> and <c>Stringable::stripTags</c> use it.</summary>
     internal static string StripTags(string value, string? allowedTags = null)
     {
-        // PHP's php_strip_tags_ex drops NUL bytes in every state (outside and inside tags/attributes).
+        // PHP's php_strip_tags_ex drops NUL bytes from input in every state (outside and inside tags/attributes),
+        // while parsing allowed_tags as-is (without stripping NUL from allowed tag names).
         if (value.Contains('\0', StringComparison.Ordinal))
             value = value.Replace("\0", string.Empty, StringComparison.Ordinal);
 
         HashSet<string>? allowed = null;
         if (!string.IsNullOrEmpty(allowedTags))
         {
-            if (allowedTags.Contains('\0', StringComparison.Ordinal))
-                allowedTags = allowedTags.Replace("\0", string.Empty, StringComparison.Ordinal);
             allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var i = 0;
             while (i < allowedTags.Length)
@@ -1230,29 +1231,120 @@ public static partial class Str
         }
 
         var builder = new StringBuilder(value.Length);
+        var tagBuf = allowed is not null ? new StringBuilder() : null;
+        var state = 0; // 0 = text, 1 = tag, 2 = PHP/PI <?...?>, 4 = HTML comment <!--...-->
+        var depth = 0;
+        var inQuote = '\0';
+
         for (var i = 0; i < value.Length; i++)
         {
             var c = value[i];
-            if (c == '<' && (i + 1 == value.Length || !char.IsWhiteSpace(value[i + 1])))
+            if (state == 0)
             {
-                var close = value.IndexOf('>', i + 1);
-                if (close < 0)
-                    break;
-                if (allowed is not null)
+                if (c == '<')
                 {
-                    var j = i + 1;
-                    if (j < close && value[j] == '/')
-                        j++;
-                    var nameStart = j;
-                    while (j < close && (char.IsAsciiLetterOrDigit(value[j]) || value[j] is '-' or '_'))
-                        j++;
-                    if (j > nameStart && allowed.Contains(value.Substring(nameStart, j - nameStart)))
-                        builder.Append(value, i, close - i + 1);
+                    if (i + 1 < value.Length && IsAsciiSpace(value[i + 1]))
+                    {
+                        builder.Append('<');
+                        continue;
+                    }
+                    if (i + 3 < value.Length && value[i + 1] == '!' && value[i + 2] == '-' && value[i + 3] == '-')
+                    {
+                        state = 4;
+                        i += 3;
+                        continue;
+                    }
+                    if (i + 1 < value.Length && value[i + 1] == '?')
+                    {
+                        state = 2;
+                        i += 1;
+                        continue;
+                    }
+                    state = 1;
+                    depth = 1;
+                    inQuote = '\0';
+                    if (tagBuf is not null)
+                    {
+                        tagBuf.Clear();
+                        tagBuf.Append('<');
+                    }
                 }
-                i = close;
-                continue;
+                else
+                {
+                    builder.Append(c);
+                }
             }
-            builder.Append(c);
+            else if (state == 4)
+            {
+                if (c == '-' && i + 2 < value.Length && value[i + 1] == '-' && value[i + 2] == '>')
+                {
+                    state = 0;
+                    i += 2;
+                }
+            }
+            else if (state == 2)
+            {
+                if (c == '?' && i + 1 < value.Length && value[i + 1] == '>')
+                {
+                    state = 0;
+                    i += 1;
+                }
+            }
+            else // state == 1
+            {
+                if (inQuote != '\0')
+                {
+                    if (c == inQuote)
+                    {
+                        inQuote = '\0';
+                        tagBuf?.Append(c);
+                    }
+                    else if (c != '>')
+                    {
+                        // PHP's php_strip_tags_ex ignores '>' inside quoted attributes (neither closing the tag nor appending it).
+                        tagBuf?.Append(c);
+                    }
+                }
+                else if (c is '"' or '\'')
+                {
+                    inQuote = c;
+                    tagBuf?.Append(c);
+                }
+                else if (c == '<')
+                {
+                    depth++;
+                    tagBuf?.Append(c);
+                }
+                else if (c == '>')
+                {
+                    depth--;
+                    if (depth == 0)
+                    {
+                        state = 0;
+                        if (tagBuf is not null && allowed is not null)
+                        {
+                            tagBuf.Append('>');
+                            var tag = tagBuf.ToString();
+                            var j = 1;
+                            if (j < tag.Length - 1 && tag[j] == '/')
+                                j++;
+                            var nameStart = j;
+                            while (j < tag.Length - 1 && (char.IsAsciiLetterOrDigit(tag[j]) || tag[j] is '-' or '_'))
+                                j++;
+                            if (j > nameStart && allowed.Contains(tag.Substring(nameStart, j - nameStart)))
+                                builder.Append(tag);
+                        }
+                    }
+                    else
+                    {
+                        tagBuf?.Append(c);
+                    }
+                }
+                else
+                {
+                    tagBuf?.Append(c);
+                }
+            }
         }
         return builder.ToString();
     }

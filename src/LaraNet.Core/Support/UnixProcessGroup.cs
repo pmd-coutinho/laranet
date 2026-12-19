@@ -452,16 +452,14 @@ internal static partial class UnixProcessGroup
 
         void DrainPostExitBounded(int fd, int maxBytesToRead, ProcessOutputType type, Decoder decoder, StringBuilder sb, ref long byteCount)
         {
-            // After the direct child's process group exits, drain only the bytes already buffered at exit
-            // (FIONREAD) so an escaped fast writer cannot hold the call open or trigger ProcessOutputLimitException (G3).
+            // After the direct child's process group exits, drain the exact finite byte count already buffered
+            // in the pipe at exit (FIONREAD) regardless of Timeout (H2), while never reading beyond it so an
+            // escaped fast writer cannot hold the call open or trigger ProcessOutputLimitException (G3).
             var remaining = maxBytesToRead;
             fixed (byte* pBytes = byteBuf)
             {
                 while (remaining > 0)
                 {
-                    if (timeout is { } total && Stopwatch.GetElapsedTime(started) >= total)
-                        break;
-
                     var toRead = Math.Min(byteBuf.Length, remaining);
                     var n = ReadFd(fd, pBytes, (nuint)toRead);
                     if (n > 0)
