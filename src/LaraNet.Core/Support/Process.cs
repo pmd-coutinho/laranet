@@ -82,6 +82,14 @@ public static class Process
     /// <summary>Default execution timeout (60 seconds, matching Symfony/Laravel).</summary>
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(60);
 
+    /// <summary>
+    /// Post-exit pipe idle drain window (200 ms). After the direct child exits and its process group is empty,
+    /// stdout and stderr continue draining until EOF as long as data keeps arriving or an output callback is
+    /// actively running; pipes are only closed early if both streams remain completely idle for this duration
+    /// (for example, when an escaped <c>setsid</c> descendant keeps a pipe open without writing).
+    /// </summary>
+    public static readonly TimeSpan PostExitIdleDrainWindow = TimeSpan.FromMilliseconds(200);
+
     internal static readonly AsyncLocal<IProcessInterceptor?> ScopedInterceptor = new();
     internal static IProcessInterceptor? GlobalInterceptor;
 
@@ -528,6 +536,7 @@ public sealed class InvokedProcess : IDisposable
     private long _stdoutBytes;
     private long _stderrBytes;
     private long _lastActivityTicks;
+    private int _activeCallbacks;
     private Exception? _fatalError;
     private readonly Task<ProcessResult> _waitTask;
     private readonly CancellationTokenSource _internalCts;
@@ -777,7 +786,20 @@ public sealed class InvokedProcess : IDisposable
                     break;
                 }
                 if (_callback is not null)
-                    _callback(type, new string(span));
+                {
+                    Interlocked.Increment(ref _activeCallbacks);
+                    try
+                    {
+                        _callback(type, new string(span));
+                    }
+                    finally
+                    {
+                        // Refresh activity before decrementing so the post-exit idle check never observes
+                        // _activeCallbacks == 0 with a pre-callback timestamp.
+                        Interlocked.Exchange(ref _lastActivityTicks, Stopwatch.GetTimestamp());
+                        Interlocked.Decrement(ref _activeCallbacks);
+                    }
+                }
             }
         }
         catch (OperationCanceledException)
@@ -823,13 +845,12 @@ public sealed class InvokedProcess : IDisposable
             {
                 // A grandchild in OUR process group is still alive (e.g. backgrounded child holding stdout open).
                 // Keep watching timeouts while our group is alive; if every descendant later leaves our process group
-                // (e.g. via setsid()), stop waiting and drain briefly like Symfony/Laravel (N2).
+                // (e.g. via setsid()), keep draining until EOF or idle (N2).
                 while (!_internalCts.IsCancellationRequested && !pipesTask.IsCompleted)
                 {
                     if (!UnixProcessGroup.IsProcessGroupAlive(_processGroupId))
                     {
-                        try { await pipesTask.WaitAsync(TimeSpan.FromMilliseconds(50), _internalCts.Token).ConfigureAwait(false); }
-                        catch { ClosePipes(); }
+                        await DrainPipesUntilEofOrIdleAsync(pipesTask).ConfigureAwait(false);
                         break;
                     }
                     try { await pipesTask.WaitAsync(TimeSpan.FromMilliseconds(25), _internalCts.Token).ConfigureAwait(false); }
@@ -840,20 +861,10 @@ public sealed class InvokedProcess : IDisposable
             else
             {
                 // Direct child exited and our process group is empty (normal exit, or an escaped setsid descendant).
-                // Give pipes a short drain window (matching Symfony/Laravel), then close our read ends so an escaped
-                // descendant cannot hold the call alive past exit or timeout (N2).
-                try
-                {
-                    await pipesTask.WaitAsync(TimeSpan.FromMilliseconds(100), _internalCts.Token).ConfigureAwait(false);
-                }
-                catch (TimeoutException)
-                {
-                    ClosePipes();
-                }
-                catch (OperationCanceledException)
-                {
-                    ClosePipes();
-                }
+                // Keep draining both pipes until EOF; only close early if both streams stay completely idle for
+                // Process.PostExitIdleDrainWindow so slow callbacks never lose data while escaped descendants
+                // cannot hold the call open indefinitely (N2).
+                await DrainPipesUntilEofOrIdleAsync(pipesTask).ConfigureAwait(false);
             }
         }
         finally
@@ -876,6 +887,52 @@ public sealed class InvokedProcess : IDisposable
         return new ProcessResult(_command, Output, ErrorOutput, exitCode);
     }
 
+    private async Task DrainPipesUntilEofOrIdleAsync(Task pipesTask)
+    {
+        if (pipesTask.IsCompleted)
+        {
+            if (!_internalCts.IsCancellationRequested)
+                await pipesTask.ConfigureAwait(false);
+            return;
+        }
+
+        var drainStarted = Stopwatch.GetTimestamp();
+        var pollInterval = TimeSpan.FromMilliseconds(20);
+
+        while (!_internalCts.IsCancellationRequested && !pipesTask.IsCompleted)
+        {
+            if (Volatile.Read(ref _activeCallbacks) == 0)
+            {
+                var lastActivity = Interlocked.Read(ref _lastActivityTicks);
+                var idleSince = lastActivity > drainStarted ? lastActivity : drainStarted;
+                if (Stopwatch.GetElapsedTime(idleSince) >= Process.PostExitIdleDrainWindow)
+                {
+                    ClosePipes();
+                    break;
+                }
+            }
+
+            try
+            {
+                await pipesTask.WaitAsync(pollInterval, _internalCts.Token).ConfigureAwait(false);
+                break;
+            }
+            catch (TimeoutException)
+            {
+            }
+            catch (OperationCanceledException)
+            {
+                ClosePipes();
+                break;
+            }
+        }
+
+        if (_internalCts.IsCancellationRequested && !pipesTask.IsCompleted)
+        {
+            try { await pipesTask.WaitAsync(TimeSpan.FromMilliseconds(50)).ConfigureAwait(false); } catch { }
+        }
+    }
+
     private void ClosePipes()
     {
         try { _internalCts.Cancel(); } catch (ObjectDisposedException) { }
@@ -896,7 +953,9 @@ public sealed class InvokedProcess : IDisposable
                 Terminate();
                 return;
             }
-            if (_idleTimeout is { } idle && Stopwatch.GetElapsedTime(Interlocked.Read(ref _lastActivityTicks)) >= idle)
+            if (_idleTimeout is { } idle
+                && Volatile.Read(ref _activeCallbacks) == 0
+                && Stopwatch.GetElapsedTime(Interlocked.Read(ref _lastActivityTicks)) >= idle)
             {
                 Interlocked.CompareExchange(ref _fatalError, new ProcessTimedOutException(_command, idle, isIdleTimeout: true), null);
                 Terminate();

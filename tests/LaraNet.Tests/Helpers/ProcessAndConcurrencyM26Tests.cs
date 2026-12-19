@@ -270,6 +270,79 @@ public sealed class ProcessAndConcurrencyM26Tests
         Assert.Equal("HELLO WORLD\n", piped.Output);
     }
 
+    private static string BuildExpected200KPayload()
+    {
+        var sb = new System.Text.StringBuilder(200_000);
+        for (var i = 0; i < 20_000; i++)
+            sb.Append(i.ToString("D9", System.Globalization.CultureInfo.InvariantCulture)).Append('\n');
+        return sb.ToString();
+    }
+
+    [Fact]
+    public async Task SlowOutputCallbackReceivesAllStdoutBytesInOrderAfterExit()
+    {
+        var expected = BuildExpected200KPayload();
+        Assert.Equal(200_000, expected.Length);
+
+        var received = new System.Text.StringBuilder(200_000);
+        var result = await LaraNet.Core.Support.Process
+            .Command(["/usr/bin/env", "perl", "-e", "my $s = join('', map { sprintf \"%09d\\n\", $_ } 0..19999); print STDOUT $s;"])
+            .Timeout(10)
+            .RunAsync((type, chunk) =>
+            {
+                if (type == ProcessOutputType.Out)
+                {
+                    Thread.Sleep(15);
+                    received.Append(chunk);
+                }
+            });
+
+        Assert.True(result.Successful);
+        Assert.Equal(expected.Length, received.Length);
+        Assert.Equal(expected, received.ToString());
+        Assert.Equal(expected, result.Output);
+    }
+
+    [Fact]
+    public async Task SlowOutputCallbackReceivesAllStderrBytesInOrderAfterExit()
+    {
+        var expected = BuildExpected200KPayload();
+        Assert.Equal(200_000, expected.Length);
+
+        var received = new System.Text.StringBuilder(200_000);
+        var result = await LaraNet.Core.Support.Process
+            .Command(["/usr/bin/env", "perl", "-e", "my $s = join('', map { sprintf \"%09d\\n\", $_ } 0..19999); print STDERR $s;"])
+            .Timeout(10)
+            .RunAsync((type, chunk) =>
+            {
+                if (type == ProcessOutputType.Err)
+                {
+                    Thread.Sleep(15);
+                    received.Append(chunk);
+                }
+            });
+
+        Assert.True(result.Successful);
+        Assert.Equal(expected.Length, received.Length);
+        Assert.Equal(expected, received.ToString());
+        Assert.Equal(expected, result.ErrorOutput);
+    }
+
+    [Fact]
+    public async Task EscapedGrandchildHoldingStdoutStillReturnsPromptlyAfterExit()
+    {
+        var sw = Stopwatch.StartNew();
+        var result = await LaraNet.Core.Support.Process
+            .Command(["/bin/sh", "-c", "perl -MPOSIX -e 'POSIX::setsid(); sleep 6' & echo started"])
+            .Timeout(2)
+            .RunAsync();
+        sw.Stop();
+
+        Assert.True(result.Successful);
+        Assert.Equal("started", result.Output.Trim());
+        Assert.True(sw.ElapsedMilliseconds < 1500, $"Escaped grandchild held call for {sw.ElapsedMilliseconds} ms");
+    }
+
     [Fact]
     public async Task ProcessFakeReachesAcrossAsyncHelpersAndIntegratesWithTestApplication()
     {
