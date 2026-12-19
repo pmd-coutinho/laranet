@@ -212,14 +212,25 @@ public sealed class ProcessAndConcurrencyM26Tests
         sw.Stop();
         Assert.True(sw.Elapsed < TimeSpan.FromSeconds(2), $"Pool fast-fail took {sw.Elapsed}");
 
-        // Regression for N1: children must NOT inherit each other's pipe descriptors (no leaks, no hangs)
-        using (var holder = LaraNet.Core.Support.Process.Start(["/bin/sleep", "2"]))
+        // Regression for N1: children must NOT inherit sibling pipe descriptors (no leaks, no hangs)
+        var baseFdCheck = await LaraNet.Core.Support.Process.RunAsync(["/bin/sh", "-c", "ls /dev/fd | wc -l"]);
+        Assert.True(baseFdCheck.Successful);
+        var baseFdCount = int.Parse(baseFdCheck.Output.Trim());
+        var holders = Enumerable.Range(0, 4).Select(_ => LaraNet.Core.Support.Process.Start(["/bin/sleep", "2"])).ToArray();
+        try
         {
             var fdCheck = await LaraNet.Core.Support.Process.RunAsync(["/bin/sh", "-c", "ls /dev/fd | wc -l"]);
             Assert.True(fdCheck.Successful);
             var fdCount = int.Parse(fdCheck.Output.Trim());
-            Assert.True(fdCount <= 5, $"Child inherited extra file descriptors while sibling was live (saw {fdCount} in /dev/fd)");
-            holder.Stop();
+            Assert.True(fdCount <= baseFdCount, $"Child inherited extra file descriptors while 4 siblings were live (baseline {baseFdCount}, saw {fdCount} in /dev/fd)");
+        }
+        finally
+        {
+            foreach (var holder in holders)
+            {
+                holder.Stop();
+                holder.Dispose();
+            }
         }
 
         // Concurrent short echo runs alongside long sleepers must never block on inherited pipes
