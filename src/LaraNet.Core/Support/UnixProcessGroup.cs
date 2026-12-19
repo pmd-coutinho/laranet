@@ -241,6 +241,29 @@ internal static partial class UnixProcessGroup
         _ => null,
     };
 
+    internal static int GetUnreadPipeBytesByFd(int fd)
+    {
+        if (fd < 0 || (!OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS()))
+            return 0;
+
+        int rc;
+        int unread;
+        if (OperatingSystem.IsLinux())
+        {
+            rc = Ioctl(fd, FionReadLinux, out unread);
+        }
+        else if (IsMacArm64)
+        {
+            // On Apple arm64, ioctl(int, unsigned long, ...) is variadic so the third arg goes on the stack.
+            rc = IoctlAppleArm64(fd, FionReadMac, 0, 0, 0, 0, 0, 0, out unread);
+        }
+        else
+        {
+            rc = Ioctl(fd, FionReadMac, out unread);
+        }
+        return rc == 0 && unread > 0 ? unread : 0;
+    }
+
     /// <summary>
     /// Queries unread bytes buffered in the kernel pipe for <paramref name="reader"/> using <c>ioctl(fd, FIONREAD)</c>.
     /// Returns 0 when the stream is closed, unsupported, or has no unread bytes.
@@ -267,26 +290,7 @@ internal static partial class UnixProcessGroup
         try
         {
             handle.DangerousAddRef(ref addedRef);
-            var fd = (int)handle.DangerousGetHandle();
-            if (fd < 0)
-                return 0;
-
-            int rc;
-            int unread;
-            if (OperatingSystem.IsLinux())
-            {
-                rc = Ioctl(fd, FionReadLinux, out unread);
-            }
-            else if (IsMacArm64)
-            {
-                // On Apple arm64, ioctl(int, unsigned long, ...) is variadic so the third arg goes on the stack.
-                rc = IoctlAppleArm64(fd, FionReadMac, 0, 0, 0, 0, 0, 0, out unread);
-            }
-            else
-            {
-                rc = Ioctl(fd, FionReadMac, out unread);
-            }
-            return rc == 0 && unread > 0 ? unread : 0;
+            return GetUnreadPipeBytesByFd((int)handle.DangerousGetHandle());
         }
         catch (ObjectDisposedException)
         {
@@ -339,7 +343,45 @@ internal static partial class UnixProcessGroup
         var eagain = OperatingSystem.IsMacOS() ? EAGAIN_MAC : EAGAIN_LINUX;
 
         var byteBuf = new byte[4096];
-        var charBuf = new char[4096];
+        // Size charBuf with headroom for any carried-over incomplete UTF-8 sequence (up to 3 bytes)
+        // plus a full 4096-byte read (G1).
+        var charBuf = new char[Encoding.UTF8.GetMaxCharCount(byteBuf.Length + 4)];
+
+        void CheckTimeouts()
+        {
+            if (timeout is { } total && Stopwatch.GetElapsedTime(started) >= total)
+            {
+                Process.SafeKillTree(dotNetProc, pgid);
+                throw new ProcessTimedOutException(command, total, isIdleTimeout: false);
+            }
+            if (idleTimeout is { } idle && Stopwatch.GetElapsedTime(lastActivity) >= idle)
+            {
+                Process.SafeKillTree(dotNetProc, pgid);
+                throw new ProcessTimedOutException(command, idle, isIdleTimeout: true);
+            }
+        }
+
+        int ComputePollTimeoutMs()
+        {
+            var ms = 20;
+            if (timeout is { } total)
+            {
+                var rem = total - Stopwatch.GetElapsedTime(started);
+                if (rem <= TimeSpan.Zero)
+                    return 0;
+                if (rem.TotalMilliseconds < ms)
+                    ms = Math.Max(1, (int)Math.Ceiling(rem.TotalMilliseconds));
+            }
+            if (idleTimeout is { } idle)
+            {
+                var rem = idle - Stopwatch.GetElapsedTime(lastActivity);
+                if (rem <= TimeSpan.Zero)
+                    return 0;
+                if (rem.TotalMilliseconds < ms)
+                    ms = Math.Max(1, (int)Math.Ceiling(rem.TotalMilliseconds));
+            }
+            return ms;
+        }
 
         void CloseStdin()
         {
@@ -352,9 +394,10 @@ internal static partial class UnixProcessGroup
             try { stdinWriter?.Close(); } catch (IOException) { } catch (ObjectDisposedException) { }
         }
 
-        bool DrainFd(int fd, ProcessOutputType type, Decoder decoder, StringBuilder sb, ref long byteCount)
+        bool DrainOneChunk(int fd, ProcessOutputType type, Decoder decoder, StringBuilder sb, ref long byteCount)
         {
-            // Returns false on EOF/fatal read error (fd should be closed from polling), true if still open (EAGAIN).
+            // Reads at most one chunk during live execution so timeouts and the sibling stream are checked
+            // after every chunk and callback (G2). Returns false on EOF/error, true if fd remains open.
             fixed (byte* pBytes = byteBuf)
             {
                 while (true)
@@ -387,6 +430,8 @@ internal static partial class UnixProcessGroup
                                 }
                             }
                         }
+                        CheckTimeouts();
+                        return true;
                     }
                     else if (n == 0)
                     {
@@ -400,6 +445,58 @@ internal static partial class UnixProcessGroup
                         if (err == eagain)
                             return true;
                         return false;
+                    }
+                }
+            }
+        }
+
+        void DrainPostExitBounded(int fd, int maxBytesToRead, ProcessOutputType type, Decoder decoder, StringBuilder sb, ref long byteCount)
+        {
+            // After the direct child's process group exits, drain only the bytes already buffered at exit
+            // (FIONREAD) so an escaped fast writer cannot hold the call open or trigger ProcessOutputLimitException (G3).
+            var remaining = maxBytesToRead;
+            fixed (byte* pBytes = byteBuf)
+            {
+                while (remaining > 0)
+                {
+                    if (timeout is { } total && Stopwatch.GetElapsedTime(started) >= total)
+                        break;
+
+                    var toRead = Math.Min(byteBuf.Length, remaining);
+                    var n = ReadFd(fd, pBytes, (nuint)toRead);
+                    if (n > 0)
+                    {
+                        var readCount = (int)n;
+                        remaining -= readCount;
+                        byteCount += readCount;
+                        var charCount = decoder.GetChars(byteBuf, 0, readCount, charBuf, 0, flush: false);
+                        if (charCount > 0)
+                        {
+                            sb.Append(charBuf, 0, charCount);
+                            if (callback is not null)
+                            {
+                                try
+                                {
+                                    callback(type, new string(charBuf, 0, charCount));
+                                }
+                                catch
+                                {
+                                    Process.SafeKillTree(dotNetProc, pgid);
+                                    throw;
+                                }
+                            }
+                        }
+                    }
+                    else if (n == 0)
+                    {
+                        break;
+                    }
+                    else
+                    {
+                        var err = Marshal.GetLastPInvokeError();
+                        if (err == EINTR)
+                            continue;
+                        break;
                     }
                 }
             }
@@ -477,25 +574,19 @@ internal static partial class UnixProcessGroup
                 if (childExited && (pgid <= 0 || !IsProcessGroupAlive(pgid)))
                 {
                     CloseStdin();
-                    // Direct child and its process group have exited: drain every byte currently buffered in
-                    // both kernel pipes, then close so an escaped setsid descendant cannot hold the call open.
-                    if (outFd >= 0)
-                        _ = DrainFd(outFd, ProcessOutputType.Out, outDecoder, stdout, ref stdoutBytes);
-                    if (errFd >= 0)
-                        _ = DrainFd(errFd, ProcessOutputType.Err, errDecoder, stderr, ref stderrBytes);
+                    // Direct child and its process group have exited: snapshot FIONREAD on both pipes and drain
+                    // at most those already-buffered bytes so an escaped fast/slow writer cannot hold the call open
+                    // or trigger ProcessOutputLimitException (G3).
+                    var outOwed = outFd >= 0 ? GetUnreadPipeBytesByFd(outFd) : 0;
+                    var errOwed = errFd >= 0 ? GetUnreadPipeBytesByFd(errFd) : 0;
+                    if (outFd >= 0 && outOwed > 0)
+                        DrainPostExitBounded(outFd, outOwed, ProcessOutputType.Out, outDecoder, stdout, ref stdoutBytes);
+                    if (errFd >= 0 && errOwed > 0)
+                        DrainPostExitBounded(errFd, errOwed, ProcessOutputType.Err, errDecoder, stderr, ref stderrBytes);
                     break;
                 }
 
-                if (timeout is { } total && Stopwatch.GetElapsedTime(started) >= total)
-                {
-                    Process.SafeKillTree(dotNetProc, pgid);
-                    throw new ProcessTimedOutException(command, total, isIdleTimeout: false);
-                }
-                if (idleTimeout is { } idle && Stopwatch.GetElapsedTime(lastActivity) >= idle)
-                {
-                    Process.SafeKillTree(dotNetProc, pgid);
-                    throw new ProcessTimedOutException(command, idle, isIdleTimeout: true);
-                }
+                CheckTimeouts();
 
                 uint nfds = 0;
                 var outIdx = -1;
@@ -519,17 +610,23 @@ internal static partial class UnixProcessGroup
 
                 if (nfds == 0)
                 {
-                    Thread.Sleep(5);
+                    var sleepMs = Math.Min(5, ComputePollTimeoutMs());
+                    if (sleepMs > 0)
+                        Thread.Sleep(sleepMs);
                     continue;
                 }
 
-                var ready = Poll(fds, nfds, 20);
+                var pollTimeoutMs = ComputePollTimeoutMs();
+                var ready = OperatingSystem.IsLinux()
+                    ? PollLinux(fds, nfds, pollTimeoutMs)
+                    : PollMac(fds, nfds, pollTimeoutMs);
                 if (ready < 0)
                 {
                     var err = Marshal.GetLastPInvokeError();
                     if (err == EINTR)
                         continue;
-                    break;
+                    Process.SafeKillTree(dotNetProc, pgid);
+                    throw new IOException($"poll() failed with errno {err}.");
                 }
                 if (ready == 0)
                     continue;
@@ -571,13 +668,13 @@ internal static partial class UnixProcessGroup
 
                 if (outIdx >= 0 && fds[outIdx].Revents != 0)
                 {
-                    if (!DrainFd(outFd, ProcessOutputType.Out, outDecoder, stdout, ref stdoutBytes))
+                    if ((fds[outIdx].Revents & POLLNVAL) != 0 || !DrainOneChunk(outFd, ProcessOutputType.Out, outDecoder, stdout, ref stdoutBytes))
                         outFd = -1;
                 }
 
                 if (errIdx >= 0 && fds[errIdx].Revents != 0)
                 {
-                    if (!DrainFd(errFd, ProcessOutputType.Err, errDecoder, stderr, ref stderrBytes))
+                    if ((fds[errIdx].Revents & POLLNVAL) != 0 || !DrainOneChunk(errFd, ProcessOutputType.Err, errDecoder, stderr, ref stderrBytes))
                         errFd = -1;
                 }
             }
@@ -861,7 +958,10 @@ internal static partial class UnixProcessGroup
     private static partial int IoctlAppleArm64(int fd, nuint request, nint pad2, nint pad3, nint pad4, nint pad5, nint pad6, nint pad7, out int value);
 
     [LibraryImport("libc", EntryPoint = "poll", SetLastError = true)]
-    private static unsafe partial int Poll(PollFd* fds, uint nfds, int timeout);
+    private static unsafe partial int PollLinux(PollFd* fds, nuint nfds, int timeout);
+
+    [LibraryImport("libc", EntryPoint = "poll", SetLastError = true)]
+    private static unsafe partial int PollMac(PollFd* fds, uint nfds, int timeout);
 
     [LibraryImport("libc", EntryPoint = "read", SetLastError = true)]
     private static unsafe partial nint ReadFd(int fd, byte* buf, nuint count);

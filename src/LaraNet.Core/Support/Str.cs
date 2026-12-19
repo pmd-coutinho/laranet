@@ -1203,9 +1203,15 @@ public static partial class Str
     /// <summary><c>strip_tags</c>, as Laravel's <c>Str::limit</c> and <c>Stringable::stripTags</c> use it.</summary>
     internal static string StripTags(string value, string? allowedTags = null)
     {
+        // PHP's php_strip_tags_ex drops NUL bytes in every state (outside and inside tags/attributes).
+        if (value.Contains('\0', StringComparison.Ordinal))
+            value = value.Replace("\0", string.Empty, StringComparison.Ordinal);
+
         HashSet<string>? allowed = null;
         if (!string.IsNullOrEmpty(allowedTags))
         {
+            if (allowedTags.Contains('\0', StringComparison.Ordinal))
+                allowedTags = allowedTags.Replace("\0", string.Empty, StringComparison.Ordinal);
             allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var i = 0;
             while (i < allowedTags.Length)
@@ -1227,9 +1233,7 @@ public static partial class Str
         for (var i = 0; i < value.Length; i++)
         {
             var c = value[i];
-            if (c == '\0')
-                continue;
-            if (c == '<' && i + 1 < value.Length && !char.IsWhiteSpace(value[i + 1]))
+            if (c == '<' && (i + 1 == value.Length || !char.IsWhiteSpace(value[i + 1])))
             {
                 var close = value.IndexOf('>', i + 1);
                 if (close < 0)

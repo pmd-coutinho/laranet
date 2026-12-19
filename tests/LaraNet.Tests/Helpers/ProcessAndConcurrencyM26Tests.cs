@@ -412,7 +412,7 @@ public sealed class ProcessAndConcurrencyM26Tests
         var sw = Stopwatch.StartNew();
         var result = await LaraNet.Core.Support.Process
             .Command(["/usr/bin/env", "perl", "-MPOSIX", "-e",
-                "my $p=fork(); if($p==0){POSIX::setsid(); $|=1; for(1..30){print STDOUT 'x'; select(undef,undef,undef,0.1)} exit 0} $|=1; print \"started\\n\"; exit 0"])
+                "$|=1; print \"started\\n\"; my $p=fork(); if($p==0){POSIX::setsid(); $|=1; for(1..30){print STDOUT 'x'; select(undef,undef,undef,0.1)} exit 0} exit 0"])
             .Timeout(3)
             .RunAsync();
         sw.Stop();
@@ -483,6 +483,99 @@ public sealed class ProcessAndConcurrencyM26Tests
         Assert.Equal("callback boom", ex.Message);
         Assert.Equal(1, calls);
         Assert.True(sw.Elapsed < TimeSpan.FromSeconds(2), $"Throwing callback took too long to surface: {sw.Elapsed}");
+    }
+
+    [Fact]
+    public async Task SplitMultiByteAndInvalidUtf8AcrossReadBoundariesSyncAndAsync()
+    {
+        // Regression for G1: 4-byte UTF-8 character (😀 = F0 9F 98 80) split across reads at every boundary
+        // (1+3, 2+2, 3+1 bytes) followed by 8191 ASCII bytes, plus invalid UTF-8 split, in both sync and async paths.
+        var expectedValid = "\U0001F600" + new string('a', 8191);
+        var splits = new (string Head, string Tail)[]
+        {
+            (@"\xF0", @"\x9F\x98\x80"),
+            (@"\xF0\x9F", @"\x98\x80"),
+            (@"\xF0\x9F\x98", @"\x80"),
+        };
+
+        foreach (var (head, tail) in splits)
+        {
+            string[] cmd = ["/usr/bin/env", "perl", "-e", $"$|=1; binmode STDOUT; print \"{head}\"; select(undef,undef,undef,0.05); print \"{tail}\" . ('a' x 8191); exit 0"];
+
+            var syncRes = LaraNet.Core.Support.Process.Command(cmd).Timeout(10).Run();
+            Assert.True(syncRes.Successful);
+            Assert.Equal(expectedValid, syncRes.Output);
+
+            var asyncRes = await LaraNet.Core.Support.Process.Command(cmd).Timeout(10).RunAsync();
+            Assert.True(asyncRes.Successful);
+            Assert.Equal(expectedValid, asyncRes.Output);
+        }
+
+        // Invalid 3-byte prefix followed by 8192 ASCII bytes must replace with U+FFFD and never throw.
+        var expectedInvalid = "\uFFFD" + new string('a', 8192);
+        string[] invalidCmd = ["/usr/bin/env", "perl", "-e", "$|=1; binmode STDOUT; print \"\\xF0\\x9F\\x98\"; select(undef,undef,undef,0.05); print 'a' x 8192; exit 0"];
+
+        var syncInvalid = LaraNet.Core.Support.Process.Command(invalidCmd).Timeout(10).Run();
+        Assert.True(syncInvalid.Successful);
+        Assert.Equal(expectedInvalid, syncInvalid.Output);
+
+        var asyncInvalid = await LaraNet.Core.Support.Process.Command(invalidCmd).Timeout(10).RunAsync();
+        Assert.True(asyncInvalid.Successful);
+        Assert.Equal(expectedInvalid, asyncInvalid.Output);
+    }
+
+    [Fact]
+    public void SyncRunHonorsTimeoutWhenCallbackIsSlowerThanOutput()
+    {
+        // Regression for G2: sync Run() must check Timeout after every chunk/callback even when output arrives faster than callback.
+        var sw = Stopwatch.StartNew();
+        Assert.Throws<ProcessTimedOutException>(() =>
+            LaraNet.Core.Support.Process
+                .Command(["/usr/bin/env", "perl", "-e", "$|=1; for(1..15000){print \"line $_\\n\"; select(undef,undef,undef,0.001)} exit 0"])
+                .Timeout(1.5)
+                .Run((_, _) => Thread.Sleep(20)));
+        sw.Stop();
+
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(3.5), $"Sync timeout fired too late: {sw.Elapsed}");
+    }
+
+    [Fact]
+    public async Task EscapedFastAndHighFrequencyWritersReturnPromptlyAndSucceedSyncAndAsync()
+    {
+        // Regression for G3: escaped setsid descendants writing every 5 ms or flooding 4 KB blocks must not
+        // hold Run/RunAsync open past exit, trigger ProcessTimedOutException, or trigger ProcessOutputLimitException.
+        string[] writer5ms = ["/usr/bin/env", "perl", "-MPOSIX", "-e",
+            "$|=1; print \"started\\n\"; my $p=fork(); if($p==0){POSIX::setsid(); $|=1; for(1..1200){print STDOUT 'x'; select(undef,undef,undef,0.005)} exit 0} exit 0"];
+        string[] writer4k = ["/usr/bin/env", "perl", "-MPOSIX", "-e",
+            "$|=1; print \"started\\n\"; my $p=fork(); if($p==0){POSIX::setsid(); $|=1; my $b='y' x 4096; my $t=time; while(time-$t<5){print STDOUT $b or exit 0} exit 0} exit 0"];
+
+        var sw1 = Stopwatch.StartNew();
+        var async5ms = await LaraNet.Core.Support.Process.Command(writer5ms).Timeout(2).RunAsync();
+        sw1.Stop();
+        Assert.True(async5ms.Successful);
+        Assert.StartsWith("started\n", async5ms.Output, StringComparison.Ordinal);
+        Assert.True(sw1.Elapsed < TimeSpan.FromSeconds(1.5), $"Async 5ms escaped writer held for {sw1.Elapsed}");
+
+        var sw2 = Stopwatch.StartNew();
+        var sync5ms = LaraNet.Core.Support.Process.Command(writer5ms).Timeout(2).Run();
+        sw2.Stop();
+        Assert.True(sync5ms.Successful);
+        Assert.StartsWith("started\n", sync5ms.Output, StringComparison.Ordinal);
+        Assert.True(sw2.Elapsed < TimeSpan.FromSeconds(1.5), $"Sync 5ms escaped writer held for {sw2.Elapsed}");
+
+        var sw3 = Stopwatch.StartNew();
+        var async4k = await LaraNet.Core.Support.Process.Command(writer4k).Timeout(2).RunAsync();
+        sw3.Stop();
+        Assert.True(async4k.Successful);
+        Assert.StartsWith("started\n", async4k.Output, StringComparison.Ordinal);
+        Assert.True(sw3.Elapsed < TimeSpan.FromSeconds(1.5), $"Async fast escaped writer held for {sw3.Elapsed}");
+
+        var sw4 = Stopwatch.StartNew();
+        var sync4k = LaraNet.Core.Support.Process.Command(writer4k).Timeout(2).Run();
+        sw4.Stop();
+        Assert.True(sync4k.Successful);
+        Assert.StartsWith("started\n", sync4k.Output, StringComparison.Ordinal);
+        Assert.True(sw4.Elapsed < TimeSpan.FromSeconds(1.5), $"Sync fast escaped writer held for {sw4.Elapsed}");
     }
 
     [Fact]

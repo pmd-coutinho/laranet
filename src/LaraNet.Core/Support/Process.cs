@@ -633,6 +633,9 @@ public sealed class InvokedProcess : IDisposable
     private int _stdoutDone;
     private int _stderrDone;
     private int _groupExited;
+    private int _terminated;
+    private long _postExitOutCap = long.MaxValue;
+    private long _postExitErrCap = long.MaxValue;
     private Exception? _fatalError;
     private readonly Task<ProcessResult> _waitTask;
     private readonly CancellationTokenSource _internalCts;
@@ -754,6 +757,7 @@ public sealed class InvokedProcess : IDisposable
 
     private void Terminate()
     {
+        Volatile.Write(ref _terminated, 1);
         Process.SafeKillTree(_process, _processGroupId);
         ClosePipes();
     }
@@ -893,12 +897,15 @@ public sealed class InvokedProcess : IDisposable
                 var span = buffer.AsSpan(0, read);
                 var bytes = Encoding.UTF8.GetByteCount(span);
                 var limitExceeded = false;
+                var postExitCapExceeded = false;
                 lock (_outLock)
                 {
                     if (type == ProcessOutputType.Out)
                     {
                         _stdoutBytes += bytes;
-                        if (_stdoutBytes > _maxOutputBytes)
+                        if (_stdoutBytes > Volatile.Read(ref _postExitOutCap))
+                            postExitCapExceeded = true;
+                        else if (_stdoutBytes > _maxOutputBytes)
                             limitExceeded = true;
                         else
                             _stdout.Append(span);
@@ -906,19 +913,35 @@ public sealed class InvokedProcess : IDisposable
                     else
                     {
                         _stderrBytes += bytes;
-                        if (_stderrBytes > _maxOutputBytes)
+                        if (_stderrBytes > Volatile.Read(ref _postExitErrCap))
+                            postExitCapExceeded = true;
+                        else if (_stderrBytes > _maxOutputBytes)
                             limitExceeded = true;
                         else
                             _stderr.Append(span);
                     }
                 }
+                if (postExitCapExceeded)
+                {
+                    ClosePipes();
+                    break;
+                }
                 if (limitExceeded)
                 {
+                    if (Volatile.Read(ref _groupExited) != 0)
+                    {
+                        // Direct child and its process group already exited; an escaped descendant flooding the
+                        // pipe must not turn a successful exit-0 run into ProcessOutputLimitException (G3).
+                        ClosePipes();
+                        break;
+                    }
                     Interlocked.CompareExchange(ref _fatalError, new ProcessOutputLimitException(_command, _maxOutputBytes), null);
                     Terminate();
                     break;
                 }
-                if (_callback is not null && !_internalCts.IsCancellationRequested)
+                // Skip callbacks only when the process was terminated (timeout/cancel/limit/throwing callback),
+                // never on a normal post-exit drain close (G5).
+                if (_callback is not null && Volatile.Read(ref _terminated) == 0)
                 {
                     Interlocked.Increment(ref _activeCallbacks);
                     try
@@ -1069,14 +1092,46 @@ public sealed class InvokedProcess : IDisposable
         if (pipesTask.IsCompleted)
             return;
 
+        // Snapshot bytes owed at group exit (FIONREAD plus a 16 KiB margin for bytes already buffered inside
+        // StreamReader) so an escaped fast writer cannot hold the call open or trigger MaxOutputBytes (G3).
+        var outUnreadAtExit = Volatile.Read(ref _stdoutDone) == 0 ? UnixProcessGroup.GetUnreadPipeBytes(_stdoutReader) : 0;
+        var errUnreadAtExit = Volatile.Read(ref _stderrDone) == 0 ? UnixProcessGroup.GetUnreadPipeBytes(_stderrReader) : 0;
+        const long inFlightMargin = 16 * 1024;
+        long outCapBytes, errCapBytes;
+        lock (_outLock)
+        {
+            outCapBytes = _stdoutBytes + outUnreadAtExit + inFlightMargin;
+            errCapBytes = _stderrBytes + errUnreadAtExit + inFlightMargin;
+            Volatile.Write(ref _postExitOutCap, outCapBytes);
+            Volatile.Write(ref _postExitErrCap, errCapBytes);
+        }
+
         var wasDrained = false;
+        long firstDrainedTicks = 0;
         Task<int>? prevOutPending = null;
         Task<int>? prevErrPending = null;
+        var postFirstDrainCap = TimeSpan.FromMilliseconds(100);
 
         while (!_internalCts.IsCancellationRequested && !pipesTask.IsCompleted)
         {
+            long curOutBytes, curErrBytes;
+            lock (_outLock)
+            {
+                curOutBytes = _stdoutBytes;
+                curErrBytes = _stderrBytes;
+            }
+            if (curOutBytes > outCapBytes || curErrBytes > errCapBytes)
+            {
+                // Consumed past all bytes buffered at group exit: an escaped fast writer is active.
+                ClosePipes();
+                break;
+            }
+
             if (TryGetDrainedSnapshot(out var outPending, out var errPending))
             {
+                if (firstDrainedTicks == 0)
+                    firstDrainedTicks = Stopwatch.GetTimestamp();
+
                 if (wasDrained && ReferenceEquals(outPending, prevOutPending) && ReferenceEquals(errPending, prevErrPending))
                 {
                     // Both kernel pipes reported FIONREAD == 0, both pumps remained parked in the exact same
@@ -1093,6 +1148,16 @@ public sealed class InvokedProcess : IDisposable
                 wasDrained = false;
                 prevOutPending = null;
                 prevErrPending = null;
+            }
+
+            if (firstDrainedTicks != 0
+                && Volatile.Read(ref _activeCallbacks) == 0
+                && Stopwatch.GetElapsedTime(firstDrainedTicks) >= postFirstDrainCap)
+            {
+                // Both pipes already reached FIONREAD == 0 after group exit, yet an escaped writer (e.g. every 5 ms)
+                // keeps sending bytes before a second consecutive quiet poll can complete: close now (G3).
+                ClosePipes();
+                break;
             }
 
             try
@@ -1141,8 +1206,15 @@ public sealed class InvokedProcess : IDisposable
         var pollInterval = TimeSpan.FromMilliseconds(25);
         while (!ct.IsCancellationRequested)
         {
-            if (_timeout is { } total && Volatile.Read(ref _groupExited) == 0 && Stopwatch.GetElapsedTime(started) >= total)
+            if (_timeout is { } total && Stopwatch.GetElapsedTime(started) >= total)
             {
+                if (Volatile.Read(ref _groupExited) != 0)
+                {
+                    // Direct child and its group already exited: bound the call by Timeout without turning
+                    // an exit-0 run into ProcessTimedOutException (G3).
+                    ClosePipes();
+                    return;
+                }
                 Interlocked.CompareExchange(ref _fatalError, new ProcessTimedOutException(_command, total, isIdleTimeout: false), null);
                 Terminate();
                 return;

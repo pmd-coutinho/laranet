@@ -454,6 +454,35 @@ public sealed class StrConformanceM26Tests
         Assert.Equal(new DateTimeOffset(2025, 1, 15, 0, 0, 0, TimeSpan.Zero), Str.Of("2025-01-15T00:00:00Z").ToDate());
     }
 
+    [Fact]
+    public void StripTagsMatchesRecordedPhp84Cases()
+    {
+        // Regression for G4: all 17 cases recorded on Linux PHP 8.4.28 (including NUL bytes inside allowed tags and trailing '<').
+        var cases = new (string Input, string? Allowed, string Expected)[]
+        {
+            ("a\0b", null, "ab"),
+            ("<b>x\0y</b>", null, "xy"),
+            ("<\0script>x</script>", null, "x"),
+            ("<b\0>x</b>", "<b>", "<b>x</b>"),
+            ("x<\0", null, "x"),
+            ("<!-- \0 -->y", null, "y"),
+            ("a < \0 b", null, "a <  b"),
+            ("<a href='\0'>t</a>", "<a>", "<a href=''>t</a>"),
+            ("\0<b>", null, ""),
+            ("<b>\0", null, ""),
+            ("a<", null, "a"),
+            ("1 < 2 and 3 > 2", null, "1 < 2 and 3 > 2"),
+            ("<?php echo 1 ?>z", null, "z"),
+            ("<scr\0ipt>alert(1)</scr\0ipt>", "<script>", "<script>alert(1)</script>"),
+            ("<\0b>bold</b>", "<b>", "<b>bold</b>"),
+            ("\0\0", null, ""),
+            ("<p>para</p>\0<i>it</i>", "<p>", "<p>para</p>it"),
+        };
+
+        foreach (var (input, allowed, expected) in cases)
+            Assert.Equal(expected, Str.Of(input).StripTags(allowed).Value);
+    }
+
     private static string[] StrArr(JsonNode? node) => node!.AsArray().Select(n => n!.GetValue<string>()).ToArray();
     private static string?[] StrNullArr(JsonNode? node) => node!.AsArray().Select(n => n?.GetValue<string>()).ToArray();
     private static bool[] BoolArr(JsonNode? node) => node!.AsArray().Select(n => n!.GetValue<bool>()).ToArray();
