@@ -1,0 +1,425 @@
+using System.Diagnostics;
+using LaraNet.Core.Exceptions;
+using LaraNet.Core.Hosting;
+using LaraNet.Core.Support;
+using LaraNet.Testing;
+using LaraNet.Testing.Fakes;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Xunit;
+
+namespace LaraNet.Tests.Helpers;
+
+[Collection("M26GlobalFakes")]
+public sealed class ProcessAndConcurrencyM26Tests
+{
+    private static bool IsPidAlive(int pid)
+    {
+        try
+        {
+            var p = System.Diagnostics.Process.GetProcessById(pid);
+            return !p.HasExited;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static void TryKillPid(int pid)
+    {
+        try { System.Diagnostics.Process.GetProcessById(pid).Kill(); } catch { }
+    }
+
+    [Fact]
+    public async Task ArrayCommandNeverInvokesShell()
+    {
+        var result = await LaraNet.Core.Support.Process.RunAsync(["/bin/echo", "$(echo INJECTED); touch /tmp/should-not-exist"]);
+        Assert.True(result.Successful);
+        Assert.Equal("$(echo INJECTED); touch /tmp/should-not-exist\n", result.Output);
+        Assert.False(File.Exists("/tmp/should-not-exist"));
+    }
+
+    [Fact]
+    public async Task StringCommandRunsThroughShell()
+    {
+        var result = await LaraNet.Core.Support.Process.RunAsync("echo hello && echo err >&2");
+        Assert.True(result.Successful);
+        Assert.Equal("hello\n", result.Output);
+        Assert.Equal("err\n", result.ErrorOutput);
+        Assert.True(result.SeeInOutput("hello"));
+        Assert.True(result.SeeInErrorOutput("err"));
+    }
+
+    [Fact]
+    public async Task ProcessHonorsEnvPathInputQuietlyAndClearEnvironment()
+    {
+        var key = "LARANET_M26_TEST_PARENT_" + Guid.NewGuid().ToString("N");
+        Environment.SetEnvironmentVariable(key, "inherited");
+        try
+        {
+            var inherited = await LaraNet.Core.Support.Process.Command("/bin/sh", "-c", $"printf '%s|%s' \"${key}\" \"$CUSTOM_VAR\"")
+                .Env("CUSTOM_VAR", "abc")
+                .RunAsync();
+            Assert.Equal("inherited|abc", inherited.Output);
+
+            var cleared = await LaraNet.Core.Support.Process.Command("/bin/sh", "-c", $"printf '%s|%s' \"${key}\" \"$CUSTOM_VAR\"")
+                .ClearEnvironment()
+                .Env("CUSTOM_VAR", "only")
+                .RunAsync();
+            Assert.Equal("|only", cleared.Output);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(key, null);
+        }
+
+        var tmpDir = Path.GetTempPath();
+        var pwd = await LaraNet.Core.Support.Process.Command(["/bin/pwd"]).Path(tmpDir).RunAsync();
+        Assert.True(pwd.Successful);
+
+        var echoed = await LaraNet.Core.Support.Process.Command(["/bin/cat"]).Input("hello-stdin").RunAsync();
+        Assert.Equal("hello-stdin", echoed.Output);
+
+        var cbCalled = false;
+        var quiet = await LaraNet.Core.Support.Process.Command(["/bin/echo", "hi"]).Quietly().RunAsync((_, _) => cbCalled = true);
+        Assert.False(cbCalled);
+        Assert.Equal("hi\n", quiet.Output);
+
+        var fail = await LaraNet.Core.Support.Process.Command(["/bin/sh", "-c", "exit 7"]).Forever().RunAsync();
+        Assert.True(fail.Failed);
+        Assert.Throws<ProcessFailedException>(() => fail.Throw());
+        Assert.Throws<ProcessFailedException>(() => fail.ThrowIf(true));
+        Assert.Same(fail, fail.ThrowIf(false));
+
+        // Regression for N7: missing executable returns a failed ProcessResult (exit 127) on both macOS and Linux
+        var missing = await LaraNet.Core.Support.Process.RunAsync(["/nonexistent/laranet-tool-xyz"]);
+        Assert.True(missing.Failed);
+        Assert.Equal(127, missing.ExitCode);
+        Assert.NotEmpty(missing.ErrorOutput);
+    }
+
+    [Fact]
+    public async Task ChildWithNoInputSeesImmediateEofAndNeverInheritsHostStdin()
+    {
+        // Regression for M2: /bin/cat with no input must return immediately with EOF (not block on stdin).
+        var sw = Stopwatch.StartNew();
+        var res = await LaraNet.Core.Support.Process.Command(["/bin/cat"]).Timeout(3).RunAsync();
+        sw.Stop();
+        Assert.True(res.Successful);
+        Assert.Equal(string.Empty, res.Output);
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(1), $"/bin/cat took {sw.Elapsed}");
+    }
+
+    [Fact]
+    public async Task TimeoutFiresAndKillsBackgroundGrandchildHoldingStdoutOpen()
+    {
+        // Regression for M1: direct child (/bin/sh) exits immediately while backgrounded /bin/sleep holds stdout open.
+        var pidFile = Path.GetTempFileName();
+        var gpid = 0;
+        try
+        {
+            var sw = Stopwatch.StartNew();
+            await Assert.ThrowsAsync<ProcessTimedOutException>(() =>
+                LaraNet.Core.Support.Process.Command(["/bin/sh", "-c", $"/bin/sleep 6 & echo $! > {pidFile}; echo started"])
+                    .Timeout(0.5)
+                    .RunAsync());
+            sw.Stop();
+            Assert.True(sw.Elapsed < TimeSpan.FromSeconds(2), $"Timeout took too long: {sw.Elapsed}");
+            await Task.Delay(150);
+            gpid = int.Parse(File.ReadAllText(pidFile).Trim());
+            Assert.False(IsPidAlive(gpid), $"Background grandchild {gpid} survived timeout!");
+        }
+        finally
+        {
+            if (gpid > 0) TryKillPid(gpid);
+            if (File.Exists(pidFile)) File.Delete(pidFile);
+        }
+    }
+
+    [Fact]
+    public async Task TimeoutCancellationIdleTimeoutAndOutputLimitKillGrandchildren()
+    {
+        var pidFile = Path.GetTempFileName();
+        var gpid = 0;
+        try
+        {
+            // Timeout kills grandchild while parent is alive
+            await Assert.ThrowsAsync<ProcessTimedOutException>(() =>
+                LaraNet.Core.Support.Process.Command(["/bin/sh", "-c", $"/bin/sleep 30 & echo $! > {pidFile}; wait"])
+                    .Timeout(0.3)
+                    .RunAsync());
+            await Task.Delay(150);
+            gpid = int.Parse(File.ReadAllText(pidFile).Trim());
+            Assert.False(IsPidAlive(gpid));
+
+            // Cancellation kills grandchild
+            using var cts = new CancellationTokenSource(250);
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                LaraNet.Core.Support.Process.Command(["/bin/sh", "-c", $"/bin/sleep 30 & echo $! > {pidFile}; wait"])
+                    .RunAsync(cancellationToken: cts.Token));
+            await Task.Delay(150);
+            gpid = int.Parse(File.ReadAllText(pidFile).Trim());
+            Assert.False(IsPidAlive(gpid));
+
+            // Idle timeout fires
+            var idleEx = await Assert.ThrowsAsync<ProcessTimedOutException>(() =>
+                LaraNet.Core.Support.Process.Command(["/bin/sh", "-c", "echo a; /bin/sleep 5"])
+                    .IdleTimeout(0.3)
+                    .RunAsync());
+            Assert.True(idleEx.IsIdleTimeout);
+
+            // Output limit on both stdout and stderr
+            await Assert.ThrowsAsync<ProcessOutputLimitException>(() =>
+                LaraNet.Core.Support.Process.Command(["/bin/sh", "-c", "yes aaaa"]).MaxOutputBytes(1024).Timeout(5).RunAsync());
+            await Assert.ThrowsAsync<ProcessOutputLimitException>(() =>
+                LaraNet.Core.Support.Process.Command(["/bin/sh", "-c", "yes bbbb 1>&2"]).MaxOutputBytes(1024).Timeout(5).RunAsync());
+        }
+        finally
+        {
+            if (gpid > 0) TryKillPid(gpid);
+            if (File.Exists(pidFile)) File.Delete(pidFile);
+        }
+    }
+
+    [Fact]
+    public async Task StartInvokedProcessPoolFastFailAndPipeWork()
+    {
+        using var invoked = LaraNet.Core.Support.Process.Start(["/bin/sh", "-c", "echo part1; /bin/sleep 0.05; echo part2"]);
+        Assert.True(invoked.Id > 0);
+        var res = await invoked.WaitAsync();
+        Assert.Equal("part1\npart2\n", res.Output);
+        Assert.False(invoked.Running);
+
+        var pool = await LaraNet.Core.Support.Process.Pool(p =>
+        {
+            p.As("one").Command(["/bin/echo", "first"]);
+            p.As("two").Command(["/bin/echo", "second"]);
+        }).RunAsync();
+        Assert.True(pool.Successful);
+        Assert.Equal("first\n", pool["one"].Output);
+        Assert.Equal("second\n", pool["two"].Output);
+
+        // Pool fast-fail cancels sibling processes promptly (P8)
+        var sw = Stopwatch.StartNew();
+        await Assert.ThrowsAsync<ProcessTimedOutException>(() =>
+            LaraNet.Core.Support.Process.ConcurrentlyAsync(p =>
+            {
+                p.As("slow").Command(["/bin/sleep", "8"]).Timeout(30);
+                p.As("fast").Command(["/bin/sleep", "5"]).Timeout(0.25);
+            }));
+        sw.Stop();
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(2), $"Pool fast-fail took {sw.Elapsed}");
+
+        // Regression for N1: children must NOT inherit each other's pipe descriptors (no leaks, no hangs)
+        using (var holder = LaraNet.Core.Support.Process.Start(["/bin/sleep", "2"]))
+        {
+            var fdCheck = await LaraNet.Core.Support.Process.RunAsync(["/bin/sh", "-c", "ls /dev/fd | wc -l"]);
+            Assert.True(fdCheck.Successful);
+            var fdCount = int.Parse(fdCheck.Output.Trim());
+            Assert.True(fdCount <= 5, $"Child inherited extra file descriptors while sibling was live (saw {fdCount} in /dev/fd)");
+            holder.Stop();
+        }
+
+        // Concurrent short echo runs alongside long sleepers must never block on inherited pipes
+        var slowTask = LaraNet.Core.Support.Process.RunAsync(["/bin/sleep", "1.5"]);
+        var echoTasks = Enumerable.Range(0, 16).Select(async i =>
+        {
+            var swEcho = Stopwatch.StartNew();
+            var r = await LaraNet.Core.Support.Process.RunAsync(["/bin/echo", $"hi-{i}"]);
+            swEcho.Stop();
+            return (r.Output.Trim(), swEcho.ElapsedMilliseconds);
+        }).ToArray();
+        var echoResults = await Task.WhenAll(echoTasks);
+        Assert.All(echoResults, r => Assert.True(r.ElapsedMilliseconds < 900, $"Short echo hung on sibling pipe ({r.ElapsedMilliseconds} ms)"));
+        await slowTask;
+
+        // Regression for N2: grandchild that leaves the process group (setsid) must NOT hold the call for 6 s
+        var swEscape1 = Stopwatch.StartNew();
+        var esc1 = await LaraNet.Core.Support.Process.Command(["/bin/sh", "-c", "perl -MPOSIX -e 'POSIX::setsid(); sleep 6' & echo started"]).Timeout(1).RunAsync();
+        swEscape1.Stop();
+        Assert.True(esc1.Successful);
+        Assert.Equal("started", esc1.Output.Trim());
+        Assert.True(swEscape1.ElapsedMilliseconds < 1500, $"Escaped grandchild held call for {swEscape1.ElapsedMilliseconds} ms");
+
+        var swEscape2 = Stopwatch.StartNew();
+        var esc2 = await LaraNet.Core.Support.Process.Command(["/bin/sh", "-c", "perl -MPOSIX -e 'POSIX::setsid(); sleep 6' & echo started"]).RunAsync();
+        swEscape2.Stop();
+        Assert.True(esc2.Successful);
+        Assert.Equal("started", esc2.Output.Trim());
+        Assert.True(swEscape2.ElapsedMilliseconds < 1500, $"Escaped grandchild (no timeout) held call for {swEscape2.ElapsedMilliseconds} ms");
+
+        var piped = await LaraNet.Core.Support.Process.PipeAsync(p =>
+        {
+            p.Command(["/bin/echo", "hello world"]);
+            p.Command(["/usr/bin/tr", "a-z", "A-Z"]);
+        });
+        Assert.True(piped.Successful);
+        Assert.Equal("HELLO WORLD\n", piped.Output);
+    }
+
+    [Fact]
+    public async Task ProcessFakeReachesAcrossAsyncHelpersAndIntegratesWithTestApplication()
+    {
+        // Regression for M3 (probe F1): fake started inside an async helper must still intercept caller!
+        static async Task<ProcessFake> StartFakeAsync()
+        {
+            await Task.Yield();
+            return ProcessFake.Start().PreventStrayProcesses();
+        }
+
+        using (var asyncFake = await StartFakeAsync())
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                LaraNet.Core.Support.Process.RunAsync(["/bin/echo", "REAL PROCESS MUST NOT RUN"]));
+            asyncFake.AssertNothingRan();
+        }
+
+        // ProcessFake.Fake(TestApplication) tracks and disposes with the app
+        await using (var app = TestApplication.Create(new ApplicationBuilder()))
+        {
+            var appFake = ProcessFake.Fake(app).PreventStrayProcesses().Stub("git*", ProcessFake.Result("main\n"));
+            var branch = await LaraNet.Core.Support.Process.RunAsync("git branch --show-current");
+            Assert.Equal("main\n", branch.Output);
+            appFake.AssertRan("git*");
+        }
+
+        // Regression for N5: out-of-order disposal (A, B, dispose A, dispose B) must restore real execution
+        var fakeA = ProcessFake.Start().PreventStrayProcesses();
+        var fakeB = ProcessFake.Start();
+        fakeA.Dispose();
+        fakeB.Dispose();
+        var realAfterOrder = await LaraNet.Core.Support.Process.RunAsync(["/bin/echo", "real-after-order"]);
+        Assert.Equal("real-after-order", realAfterOrder.Output.Trim());
+
+        // Stubs, sequences, descriptions and assertions
+        var chunks = new List<(ProcessOutputType Type, string Data)>();
+        using var fake = ProcessFake.Start()
+            .PreventStrayProcesses()
+            .Stub("git status*", ProcessFake.Result("clean\n"))
+            .Stub("deploy*", ProcessFake.Sequence()
+                .Push("step1\n")
+                .Push(ProcessFake.Describe().Output("step2\n").ErrorOutput("warn\n").ExitCode(1)));
+
+        var r1 = await LaraNet.Core.Support.Process.RunAsync("git status --short");
+        Assert.Equal("clean\n", r1.Output);
+
+        var d1 = await LaraNet.Core.Support.Process.RunAsync("deploy prod", (t, s) => chunks.Add((t, s)));
+        Assert.Equal("step1\n", d1.Output);
+
+        var d2 = await LaraNet.Core.Support.Process.RunAsync("deploy prod", (t, s) => chunks.Add((t, s)));
+        Assert.True(d2.Failed);
+        Assert.Equal("step2\n", d2.Output);
+        Assert.Equal("warn\n", d2.ErrorOutput);
+        Assert.Single(chunks, c => c.Type == ProcessOutputType.Err && c.Data == "warn\n");
+        Assert.Single(chunks, c => c.Type == ProcessOutputType.Out && c.Data == "step2\n");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => LaraNet.Core.Support.Process.RunAsync("unregistered cmd"));
+
+        fake.AssertRan("git status*");
+        fake.AssertRanTimes("deploy*", 2);
+        fake.AssertDidntRun("rm*");
+    }
+
+    [Fact]
+    public async Task ConcurrencyRunsInOrderAndDeferRunsAfterScopeAndReportsErrors()
+    {
+        var results = await Concurrency.RunAsync(() => 1, () => 2, () => 3);
+        Assert.Equal([1, 2, 3], results);
+
+        var sync = Concurrency.Sync(() => "a", () => "b");
+        Assert.Equal(["a", "b"], sync);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Concurrency.RunAsync<int>(() => 1, () => throw new InvalidOperationException("boom")));
+
+        // Regression for M11:
+        // 1. Inside BeginScope, deferred callbacks do NOT run until FlushAsync/DisposeAsync,
+        //    and they do NOT capture the caller's AsyncLocal ExecutionContext.
+        var asyncLocal = new AsyncLocal<string?> { Value = "request-scoped" };
+        string? observedAsyncLocal = "not-run";
+        var ran = 0;
+
+        await using (var scope = Concurrency.BeginScope())
+        {
+            Concurrency.Defer(() =>
+            {
+                observedAsyncLocal = asyncLocal.Value;
+                Interlocked.Increment(ref ran);
+            });
+            // Must NOT have started concurrently while the scope is still open
+            Assert.Equal(0, ran);
+            Assert.Equal(1, scope.PendingCount);
+        }
+        Assert.Equal(1, ran);
+        Assert.Null(observedAsyncLocal);
+
+        // 2. Unhandled exceptions are NEVER swallowed: reported to ExceptionHandler / UnhandledException event
+        var reported = new List<Exception>();
+        void OnUnhandled(Exception ex) => reported.Add(ex);
+        Concurrency.UnhandledException += OnUnhandled;
+        try
+        {
+            await using (Concurrency.BeginScope())
+            {
+                Concurrency.Defer(() => throw new InvalidOperationException("unhandled-defer"));
+            }
+        }
+        finally
+        {
+            Concurrency.UnhandledException -= OnUnhandled;
+        }
+        Assert.Contains(reported, e => e is InvalidOperationException && e.Message == "unhandled-defer");
+
+        // 3. Explicit onError callback receives the exception
+        Exception? captured = null;
+        Concurrency.Defer(() => throw new InvalidOperationException("handled-defer"), ex => captured = ex);
+        await Concurrency.DrainAsync();
+        Assert.IsType<InvalidOperationException>(captured);
+
+        // 4. Defer(HttpResponse, ...) registers via OnCompleted
+        var httpContext = new DefaultHttpContext();
+        var onCompletedRan = false;
+        var completedFeature = new RecordingResponseFeature();
+        httpContext.Features.Set<Microsoft.AspNetCore.Http.Features.IHttpResponseFeature>(completedFeature);
+        Concurrency.Defer(httpContext.Response, () => onCompletedRan = true);
+        Assert.False(onCompletedRan);
+        await completedFeature.FireOnCompletedAsync();
+        Assert.True(onCompletedRan);
+
+        // 5. DrainOnShutdown hooks IHostApplicationLifetime.ApplicationStopping
+        using var lifetime = new TestHostLifetime();
+        using var reg = Concurrency.DrainOnShutdown(lifetime);
+        var shutdownRan = false;
+        Concurrency.Defer(async () =>
+        {
+            await Task.Delay(30);
+            shutdownRan = true;
+        });
+        lifetime.TriggerStopping();
+        Assert.True(shutdownRan);
+    }
+
+    private sealed class RecordingResponseFeature : Microsoft.AspNetCore.Http.Features.HttpResponseFeature
+    {
+        private readonly List<(Func<object, Task> Callback, object State)> _callbacks = [];
+        public override void OnCompleted(Func<object, Task> callback, object state) => _callbacks.Add((callback, state));
+        public async Task FireOnCompletedAsync()
+        {
+            foreach (var (cb, state) in _callbacks)
+                await cb(state);
+        }
+    }
+
+    private sealed class TestHostLifetime : IHostApplicationLifetime, IDisposable
+    {
+        private readonly CancellationTokenSource _stopping = new();
+        public CancellationToken ApplicationStarted => CancellationToken.None;
+        public CancellationToken ApplicationStopping => _stopping.Token;
+        public CancellationToken ApplicationStopped => CancellationToken.None;
+        public void StopApplication() => _stopping.Cancel();
+        public void TriggerStopping() => _stopping.Cancel();
+        public void Dispose() => _stopping.Dispose();
+    }
+}

@@ -10,6 +10,7 @@ using LaraNet.Core.Hosting;
 using LaraNet.Core.Http;
 using LaraNet.Core.Localization;
 using LaraNet.Core.Routing;
+using LaraNet.Core.Support;
 using LaraNet.Core.Web;
 using LaraNet.Mail;
 using LaraNet.Mail.Transport;

@@ -31,6 +31,8 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <!-- M25: XXH128 for SetCacheHeaders' ETag (Laravel hashes the content with hash('xxh128')). -->
     <PackageReference Include="System.IO.Hashing" Version="10.0.3" />
+    <!-- M26: Str.Markdown and Str.InlineMarkdown (CommonMark and GitHub-style extras, AOT-clean; the same parser M18's mail uses). -->
+    <PackageReference Include="Markdig" Version="1.6.0" />
   </ItemGroup>
 
   <!-- M9: the session tests drive Session's internal load/save steps without a server. -->
