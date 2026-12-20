@@ -437,6 +437,21 @@ public sealed class ProcessAndConcurrencyM26Tests
     }
 
     [Fact]
+    public async Task IdleTimeoutFiresWhenCallbackExceedsTimeoutWithinWatchdogPollInterval()
+    {
+        // Even if the watchdog poll does not wake up before the callback returns, the pump must check
+        // the idle timeout after the callback before reading the next chunk or hitting EOF.
+        var ex = await Assert.ThrowsAsync<ProcessTimedOutException>(() =>
+            LaraNet.Core.Support.Process
+                .Command(["/usr/bin/env", "perl", "-e", "$|=1; for(1..5){print \"line $_\\n\"; select(undef,undef,undef,0.05)} exit 0"])
+                .Timeout(10)
+                .IdleTimeout(0.25)
+                .RunAsync((_, _) => Thread.Sleep(260)));
+
+        Assert.True(ex.IsIdleTimeout);
+    }
+
+    [Fact]
     public async Task NoCallbacksRunAfterCancellationThrows()
     {
         // Regression for F4: RunAsync must wait for any in-progress callback to finish before returning/throwing.

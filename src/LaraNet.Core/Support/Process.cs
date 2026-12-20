@@ -923,6 +923,11 @@ public sealed class InvokedProcess : IDisposable
                 try
                 {
                     _callback(type, new string(tailSpan));
+                    if (_idleTimeout is { } idle && Stopwatch.GetElapsedTime(Interlocked.Read(ref _lastActivityTicks)) >= idle)
+                    {
+                        Interlocked.CompareExchange(ref _fatalError, new ProcessTimedOutException(_command, idle, isIdleTimeout: true), null);
+                        Terminate();
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -1094,9 +1099,16 @@ public sealed class InvokedProcess : IDisposable
                         if (_callback is not null && Volatile.Read(ref _terminated) == 0)
                         {
                             Interlocked.Increment(ref _activeCallbacks);
+                            var idleExceeded = false;
                             try
                             {
                                 _callback(type, new string(span));
+                                if (_idleTimeout is { } idle && Stopwatch.GetElapsedTime(Interlocked.Read(ref _lastActivityTicks)) >= idle)
+                                {
+                                    Interlocked.CompareExchange(ref _fatalError, new ProcessTimedOutException(_command, idle, isIdleTimeout: true), null);
+                                    Terminate();
+                                    idleExceeded = true;
+                                }
                             }
                             catch (Exception ex)
                             {
@@ -1109,6 +1121,8 @@ public sealed class InvokedProcess : IDisposable
                             {
                                 Interlocked.Decrement(ref _activeCallbacks);
                             }
+                            if (idleExceeded)
+                                break;
                         }
                     }
                 }

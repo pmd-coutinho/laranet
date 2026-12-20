@@ -184,21 +184,39 @@ public sealed class HttpClientM24Tests
     [Fact]
     public async Task Pools_send_concurrently_and_keep_their_order()
     {
+        var inFlight = 0;
+        var peakInFlight = 0;
+        var bothInFlight = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var server = await M24TestServer.StartAsync(async context =>
         {
             if (context.Request.Path == "/slow")
-                await Task.Delay(300);
+            {
+                var current = Interlocked.Increment(ref inFlight);
+                int prev;
+                while (current > (prev = Volatile.Read(ref peakInFlight)))
+                    Interlocked.CompareExchange(ref peakInFlight, current, prev);
+                if (current >= 2)
+                    bothInFlight.TrySetResult();
+                try
+                {
+                    await bothInFlight.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                }
+                finally
+                {
+                    Interlocked.Decrement(ref inFlight);
+                }
+            }
             await context.Response.WriteAsync(context.Request.Path.Value!);
         });
         var http = Factory();
-        var started = System.Diagnostics.Stopwatch.StartNew();
         var results = await http.PoolAsync(pool =>
         {
             pool.As("slow").Get(server.Url("/slow"));
             pool.As("slow2").Get(server.Url("/slow"));
             pool.As("fast").Get(server.Url("/fast"));
         });
-        Assert.True(started.ElapsedMilliseconds < 2000, started.ElapsedMilliseconds.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.True(bothInFlight.Task.IsCompletedSuccessfully, "Expected both /slow requests to be in flight concurrently.");
+        Assert.True(peakInFlight >= 2, $"Expected at least 2 concurrent /slow requests, saw {peakInFlight}.");
         Assert.Equal(["slow", "slow2", "fast"], results.Keys);
         Assert.Equal("/fast", results["fast"].Body());
         Assert.Throws<InvalidOperationException>(() => http.PoolAsync(pool =>
