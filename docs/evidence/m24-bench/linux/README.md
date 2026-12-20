@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-20
 - **Revision:** `689be0e` (code under `src/` unchanged from M27 HEAD)
-- **Machine:** Intel Core i9-14900HX (24 physical / 32 logical cores; logical CPUs 8–9 excluded), 62 GiB RAM, NixOS 27.05, Linux 6.18.22, .NET SDK 10.0.404 / runtime 10.0.15, Server GC (`gcServer=true`, default). See [`docs/evidence/linux-bench/environment.md`](../../linux-bench/environment.md).
+- **Machine:** Intel Core i9-14900HX (24 physical / 32 logical cores; logical CPUs 8–9 excluded), 31 GiB RAM, NixOS 27.05, Linux `7.3.7-zen1`, .NET SDK 10.0.404 / runtime 10.0.15, Server GC (`gcServer=true`, default). See [`docs/evidence/linux-bench/environment.md`](../../linux-bench/environment.md).
 - **Pre-run machine state:** [`pre-run-load.txt`](pre-run-load.txt) (load avg `1.19, 1.07, 1.15`, no competing `dotnet` processes).
 - **CPU pinning:** Kestrel server pinned to P-cores `0-7,10-15`; load/client driver pinned to E-cores `16-31`; BenchmarkDotNet pinned to `0-7,10-15`.
 - **Harness:** `benchmarks/LaraNet.FinalRound.Benchmarks/M24Benchmarks.cs` (`--m24-server`, `--m24-http-client`, `--m24-http-diag`, `--m24-gate-client`, and BenchmarkDotNet `M24GateAndCryptBenchmarks`).
