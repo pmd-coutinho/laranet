@@ -1,0 +1,2029 @@
+{
+    "str_corpus": {
+        "empty": {
+            "slug_dash": "",
+            "slug_under": "",
+            "snake": "",
+            "snake_dash": "",
+            "camel": "",
+            "studly": "",
+            "pascal": "",
+            "kebab": "",
+            "title": "",
+            "apa": "",
+            "headline": "",
+            "ascii": "",
+            "transliterate": "",
+            "lower": "",
+            "upper": "",
+            "ucfirst": "",
+            "lcfirst": "",
+            "ucwords": "",
+            "ucsplit": [],
+            "length": 0,
+            "reverse": "",
+            "squish": "",
+            "trim": "",
+            "ltrim": "",
+            "rtrim": "",
+            "limit_10": "",
+            "limit_10_end": "",
+            "limit_10_words": "",
+            "words_3": "",
+            "words_3_end": "",
+            "wordCount": 0,
+            "wordWrap_12": "",
+            "mask_2_4": "",
+            "mask_neg": "",
+            "substr_2_5": "",
+            "substr_neg": "",
+            "charAt_0": false,
+            "charAt_neg": false,
+            "isAscii": true,
+            "deduplicate": "",
+            "numbers": "",
+            "initials": "",
+            "take_5": "",
+            "take_neg5": "",
+            "toBase64": ""
+        },
+        "ascii": {
+            "slug_dash": "hello-world-foobar-baz-qux-123",
+            "slug_under": "hello_world_foobar_baz_qux_123",
+            "snake": "hello,_world!_foo_bar_baz-qux123",
+            "snake_dash": "hello,-world!-foo-bar_baz-qux123",
+            "camel": "hello,World!FooBarBazQux123",
+            "studly": "Hello,World!FooBarBazQux123",
+            "pascal": "Hello,World!FooBarBazQux123",
+            "kebab": "hello,-world!-foo-bar_baz-qux123",
+            "title": "Hello, World! Foobar_Baz-Qux 123",
+            "apa": "Hello, World! Foobar_baz-Qux 123",
+            "headline": "Hello, World! Foobar Baz Qux 123",
+            "ascii": "Hello, World! FooBar_baz-qux 123",
+            "transliterate": "Hello, World! FooBar_baz-qux 123",
+            "lower": "hello, world! foobar_baz-qux 123",
+            "upper": "HELLO, WORLD! FOOBAR_BAZ-QUX 123",
+            "ucfirst": "Hello, World! FooBar_baz-qux 123",
+            "lcfirst": "hello, World! FooBar_baz-qux 123",
+            "ucwords": "Hello, World! FooBar_baz-qux 123",
+            "ucsplit": [
+                "Hello, ",
+                "World! ",
+                "Foo",
+                "Bar_baz-qux 123"
+            ],
+            "length": 32,
+            "reverse": "321 xuq-zab_raBooF !dlroW ,olleH",
+            "squish": "Hello, World! FooBar_baz-qux 123",
+            "trim": "Hello, World! FooBar_baz-qux 123",
+            "ltrim": "Hello, World! FooBar_baz-qux 123",
+            "rtrim": "Hello, World! FooBar_baz-qux 123",
+            "limit_10": "Hello, Wor...",
+            "limit_10_end": "Hello, Wor…",
+            "limit_10_words": "Hello,...",
+            "words_3": "Hello, World! FooBar_baz-qux...",
+            "words_3_end": "Hello, World! FooBar_baz-qux…",
+            "wordCount": 4,
+            "wordWrap_12": "Hello,\nWorld!\nFooBar_baz-qux\n123",
+            "mask_2_4": "He**** World! FooBar_baz-qux 123",
+            "mask_neg": "Hello, World! FooBar_baz-qux**23",
+            "substr_2_5": "llo, ",
+            "substr_neg": "x 1",
+            "charAt_0": "H",
+            "charAt_neg": "3",
+            "isAscii": true,
+            "deduplicate": "Hello, World! FooBar_baz-qux 123",
+            "numbers": "123",
+            "initials": "HWF1",
+            "take_5": "Hello",
+            "take_neg5": "x 123",
+            "toBase64": "SGVsbG8sIFdvcmxkISBGb29CYXJfYmF6LXF1eCAxMjM="
+        },
+        "sentence": {
+            "slug_dash": "the-quick-brown-fox-jumps-over-the-lazy-dog",
+            "slug_under": "the_quick_brown_fox_jumps_over_the_lazy_dog",
+            "snake": "the_quick_brown_fox_jumps_over_the_lazy_dog",
+            "snake_dash": "the-quick-brown-fox-jumps-over-the-lazy-dog",
+            "camel": "theQuickBrownFoxJumpsOverTheLazyDog",
+            "studly": "TheQuickBrownFoxJumpsOverTheLazyDog",
+            "pascal": "TheQuickBrownFoxJumpsOverTheLazyDog",
+            "kebab": "the-quick-brown-fox-jumps-over-the-lazy-dog",
+            "title": "The Quick Brown Fox Jumps Over The Lazy Dog",
+            "apa": "The Quick Brown Fox Jumps Over the Lazy Dog",
+            "headline": "The Quick Brown Fox Jumps Over The Lazy Dog",
+            "ascii": "the quick brown fox jumps over the lazy dog",
+            "transliterate": "the quick brown fox jumps over the lazy dog",
+            "lower": "the quick brown fox jumps over the lazy dog",
+            "upper": "THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG",
+            "ucfirst": "The quick brown fox jumps over the lazy dog",
+            "lcfirst": "the quick brown fox jumps over the lazy dog",
+            "ucwords": "The Quick Brown Fox Jumps Over The Lazy Dog",
+            "ucsplit": [
+                "the quick brown fox jumps over the lazy dog"
+            ],
+            "length": 43,
+            "reverse": "god yzal eht revo spmuj xof nworb kciuq eht",
+            "squish": "the quick brown fox jumps over the lazy dog",
+            "trim": "the quick brown fox jumps over the lazy dog",
+            "ltrim": "the quick brown fox jumps over the lazy dog",
+            "rtrim": "the quick brown fox jumps over the lazy dog",
+            "limit_10": "the quick...",
+            "limit_10_end": "the quick…",
+            "limit_10_words": "the...",
+            "words_3": "the quick brown...",
+            "words_3_end": "the quick brown…",
+            "wordCount": 9,
+            "wordWrap_12": "the quick\nbrown fox\njumps over\nthe lazy dog",
+            "mask_2_4": "th****ick brown fox jumps over the lazy dog",
+            "mask_neg": "the quick brown fox jumps over the lazy**og",
+            "substr_2_5": "e qui",
+            "substr_neg": "y d",
+            "charAt_0": "t",
+            "charAt_neg": "g",
+            "isAscii": true,
+            "deduplicate": "the quick brown fox jumps over the lazy dog",
+            "numbers": "",
+            "initials": "tqbfjotld",
+            "take_5": "the q",
+            "take_neg5": "y dog",
+            "toBase64": "dGhlIHF1aWNrIGJyb3duIGZveCBqdW1wcyBvdmVyIHRoZSBsYXp5IGRvZw=="
+        },
+        "snake_input": {
+            "slug_dash": "foo-bar-baz",
+            "slug_under": "foo_bar_baz",
+            "snake": "foo_bar_baz",
+            "snake_dash": "foo_bar_baz",
+            "camel": "fooBarBaz",
+            "studly": "FooBarBaz",
+            "pascal": "FooBarBaz",
+            "kebab": "foo_bar_baz",
+            "title": "Foo_Bar_Baz",
+            "apa": "Foo_bar_baz",
+            "headline": "Foo Bar Baz",
+            "ascii": "foo_bar_baz",
+            "transliterate": "foo_bar_baz",
+            "lower": "foo_bar_baz",
+            "upper": "FOO_BAR_BAZ",
+            "ucfirst": "Foo_bar_baz",
+            "lcfirst": "foo_bar_baz",
+            "ucwords": "Foo_bar_baz",
+            "ucsplit": [
+                "foo_bar_baz"
+            ],
+            "length": 11,
+            "reverse": "zab_rab_oof",
+            "squish": "foo_bar_baz",
+            "trim": "foo_bar_baz",
+            "ltrim": "foo_bar_baz",
+            "rtrim": "foo_bar_baz",
+            "limit_10": "foo_bar_ba...",
+            "limit_10_end": "foo_bar_ba…",
+            "limit_10_words": "foo_bar_ba...",
+            "words_3": "foo_bar_baz",
+            "words_3_end": "foo_bar_baz",
+            "wordCount": 3,
+            "wordWrap_12": "foo_bar_baz",
+            "mask_2_4": "fo****r_baz",
+            "mask_neg": "foo_bar**az",
+            "substr_2_5": "o_bar",
+            "substr_neg": "r_b",
+            "charAt_0": "f",
+            "charAt_neg": "z",
+            "isAscii": true,
+            "deduplicate": "foo_bar_baz",
+            "numbers": "",
+            "initials": "f",
+            "take_5": "foo_b",
+            "take_neg5": "r_baz",
+            "toBase64": "Zm9vX2Jhcl9iYXo="
+        },
+        "camel_input": {
+            "slug_dash": "foobarbaz",
+            "slug_under": "foobarbaz",
+            "snake": "foo_bar_baz",
+            "snake_dash": "foo-bar-baz",
+            "camel": "fooBarBaz",
+            "studly": "FooBarBaz",
+            "pascal": "FooBarBaz",
+            "kebab": "foo-bar-baz",
+            "title": "Foobarbaz",
+            "apa": "Foobarbaz",
+            "headline": "Foo Bar Baz",
+            "ascii": "fooBarBaz",
+            "transliterate": "fooBarBaz",
+            "lower": "foobarbaz",
+            "upper": "FOOBARBAZ",
+            "ucfirst": "FooBarBaz",
+            "lcfirst": "fooBarBaz",
+            "ucwords": "FooBarBaz",
+            "ucsplit": [
+                "foo",
+                "Bar",
+                "Baz"
+            ],
+            "length": 9,
+            "reverse": "zaBraBoof",
+            "squish": "fooBarBaz",
+            "trim": "fooBarBaz",
+            "ltrim": "fooBarBaz",
+            "rtrim": "fooBarBaz",
+            "limit_10": "fooBarBaz",
+            "limit_10_end": "fooBarBaz",
+            "limit_10_words": "fooBarBaz",
+            "words_3": "fooBarBaz",
+            "words_3_end": "fooBarBaz",
+            "wordCount": 1,
+            "wordWrap_12": "fooBarBaz",
+            "mask_2_4": "fo****Baz",
+            "mask_neg": "fooBa**az",
+            "substr_2_5": "oBarB",
+            "substr_neg": "arB",
+            "charAt_0": "f",
+            "charAt_neg": "z",
+            "isAscii": true,
+            "deduplicate": "fooBarBaz",
+            "numbers": "",
+            "initials": "f",
+            "take_5": "fooBa",
+            "take_neg5": "arBaz",
+            "toBase64": "Zm9vQmFyQmF6"
+        },
+        "studly_input": {
+            "slug_dash": "foobarbaz",
+            "slug_under": "foobarbaz",
+            "snake": "foo_bar_baz",
+            "snake_dash": "foo-bar-baz",
+            "camel": "fooBarBaz",
+            "studly": "FooBarBaz",
+            "pascal": "FooBarBaz",
+            "kebab": "foo-bar-baz",
+            "title": "Foobarbaz",
+            "apa": "Foobarbaz",
+            "headline": "Foo Bar Baz",
+            "ascii": "FooBarBaz",
+            "transliterate": "FooBarBaz",
+            "lower": "foobarbaz",
+            "upper": "FOOBARBAZ",
+            "ucfirst": "FooBarBaz",
+            "lcfirst": "fooBarBaz",
+            "ucwords": "FooBarBaz",
+            "ucsplit": [
+                "Foo",
+                "Bar",
+                "Baz"
+            ],
+            "length": 9,
+            "reverse": "zaBraBooF",
+            "squish": "FooBarBaz",
+            "trim": "FooBarBaz",
+            "ltrim": "FooBarBaz",
+            "rtrim": "FooBarBaz",
+            "limit_10": "FooBarBaz",
+            "limit_10_end": "FooBarBaz",
+            "limit_10_words": "FooBarBaz",
+            "words_3": "FooBarBaz",
+            "words_3_end": "FooBarBaz",
+            "wordCount": 1,
+            "wordWrap_12": "FooBarBaz",
+            "mask_2_4": "Fo****Baz",
+            "mask_neg": "FooBa**az",
+            "substr_2_5": "oBarB",
+            "substr_neg": "arB",
+            "charAt_0": "F",
+            "charAt_neg": "z",
+            "isAscii": true,
+            "deduplicate": "FooBarBaz",
+            "numbers": "",
+            "initials": "F",
+            "take_5": "FooBa",
+            "take_neg5": "arBaz",
+            "toBase64": "Rm9vQmFyQmF6"
+        },
+        "kebab_input": {
+            "slug_dash": "foo-bar-baz",
+            "slug_under": "foo_bar_baz",
+            "snake": "foo-bar-baz",
+            "snake_dash": "foo-bar-baz",
+            "camel": "fooBarBaz",
+            "studly": "FooBarBaz",
+            "pascal": "FooBarBaz",
+            "kebab": "foo-bar-baz",
+            "title": "Foo-Bar-Baz",
+            "apa": "Foo-Bar-Baz",
+            "headline": "Foo Bar Baz",
+            "ascii": "foo-bar-baz",
+            "transliterate": "foo-bar-baz",
+            "lower": "foo-bar-baz",
+            "upper": "FOO-BAR-BAZ",
+            "ucfirst": "Foo-bar-baz",
+            "lcfirst": "foo-bar-baz",
+            "ucwords": "Foo-bar-baz",
+            "ucsplit": [
+                "foo-bar-baz"
+            ],
+            "length": 11,
+            "reverse": "zab-rab-oof",
+            "squish": "foo-bar-baz",
+            "trim": "foo-bar-baz",
+            "ltrim": "foo-bar-baz",
+            "rtrim": "foo-bar-baz",
+            "limit_10": "foo-bar-ba...",
+            "limit_10_end": "foo-bar-ba…",
+            "limit_10_words": "foo-bar-ba...",
+            "words_3": "foo-bar-baz",
+            "words_3_end": "foo-bar-baz",
+            "wordCount": 1,
+            "wordWrap_12": "foo-bar-baz",
+            "mask_2_4": "fo****r-baz",
+            "mask_neg": "foo-bar**az",
+            "substr_2_5": "o-bar",
+            "substr_neg": "r-b",
+            "charAt_0": "f",
+            "charAt_neg": "z",
+            "isAscii": true,
+            "deduplicate": "foo-bar-baz",
+            "numbers": "",
+            "initials": "f",
+            "take_5": "foo-b",
+            "take_neg5": "r-baz",
+            "toBase64": "Zm9vLWJhci1iYXo="
+        },
+        "accented_nfc": {
+            "slug_dash": "cafe-resume-naive-sao-paulo-uber-strasse",
+            "slug_under": "cafe_resume_naive_sao_paulo_uber_strasse",
+            "snake": "café_résumé_naïve_são_pauloüber_straße",
+            "snake_dash": "café-résumé-naïve-são-pauloüber-straße",
+            "camel": "caféRésuméNaïveSãoPauloÜberStraße",
+            "studly": "CaféRésuméNaïveSãoPauloÜberStraße",
+            "pascal": "CaféRésuméNaïveSãoPauloÜberStraße",
+            "kebab": "café-résumé-naïve-são-pauloüber-straße",
+            "title": "Café Résumé Naïve São Paulo Über Straße",
+            "apa": "Café Résumé Naïve São Paulo Über Straße",
+            "headline": "Café Résumé Naïve São Paulo Über Straße",
+            "ascii": "Cafe resume naive Sao Paulo uber Strasse",
+            "transliterate": "Cafe resume naive Sao Paulo uber Strasse",
+            "lower": "café résumé naïve são paulo über straße",
+            "upper": "CAFÉ RÉSUMÉ NAÏVE SÃO PAULO ÜBER STRASSE",
+            "ucfirst": "Café résumé naïve São Paulo über Straße",
+            "lcfirst": "café résumé naïve São Paulo über Straße",
+            "ucwords": "Café Résumé Naïve São Paulo Über Straße",
+            "ucsplit": [
+                "Café résumé naïve ",
+                "São ",
+                "Paulo über ",
+                "Straße"
+            ],
+            "length": 39,
+            "reverse": "eßartS rebü oluaP oãS evïan émusér éfaC",
+            "squish": "Café résumé naïve São Paulo über Straße",
+            "trim": "Café résumé naïve São Paulo über Straße",
+            "ltrim": "Café résumé naïve São Paulo über Straße",
+            "rtrim": "Café résumé naïve São Paulo über Straße",
+            "limit_10": "Café résum...",
+            "limit_10_end": "Café résum…",
+            "limit_10_words": "Café...",
+            "words_3": "Café résumé naïve...",
+            "words_3_end": "Café résumé naïve…",
+            "wordCount": 11,
+            "wordWrap_12": "Café\nrésumé\nnaïve São\nPaulo über\nStraße",
+            "mask_2_4": "Ca****ésumé naïve São Paulo über Straße",
+            "mask_neg": "Café résumé naïve São Paulo über St**ße",
+            "substr_2_5": "fé ré",
+            "substr_neg": "tra",
+            "charAt_0": "C",
+            "charAt_neg": "e",
+            "isAscii": false,
+            "deduplicate": "Café résumé naïve São Paulo über Straße",
+            "numbers": "",
+            "initials": "CrnSPüS",
+            "take_5": "Café ",
+            "take_neg5": "traße",
+            "toBase64": "Q2Fmw6kgcsOpc3Vtw6kgbmHDr3ZlIFPDo28gUGF1bG8gw7xiZXIgU3RyYcOfZQ=="
+        },
+        "accented_nfd": {
+            "slug_dash": "cafe-resume-naive",
+            "slug_under": "cafe_resume_naive",
+            "snake": "café_résumé_naïve",
+            "snake_dash": "café-résumé-naïve",
+            "camel": "caféRésuméNaïve",
+            "studly": "CaféRésuméNaïve",
+            "pascal": "CaféRésuméNaïve",
+            "kebab": "café-résumé-naïve",
+            "title": "Café Résumé Naïve",
+            "apa": "Café Résumé Naïve",
+            "headline": "Café Résumé Naïve",
+            "ascii": "Cafe resume naive",
+            "transliterate": "Cafe resume naive",
+            "lower": "café résumé naïve",
+            "upper": "CAFÉ RÉSUMÉ NAÏVE",
+            "ucfirst": "Café résumé naïve",
+            "lcfirst": "café résumé naïve",
+            "ucwords": "Café Résumé Naïve",
+            "ucsplit": [
+                "Café résumé naïve"
+            ],
+            "length": 21,
+            "reverse": "ev̈ian ́emuśer ́efaC",
+            "squish": "Café résumé naïve",
+            "trim": "Café résumé naïve",
+            "ltrim": "Café résumé naïve",
+            "rtrim": "Café résumé naïve",
+            "limit_10": "Café rés...",
+            "limit_10_end": "Café rés…",
+            "limit_10_words": "Café...",
+            "words_3": "Café résumé naïve",
+            "words_3_end": "Café résumé naïve",
+            "wordCount": 5,
+            "wordWrap_12": "Café\nrésumé\nnaïve",
+            "mask_2_4": "Ca****résumé naïve",
+            "mask_neg": "Café résumé na**ve",
+            "substr_2_5": "fé r",
+            "substr_neg": "aï",
+            "charAt_0": "C",
+            "charAt_neg": "e",
+            "isAscii": false,
+            "deduplicate": "Café résumé naïve",
+            "numbers": "",
+            "initials": "Crn",
+            "take_5": "Café",
+            "take_neg5": "aïve",
+            "toBase64": "Q2FmZcyBIHJlzIFzdW1lzIEgbmFpzIh2ZQ=="
+        },
+        "cjk": {
+            "slug_dash": "",
+            "slug_under": "",
+            "snake": "日本語テスト中文测试한국어테스트",
+            "snake_dash": "日本語テスト中文测试한국어테스트",
+            "camel": "日本語テスト中文测试한국어테스트",
+            "studly": "日本語テスト中文测试한국어테스트",
+            "pascal": "日本語テスト中文测试한국어테스트",
+            "kebab": "日本語テスト中文测试한국어테스트",
+            "title": "日本語テスト 中文测试 한국어 테스트",
+            "apa": "日本語テスト 中文测试 한국어 테스트",
+            "headline": "日本語テスト 中文测试 한국어 테스트",
+            "ascii": "   ",
+            "transliterate": "Ri Ben Yu tesuto Zhong Wen Ce Shi  hangugeo teseuteu",
+            "lower": "日本語テスト 中文测试 한국어 테스트",
+            "upper": "日本語テスト 中文测试 한국어 테스트",
+            "ucfirst": "日本語テスト 中文测试 한국어 테스트",
+            "lcfirst": "日本語テスト 中文测试 한국어 테스트",
+            "ucwords": "日本語テスト 中文测试 한국어 테스트",
+            "ucsplit": [
+                "日本語テスト 中文测试 한국어 테스트"
+            ],
+            "length": 19,
+            "reverse": "트스테 어국한 试测文中 トステ語本日",
+            "squish": "日本語テスト 中文测试 한국어 테스트",
+            "trim": "日本語テスト 中文测试 한국어 테스트",
+            "ltrim": "日本語テスト 中文测试 한국어 테스트",
+            "rtrim": "日本語テスト 中文测试 한국어 테스트",
+            "limit_10": "日本語テス...",
+            "limit_10_end": "日本語テス…",
+            "limit_10_words": "日本語テス...",
+            "words_3": "日本語テスト 中文测试 한국어...",
+            "words_3_end": "日本語テスト 中文测试 한국어…",
+            "wordCount": 0,
+            "wordWrap_12": "日本語テスト\n中文测试\n한국어\n테스트",
+            "mask_2_4": "日本**** 中文测试 한국어 테스트",
+            "mask_neg": "日本語テスト 中文测试 한국어**스트",
+            "substr_2_5": "語テスト ",
+            "substr_neg": "어 테",
+            "charAt_0": "日",
+            "charAt_neg": "트",
+            "isAscii": false,
+            "deduplicate": "日本語テスト 中文测试 한국어 테스트",
+            "numbers": "",
+            "initials": "日中한테",
+            "take_5": "日本語テス",
+            "take_neg5": "어 테스트",
+            "toBase64": "5pel5pys6Kqe44OG44K544OIIOS4reaWh+a1i+ivlSDtlZzqta3slrQg7YWM7Iqk7Yq4"
+        },
+        "emoji": {
+            "slug_dash": "hello-family-flag-done",
+            "slug_under": "hello_family_flag_done",
+            "snake": "hello👋🌍🚀_family👨‍👩‍👧‍👦_flag🇧🇷_done",
+            "snake_dash": "hello👋🌍🚀-family👨‍👩‍👧‍👦-flag🇧🇷-done",
+            "camel": "hello👋🌍🚀Family👨‍👩‍👧‍👦Flag🇧🇷Done",
+            "studly": "Hello👋🌍🚀Family👨‍👩‍👧‍👦Flag🇧🇷Done",
+            "pascal": "Hello👋🌍🚀Family👨‍👩‍👧‍👦Flag🇧🇷Done",
+            "kebab": "hello👋🌍🚀-family👨‍👩‍👧‍👦-flag🇧🇷-done",
+            "title": "Hello 👋🌍🚀 Family 👨‍👩‍👧‍👦 Flag 🇧🇷 Done",
+            "apa": "Hello 👋🌍🚀 Family 👨‍👩‍👧‍👦 Flag 🇧🇷 Done",
+            "headline": "Hello 👋🌍🚀 Family 👨‍👩‍👧‍👦 Flag 🇧🇷 Done",
+            "ascii": "Hello  family  flag  done",
+            "transliterate": "Hello ??? family ???? flag BR done",
+            "lower": "hello 👋🌍🚀 family 👨‍👩‍👧‍👦 flag 🇧🇷 done",
+            "upper": "HELLO 👋🌍🚀 FAMILY 👨‍👩‍👧‍👦 FLAG 🇧🇷 DONE",
+            "ucfirst": "Hello 👋🌍🚀 family 👨‍👩‍👧‍👦 flag 🇧🇷 done",
+            "lcfirst": "hello 👋🌍🚀 family 👨‍👩‍👧‍👦 flag 🇧🇷 done",
+            "ucwords": "Hello 👋🌍🚀 Family 👨‍👩‍👧‍👦 Flag 🇧🇷 Done",
+            "ucsplit": [
+                "Hello 👋🌍🚀 family 👨‍👩‍👧‍👦 flag 🇧🇷 done"
+            ],
+            "length": 37,
+            "reverse": "enod 🇷🇧 galf 👦‍👧‍👩‍👨 ylimaf 🚀🌍👋 olleH",
+            "squish": "Hello 👋🌍🚀 family 👨‍👩‍👧‍👦 flag 🇧🇷 done",
+            "trim": "Hello 👋🌍🚀 family 👨‍👩‍👧‍👦 flag 🇧🇷 done",
+            "ltrim": "Hello 👋🌍🚀 family 👨‍👩‍👧‍👦 flag 🇧🇷 done",
+            "rtrim": "Hello 👋🌍🚀 family 👨‍👩‍👧‍👦 flag 🇧🇷 done",
+            "limit_10": "Hello 👋🌍...",
+            "limit_10_end": "Hello 👋🌍…",
+            "limit_10_words": "Hello...",
+            "words_3": "Hello 👋🌍🚀 family...",
+            "words_3_end": "Hello 👋🌍🚀 family…",
+            "wordCount": 4,
+            "wordWrap_12": "Hello\n👋🌍🚀\nfamily\n👨‍👩‍👧‍👦\nflag\n🇧🇷\ndone",
+            "mask_2_4": "He****👋🌍🚀 family 👨‍👩‍👧‍👦 flag 🇧🇷 done",
+            "mask_neg": "Hello 👋🌍🚀 family 👨‍👩‍👧‍👦 flag 🇧🇷 **ne",
+            "substr_2_5": "llo 👋",
+            "substr_neg": " do",
+            "charAt_0": "H",
+            "charAt_neg": "e",
+            "isAscii": false,
+            "deduplicate": "Hello 👋🌍🚀 family 👨‍👩‍👧‍👦 flag 🇧🇷 done",
+            "numbers": "",
+            "initials": "H👋f👨f🇧d",
+            "take_5": "Hello",
+            "take_neg5": " done",
+            "toBase64": "SGVsbG8g8J+Ri/CfjI3wn5qAIGZhbWlseSDwn5Go4oCN8J+RqeKAjfCfkafigI3wn5GmIGZsYWcg8J+Hp/Cfh7cgZG9uZQ=="
+        },
+        "whitespace": {
+            "slug_dash": "hello-world",
+            "slug_under": "hello_world",
+            "snake": "\u0000_hello_world",
+            "snake_dash": "\u0000-hello-world",
+            "camel": "\u0000HelloWorld",
+            "studly": "\u0000HelloWorld",
+            "pascal": "\u0000HelloWorld",
+            "kebab": "\u0000-hello-world",
+            "title": "  \t\n\r\u000b\f\u0000  Hello   　 World  \t\n",
+            "apa": " \u0000 Hello World ",
+            "headline": "\u0000 Hello World",
+            "ascii": "       hello     world    ",
+            "transliterate": "  \t\n\r  hello     world  \t\n",
+            "lower": "  \t\n\r\u000b\f\u0000  hello   　 world  \t\n",
+            "upper": "  \t\n\r\u000b\f\u0000  HELLO   　 WORLD  \t\n",
+            "ucfirst": "  \t\n\r\u000b\f\u0000  hello   　 world  \t\n",
+            "lcfirst": "  \t\n\r\u000b\f\u0000  hello   　 world  \t\n",
+            "ucwords": "  \t\n\r\u000b\f\u0000  Hello   　 World  \t\n",
+            "ucsplit": [
+                "  \t\n\r\u000b\f\u0000  hello   　 world  \t\n"
+            ],
+            "length": 29,
+            "reverse": "\n\t  dlrow 　   olleh  \u0000\f\u000b\r\n\t  ",
+            "squish": "hello world",
+            "trim": "hello   　 world",
+            "ltrim": "hello   　 world  \t\n",
+            "rtrim": "  \t\n\r\u000b\f\u0000  hello   　 world",
+            "limit_10": "  \t\n\r\u000b\f...",
+            "limit_10_end": "  \t\n\r\u000b\f…",
+            "limit_10_words": "\f  hello...",
+            "words_3": "  \t\n\r\u000b\f\u0000  hello   　 world  \t\n",
+            "words_3_end": "  \t\n\r\u000b\f\u0000  hello   　 world  \t\n",
+            "wordCount": 2,
+            "wordWrap_12": "  \t\n\r\u000b\f\u0000  hello\n  　\nworld  \t\n",
+            "mask_2_4": "  ****\f\u0000  hello   　 world  \t\n",
+            "mask_neg": "  \t\n\r\u000b\f\u0000  hello   　 world**\t\n",
+            "substr_2_5": "\t\n\r\u000b\f",
+            "substr_neg": "d  ",
+            "charAt_0": " ",
+            "charAt_neg": "\n",
+            "isAscii": false,
+            "deduplicate": " \t\n\r\u000b\f\u0000 hello   　 world \t\n",
+            "numbers": "",
+            "initials": "\u0000hw",
+            "take_5": "  \t\n\r",
+            "take_neg5": "d  \t\n",
+            "toBase64": "ICAJCg0LDAAgIGhlbGxvIMKg4oCD44CAIHdvcmxkICAJCg=="
+        },
+        "long": {
+            "slug_dash": "the-quick-brown-fox-jumps-over-the-lazy-dog-the-quick-brown-fox-jumps-over-the-lazy-dog-the-quick-brown-fox-jumps-over-the-lazy-dog-the-quick-brown-fox-jumps-over-the-lazy-dog-the-quick-brown-fox-jumps-over-the-lazy-dog-the-quick-brown-fox-jumps-over-the-lazy-dog-the-quick-brown-fox-jumps-over-the-lazy-dog-the-quick-brown-fox-jumps-over-the-lazy-dog-the-quick-brown-fox-jumps-over-the-lazy-dog-the-quick-brown-fox-jumps-over-the-lazy-dog",
+            "slug_under": "the_quick_brown_fox_jumps_over_the_lazy_dog_the_quick_brown_fox_jumps_over_the_lazy_dog_the_quick_brown_fox_jumps_over_the_lazy_dog_the_quick_brown_fox_jumps_over_the_lazy_dog_the_quick_brown_fox_jumps_over_the_lazy_dog_the_quick_brown_fox_jumps_over_the_lazy_dog_the_quick_brown_fox_jumps_over_the_lazy_dog_the_quick_brown_fox_jumps_over_the_lazy_dog_the_quick_brown_fox_jumps_over_the_lazy_dog_the_quick_brown_fox_jumps_over_the_lazy_dog",
+            "snake": "the_quick_brown_fox_jumps_over_the_lazy_dog._the_quick_brown_fox_jumps_over_the_lazy_dog._the_quick_brown_fox_jumps_over_the_lazy_dog._the_quick_brown_fox_jumps_over_the_lazy_dog._the_quick_brown_fox_jumps_over_the_lazy_dog._the_quick_brown_fox_jumps_over_the_lazy_dog._the_quick_brown_fox_jumps_over_the_lazy_dog._the_quick_brown_fox_jumps_over_the_lazy_dog._the_quick_brown_fox_jumps_over_the_lazy_dog._the_quick_brown_fox_jumps_over_the_lazy_dog.",
+            "snake_dash": "the-quick-brown-fox-jumps-over-the-lazy-dog.-the-quick-brown-fox-jumps-over-the-lazy-dog.-the-quick-brown-fox-jumps-over-the-lazy-dog.-the-quick-brown-fox-jumps-over-the-lazy-dog.-the-quick-brown-fox-jumps-over-the-lazy-dog.-the-quick-brown-fox-jumps-over-the-lazy-dog.-the-quick-brown-fox-jumps-over-the-lazy-dog.-the-quick-brown-fox-jumps-over-the-lazy-dog.-the-quick-brown-fox-jumps-over-the-lazy-dog.-the-quick-brown-fox-jumps-over-the-lazy-dog.",
+            "camel": "theQuickBrownFoxJumpsOverTheLazyDog.TheQuickBrownFoxJumpsOverTheLazyDog.TheQuickBrownFoxJumpsOverTheLazyDog.TheQuickBrownFoxJumpsOverTheLazyDog.TheQuickBrownFoxJumpsOverTheLazyDog.TheQuickBrownFoxJumpsOverTheLazyDog.TheQuickBrownFoxJumpsOverTheLazyDog.TheQuickBrownFoxJumpsOverTheLazyDog.TheQuickBrownFoxJumpsOverTheLazyDog.TheQuickBrownFoxJumpsOverTheLazyDog.",
+            "studly": "TheQuickBrownFoxJumpsOverTheLazyDog.TheQuickBrownFoxJumpsOverTheLazyDog.TheQuickBrownFoxJumpsOverTheLazyDog.TheQuickBrownFoxJumpsOverTheLazyDog.TheQuickBrownFoxJumpsOverTheLazyDog.TheQuickBrownFoxJumpsOverTheLazyDog.TheQuickBrownFoxJumpsOverTheLazyDog.TheQuickBrownFoxJumpsOverTheLazyDog.TheQuickBrownFoxJumpsOverTheLazyDog.TheQuickBrownFoxJumpsOverTheLazyDog.",
+            "pascal": "TheQuickBrownFoxJumpsOverTheLazyDog.TheQuickBrownFoxJumpsOverTheLazyDog.TheQuickBrownFoxJumpsOverTheLazyDog.TheQuickBrownFoxJumpsOverTheLazyDog.TheQuickBrownFoxJumpsOverTheLazyDog.TheQuickBrownFoxJumpsOverTheLazyDog.TheQuickBrownFoxJumpsOverTheLazyDog.TheQuickBrownFoxJumpsOverTheLazyDog.TheQuickBrownFoxJumpsOverTheLazyDog.TheQuickBrownFoxJumpsOverTheLazyDog.",
+            "kebab": "the-quick-brown-fox-jumps-over-the-lazy-dog.-the-quick-brown-fox-jumps-over-the-lazy-dog.-the-quick-brown-fox-jumps-over-the-lazy-dog.-the-quick-brown-fox-jumps-over-the-lazy-dog.-the-quick-brown-fox-jumps-over-the-lazy-dog.-the-quick-brown-fox-jumps-over-the-lazy-dog.-the-quick-brown-fox-jumps-over-the-lazy-dog.-the-quick-brown-fox-jumps-over-the-lazy-dog.-the-quick-brown-fox-jumps-over-the-lazy-dog.-the-quick-brown-fox-jumps-over-the-lazy-dog.",
+            "title": "The Quick Brown Fox Jumps Over The Lazy Dog. The Quick Brown Fox Jumps Over The Lazy Dog. The Quick Brown Fox Jumps Over The Lazy Dog. The Quick Brown Fox Jumps Over The Lazy Dog. The Quick Brown Fox Jumps Over The Lazy Dog. The Quick Brown Fox Jumps Over The Lazy Dog. The Quick Brown Fox Jumps Over The Lazy Dog. The Quick Brown Fox Jumps Over The Lazy Dog. The Quick Brown Fox Jumps Over The Lazy Dog. The Quick Brown Fox Jumps Over The Lazy Dog. ",
+            "apa": "The Quick Brown Fox Jumps Over the Lazy Dog. The Quick Brown Fox Jumps Over the Lazy Dog. The Quick Brown Fox Jumps Over the Lazy Dog. The Quick Brown Fox Jumps Over the Lazy Dog. The Quick Brown Fox Jumps Over the Lazy Dog. The Quick Brown Fox Jumps Over the Lazy Dog. The Quick Brown Fox Jumps Over the Lazy Dog. The Quick Brown Fox Jumps Over the Lazy Dog. The Quick Brown Fox Jumps Over the Lazy Dog. The Quick Brown Fox Jumps Over the Lazy Dog. ",
+            "headline": "The Quick Brown Fox Jumps Over The Lazy Dog. The Quick Brown Fox Jumps Over The Lazy Dog. The Quick Brown Fox Jumps Over The Lazy Dog. The Quick Brown Fox Jumps Over The Lazy Dog. The Quick Brown Fox Jumps Over The Lazy Dog. The Quick Brown Fox Jumps Over The Lazy Dog. The Quick Brown Fox Jumps Over The Lazy Dog. The Quick Brown Fox Jumps Over The Lazy Dog. The Quick Brown Fox Jumps Over The Lazy Dog. The Quick Brown Fox Jumps Over The Lazy Dog.",
+            "ascii": "The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. ",
+            "transliterate": "The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. ",
+            "lower": "the quick brown fox jumps over the lazy dog. the quick brown fox jumps over the lazy dog. the quick brown fox jumps over the lazy dog. the quick brown fox jumps over the lazy dog. the quick brown fox jumps over the lazy dog. the quick brown fox jumps over the lazy dog. the quick brown fox jumps over the lazy dog. the quick brown fox jumps over the lazy dog. the quick brown fox jumps over the lazy dog. the quick brown fox jumps over the lazy dog. ",
+            "upper": "THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG. THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG. THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG. THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG. THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG. THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG. THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG. THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG. THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG. THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG. ",
+            "ucfirst": "The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. ",
+            "lcfirst": "the quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. ",
+            "ucwords": "The Quick Brown Fox Jumps Over The Lazy Dog. The Quick Brown Fox Jumps Over The Lazy Dog. The Quick Brown Fox Jumps Over The Lazy Dog. The Quick Brown Fox Jumps Over The Lazy Dog. The Quick Brown Fox Jumps Over The Lazy Dog. The Quick Brown Fox Jumps Over The Lazy Dog. The Quick Brown Fox Jumps Over The Lazy Dog. The Quick Brown Fox Jumps Over The Lazy Dog. The Quick Brown Fox Jumps Over The Lazy Dog. The Quick Brown Fox Jumps Over The Lazy Dog. ",
+            "ucsplit": [
+                "The quick brown fox jumps over the lazy dog. ",
+                "The quick brown fox jumps over the lazy dog. ",
+                "The quick brown fox jumps over the lazy dog. ",
+                "The quick brown fox jumps over the lazy dog. ",
+                "The quick brown fox jumps over the lazy dog. ",
+                "The quick brown fox jumps over the lazy dog. ",
+                "The quick brown fox jumps over the lazy dog. ",
+                "The quick brown fox jumps over the lazy dog. ",
+                "The quick brown fox jumps over the lazy dog. ",
+                "The quick brown fox jumps over the lazy dog. "
+            ],
+            "length": 450,
+            "reverse": " .god yzal eht revo spmuj xof nworb kciuq ehT .god yzal eht revo spmuj xof nworb kciuq ehT .god yzal eht revo spmuj xof nworb kciuq ehT .god yzal eht revo spmuj xof nworb kciuq ehT .god yzal eht revo spmuj xof nworb kciuq ehT .god yzal eht revo spmuj xof nworb kciuq ehT .god yzal eht revo spmuj xof nworb kciuq ehT .god yzal eht revo spmuj xof nworb kciuq ehT .god yzal eht revo spmuj xof nworb kciuq ehT .god yzal eht revo spmuj xof nworb kciuq ehT",
+            "squish": "The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog.",
+            "trim": "The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog.",
+            "ltrim": "The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. ",
+            "rtrim": "The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog.",
+            "limit_10": "The quick...",
+            "limit_10_end": "The quick…",
+            "limit_10_words": "The...",
+            "words_3": "The quick brown...",
+            "words_3_end": "The quick brown…",
+            "wordCount": 90,
+            "wordWrap_12": "The quick\nbrown fox\njumps over\nthe lazy\ndog. The\nquick brown\nfox jumps\nover the\nlazy dog.\nThe quick\nbrown fox\njumps over\nthe lazy\ndog. The\nquick brown\nfox jumps\nover the\nlazy dog.\nThe quick\nbrown fox\njumps over\nthe lazy\ndog. The\nquick brown\nfox jumps\nover the\nlazy dog.\nThe quick\nbrown fox\njumps over\nthe lazy\ndog. The\nquick brown\nfox jumps\nover the\nlazy dog.\nThe quick\nbrown fox\njumps over\nthe lazy\ndog. The\nquick brown\nfox jumps\nover the\nlazy dog. ",
+            "mask_2_4": "Th****ick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. ",
+            "mask_neg": "The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy d**. ",
+            "substr_2_5": "e qui",
+            "substr_neg": "dog",
+            "charAt_0": "T",
+            "charAt_neg": " ",
+            "isAscii": true,
+            "deduplicate": "The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. ",
+            "numbers": "",
+            "initials": "TqbfjotldTqbfjotldTqbfjotldTqbfjotldTqbfjotldTqbfjotldTqbfjotldTqbfjotldTqbfjotldTqbfjotld",
+            "take_5": "The q",
+            "take_neg5": "dog. ",
+            "toBase64": "VGhlIHF1aWNrIGJyb3duIGZveCBqdW1wcyBvdmVyIHRoZSBsYXp5IGRvZy4gVGhlIHF1aWNrIGJyb3duIGZveCBqdW1wcyBvdmVyIHRoZSBsYXp5IGRvZy4gVGhlIHF1aWNrIGJyb3duIGZveCBqdW1wcyBvdmVyIHRoZSBsYXp5IGRvZy4gVGhlIHF1aWNrIGJyb3duIGZveCBqdW1wcyBvdmVyIHRoZSBsYXp5IGRvZy4gVGhlIHF1aWNrIGJyb3duIGZveCBqdW1wcyBvdmVyIHRoZSBsYXp5IGRvZy4gVGhlIHF1aWNrIGJyb3duIGZveCBqdW1wcyBvdmVyIHRoZSBsYXp5IGRvZy4gVGhlIHF1aWNrIGJyb3duIGZveCBqdW1wcyBvdmVyIHRoZSBsYXp5IGRvZy4gVGhlIHF1aWNrIGJyb3duIGZveCBqdW1wcyBvdmVyIHRoZSBsYXp5IGRvZy4gVGhlIHF1aWNrIGJyb3duIGZveCBqdW1wcyBvdmVyIHRoZSBsYXp5IGRvZy4gVGhlIHF1aWNrIGJyb3duIGZveCBqdW1wcyBvdmVyIHRoZSBsYXp5IGRvZy4g"
+        },
+        "html": {
+            "slug_dash": "phello-bworldb-scriptalert1scriptp",
+            "slug_under": "phello_bworldb_scriptalert1scriptp",
+            "snake": "<p>_hello<b>world</b>&<script>alert(1)</script></p>",
+            "snake_dash": "<p>-hello<b>world</b>&<script>alert(1)</script></p>",
+            "camel": "<p>Hello<b>world</b>&<script>alert(1)</script></p>",
+            "studly": "<p>Hello<b>world</b>&<script>alert(1)</script></p>",
+            "pascal": "<p>Hello<b>world</b>&<script>alert(1)</script></p>",
+            "kebab": "<p>-hello<b>world</b>&<script>alert(1)</script></p>",
+            "title": "<P>Hello <B>World</B> & <Script>Alert(1)</Script></P>",
+            "apa": "<p>hello <b>world</b> & <script>alert(1)</script></p>",
+            "headline": "<P>Hello <B>World</B> & <Script>Alert(1)</Script></P>",
+            "ascii": "<p>Hello <b>world</b> & <script>alert(1)</script></p>",
+            "transliterate": "<p>Hello <b>world</b> & <script>alert(1)</script></p>",
+            "lower": "<p>hello <b>world</b> & <script>alert(1)</script></p>",
+            "upper": "<P>HELLO <B>WORLD</B> & <SCRIPT>ALERT(1)</SCRIPT></P>",
+            "ucfirst": "<p>Hello <b>world</b> & <script>alert(1)</script></p>",
+            "lcfirst": "<p>Hello <b>world</b> & <script>alert(1)</script></p>",
+            "ucwords": "<p>Hello <b>world</b> & <script>alert(1)</script></p>",
+            "ucsplit": [
+                "<p>",
+                "Hello <b>world</b> & <script>alert(1)</script></p>"
+            ],
+            "length": 53,
+            "reverse": ">p/<>tpircs/<)1(trela>tpircs< & >b/<dlrow>b< olleH>p<",
+            "squish": "<p>Hello <b>world</b> & <script>alert(1)</script></p>",
+            "trim": "<p>Hello <b>world</b> & <script>alert(1)</script></p>",
+            "ltrim": "<p>Hello <b>world</b> & <script>alert(1)</script></p>",
+            "rtrim": "<p>Hello <b>world</b> & <script>alert(1)</script></p>",
+            "limit_10": "<p>Hello <...",
+            "limit_10_end": "<p>Hello <…",
+            "limit_10_words": "Hello...",
+            "words_3": "<p>Hello <b>world</b> &...",
+            "words_3_end": "<p>Hello <b>world</b> &…",
+            "wordCount": 9,
+            "wordWrap_12": "<p>Hello\n<b>world</b>\n&\n<script>alert(1)</script></p>",
+            "mask_2_4": "<p****lo <b>world</b> & <script>alert(1)</script></p>",
+            "mask_neg": "<p>Hello <b>world</b> & <script>alert(1)</script>**p>",
+            "substr_2_5": ">Hell",
+            "substr_neg": "></",
+            "charAt_0": "<",
+            "charAt_neg": ">",
+            "isAscii": true,
+            "deduplicate": "<p>Hello <b>world</b> & <script>alert(1)</script></p>",
+            "numbers": "1",
+            "initials": "<<&<",
+            "take_5": "<p>He",
+            "take_neg5": "></p>",
+            "toBase64": "PHA+SGVsbG8gPGI+d29ybGQ8L2I+ICYgPHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0PjwvcD4="
+        },
+        "path": {
+            "slug_dash": "varwwwapphttpcontrollerspostcontrollerphp",
+            "slug_under": "varwwwapphttpcontrollerspostcontrollerphp",
+            "snake": "/var/www/app/_http/_controllers/_post_controller.php",
+            "snake_dash": "/var/www/app/-http/-controllers/-post-controller.php",
+            "camel": "/var/www/app/Http/Controllers/PostController.php",
+            "studly": "/var/www/app/Http/Controllers/PostController.php",
+            "pascal": "/var/www/app/Http/Controllers/PostController.php",
+            "kebab": "/var/www/app/-http/-controllers/-post-controller.php",
+            "title": "/Var/Www/App/Http/Controllers/Postcontroller.php",
+            "apa": "/var/www/app/http/controllers/postcontroller.php",
+            "headline": "/Var/Www/App/ Http/ Controllers/ Post Controller.php",
+            "ascii": "/var/www/app/Http/Controllers/PostController.php",
+            "transliterate": "/var/www/app/Http/Controllers/PostController.php",
+            "lower": "/var/www/app/http/controllers/postcontroller.php",
+            "upper": "/VAR/WWW/APP/HTTP/CONTROLLERS/POSTCONTROLLER.PHP",
+            "ucfirst": "/var/www/app/Http/Controllers/PostController.php",
+            "lcfirst": "/var/www/app/Http/Controllers/PostController.php",
+            "ucwords": "/var/www/app/Http/Controllers/PostController.php",
+            "ucsplit": [
+                "/var/www/app/",
+                "Http/",
+                "Controllers/",
+                "Post",
+                "Controller.php"
+            ],
+            "length": 48,
+            "reverse": "php.rellortnoCtsoP/srellortnoC/pttH/ppa/www/rav/",
+            "squish": "/var/www/app/Http/Controllers/PostController.php",
+            "trim": "/var/www/app/Http/Controllers/PostController.php",
+            "ltrim": "/var/www/app/Http/Controllers/PostController.php",
+            "rtrim": "/var/www/app/Http/Controllers/PostController.php",
+            "limit_10": "/var/www/a...",
+            "limit_10_end": "/var/www/a…",
+            "limit_10_words": "/var/www/a...",
+            "words_3": "/var/www/app/Http/Controllers/PostController.php",
+            "words_3_end": "/var/www/app/Http/Controllers/PostController.php",
+            "wordCount": 7,
+            "wordWrap_12": "/var/www/app/Http/Controllers/PostController.php",
+            "mask_2_4": "/v****ww/app/Http/Controllers/PostController.php",
+            "mask_neg": "/var/www/app/Http/Controllers/PostController**hp",
+            "substr_2_5": "ar/ww",
+            "substr_neg": "r.p",
+            "charAt_0": "/",
+            "charAt_neg": "p",
+            "isAscii": true,
+            "deduplicate": "/var/www/app/Http/Controllers/PostController.php",
+            "numbers": "",
+            "initials": "/",
+            "take_5": "/var/",
+            "take_neg5": "r.php",
+            "toBase64": "L3Zhci93d3cvYXBwL0h0dHAvQ29udHJvbGxlcnMvUG9zdENvbnRyb2xsZXIucGhw"
+        },
+        "numbers_mix": {
+            "slug_dash": "order-42-123450-qty-3",
+            "slug_under": "order_42_123450_qty_3",
+            "snake": "order#42:$1,234.50(qty:3)",
+            "snake_dash": "order#42:$1,234.50(qty:3)",
+            "camel": "order#42:$1,234.50(qty:3)",
+            "studly": "Order#42:$1,234.50(qty:3)",
+            "pascal": "Order#42:$1,234.50(qty:3)",
+            "kebab": "order#42:$1,234.50(qty:3)",
+            "title": "Order #42: $1,234.50 (Qty: 3)",
+            "apa": "Order #42: $1,234.50 (qty: 3)",
+            "headline": "Order #42: $1,234.50 (Qty: 3)",
+            "ascii": "Order #42: $1,234.50 (qty: 3)",
+            "transliterate": "Order #42: $1,234.50 (qty: 3)",
+            "lower": "order #42: $1,234.50 (qty: 3)",
+            "upper": "ORDER #42: $1,234.50 (QTY: 3)",
+            "ucfirst": "Order #42: $1,234.50 (qty: 3)",
+            "lcfirst": "order #42: $1,234.50 (qty: 3)",
+            "ucwords": "Order #42: $1,234.50 (qty: 3)",
+            "ucsplit": [
+                "Order #42: $1,234.50 (qty: 3)"
+            ],
+            "length": 29,
+            "reverse": ")3 :ytq( 05.432,1$ :24# redrO",
+            "squish": "Order #42: $1,234.50 (qty: 3)",
+            "trim": "Order #42: $1,234.50 (qty: 3)",
+            "ltrim": "Order #42: $1,234.50 (qty: 3)",
+            "rtrim": "Order #42: $1,234.50 (qty: 3)",
+            "limit_10": "Order #42:...",
+            "limit_10_end": "Order #42:…",
+            "limit_10_words": "Order #42:...",
+            "words_3": "Order #42: $1,234.50...",
+            "words_3_end": "Order #42: $1,234.50…",
+            "wordCount": 2,
+            "wordWrap_12": "Order #42:\n$1,234.50\n(qty: 3)",
+            "mask_2_4": "Or****#42: $1,234.50 (qty: 3)",
+            "mask_neg": "Order #42: $1,234.50 (qty**3)",
+            "substr_2_5": "der #",
+            "substr_neg": "y: ",
+            "charAt_0": "O",
+            "charAt_neg": ")",
+            "isAscii": true,
+            "deduplicate": "Order #42: $1,234.50 (qty: 3)",
+            "numbers": "421234503",
+            "initials": "O#$(3",
+            "take_5": "Order",
+            "take_neg5": "y: 3)",
+            "toBase64": "T3JkZXIgIzQyOiAkMSwyMzQuNTAgKHF0eTogMyk="
+        },
+        "punct": {
+            "slug_dash": "helloworld-foobar",
+            "slug_under": "helloworld_foobar",
+            "snake": "---hello...world___foo///bar---",
+            "snake_dash": "---hello...world___foo///bar---",
+            "camel": "hello...worldFoo///bar",
+            "studly": "Hello...worldFoo///bar",
+            "pascal": "Hello...worldFoo///bar",
+            "kebab": "---hello...world___foo///bar---",
+            "title": "---Hello...world___Foo///Bar---",
+            "apa": "---Hello...world___foo///bar---",
+            "headline": "Hello...world Foo///Bar",
+            "ascii": "---hello...world___foo///bar---",
+            "transliterate": "---hello...world___foo///bar---",
+            "lower": "---hello...world___foo///bar---",
+            "upper": "---HELLO...WORLD___FOO///BAR---",
+            "ucfirst": "---hello...world___foo///bar---",
+            "lcfirst": "---hello...world___foo///bar---",
+            "ucwords": "---hello...world___foo///bar---",
+            "ucsplit": [
+                "---hello...world___foo///bar---"
+            ],
+            "length": 31,
+            "reverse": "---rab///oof___dlrow...olleh---",
+            "squish": "---hello...world___foo///bar---",
+            "trim": "---hello...world___foo///bar---",
+            "ltrim": "---hello...world___foo///bar---",
+            "rtrim": "---hello...world___foo///bar---",
+            "limit_10": "---hello.....",
+            "limit_10_end": "---hello..…",
+            "limit_10_words": "---hello.....",
+            "words_3": "---hello...world___foo///bar---",
+            "words_3_end": "---hello...world___foo///bar---",
+            "wordCount": 4,
+            "wordWrap_12": "---hello...world___foo///bar---",
+            "mask_2_4": "--****lo...world___foo///bar---",
+            "mask_neg": "---hello...world___foo///ba**--",
+            "substr_2_5": "-hell",
+            "substr_neg": "ar-",
+            "charAt_0": "-",
+            "charAt_neg": "-",
+            "isAscii": true,
+            "deduplicate": "---hello...world___foo///bar---",
+            "numbers": "",
+            "initials": "-",
+            "take_5": "---he",
+            "take_neg5": "ar---",
+            "toBase64": "LS0taGVsbG8uLi53b3JsZF9fX2Zvby8vL2Jhci0tLQ=="
+        },
+        "headline_mix": {
+            "slug_dash": "emailnotification-sent-touser2id",
+            "slug_under": "emailnotification_sent_touser2id",
+            "snake": "email_notification_sent-to_user2_i_d",
+            "snake_dash": "email-notification_sent-to-user2-i-d",
+            "camel": "emailNotificationSentToUser2ID",
+            "studly": "EmailNotificationSentToUser2ID",
+            "pascal": "EmailNotificationSentToUser2ID",
+            "kebab": "email-notification_sent-to-user2-i-d",
+            "title": "Emailnotification_Sent-Touser2Id",
+            "apa": "Emailnotification_sent-Touser2id",
+            "headline": "Email Notification Sent To User2 I D",
+            "ascii": "EmailNotification_sent-toUser2ID",
+            "transliterate": "EmailNotification_sent-toUser2ID",
+            "lower": "emailnotification_sent-touser2id",
+            "upper": "EMAILNOTIFICATION_SENT-TOUSER2ID",
+            "ucfirst": "EmailNotification_sent-toUser2ID",
+            "lcfirst": "emailNotification_sent-toUser2ID",
+            "ucwords": "EmailNotification_sent-toUser2ID",
+            "ucsplit": [
+                "Email",
+                "Notification_sent-to",
+                "User2",
+                "I",
+                "D"
+            ],
+            "length": 32,
+            "reverse": "DI2resUot-tnes_noitacifitoNliamE",
+            "squish": "EmailNotification_sent-toUser2ID",
+            "trim": "EmailNotification_sent-toUser2ID",
+            "ltrim": "EmailNotification_sent-toUser2ID",
+            "rtrim": "EmailNotification_sent-toUser2ID",
+            "limit_10": "EmailNotif...",
+            "limit_10_end": "EmailNotif…",
+            "limit_10_words": "EmailNotif...",
+            "words_3": "EmailNotification_sent-toUser2ID",
+            "words_3_end": "EmailNotification_sent-toUser2ID",
+            "wordCount": 3,
+            "wordWrap_12": "EmailNotification_sent-toUser2ID",
+            "mask_2_4": "Em****otification_sent-toUser2ID",
+            "mask_neg": "EmailNotification_sent-toUse**ID",
+            "substr_2_5": "ailNo",
+            "substr_neg": "er2",
+            "charAt_0": "E",
+            "charAt_neg": "D",
+            "isAscii": true,
+            "deduplicate": "EmailNotification_sent-toUser2ID",
+            "numbers": "2",
+            "initials": "E",
+            "take_5": "Email",
+            "take_neg5": "er2ID",
+            "toBase64": "RW1haWxOb3RpZmljYXRpb25fc2VudC10b1VzZXIySUQ="
+        },
+        "combining": {
+            "slug_dash": "abc",
+            "slug_under": "abc",
+            "snake": "à́b̂c",
+            "snake_dash": "à́b̂c",
+            "camel": "à́b̂c",
+            "studly": "À́b̂c",
+            "pascal": "À́b̂c",
+            "kebab": "à́b̂c",
+            "title": "À́b̂c",
+            "apa": "À́b̂c",
+            "headline": "À́b̂c",
+            "ascii": "abc",
+            "transliterate": "abc",
+            "lower": "à́b̂c",
+            "upper": "À́B̂C",
+            "ucfirst": "À́b̂c",
+            "lcfirst": "à́b̂c",
+            "ucwords": "À́b̂c",
+            "ucsplit": [
+                "à́b̂c"
+            ],
+            "length": 6,
+            "reverse": "ĉb́̀a",
+            "squish": "à́b̂c",
+            "trim": "à́b̂c",
+            "ltrim": "à́b̂c",
+            "rtrim": "à́b̂c",
+            "limit_10": "à́b̂c",
+            "limit_10_end": "à́b̂c",
+            "limit_10_words": "à́b̂c",
+            "words_3": "à́b̂c",
+            "words_3_end": "à́b̂c",
+            "wordCount": 3,
+            "wordWrap_12": "à́b̂c",
+            "mask_2_4": "à****",
+            "mask_neg": "à**̂c",
+            "substr_2_5": "́b̂c",
+            "substr_neg": "̀́b",
+            "charAt_0": "a",
+            "charAt_neg": "c",
+            "isAscii": false,
+            "deduplicate": "à́b̂c",
+            "numbers": "",
+            "initials": "a",
+            "take_5": "à́b̂",
+            "take_neg5": "̀́b̂c",
+            "toBase64": "YcyAzIFizIJj"
+        },
+        "single_char": {
+            "slug_dash": "e",
+            "slug_under": "e",
+            "snake": "é",
+            "snake_dash": "é",
+            "camel": "É",
+            "studly": "É",
+            "pascal": "É",
+            "kebab": "é",
+            "title": "É",
+            "apa": "É",
+            "headline": "É",
+            "ascii": "e",
+            "transliterate": "e",
+            "lower": "é",
+            "upper": "É",
+            "ucfirst": "É",
+            "lcfirst": "é",
+            "ucwords": "É",
+            "ucsplit": [
+                "é"
+            ],
+            "length": 1,
+            "reverse": "é",
+            "squish": "é",
+            "trim": "é",
+            "ltrim": "é",
+            "rtrim": "é",
+            "limit_10": "é",
+            "limit_10_end": "é",
+            "limit_10_words": "é",
+            "words_3": "é",
+            "words_3_end": "é",
+            "wordCount": 0,
+            "wordWrap_12": "é",
+            "mask_2_4": "é",
+            "mask_neg": "*",
+            "substr_2_5": "",
+            "substr_neg": "é",
+            "charAt_0": "é",
+            "charAt_neg": "é",
+            "isAscii": false,
+            "deduplicate": "é",
+            "numbers": "",
+            "initials": "é",
+            "take_5": "é",
+            "take_neg5": "é",
+            "toBase64": "w6k="
+        },
+        "tabs_only": {
+            "slug_dash": "",
+            "slug_under": "",
+            "snake": "",
+            "snake_dash": "",
+            "camel": "",
+            "studly": "",
+            "pascal": "",
+            "kebab": "",
+            "title": "   \t\r\n   ",
+            "apa": "   \t\r\n   ",
+            "headline": "",
+            "ascii": "        ",
+            "transliterate": "   \t\r\n   ",
+            "lower": "   \t\r\n   ",
+            "upper": "   \t\r\n   ",
+            "ucfirst": "   \t\r\n   ",
+            "lcfirst": "   \t\r\n   ",
+            "ucwords": "   \t\r\n   ",
+            "ucsplit": [
+                "   \t\r\n   "
+            ],
+            "length": 9,
+            "reverse": "   \n\r\t   ",
+            "squish": "",
+            "trim": "",
+            "ltrim": "",
+            "rtrim": "",
+            "limit_10": "   \t\r\n   ",
+            "limit_10_end": "   \t\r\n   ",
+            "limit_10_words": "   \t\r\n   ",
+            "words_3": "   \t\r\n   ",
+            "words_3_end": "   \t\r\n   ",
+            "wordCount": 0,
+            "wordWrap_12": "   \t\r\n   ",
+            "mask_2_4": "  ****   ",
+            "mask_neg": "   \t\r**  ",
+            "substr_2_5": " \t\r\n ",
+            "substr_neg": "\r\n ",
+            "charAt_0": " ",
+            "charAt_neg": " ",
+            "isAscii": true,
+            "deduplicate": " \t\r\n ",
+            "numbers": "",
+            "initials": "",
+            "take_5": "   \t\r",
+            "take_neg5": "\r\n   ",
+            "toBase64": "ICAgCQ0KICAg"
+        }
+    },
+    "str_slices": {
+        "after": [
+            " my name",
+            "This is my name",
+            "b.c",
+            "hello"
+        ],
+        "afterLast": [
+            "Controller",
+            "hello",
+            "c",
+            "hello"
+        ],
+        "before": [
+            "This is ",
+            "This is my name",
+            "a",
+            "hello"
+        ],
+        "beforeLast": [
+            "This ",
+            "a.b",
+            "hello",
+            "hello"
+        ],
+        "between": [
+            " is my ",
+            "a] bc [d",
+            "hello",
+            "hello"
+        ],
+        "betweenFirst": [
+            "a",
+            "hello"
+        ],
+        "excerpt": [
+            "...is my na...",
+            "(...)my name",
+            null,
+            "...afé résumé naï..."
+        ],
+        "chop": [
+            "laravel.com",
+            "laravel.com",
+            "app/Models/User",
+            "app/Models/User"
+        ],
+        "start_finish_wrap": [
+            "/this/string",
+            "/this/string",
+            "this/string/",
+            "this/string/",
+            "\"Laravel\"",
+            "<Laravel>",
+            "Laravel",
+            "Laravel"
+        ],
+        "pad": [
+            "__James___",
+            "  James   ",
+            "-=-=-James",
+            "James-----",
+            "**Café**"
+        ],
+        "replace": [
+            "Laravel 12.x",
+            "LaraNet 12",
+            "The event will take place between 8:30 and 9:00",
+            "a quick brown fox jumps over the lazy dog",
+            "the quick brown fox jumps over a lazy dog",
+            "LaraNet World Hello",
+            "Hello World LaraNet",
+            "Ptr Pipr pickd a pck of pickld ppprs.",
+            "Ptr Pipr pickd a pck of pickld ppprs.",
+            "Burritos are fantastic!",
+            "13:",
+            "13:00",
+            2,
+            0,
+            7,
+            false,
+            "aaaaa"
+        ],
+        "checks": {
+            "contains": [
+                true,
+                true,
+                true,
+                true,
+                true
+            ],
+            "startsEnds": [
+                true,
+                true,
+                true,
+                true,
+                true
+            ],
+            "is": [
+                true,
+                false,
+                true,
+                true,
+                true
+            ],
+            "isJson": [
+                true,
+                true,
+                false,
+                false
+            ],
+            "isUuid": [
+                true,
+                false
+            ],
+            "isUlid": [
+                true,
+                false
+            ],
+            "isUrl": [
+                true,
+                true,
+                true,
+                false,
+                false
+            ],
+            "parseCallback": [
+                [
+                    "Class",
+                    "method"
+                ],
+                [
+                    "Class",
+                    "foo"
+                ],
+                [
+                    "Class",
+                    null
+                ]
+            ]
+        },
+        "regex": {
+            "isMatch": [
+                true,
+                false
+            ],
+            "match": [
+                "bar",
+                "bar",
+                ""
+            ],
+            "matchAll": [
+                [
+                    "bar",
+                    "bar"
+                ],
+                [
+                    "un",
+                    "ly"
+                ]
+            ],
+            "replaceMatches": [
+                "15015551000"
+            ]
+        },
+        "plural": {
+            "car": [
+                "cars",
+                "car",
+                "cars",
+                "car"
+            ],
+            "child": [
+                "children",
+                "child"
+            ],
+            "person": [
+                "people",
+                "person"
+            ],
+            "Car": [
+                "Cars",
+                "CARS",
+                "CAR"
+            ],
+            "pluralStudly": [
+                "VerifiedHumans",
+                "UserFeedback"
+            ],
+            "pluralPascal": [
+                "VerifiedHumans"
+            ]
+        },
+        "markdown": {
+            "basic": "<h1>Laravel</h1>\n",
+            "bold_code": "<p><strong>bold</strong> and <code>code</code></p>\n",
+            "table": "<table>\n<thead>\n<tr>\n<th>a</th>\n<th>b</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>1</td>\n<td>2</td>\n</tr>\n</tbody>\n</table>\n",
+            "inline": "<strong>Laravel</strong>\n",
+            "inline_heading": "# Heading\n",
+            "safe_html_strip": "",
+            "safe_html_escape": "&lt;div&gt;hi&lt;/div&gt;\n",
+            "safe_unsafe_link": "<p><a>x</a></p>\n",
+            "safe_autolink_js": "<p><a>javascript:alert(1)</a></p>\n",
+            "safe_autolink_js_upper": "<p><a>JAVASCRIPT:alert(1)</a></p>\n",
+            "safe_autolink_vbscript": "<p><a>vbscript:msgbox(1)</a></p>\n",
+            "safe_autolink_data_b64": "<p><a>data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==</a></p>\n",
+            "safe_autolink_file": "<p><a>file:///etc/passwd</a></p>\n",
+            "safe_inline_autolink_js": "<a>javascript:alert(1)</a>\n",
+            "safe_ref_js": "<p><a>x</a></p>\n",
+            "safe_entity_js": "<p><a>x</a></p>\n",
+            "safe_space_js": "<p><a>x</a></p>\n",
+            "safe_image_js": "<p><img src=\"\" alt=\"x\" /></p>\n",
+            "safe_image_data_png": "<p><img src=\"data:image/png;base64,AAAA\" alt=\"x\" /></p>\n",
+            "safe_image_data_svg": "<p><img src=\"\" alt=\"x\" /></p>\n",
+            "safe_protocol_relative": "<p><a href=\"//evil.example/path\">x</a></p>\n"
+        }
+    },
+    "stringable": {
+        "chain": "Hello Laranet",
+        "basename": "baz.php",
+        "basename_suffix": "baz",
+        "dirname": "/foo/bar",
+        "dirname_2": "/foo",
+        "classBasename": "PostController",
+        "explode": [
+            "foo",
+            "bar",
+            "baz"
+        ],
+        "split": [
+            "one",
+            "two",
+            "three"
+        ],
+        "stripTags": "Hello World",
+        "stripTags_allow": "Hello <b>World</b>",
+        "toBoolean": [
+            true,
+            true,
+            false,
+            false,
+            true
+        ],
+        "toInteger": 42,
+        "toFloat": 3.14,
+        "hash_sha256": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+    },
+    "arr": {
+        "get_nested": 100,
+        "get_missing_default": "fallback",
+        "get_null_vs_missing": {
+            "nullVal_with_default": null,
+            "missing_with_default": "fallback",
+            "exists_nullVal": true,
+            "exists_missing": false,
+            "has_nullVal": true,
+            "has_missing": false
+        },
+        "get_numeric_segment": "b",
+        "get_literal_dot_wins": "literal-dot",
+        "has_all": true,
+        "has_any": true,
+        "dot": {
+            "products.desk.price": 100,
+            "products.desk.meta.color": "oak",
+            "products.chair.price": 50,
+            "products.chair.meta.color": null,
+            "items.0.id": 1,
+            "items.0.name": "a",
+            "items.1.id": 2,
+            "items.1.name": "b",
+            "a.b": "nested-dot",
+            "empty": [],
+            "nullVal": null
+        },
+        "undot": {
+            "products": {
+                "desk": {
+                    "price": 100
+                },
+                "chair": {
+                    "price": 50
+                }
+            },
+            "a": [
+                "x",
+                "y"
+            ],
+            "n": null
+        },
+        "roundtrip_empty": {
+            "empty": [],
+            "sub": {
+                "x": 1,
+                "y": null
+            }
+        },
+        "only": {
+            "name": "Desk",
+            "price": 100
+        },
+        "except": {
+            "name": "Desk",
+            "orders": 10
+        },
+        "onlyValues": {
+            "a": 1,
+            "c": 3
+        },
+        "exceptValues": {
+            "a": 1,
+            "c": 3
+        },
+        "collapse": [
+            1,
+            2,
+            3,
+            4,
+            5
+        ],
+        "flatten_inf": [
+            1,
+            2,
+            3,
+            4
+        ],
+        "flatten_1": [
+            1,
+            [
+                2,
+                [
+                    3
+                ]
+            ],
+            4
+        ],
+        "divide": [
+            [
+                "name",
+                "price"
+            ],
+            [
+                "Desk",
+                100
+            ]
+        ],
+        "crossJoin": [
+            [
+                1,
+                "a"
+            ],
+            [
+                1,
+                "b"
+            ],
+            [
+                2,
+                "a"
+            ],
+            [
+                2,
+                "b"
+            ]
+        ],
+        "isAssoc": [
+            true,
+            false,
+            false
+        ],
+        "isList": [
+            true,
+            false,
+            false,
+            true
+        ],
+        "join": [
+            "Tailwind, Alpine, Laravel",
+            "Tailwind, Alpine, and Laravel"
+        ],
+        "pluck": [
+            "a",
+            "b"
+        ],
+        "pluck_keyed": {
+            "1": "a",
+            "2": "b"
+        },
+        "prependKeysWith": {
+            "product.name": "Desk",
+            "product.price": 100
+        },
+        "query": "name=Taylor&order%5Bcolumn%5D=created_at&order%5Bdirection%5D=desc",
+        "toCssClasses": "p-4 font-bold",
+        "toCssStyles": "background-color: blue; color: white;",
+        "wrap": [
+            [
+                "str"
+            ],
+            [],
+            [
+                1,
+                2
+            ]
+        ],
+        "sole": {
+            "ok": {
+                "ok": true,
+                "value": 10
+            },
+            "empty": {
+                "ok": false,
+                "exception": "Illuminate\\Support\\ItemNotFoundException",
+                "message": ""
+            },
+            "multi": {
+                "ok": false,
+                "exception": "Illuminate\\Support\\MultipleItemsFoundException",
+                "message": "2 items were found."
+            }
+        },
+        "whereNotNull": {
+            "a": 1,
+            "c": 0,
+            "d": ""
+        },
+        "select": [
+            {
+                "id": 1,
+                "name": "a"
+            },
+            {
+                "id": 2,
+                "name": "b"
+            }
+        ]
+    },
+    "collections": {
+        "filter_keeps_keys": {
+            "10": "a",
+            "30": "c"
+        },
+        "values_reindexes": [
+            "a",
+            "c"
+        ],
+        "reject_keeps_keys": {
+            "a": 1,
+            "c": 3
+        },
+        "sole_empty": {
+            "ok": false,
+            "exception": "Illuminate\\Support\\ItemNotFoundException",
+            "message": ""
+        },
+        "sole_multi": {
+            "ok": false,
+            "exception": "Illuminate\\Support\\MultipleItemsFoundException",
+            "message": "2 items were found."
+        },
+        "sole_one": {
+            "ok": true,
+            "value": 42
+        },
+        "firstOrFail_empty": {
+            "ok": false,
+            "exception": "Illuminate\\Support\\ItemNotFoundException",
+            "message": ""
+        },
+        "chunk_preserves_keys": [
+            {
+                "a": 1,
+                "b": 2
+            },
+            {
+                "c": 3,
+                "d": 4
+            },
+            {
+                "e": 5
+            }
+        ],
+        "chunkWhile": [
+            [
+                "a",
+                "a"
+            ],
+            {
+                "2": "b",
+                "3": "b",
+                "4": "b"
+            },
+            {
+                "5": "a"
+            }
+        ],
+        "sliding": [
+            [
+                1,
+                2,
+                3
+            ],
+            [
+                2,
+                3,
+                4
+            ],
+            [
+                3,
+                4,
+                5
+            ]
+        ],
+        "split": [
+            [
+                1,
+                2
+            ],
+            [
+                3,
+                4
+            ],
+            [
+                5
+            ]
+        ],
+        "splitIn": [
+            [
+                1,
+                2,
+                3
+            ],
+            [
+                4,
+                5,
+                6
+            ],
+            [
+                7
+            ]
+        ],
+        "partition_keeps_keys": [
+            {
+                "b": 2,
+                "d": 4
+            },
+            {
+                "a": 1,
+                "c": 3
+            }
+        ],
+        "groupBy_nested": {
+            "m1": [
+                "first",
+                "third"
+            ],
+            "m2": [
+                "second",
+                "fourth"
+            ]
+        },
+        "groupBy_multi": {
+            "x": {
+                "m1": [
+                    "first",
+                    "third"
+                ]
+            },
+            "y": {
+                "m2": [
+                    "second",
+                    "fourth"
+                ]
+            }
+        },
+        "sortBy_multi_stable": [
+            "third",
+            "second",
+            "first",
+            "fourth"
+        ],
+        "unique_loose": {
+            "0": 1,
+            "2": 2
+        },
+        "unique_strict": [
+            1,
+            "1",
+            2,
+            "2"
+        ],
+        "duplicates_strict": {
+            "4": 2
+        },
+        "countBy": {
+            "gmail.com": 2,
+            "yahoo.com": 1
+        },
+        "stats": {
+            "sum": 10,
+            "avg": 2.5,
+            "median_even": 15,
+            "median_odd": 10,
+            "mode": [
+                10
+            ],
+            "percentage": 40
+        },
+        "diff_intersect": {
+            "diff": {
+                "0": 1,
+                "2": 3,
+                "4": 5
+            },
+            "diffKeys": {
+                "a": 1,
+                "c": 3
+            },
+            "intersect": {
+                "1": 2,
+                "3": 4
+            },
+            "intersectByKeys": {
+                "b": 2
+            },
+            "union": {
+                "1": "a",
+                "2": "b",
+                "3": "c"
+            }
+        },
+        "combine_zip": {
+            "combine": {
+                "name": "George",
+                "age": 29
+            },
+            "zip": [
+                [
+                    "Chair",
+                    100
+                ],
+                [
+                    "Desk",
+                    200
+                ]
+            ],
+            "pipe": 6
+        },
+        "splice": {
+            "tail_removed": [
+                3,
+                4,
+                5
+            ],
+            "tail_left": [
+                1,
+                2
+            ],
+            "replace_removed": [
+                2,
+                3
+            ],
+            "replace_left": [
+                1,
+                9,
+                10,
+                4,
+                5
+            ],
+            "assoc_removed": {
+                "b": 2
+            },
+            "assoc_left": {
+                "a": 1,
+                "c": 3
+            }
+        },
+        "lazy_matches_eager": {
+            "filter_keys": [
+                "first",
+                "third"
+            ],
+            "chunk": [
+                [
+                    "first",
+                    "second"
+                ],
+                [
+                    "third",
+                    "fourth"
+                ]
+            ],
+            "take": [
+                2,
+                4,
+                6,
+                8,
+                10
+            ]
+        }
+    },
+    "number": {
+        "locales": {
+            "en": {
+                "format_1000": "1,000",
+                "format_dec": "1,234.57",
+                "format_max": "1,234.5",
+                "format_neg_zero": "-0",
+                "percentage": "12.5%",
+                "currency_usd": "$1,234.50",
+                "currency_eur": "€1,234.50",
+                "currency_jpy": "¥1,234",
+                "fileSize_1024": "1.0 KB",
+                "forHumans_1000": "1 thousand",
+                "forHumans_1234567": "1.23 million",
+                "abbreviate_1000": "1K",
+                "abbreviate_1234567": "1.23M",
+                "ordinal_1": "1st",
+                "ordinal_2": "2nd",
+                "ordinal_3": "3rd",
+                "ordinal_11": "11th",
+                "spell_42": "forty-two",
+                "spell_after": "10",
+                "spellOrdinal_1": "first"
+            },
+            "en_US": {
+                "format_1000": "1,000",
+                "format_dec": "1,234.57",
+                "format_max": "1,234.5",
+                "format_neg_zero": "-0",
+                "percentage": "12.5%",
+                "currency_usd": "$1,234.50",
+                "currency_eur": "€1,234.50",
+                "currency_jpy": "¥1,234",
+                "fileSize_1024": "1.0 KB",
+                "forHumans_1000": "1 thousand",
+                "forHumans_1234567": "1.23 million",
+                "abbreviate_1000": "1K",
+                "abbreviate_1234567": "1.23M",
+                "ordinal_1": "1st",
+                "ordinal_2": "2nd",
+                "ordinal_3": "3rd",
+                "ordinal_11": "11th",
+                "spell_42": "forty-two",
+                "spell_after": "10",
+                "spellOrdinal_1": "first"
+            },
+            "pt": {
+                "format_1000": "1.000",
+                "format_dec": "1.234,57",
+                "format_max": "1.234,5",
+                "format_neg_zero": "-0",
+                "percentage": "12,5%",
+                "currency_usd": "US$ 1.234,50",
+                "currency_eur": "€ 1.234,50",
+                "currency_jpy": "JP¥ 1.234",
+                "fileSize_1024": "1,0 KB",
+                "forHumans_1000": "1 thousand",
+                "forHumans_1234567": "1,23 million",
+                "abbreviate_1000": "1K",
+                "abbreviate_1234567": "1,23M",
+                "ordinal_1": "1º",
+                "ordinal_2": "2º",
+                "ordinal_3": "3º",
+                "ordinal_11": "11º",
+                "spell_42": "quarenta e dois",
+                "spell_after": "10",
+                "spellOrdinal_1": "um"
+            },
+            "pt_BR": {
+                "format_1000": "1.000",
+                "format_dec": "1.234,57",
+                "format_max": "1.234,5",
+                "format_neg_zero": "-0",
+                "percentage": "12,5%",
+                "currency_usd": "US$ 1.234,50",
+                "currency_eur": "€ 1.234,50",
+                "currency_jpy": "JP¥ 1.234",
+                "fileSize_1024": "1,0 KB",
+                "forHumans_1000": "1 thousand",
+                "forHumans_1234567": "1,23 million",
+                "abbreviate_1000": "1K",
+                "abbreviate_1234567": "1,23M",
+                "ordinal_1": "1º",
+                "ordinal_2": "2º",
+                "ordinal_3": "3º",
+                "ordinal_11": "11º",
+                "spell_42": "quarenta e dois",
+                "spell_after": "10",
+                "spellOrdinal_1": "um"
+            },
+            "es": {
+                "format_1000": "1.000",
+                "format_dec": "1.234,57",
+                "format_max": "1.234,5",
+                "format_neg_zero": "-0",
+                "percentage": "12,5 %",
+                "currency_usd": "1.234,50 US$",
+                "currency_eur": "1.234,50 €",
+                "currency_jpy": "1.234 JPY",
+                "fileSize_1024": "1,0 KB",
+                "forHumans_1000": "1 thousand",
+                "forHumans_1234567": "1,23 million",
+                "abbreviate_1000": "1K",
+                "abbreviate_1234567": "1,23M",
+                "ordinal_1": "1.º",
+                "ordinal_2": "2.º",
+                "ordinal_3": "3.º",
+                "ordinal_11": "11.º",
+                "spell_42": "cuarenta y dos",
+                "spell_after": "10",
+                "spellOrdinal_1": "uno"
+            },
+            "fr": {
+                "format_1000": "1 000",
+                "format_dec": "1 234,57",
+                "format_max": "1 234,5",
+                "format_neg_zero": "-0",
+                "percentage": "12,5 %",
+                "currency_usd": "1 234,50 $US",
+                "currency_eur": "1 234,50 €",
+                "currency_jpy": "1 234 JPY",
+                "fileSize_1024": "1,0 KB",
+                "forHumans_1000": "1 thousand",
+                "forHumans_1234567": "1,23 million",
+                "abbreviate_1000": "1K",
+                "abbreviate_1234567": "1,23M",
+                "ordinal_1": "1er",
+                "ordinal_2": "2e",
+                "ordinal_3": "3e",
+                "ordinal_11": "11e",
+                "spell_42": "quarante-deux",
+                "spell_after": "10",
+                "spellOrdinal_1": "un"
+            },
+            "de": {
+                "format_1000": "1.000",
+                "format_dec": "1.234,57",
+                "format_max": "1.234,5",
+                "format_neg_zero": "-0",
+                "percentage": "12,5 %",
+                "currency_usd": "1.234,50 $",
+                "currency_eur": "1.234,50 €",
+                "currency_jpy": "1.234 ¥",
+                "fileSize_1024": "1,0 KB",
+                "forHumans_1000": "1 thousand",
+                "forHumans_1234567": "1,23 million",
+                "abbreviate_1000": "1K",
+                "abbreviate_1234567": "1,23M",
+                "ordinal_1": "1.",
+                "ordinal_2": "2.",
+                "ordinal_3": "3.",
+                "ordinal_11": "11.",
+                "spell_42": "zwei­und­vierzig",
+                "spell_after": "10",
+                "spellOrdinal_1": "erste"
+            },
+            "it": {
+                "format_1000": "1.000",
+                "format_dec": "1.234,57",
+                "format_max": "1.234,5",
+                "format_neg_zero": "-0",
+                "percentage": "12,5%",
+                "currency_usd": "1.234,50 USD",
+                "currency_eur": "1.234,50 €",
+                "currency_jpy": "1.234 JPY",
+                "fileSize_1024": "1,0 KB",
+                "forHumans_1000": "1 thousand",
+                "forHumans_1234567": "1,23 million",
+                "abbreviate_1000": "1K",
+                "abbreviate_1234567": "1,23M",
+                "ordinal_1": "1º",
+                "ordinal_2": "2º",
+                "ordinal_3": "3º",
+                "ordinal_11": "11º",
+                "spell_42": "quaranta­due",
+                "spell_after": "10",
+                "spellOrdinal_1": "uno"
+            },
+            "nl": {
+                "format_1000": "1.000",
+                "format_dec": "1.234,57",
+                "format_max": "1.234,5",
+                "format_neg_zero": "-0",
+                "percentage": "12,5%",
+                "currency_usd": "US$ 1.234,50",
+                "currency_eur": "€ 1.234,50",
+                "currency_jpy": "JP¥ 1.234",
+                "fileSize_1024": "1,0 KB",
+                "forHumans_1000": "1 thousand",
+                "forHumans_1234567": "1,23 million",
+                "abbreviate_1000": "1K",
+                "abbreviate_1234567": "1,23M",
+                "ordinal_1": "1e",
+                "ordinal_2": "2e",
+                "ordinal_3": "3e",
+                "ordinal_11": "11e",
+                "spell_42": "twee­ën­veertig",
+                "spell_after": "10",
+                "spellOrdinal_1": "eerste"
+            }
+        },
+        "clamp": [
+            100,
+            10,
+            50
+        ],
+        "pairs": [
+            [
+                [
+                    0,
+                    9
+                ],
+                [
+                    10,
+                    19
+                ],
+                [
+                    20,
+                    25
+                ]
+            ],
+            [
+                [
+                    0,
+                    10
+                ],
+                [
+                    10,
+                    20
+                ],
+                [
+                    20,
+                    25
+                ]
+            ]
+        ],
+        "trim": [
+            12,
+            12.34,
+            12.345
+        ]
+    },
+    "lottery": {
+        "seq": [
+            "win",
+            "lose",
+            "win",
+            "lose"
+        ],
+        "alwaysWin": "W",
+        "alwaysLose": "L"
+    },
+    "pipeline": {
+        "result": 31,
+        "events": [
+            "before1:10",
+            "before2:15",
+            "dest:30",
+            "after2:31",
+            "after1:31",
+            "finally:10"
+        ]
+    },
+    "sleep": {
+        "slept_microseconds": [
+            2500000,
+            60000000,
+            3250
+        ]
+    }
+}

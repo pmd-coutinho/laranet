@@ -5,6 +5,7 @@ using System.Text;
 using LaraNet.Core.Auth.Events;
 using LaraNet.Core.Configuration;
 using LaraNet.Core.Http;
+using LaraNet.Core.Support;
 using LaraNet.Core.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -565,15 +566,6 @@ public sealed class Timebox
             System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure);
         return result;
     }
-}
-
-/// <summary>Laravel's <c>Str::random</c> and the request helpers the guards share.</summary>
-public static class Str
-{
-    private const string Alphanumeric = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-
-    /// <summary><c>Str::random($length)</c>: cryptographically random letters and digits.</summary>
-    public static string Random(int length) => RandomNumberGenerator.GetString(Alphanumeric, length);
 }
 
 /// <summary>Symfony's <c>bearerToken()</c> and <c>getUser()</c>/<c>getPassword()</c> for HTTP Basic.</summary>

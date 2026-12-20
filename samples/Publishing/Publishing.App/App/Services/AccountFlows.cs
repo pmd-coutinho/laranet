@@ -2,6 +2,7 @@ using LaraNet.Core.Auth;
 using LaraNet.Core.Auth.Events;
 using LaraNet.Core.Events;
 using LaraNet.Core.Hashing;
+using LaraNet.Core.Support;
 using LaraNet.Core.Http;
 using LaraNet.Core.Queue;
 using LaraNet.Core.Localization;

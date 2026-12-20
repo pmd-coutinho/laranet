@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using LaraNet.Core.Auth.Events;
 using LaraNet.Core.Http;
+using LaraNet.Core.Support;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LaraNet.Core.Auth;

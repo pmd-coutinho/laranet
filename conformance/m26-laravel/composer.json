@@ -1,0 +1,7 @@
+{
+    "require": {
+        "laravel/framework": "^12.0",
+        "league/commonmark": "*"
+    },
+    "config": { "allow-plugins": {} }
+}

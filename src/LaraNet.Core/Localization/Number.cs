@@ -20,22 +20,149 @@ public static class Number
 
     private static readonly string[] FileSizeUnits = ["B", "KB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB"];
 
+    private static string s_defaultLocale = "en";
+    private static string s_defaultCurrency = "USD";
+    private static readonly AsyncLocal<string?> CurrentLocale = new();
+    private static readonly AsyncLocal<string?> CurrentCurrency = new();
+
+    /// <summary>The default locale for the current async flow (or the app-wide default, <c>"en"</c> when unset).</summary>
+    public static string DefaultLocale() => CurrentLocale.Value ?? Volatile.Read(ref s_defaultLocale);
+
+    /// <summary>The default currency for the current async flow (or the app-wide default, <c>"USD"</c> when unset).</summary>
+    public static string DefaultCurrency() => CurrentCurrency.Value ?? Volatile.Read(ref s_defaultCurrency);
+
+    /// <summary>Sets the app-wide default locale (used when no async-flow override from <see cref="UseLocale"/> or <see cref="WithLocale{T}"/> is active; safe to call during app startup).</summary>
+    public static void SetDefaultLocale(string locale)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(locale);
+        Volatile.Write(ref s_defaultLocale, locale);
+    }
+
+    /// <summary>Sets the app-wide default currency (used when no async-flow override from <see cref="UseCurrency"/> or <see cref="WithCurrency{T}"/> is active; safe to call during app startup).</summary>
+    public static void SetDefaultCurrency(string currency)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(currency);
+        Volatile.Write(ref s_defaultCurrency, currency);
+    }
+
+    /// <summary>Sets the default locale for the current async flow (scoped with <see cref="AsyncLocal{T}"/> for server safety; use <see cref="SetDefaultLocale"/> for an app-wide default).</summary>
+    public static void UseLocale(string locale)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(locale);
+        CurrentLocale.Value = locale;
+    }
+
+    /// <summary>Sets the default currency for the current async flow (scoped with <see cref="AsyncLocal{T}"/> for server safety; use <see cref="SetDefaultCurrency"/> for an app-wide default).</summary>
+    public static void UseCurrency(string currency)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(currency);
+        CurrentCurrency.Value = currency;
+    }
+
+    /// <summary>Runs <paramref name="callback"/> with <paramref name="locale"/> as the default locale for its async flow.</summary>
+    public static T WithLocale<T>(string locale, Func<T> callback)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(locale);
+        ArgumentNullException.ThrowIfNull(callback);
+        var previous = CurrentLocale.Value;
+        CurrentLocale.Value = locale;
+        try
+        {
+            return callback();
+        }
+        finally
+        {
+            CurrentLocale.Value = previous;
+        }
+    }
+
+    /// <summary>Runs <paramref name="callback"/> with <paramref name="currency"/> as the default currency for its async flow.</summary>
+    public static T WithCurrency<T>(string currency, Func<T> callback)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(currency);
+        ArgumentNullException.ThrowIfNull(callback);
+        var previous = CurrentCurrency.Value;
+        CurrentCurrency.Value = currency;
+        try
+        {
+            return callback();
+        }
+        finally
+        {
+            CurrentCurrency.Value = previous;
+        }
+    }
+
+    /// <summary><c>Number::clamp</c>: constrains <paramref name="number"/> to [<paramref name="min"/>, <paramref name="max"/>].</summary>
+    public static double Clamp(double number, double min, double max) => Math.Clamp(number, min, max);
+
+    /// <inheritdoc cref="Clamp(double, double, double)"/>
+    public static long Clamp(long number, long min, long max) => Math.Clamp(number, min, max);
+
+    /// <inheritdoc cref="Clamp(double, double, double)"/>
+    public static decimal Clamp(decimal number, decimal min, decimal max) => Math.Clamp(number, min, max);
+
+    /// <summary>
+    /// <c>Number::pairs($to, $by, $start = 0, $offset = 1)</c>: splits <paramref name="start"/>..<paramref name="to"/>
+    /// into <c>(Start, End)</c> pairs of step <c>abs(<paramref name="by"/>)</c> with <paramref name="offset"/>
+    /// subtracted from each upper bound (default 1, matching Laravel).
+    /// </summary>
+    public static List<(double Start, double End)> Pairs(double to, double by, double start = 0, double offset = 1)
+    {
+        if (by == 0)
+            throw new ArgumentOutOfRangeException(nameof(by), "Step cannot be zero.");
+        by = Math.Abs(by);
+        var result = new List<(double, double)>();
+        for (var lower = start; lower < to; lower += by)
+        {
+            var upper = lower + by - offset;
+            if (upper > to)
+                upper = to;
+            result.Add((lower, upper));
+        }
+        return result;
+    }
+
+    /// <inheritdoc cref="Pairs(double, double, double, double)"/>
+    public static List<(long Start, long End)> Pairs(long to, long by, long start = 0, long offset = 1)
+    {
+        if (by == 0)
+            throw new ArgumentOutOfRangeException(nameof(by), "Step cannot be zero.");
+        by = Math.Abs(by);
+        var result = new List<(long, long)>();
+        for (var lower = start; lower < to; lower += by)
+        {
+            var upper = lower + by - offset;
+            if (upper > to)
+                upper = to;
+            result.Add((lower, upper));
+        }
+        return result;
+    }
+
+    /// <summary><c>Number::trim</c>: removes trailing zero digits after the decimal point.</summary>
+    public static double Trim(double number)
+        => TryDecimal(number, out var exact) ? (double)Trim(exact) : number;
+
+    /// <inheritdoc cref="Trim(double)"/>
+    public static decimal Trim(decimal number) => number / 1.0000000000000000000000000000m;
+
     /// <summary>
     /// <c>Number::format</c>: grouped digits with up to three decimals, or exactly <paramref name="precision"/>
     /// decimals, or up to <paramref name="maxPrecision"/>.
     /// </summary>
-    public static string Format(double number, int? precision = null, int? maxPrecision = null, string locale = "en")
+    public static string Format(double number, int? precision = null, int? maxPrecision = null, string? locale = null)
         => TryDecimal(number, out var exact)
-            ? Format(exact, precision, maxPrecision, locale, double.IsNegative(number))
-            : number.ToString(Pattern(precision, maxPrecision), Culture(locale));
+            ? Format(exact, precision, maxPrecision, locale ?? DefaultLocale(), double.IsNegative(number))
+            : number.ToString(Pattern(precision, maxPrecision), Culture(locale ?? DefaultLocale()));
 
-    /// <inheritdoc cref="Format(double, int?, int?, string)"/>
-    public static string Format(long number, int? precision = null, int? maxPrecision = null, string locale = "en")
-        => number.ToString(Pattern(precision, maxPrecision), Culture(locale));
+    /// <inheritdoc cref="Format(double, int?, int?, string?)"/>
+    public static string Format(long number, int? precision = null, int? maxPrecision = null, string? locale = null)
+        => number.ToString(Pattern(precision, maxPrecision), Culture(locale ?? DefaultLocale()));
 
-    /// <inheritdoc cref="Format(double, int?, int?, string)"/>
-    public static string Format(decimal number, int? precision = null, int? maxPrecision = null, string locale = "en")
-        => Format(number, precision, maxPrecision, locale, number < 0);
+    /// <inheritdoc cref="Format(double, int?, int?, string?)"/>
+    public static string Format(decimal number, int? precision = null, int? maxPrecision = null, string? locale = null)
+        => Format(number, precision, maxPrecision, locale ?? DefaultLocale(), number < 0);
 
     // ICU keeps the sign of a negative number that rounds to zero (and of -0.0): format(-0.4, 0) is "-0".
     private static string Format(decimal number, int? precision, int? maxPrecision, string locale, bool negative)
@@ -73,20 +200,20 @@ public static class Number
     }
 
     /// <summary><c>Number::parse</c>: a number written in <paramref name="locale"/>, or null (Laravel returns false).</summary>
-    public static double? Parse(string text, string locale = "en")
-        => double.TryParse(text, NumberStyles.Number, Culture(locale), out var value) ? value : null;
+    public static double? Parse(string text, string? locale = null)
+        => double.TryParse(text, NumberStyles.Number, Culture(locale ?? DefaultLocale()), out var value) ? value : null;
 
     /// <summary><c>Number::parseInt</c>.</summary>
-    public static int? ParseInt(string text, string locale = "en")
+    public static int? ParseInt(string text, string? locale = null)
         => Parse(text, locale) is { } value && value is >= int.MinValue and <= int.MaxValue ? (int)value : null;
 
     /// <summary><c>Number::parseFloat</c>.</summary>
-    public static double? ParseFloat(string text, string locale = "en") => Parse(text, locale);
+    public static double? ParseFloat(string text, string? locale = null) => Parse(text, locale);
 
     /// <summary><c>Number::percentage</c>: <c>percentage(10)</c> is "10%".</summary>
-    public static string Percentage(double number, int precision = 0, int? maxPrecision = null, string locale = "en")
+    public static string Percentage(double number, int precision = 0, int? maxPrecision = null, string? locale = null)
     {
-        var culture = Culture(locale);
+        var culture = Culture(locale ?? DefaultLocale());
         var pattern = Pattern(maxPrecision is null ? precision : null, maxPrecision);
         // Laravel formats $number / 100 with ICU's PERCENT style, which rounds the shortest form of that double half
         // to even: percentage(2.5) is "2%", percentage(0.12345, 4) is "0.1235%" (0.12345 / 100 is
@@ -128,18 +255,18 @@ public static class Number
     /// <c>Number::currency</c>: <paramref name="number"/> in <paramref name="currency"/> (an ISO 4217 code), placed
     /// and separated as <paramref name="locale"/> writes money.
     /// </summary>
-    public static string Currency(double number, string currency = "USD", string locale = "en", int? precision = null)
+    public static string Currency(double number, string? currency = null, string? locale = null, int? precision = null)
         => TryDecimal(number, out var exact)
-            ? Currency(exact, currency, locale, precision, double.IsNegative(number))
-            : IcuSpaces(number.ToString("C", CurrencyFormat(currency, locale, precision)));
+            ? Currency(exact, currency ?? DefaultCurrency(), locale ?? DefaultLocale(), precision, double.IsNegative(number))
+            : IcuSpaces(number.ToString("C", CurrencyFormat(currency ?? DefaultCurrency(), locale ?? DefaultLocale(), precision)));
 
-    /// <inheritdoc cref="Currency(double, string, string, int?)"/>
-    public static string Currency(long number, string currency = "USD", string locale = "en", int? precision = null)
-        => IcuSpaces(((decimal)number).ToString("C", CurrencyFormat(currency, locale, precision)));
+    /// <inheritdoc cref="Currency(double, string?, string?, int?)"/>
+    public static string Currency(long number, string? currency = null, string? locale = null, int? precision = null)
+        => IcuSpaces(((decimal)number).ToString("C", CurrencyFormat(currency ?? DefaultCurrency(), locale ?? DefaultLocale(), precision)));
 
-    /// <inheritdoc cref="Currency(double, string, string, int?)"/>
-    public static string Currency(decimal number, string currency = "USD", string locale = "en", int? precision = null)
-        => Currency(number, currency, locale, precision, number < 0);
+    /// <inheritdoc cref="Currency(double, string?, string?, int?)"/>
+    public static string Currency(decimal number, string? currency = null, string? locale = null, int? precision = null)
+        => Currency(number, currency ?? DefaultCurrency(), locale ?? DefaultLocale(), precision, number < 0);
 
     private static string Currency(decimal number, string currency, string locale, int? precision, bool negative)
     {
@@ -246,21 +373,21 @@ public static class Number
     }
 
     /// <summary><c>Number::fileSize</c>: <c>fileSize(1024)</c> is "1 KB". The units are not translated, as in Laravel.</summary>
-    public static string FileSize(double bytes, int precision = 0, int? maxPrecision = null, string locale = "en")
+    public static string FileSize(double bytes, int precision = 0, int? maxPrecision = null, string? locale = null)
     {
         var i = 0;
         for (; Math.Abs(bytes) / 1024 > 0.9 && i < FileSizeUnits.Length - 1; i++)
             bytes /= 1024;
-        return Format(bytes, precision, maxPrecision, locale) + " " + FileSizeUnits[i];
+        return Format(bytes, precision, maxPrecision, locale ?? DefaultLocale()) + " " + FileSizeUnits[i];
     }
 
     /// <summary><c>Number::forHumans</c>: <c>forHumans(1000)</c> is "1 thousand".</summary>
-    public static string ForHumans(double number, int precision = 0, int? maxPrecision = null, string locale = "en")
-        => Summarize(number, precision, maxPrecision, locale, abbreviate: false, null);
+    public static string ForHumans(double number, int precision = 0, int? maxPrecision = null, string? locale = null)
+        => Summarize(number, precision, maxPrecision, locale ?? DefaultLocale(), abbreviate: false, null);
 
     /// <summary><c>Number::abbreviate</c>: <c>abbreviate(1000)</c> is "1K".</summary>
-    public static string Abbreviate(double number, int precision = 0, int? maxPrecision = null, string locale = "en")
-        => Summarize(number, precision, maxPrecision, locale, abbreviate: true, null);
+    public static string Abbreviate(double number, int precision = 0, int? maxPrecision = null, string? locale = null)
+        => Summarize(number, precision, maxPrecision, locale ?? DefaultLocale(), abbreviate: true, null);
 
     internal static string Summarize(double number, int precision, int? maxPrecision, string locale, bool abbreviate, Lang? lang)
     {
@@ -307,8 +434,9 @@ public static class Number
     /// <c>Number::ordinal</c>: "1st", "2nd" in English, "1º" in Portuguese, "1.º" in Spanish, "1er" in French, "1e" in
     /// Dutch, "1." in German. .NET has no ordinal rules, so other locales get the formatted number.
     /// </summary>
-    public static string Ordinal(long number, string locale = "en")
+    public static string Ordinal(long number, string? locale = null)
     {
+        locale ??= DefaultLocale();
         var language = Language(locale);
         if (language == "en")
         {
@@ -333,16 +461,20 @@ public static class Number
     /// <c>Number::spell</c> in English ("ten", "one point two"). .NET has no spell-out rules for other languages, so
     /// they get the formatted number. <paramref name="after"/> and <paramref name="until"/> work as in Laravel.
     /// </summary>
-    public static string Spell(double number, string locale = "en", int? after = null, int? until = null)
+    public static string Spell(double number, string? locale = null, int? after = null, int? until = null)
     {
+        locale ??= DefaultLocale();
         if ((after is { } a && number <= a) || (until is { } u && number >= u) || Language(locale) != "en" || double.IsNaN(number) || double.IsInfinity(number))
             return Format(number, locale: locale);
         return EnglishWords.Spell(number);
     }
 
     /// <summary><c>Number::spellOrdinal</c> in English ("first"); other languages get <see cref="Ordinal"/>.</summary>
-    public static string SpellOrdinal(long number, string locale = "en")
-        => Language(locale) == "en" ? EnglishWords.SpellOrdinal(number) : Ordinal(number, locale);
+    public static string SpellOrdinal(long number, string? locale = null)
+    {
+        locale ??= DefaultLocale();
+        return Language(locale) == "en" ? EnglishWords.SpellOrdinal(number) : Ordinal(number, locale);
+    }
 
     /// <summary>The culture of a Laravel locale (<c>pt_BR</c> or <c>pt-BR</c>), or the invariant culture.</summary>
     public static CultureInfo Culture(string locale)

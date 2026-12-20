@@ -39,6 +39,9 @@ How to use each part of LaraNet, in the order of Laravel's documentation. Each p
 - [Mail](mail.md)
 - [Notifications](notifications.md)
 - [Queues and jobs](queues.md)
+- [Strings](strings.md): `Str`, `Stringable`, safe Markdown, Unicode case/slugs, inflection, UUIDs and ULIDs.
+- [Arrays and collections](collections.md): `Arr`, `Collection`, `LazyCollection`, key preservation, and when to prefer LINQ.
+- [Processes and other helpers](helpers.md): `Number`, `Pipeline`, `Process`, `Concurrency`, `Lottery`, `Sleep` and test fakes.
 - [Task scheduling](scheduling.md): `Schedule`, cron and frequency helpers, overlap and one-server locks, `schedule:run` and `schedule:work`.
 
 ## Database

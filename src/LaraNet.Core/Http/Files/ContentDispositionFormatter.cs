@@ -60,15 +60,14 @@ public static partial class ContentDispositionFormatter
     /// </summary>
     internal static string FallbackName(string name)
     {
-        var sb = new StringBuilder(name.Length);
-        foreach (var ch in name)
+        var transliterated = LaraNet.Core.Support.Str.Ascii(name, "en");
+        var sb = new StringBuilder(transliterated.Length);
+        foreach (var ch in transliterated)
         {
             if (ch == '%')
                 continue;
             if (ch >= 0x20 && ch <= 0x7E)
                 sb.Append(ch);
-            else if (AsciiTable.TryGetValue(ch, out var ascii))
-                sb.Append(ascii.Replace("%", "", StringComparison.Ordinal));
         }
 
         return sb.Length == 0 ? "file" : sb.ToString();

@@ -8,6 +8,7 @@ using LaraNet.Core.Configuration;
 using LaraNet.Core.Events;
 using LaraNet.Core.Hashing;
 using LaraNet.Core.Http;
+using LaraNet.Core.Support;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LaraNet.Core.Auth;

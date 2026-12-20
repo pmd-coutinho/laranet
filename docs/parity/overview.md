@@ -53,11 +53,11 @@ benchmarks were run. Paths are relative to the repository root. Test counts come
 | 28 | Artisan & CLI (M22) | High | S–M | One entry point (also under Native AOT), signatures parsed at build time, Symfony's output styles and questions, `list`/`help`/`about`/`env`/`key:generate`/`down`/`up`/`route:list`/`config:*`, `migrate*`/`db:seed`/`queue:*`/`cache:*`/`storage:link` as commands, `make:*` from stubs and `stub:publish`. No `tinker`, no Laravel Prompts components; benchmarks pending ([parity table](console.md)) |
 | 29 | HTTP client (M24) | High | S | Laravel's fluent `PendingRequest` on a shared `HttpClient`: headers, tokens, forms, attachments, timeouts, retry with `when`, throw helpers, pools, named clients, events; `Http.Fake` with patterns, sequences, stray-request prevention and Laravel's assertion messages, conformance-checked; secure defaults (TLS on, timeouts, credential-stripping redirects, header names and values validated as PSR-7 does, a 64 MiB response limit after decompression, URL parameters that cannot add dot segments, an opt-in private-network guard). No Guzzle options or `async()`; benchmarks pending ([parity table](http-client.md)) |
 | 30 | Testing helpers | Minimal | M | In-memory `Kernel.HandleAsync` only. No fluent assertions, `actingAs` or fakes |
-| 31 | Collections, helpers, Str | Minimal | S–M | `Number` only. LINQ stands in for collections |
+| 31 | Collections, helpers, Str (M26) | High | S | `Str`, `Stringable`, `Pluralizer`, `Arr`, `Collection`, `LazyCollection`, `Pipeline`, `Process` (+ `ProcessFake`), `Concurrency`, `Lottery`, `Sleep` (+ `SleepFake`), `Benchmark`, and completed `Number` (`Clamp`, `Pairs`, `Trim`, app-wide + `AsyncLocal` locale/currency). Conformance-checked against Laravel 12.77.0 across all recorded keys and 9 locales with documented security/Unicode/C# differences; benchmarks pending ([helpers](helpers.md), [collections](collections.md)) |
 | 32 | Octane-style hosting | **Full, and stronger** | — | Long-lived process by design, isolation tests, Native AOT |
 
-By level, over the 33 rows: Full 2, High 27 (Cache counted here), Partial 2, Minimal 2, None 0. Every High or Full row is a milestone's
-work (M9–M25); M24 moved authorization, encryption, error handling and the HTTP client up, and M25 logging. The Minimal rows are areas no milestone has finished.
+By level, over the 33 rows: Full 2, High 28 (Cache counted here), Partial 2, Minimal 1, None 0. Every High or Full row is a milestone's
+work (M9–M26); M24 moved authorization, encryption, error handling and the HTTP client up, M25 logging, and M26 helpers/collections. The Minimal row is an area no milestone has finished updating in this table.
 
 ---
 
