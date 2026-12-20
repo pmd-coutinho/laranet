@@ -1,0 +1,38 @@
+=== LaraNet PoC Sustained Load Benchmark ===
+Suite: db | Order: LaraNet PoC (base build) -> LaraNet PoC (current build) | DB Pool: 32
+Concurrency: 32 | Warmup: 3s | Duration: 8s per scenario
+
+--- Starting LaraNet PoC (base build) on port 18081 ---
+LaraNet listening on all interfaces, port 18081: http://localhost:18081 (Press Ctrl+C to stop)
+  LaraNet PoC (base build) passed all response checks.
+  Running DB 1 (GET /api/v1/posts/{slug} hit) (warmup 3s + load 8s)... 60,327 req/s | P99=1.28ms | 15,942 B/req | GC=448/1/1 | GC pause=243.30ms | err=0 | cmd=0.24ms (1.00 cmd/req) | wait=0.00ms
+  Running DB 2 (GET /api/v1/posts/{slug} miss 404) (warmup 3s + load 8s)... 61,825 req/s | P99=1.27ms | 15,023 B/req | GC=426/0/0 | GC pause=237.77ms | err=0 | cmd=0.25ms (1.00 cmd/req) | wait=0.00ms
+  Running DB 3 (POST /api/v1/posts draft create) (warmup 3s + load 8s)... 2,750 req/s | P99=18.31ms | 27,591 B/req | GC=29/0/0 | GC pause=120.18ms | err=0 | cmd=10.60ms (1.00 cmd/req) | wait=0.00ms
+--- Starting LaraNet PoC (current build) on port 18080 ---
+LaraNet listening on all interfaces, port 18080: http://localhost:18080 (Press Ctrl+C to stop)
+  LaraNet PoC (current build) passed all response checks.
+  Running DB 1 (GET /api/v1/posts/{slug} hit) (warmup 3s + load 8s)... 59,742 req/s | P99=1.28ms | 16,226 B/req | GC=348/0/0 | GC pause=186.05ms | err=0 | cmd=0.24ms (1.00 cmd/req) | wait=0.00ms
+  Running DB 2 (GET /api/v1/posts/{slug} miss 404) (warmup 3s + load 8s)... 62,381 req/s | P99=1.24ms | 15,447 B/req | GC=344/0/0 | GC pause=191.39ms | err=0 | cmd=0.25ms (1.00 cmd/req) | wait=0.00ms
+  Running DB 3 (POST /api/v1/posts draft create) (warmup 3s + load 8s)... 2,929 req/s | P99=16.73ms | 0 B/req | GC=31/1/1 | GC pause=106.41ms | err=0 | cmd=9.95ms (1.00 cmd/req) | wait=0.00ms
+
+=== SIDE-BY-SIDE COMPARISON ===
+
+| Scenario | Engine | Req/sec | Current/Base | P50 (ms) | P95 (ms) | P99 (ms) | P99 Ratio | Alloc/Req (B) | Alloc Delta | GC (G0/G1/G2) | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|
+| DB 1 (GET /api/v1/posts/{slug} hit) | Base build | 60,327 | baseline | 0.48 | 0.95 | 1.28 | baseline | 15,942 | baseline | 448/1/1 | 0 |
+| DB 1 (GET /api/v1/posts/{slug} hit) | **Current build** | **59,742** | **99.0%** | 0.49 | 0.94 | 1.28 | 0.993x | 16,226 | +283 B (+1.8%) | 348/0/0 | 0 |
+| DB 2 (GET /api/v1/posts/{slug} miss 404) | Base build | 61,825 | baseline | 0.47 | 0.94 | 1.27 | baseline | 15,023 | baseline | 426/0/0 | 0 |
+| DB 2 (GET /api/v1/posts/{slug} miss 404) | **Current build** | **62,381** | **100.9%** | 0.47 | 0.91 | 1.24 | 0.978x | 15,447 | +423 B (+2.8%) | 344/0/0 | 0 |
+| DB 3 (POST /api/v1/posts draft create) | Base build | 2,750 | baseline | 11.48 | 14.01 | 18.31 | baseline | 27,591 | baseline | 29/0/0 | 0 |
+| DB 3 (POST /api/v1/posts draft create) | **Current build** | **2,929** | **106.5%** | 10.76 | 13.10 | 16.73 | 0.914x | 0 | -27591 B (-100.0%) | 31/1/1 | 0 |
+
+=== DATABASE TIMING & POOL BREAKDOWN ===
+
+| Scenario | Engine | Cmds/Req | Mean Req (ms) | Command/Req (ms) | Queue/Req (ms) | Other/Req (ms) | Pool Waits | Timeouts |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| DB 1 (GET /api/v1/posts/{slug} hit) | Base build | 1.00 | 0.530 | 0.241 | 0.000 | 0.289 | 2 | 0 |
+| DB 1 (GET /api/v1/posts/{slug} hit) | **Current build** | 1.00 | 0.535 | 0.240 | 0.000 | 0.295 | 2 | 0 |
+| DB 2 (GET /api/v1/posts/{slug} miss 404) | Base build | 1.00 | 0.517 | 0.248 | 0.000 | 0.269 | 6 | 0 |
+| DB 2 (GET /api/v1/posts/{slug} miss 404) | **Current build** | 1.00 | 0.512 | 0.247 | 0.000 | 0.266 | 5 | 0 |
+| DB 3 (POST /api/v1/posts draft create) | Base build | 1.00 | 11.632 | 10.604 | 0.001 | 1.027 | 14 | 0 |
+| DB 3 (POST /api/v1/posts draft create) | **Current build** | 1.00 | 10.914 | 9.949 | 0.001 | 0.964 | 14 | 0 |

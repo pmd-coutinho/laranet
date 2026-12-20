@@ -1,7 +1,6 @@
 # M25 · Finish the request layer
 
-**Status** — Implemented and reviewed (an independent review, two fix rounds, a recheck and a third review), benchmarks pending in the final
-benchmark round. Every finding fixed or answered (decisions 22–34; see the review history below).
+**Status** — **Kept** (Linux benchmarks 2026-12-20, [evidence](../evidence/m25-bench/linux/README.md); implemented and reviewed through an independent review, two fix rounds, a recheck and a third review). Every finding fixed or answered (decisions 22–34; see the review history below).
 
 **Scope.** Laravel's default global middleware, named middleware with string parameters, groups and priority; CORS from
 `config/cors.php`; the `file` and `redis` session stores and values other than strings; Vite's HMR WebSocket proxy;
@@ -308,10 +307,22 @@ The others:
 
 ## Follow-ups
 
-- Run the benchmarks in the final round: the default stack's cost per request against a pipeline without it.
+- ~~Run the benchmarks in the final round: the default stack's cost per request against a pipeline without it.~~ Done (2026-12-20, kept).
 - ~~`ClientMessages.cs` turns JSON integers into doubles~~: fixed (decision 30).
 - ~~`HttpFactory.HandlerCount` race in the M24 tests~~: fixed (decision 30).
 - Route middleware from `RouteMiddleware.Named(...)` runs before attribute middleware (`[Middleware<T>]`), and only
   types on the priority list are reordered across them: a custom authentication middleware given as an attribute runs
   after a route-level `can:`. Laravel merges the two lists before sorting.
 - Terminable middleware, session blocking (`->block()`), `Log::fake`, and the other Monolog handlers.
+
+## 2026-12-20 — Benchmarks (Linux)
+
+Ran on Linux (Intel Core i9-14900HX, .NET 10.0.15, Server GC, host on `0-7,10-15`, `LaraNet.LoadRunner` on `16-31`) comparing M25 (`0bbf7c4`) against pre-M25 (`0ae9795`) on identical `Publishing.App` routes. Full evidence: [`docs/evidence/m25-bench/linux/README.md`](../evidence/m25-bench/linux/README.md).
+
+- **`inmemory` (`c=64`, 6 interleaved pairs):**
+  - `GET /health`: **99.6%** throughput (428.9k vs 433.8k RPS), P99 **1.047×**, **+0 B/req** (408 vs 408 B).
+  - `GET /api/v1/users/42` (`api/*` CORS): **96.3%** throughput (434.6k vs 446.5k RPS), P99 **1.060×**, **+0 B/req** (736 vs 736 B on Gen2-free pairs).
+  - `POST /api/v1/users + 3 MW`: **99.3%** throughput (308.7k vs 306.7k RPS), P99 **1.003×**, **+40 B/req** (1,200 vs 1,160 B).
+- **`db` (`c=32`, pool 32, 4 interleaved pairs, temp DB `laranet_bench_m25`):**
+  - `DB 1` hit **98.5%** (P99 **1.020×**, +346 B / +2.2%), `DB 2` miss 404 **102.9%** (P99 **0.953×**, +424 B / +2.8%), `DB 3` draft create **105.7%** (P99 **1.018×**, ~+210 B / +0.8%).
+- **Verdict:** **Kept** — every scenario meets the throughput (≥ 90%), P99 (≤ 1.10×), and allocation comparison rules with zero errors.

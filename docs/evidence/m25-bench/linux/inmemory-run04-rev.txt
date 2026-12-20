@@ -1,0 +1,27 @@
+=== LaraNet PoC Sustained Load Benchmark ===
+Suite: inmemory | Order: LaraNet PoC (base build) -> LaraNet PoC (current build)
+Concurrency: 64 | Warmup: 3s | Duration: 8s per scenario
+
+--- Starting LaraNet PoC (base build) on port 18081 ---
+LaraNet listening on all interfaces, port 18081: http://localhost:18081 (Press Ctrl+C to stop)
+  LaraNet PoC (base build) passed all response checks.
+  Running Scenario 1 (GET /health) (warmup 3s + load 8s)... 452,068 req/s | P99=1.04ms | 408 B/req | GC=582/0/0 | GC pause=243.81ms | err=0
+  Running Scenario 2 (GET /api/v1/users/42) (warmup 3s + load 8s)... 457,896 req/s | P99=0.99ms | 716 B/req | GC=392/2/2 | GC pause=161.48ms | err=0
+  Running Scenario 3 (POST /api/v1/users + 3 MW) (warmup 3s + load 8s)... 304,236 req/s | P99=1.84ms | 1,160 B/req | GC=371/0/0 | GC pause=193.47ms | err=0
+--- Starting LaraNet PoC (current build) on port 18080 ---
+LaraNet listening on all interfaces, port 18080: http://localhost:18080 (Press Ctrl+C to stop)
+  LaraNet PoC (current build) passed all response checks.
+  Running Scenario 1 (GET /health) (warmup 3s + load 8s)... 407,626 req/s | P99=1.13ms | 408 B/req | GC=525/0/0 | GC pause=232.78ms | err=0
+  Running Scenario 2 (GET /api/v1/users/42) (warmup 3s + load 8s)... 421,714 req/s | P99=1.05ms | 736 B/req | GC=484/0/0 | GC pause=229.34ms | err=0
+  Running Scenario 3 (POST /api/v1/users + 3 MW) (warmup 3s + load 8s)... 300,229 req/s | P99=1.67ms | 1,200 B/req | GC=378/0/0 | GC pause=186.50ms | err=0
+
+=== SIDE-BY-SIDE COMPARISON ===
+
+| Scenario | Engine | Req/sec | Current/Base | P50 (ms) | P95 (ms) | P99 (ms) | P99 Ratio | Alloc/Req (B) | Alloc Delta | GC (G0/G1/G2) | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|
+| Scenario 1 (GET /health) | Base build | 452,068 | baseline | 0.10 | 0.37 | 1.04 | baseline | 408 | baseline | 582/0/0 | 0 |
+| Scenario 1 (GET /health) | **Current build** | **407,626** | **90.2%** | 0.11 | 0.41 | 1.13 | 1.089x | 408 | 0 B (0.0%) | 525/0/0 | 0 |
+| Scenario 2 (GET /api/v1/users/42) | Base build | 457,896 | baseline | 0.10 | 0.33 | 0.99 | baseline | 716 | baseline | 392/2/2 | 0 |
+| Scenario 2 (GET /api/v1/users/42) | **Current build** | **421,714** | **92.1%** | 0.11 | 0.39 | 1.05 | 1.063x | 736 | +20 B (+2.8%) | 484/0/0 | 0 |
+| Scenario 3 (POST /api/v1/users + 3 MW) | Base build | 304,236 | baseline | 0.15 | 0.51 | 1.84 | baseline | 1,160 | baseline | 371/0/0 | 0 |
+| Scenario 3 (POST /api/v1/users + 3 MW) | **Current build** | **300,229** | **98.7%** | 0.15 | 0.54 | 1.67 | 0.911x | 1,200 | +40 B (+3.4%) | 378/0/0 | 0 |
