@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Collections.Concurrent;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -11,8 +13,26 @@ namespace LaraNet.Core.Support;
 /// </summary>
 public static partial class Str
 {
-    private static readonly Regex WhitespaceRun = new(@"\s+", RegexOptions.CultureInvariant);
-    private static readonly Regex SnakeBoundary = new("(.)(?=[A-Z])", RegexOptions.CultureInvariant);
+    private const int MaxCaseCacheEntries = 4096;
+    private const int MaxCaseCacheInputLength = 128;
+
+    private static readonly ConcurrentDictionary<string, string> s_studlyCache = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<string, string> s_camelCache = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<string, string> s_snakeDefaultCache = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<(string Value, string Delimiter), string> s_snakeCustomCache = new();
+    private static int s_studlyCacheCount;
+    private static int s_camelCacheCount;
+    private static int s_snakeDefaultCacheCount;
+    private static int s_snakeCustomCacheCount;
+
+    [GeneratedRegex(@"\s+", RegexOptions.CultureInvariant)]
+    private static partial Regex WhitespaceRunRegex();
+
+    [GeneratedRegex(@"(.)(?=[A-Z])", RegexOptions.CultureInvariant)]
+    private static partial Regex SnakeBoundaryRegex();
+
+    private static Regex WhitespaceRun => WhitespaceRunRegex();
+    private static Regex SnakeBoundary => SnakeBoundaryRegex();
 
     /// <summary><c>Str::of($string)</c>: the fluent <see cref="Stringable"/>.</summary>
     public static Stringable Of(string? value) => new(value ?? string.Empty);
@@ -365,8 +385,22 @@ public static partial class Str
     /// <summary><c>Str::studly</c> (and <c>pascal</c>).</summary>
     public static string Studly(string value)
     {
-        if (IsAlreadyAsciiStudly(value))
+        if (value.Length == 0)
             return value;
+        if (s_studlyCache.TryGetValue(value, out var cached))
+            return cached;
+        var result = StudlyCore(value);
+        if (value.Length <= MaxCaseCacheInputLength
+            && Volatile.Read(ref s_studlyCacheCount) < MaxCaseCacheEntries
+            && s_studlyCache.TryAdd(value, result))
+            Interlocked.Increment(ref s_studlyCacheCount);
+        return result;
+    }
+
+    private static string StudlyCore(string value)
+    {
+        if (System.Text.Ascii.IsValid(value))
+            return StudlyAscii(value, camel: false);
         var words = WhitespaceRun.Split(value.Replace('-', ' ').Replace('_', ' '));
         var builder = new StringBuilder(value.Length);
         foreach (var word in words)
@@ -374,36 +408,146 @@ public static partial class Str
         return builder.ToString();
     }
 
-    private static bool IsAlreadyAsciiStudly(string value)
+    private static string StudlyAscii(string value, bool camel)
     {
-        if (value.Length == 0)
-            return true;
-        var first = value[0];
-        if (first is not ((>= 'A' and <= 'Z') or (>= '0' and <= '9')))
-            return false;
-        for (var i = 1; i < value.Length; i++)
+        var len = value.Length;
+        char[]? rented = null;
+        Span<char> buf = len <= 256 ? stackalloc char[len] : (rented = ArrayPool<char>.Shared.Rent(len));
+        try
         {
-            var c = value[i];
-            if (c is not ((>= 'A' and <= 'Z') or (>= 'a' and <= 'z') or (>= '0' and <= '9')))
-                return false;
+            var pos = 0;
+            var wordStart = true;
+            var changed = false;
+            for (var i = 0; i < len; i++)
+            {
+                var c = value[i];
+                if (c is '-' or '_' or ' ' or '\t' or '\n' or '\r' or '\f' or '\v')
+                {
+                    wordStart = true;
+                    changed = true;
+                    continue;
+                }
+                char outChar;
+                if (pos == 0 && camel)
+                {
+                    outChar = c is >= 'A' and <= 'Z' ? (char)(c + 32) : c;
+                }
+                else if (wordStart)
+                {
+                    outChar = c is >= 'a' and <= 'z' ? (char)(c - 32) : c;
+                }
+                else
+                {
+                    outChar = c;
+                }
+                if (outChar != c)
+                    changed = true;
+                buf[pos++] = outChar;
+                wordStart = false;
+            }
+            if (!changed && pos == len)
+                return value;
+            return new string(buf[..pos]);
         }
-        return true;
+        finally
+        {
+            if (rented is not null)
+                ArrayPool<char>.Shared.Return(rented);
+        }
     }
 
     /// <summary><c>Str::pascal</c>.</summary>
     public static string Pascal(string value) => Studly(value);
 
     /// <summary><c>Str::camel</c>.</summary>
-    public static string Camel(string value) => Lcfirst(Studly(value));
+    public static string Camel(string value)
+    {
+        if (value.Length == 0)
+            return value;
+        if (s_camelCache.TryGetValue(value, out var cached))
+            return cached;
+        var result = System.Text.Ascii.IsValid(value)
+            ? StudlyAscii(value, camel: true)
+            : Lcfirst(Studly(value));
+        if (value.Length <= MaxCaseCacheInputLength
+            && Volatile.Read(ref s_camelCacheCount) < MaxCaseCacheEntries
+            && s_camelCache.TryAdd(value, result))
+            Interlocked.Increment(ref s_camelCacheCount);
+        return result;
+    }
 
     /// <summary><c>Str::snake</c>.</summary>
     public static string Snake(string value, string delimiter = "_")
-        => IsAlreadyAsciiSnake(value, delimiter) ? value : SnakeSlow(value, delimiter);
-
-    private static string SnakeSlow(string value, string delimiter)
     {
+        if (value.Length == 0)
+            return value;
+        if (delimiter == "_")
+        {
+            if (s_snakeDefaultCache.TryGetValue(value, out var cached))
+                return cached;
+            var result = SnakeCore(value, delimiter);
+            if (value.Length <= MaxCaseCacheInputLength
+                && Volatile.Read(ref s_snakeDefaultCacheCount) < MaxCaseCacheEntries
+                && s_snakeDefaultCache.TryAdd(value, result))
+                Interlocked.Increment(ref s_snakeDefaultCacheCount);
+            return result;
+        }
+        var key = (value, delimiter);
+        if (s_snakeCustomCache.TryGetValue(key, out var customCached))
+            return customCached;
+        var customResult = SnakeCore(value, delimiter);
+        if (value.Length <= MaxCaseCacheInputLength
+            && delimiter.Length <= 8
+            && Volatile.Read(ref s_snakeCustomCacheCount) < MaxCaseCacheEntries
+            && s_snakeCustomCache.TryAdd(key, customResult))
+            Interlocked.Increment(ref s_snakeCustomCacheCount);
+        return customResult;
+    }
+
+    private static string SnakeCore(string value, string delimiter)
+    {
+        if (IsAlreadyAsciiSnake(value, delimiter))
+            return value;
+        if (System.Text.Ascii.IsValid(value) && delimiter.Length == 1 && delimiter[0] < 0x80)
+            return SnakeAscii(value, delimiter[0]);
         value = WhitespaceRun.Replace(PhpUcwords(value), string.Empty);
         return Lower(SnakeBoundary.Replace(value, m => m.Groups[1].Value + delimiter));
+    }
+
+    private static string SnakeAscii(string value, char delimiter)
+    {
+        var maxLen = value.Length * 2;
+        char[]? rented = null;
+        Span<char> buf = maxLen <= 256 ? stackalloc char[maxLen] : (rented = ArrayPool<char>.Shared.Rent(maxLen));
+        try
+        {
+            // Mirrors: WhitespaceRun.Replace(PhpUcwords(value), "") -> SnakeBoundary (.)(?=[A-Z]) -> Lower.
+            var pos = 0;
+            var wordBoundary = true;
+            var hasPrev = false;
+            for (var i = 0; i < value.Length; i++)
+            {
+                var c = value[i];
+                if (c is ' ' or '\t' or '\r' or '\n' or '\f' or '\v')
+                {
+                    wordBoundary = true;
+                    continue;
+                }
+                // Apply PhpUcwords on the fly.
+                var upper = (wordBoundary && c is >= 'a' and <= 'z') || (c is >= 'A' and <= 'Z');
+                wordBoundary = false;
+                if (upper && hasPrev)
+                    buf[pos++] = delimiter;
+                buf[pos++] = c is >= 'A' and <= 'Z' ? (char)(c + 32) : c;
+                hasPrev = true;
+            }
+            return new string(buf[..pos]);
+        }
+        finally
+        {
+            if (rented is not null)
+                ArrayPool<char>.Shared.Return(rented);
+        }
     }
 
     private static bool IsAlreadyAsciiSnake(string value, string delimiter)
@@ -586,8 +730,13 @@ public static partial class Str
     /// <summary><c>Str::slug</c>.</summary>
     public static string Slug(string title, string separator = "-", string? language = "en", IReadOnlyDictionary<string, string>? dictionary = null)
     {
-        if (dictionary is null && IsAlreadyAsciiSlug(title, separator))
-            return title;
+        if (dictionary is null && separator.Length == 1 && separator[0] is '-' or '_')
+        {
+            if (IsAlreadyAsciiSlug(title, separator))
+                return title;
+            if (IsPrintableAscii(title))
+                return SlugAscii(title, separator[0]);
+        }
         dictionary ??= DefaultSlugDictionary;
         if (!string.IsNullOrEmpty(language))
             title = Ascii(title, language);
@@ -598,6 +747,68 @@ public static partial class Str
         title = Regex.Replace(Lower(title), "[^" + PhpRegex.Quote(separator) + @"\p{L}\p{N}\s]+", string.Empty, RegexOptions.CultureInvariant);
         title = Regex.Replace(title, "[" + PhpRegex.Quote(separator) + @"\s]+", separator, RegexOptions.CultureInvariant);
         return PhpTrim(title, separator);
+    }
+
+    private static bool IsPrintableAscii(string value)
+    {
+        foreach (var c in value)
+        {
+            if (c < ' ' || c > '~')
+                return false;
+        }
+        return true;
+    }
+
+    private static string SlugAscii(string title, char sep)
+    {
+        var flip = sep == '-' ? '_' : '-';
+        // '@' expands to "{sep}at{sep}" (4 chars), so worst-case output length is title.Length * 4.
+        var maxLen = title.Length * 4;
+        char[]? rented = null;
+        Span<char> buf = maxLen <= 256 ? stackalloc char[maxLen] : (rented = ArrayPool<char>.Shared.Rent(maxLen));
+        try
+        {
+            var pos = 0;
+            var pendingSep = false;
+            for (var i = 0; i < title.Length; i++)
+            {
+                var c = title[i];
+                if (c is (>= 'a' and <= 'z') or (>= '0' and <= '9'))
+                {
+                    if (pendingSep && pos > 0)
+                        buf[pos++] = sep;
+                    pendingSep = false;
+                    buf[pos++] = c;
+                }
+                else if (c is >= 'A' and <= 'Z')
+                {
+                    if (pendingSep && pos > 0)
+                        buf[pos++] = sep;
+                    pendingSep = false;
+                    buf[pos++] = (char)(c + 32);
+                }
+                else if (c == sep || c == flip || c == ' ')
+                {
+                    if (pos > 0)
+                        pendingSep = true;
+                }
+                else if (c == '@')
+                {
+                    if (pos > 0)
+                        buf[pos++] = sep;
+                    buf[pos++] = 'a';
+                    buf[pos++] = 't';
+                    pendingSep = true;
+                }
+                // Any other ASCII punctuation is stripped before separator collapse (matches Laravel).
+            }
+            return pos == 0 ? string.Empty : new string(buf[..pos]);
+        }
+        finally
+        {
+            if (rented is not null)
+                ArrayPool<char>.Shared.Return(rented);
+        }
     }
 
     private static readonly Dictionary<string, string> DefaultSlugDictionary = new() { ["@"] = "at" };
@@ -679,6 +890,18 @@ public static partial class Str
     /// </summary>
     public static string Limit(string value, int limit = 100, string end = "...", bool preserveWords = false)
     {
+        if (System.Text.Ascii.IsValid(value))
+        {
+            if (value.Length <= limit)
+                return value;
+            if (!preserveWords)
+            {
+                var cut = limit > 0 ? limit : 0;
+                while (cut > 0 && IsPhpTrimChar(value[cut - 1]))
+                    cut--;
+                return cut == 0 ? end : string.Concat(value.AsSpan(0, cut), end);
+            }
+        }
         if (Mb.StrWidth(value) <= limit)
             return value;
         if (!preserveWords)
@@ -689,6 +912,8 @@ public static partial class Str
             return trimmed + end;
         return Regex.Replace(trimmed, @"(.*)[ \t\n\r\f\v].*", "$1", RegexOptions.CultureInvariant | RegexOptions.Singleline) + end;
     }
+
+    private static bool IsPhpTrimChar(char c) => c is ' ' or '\t' or '\n' or '\r' or '\0' or '\v';
 
     /// <summary><c>Str::words</c>: the first <paramref name="words"/> words with their trailing spaces, then <paramref name="end"/>.</summary>
     public static string Words(string value, int words = 100, string end = "...")
@@ -1195,9 +1420,17 @@ public static partial class Str
         }
     }
 
-    /// <summary><c>Str::flushCache</c>: kept for parity. LaraNet keeps no case-conversion caches (an attacker's strings would fill them).</summary>
+    /// <summary><c>Str::flushCache</c>: clears the bounded case-conversion caches (<c>snake</c>, <c>camel</c>, <c>studly</c>).</summary>
     public static void FlushCache()
     {
+        s_studlyCache.Clear();
+        s_camelCache.Clear();
+        s_snakeDefaultCache.Clear();
+        s_snakeCustomCache.Clear();
+        Volatile.Write(ref s_studlyCacheCount, 0);
+        Volatile.Write(ref s_camelCacheCount, 0);
+        Volatile.Write(ref s_snakeDefaultCacheCount, 0);
+        Volatile.Write(ref s_snakeCustomCacheCount, 0);
     }
 
     private static bool IsAsciiSpace(char c) => c is ' ' or '\t' or '\n' or '\r' or '\v' or '\f';

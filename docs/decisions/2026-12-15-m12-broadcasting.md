@@ -756,3 +756,21 @@ Every run delivered all 540,180 / 540,180 events with zero errors and zero socke
   - Demand-paged binary pages touched after the `11.7 MiB` idle sample (~5–6 MiB on `laranet-aot`) plus ~18 MiB of fixed first-connection Kestrel/runtime structures amortized over 900 sockets keep `laranet-aot` at `34.9–35.3 KiB/conn` (`1.59–1.61×`) even before the minute 4–6 gen0 step — even though `laranet-aot`'s **total RSS (56.0 MiB)** is 34% below Reverb's (84.2 MiB).
   - `laranet-r2r` freezes `jitMethods` at `523` from minute 1, eliminating the tiered-JIT drift of `laranet-wks` (`-17.7 KiB/conn` at minute 10), while `laranet` (Server GC with DATAS) defers its first broadcast GC to `t=570 s` (`committed` `16.1 → 53.3 MiB`) and climbs linearly to `93.73 KiB/conn`.
 - **Verdict:** On Linux, **revise** for all four configurations under the strict `1.5×` Reverb delta-RSS/conn criterion (`laranet-aot` 2.30×, `laranet-r2r` 2.61×, `laranet-wks` 3.42×, `laranet` 4.28×; macOS P4 kept `laranet-aot` at `1.38×`). Latency (`0.28–0.33×` P99), CPU (`0.74–0.95×`), and delivery (100%) pass across every configuration, and `laranet-aot`'s absolute RSS (56.0 MiB) is `0.66×` Reverb's.
+
+## `perf-revise` follow-up (Linux GC tuning analysis)
+
+Evidence: [`docs/evidence/perf-revise/README.md`](../evidence/perf-revise/README.md#5-m12-broadcasting-memory-on-linux-short-90s-soak--900-sockets-10-channels-40-eventss).
+
+- **Short controlled experiments (90s @ 40 events/s = 324,180 delivered messages, 900 sockets, 10 channels — equivalent to ~6 minutes of 10 events/s allocation):**
+  - `laranet-aot` default (`DOTNET_gcServer=0`): settled 33,968 KB (25.0 KB/conn) → end 55,744 KB (49.8 KB/conn, **1.99×**, climbing); max latency 29.8 ms.
+  - `laranet-aot` with `DOTNET_GCgen0size=0x200000`: **ignored** by Native AOT's `rhconfig` hex parser (identical 55,936 KB / 2.01×).
+  - **`laranet-aot` with `DOTNET_gcServer=0 DOTNET_GCgen0size=200000` (2 MiB, hex without `0x`):** settled 35,516 KB (27.0 KB/conn) → end **38,408 KB (30.3 KB/conn, 1.12×**, +4 KB in the final 30s); P50 1.37 ms, P99 2.53 ms, max **13.6 ms**.
+  - `laranet-wks` (JIT) with `DOTNET_gcServer=0 DOTNET_GCgen0size=0x100000 DOTNET_GCConserveMemory=9` (60s): `committed` flat at **20.4 MiB** (vs 60.8 MiB default), end/settled **1.29×**.
+- **Runtime verification (.NET 10.0.15, reading `GC.GetConfigurationVariables()` and `GC.CollectionCount(0)` across 64 MiB of allocations):**
+  - Default (`ServerGC=true` in project): `ServerGC=True`, `HeapCount=30`, `GCGen0MaxBudget=209715200` (200 MiB) on both JIT and Native AOT.
+  - `DOTNET_gcServer=0 DOTNET_GCgen0size=200000` (unprefixed hex): `ServerGC=False`, `HeapCount=1`, `GCGen0MaxBudget=6291456` (6 MiB), 32 Gen0 collections (~2.00 MiB budget), `TotalCommitted=2.09–2.15 MiB` on **both** JIT and Native AOT.
+  - `DOTNET_gcServer=0 DOTNET_GCgen0size=0x200000` (`0x`-prefixed): works on CoreCLR JIT, but **silently ignored on Native AOT** (`GCGen0MaxBudget=18874368`, only 3 Gen0 collections, ~21.3 MiB budget, `TotalCommitted=18.09 MiB`).
+- **Recommendation & trade-offs:**
+  1. Document **`DOTNET_gcServer=0`** + **`DOTNET_GCgen0size=200000`** (unprefixed hex, working on both CoreCLR JIT and Native AOT) in [`docs/guide/broadcasting.md`](../guide/broadcasting.md) for standalone Linux broadcasting hosts with large L3 caches. Trade-offs: caps RSS and reduces tail GC pause spikes on low-allocation broadcast fan-out, but increases Gen0 collection frequency (hurting CPU/throughput on high-allocation HTTP/API hosts) and has little effect on small-L3 hosts; do not apply to in-app `MapBroadcastServer` web hosts.
+  2. In the confirming 10-minute quiet-round soak, test `DOTNET_gcServer=0 DOTNET_GCgen0size=200000` against Reverb and record both total RSS and `RssAnon`/`heapAfterGc` (since `(RSS_end - RSS_idle) / 900` also folds one-time demand-paged `RssFile` code pages into per-connection memory).
+- **Status:** Analysis, verified runtime format, and trade-offs recorded; **10-minute confirming soak awaits the next quiet benchmark round**.

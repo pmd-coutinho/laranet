@@ -7,6 +7,7 @@ using LaraNet.Core.Http.Client.Events;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using FakeHttp = LaraNet.Testing.Fakes.Http;
 
 namespace LaraNet.Tests.Outbound;
 
@@ -269,5 +270,281 @@ public sealed class HttpClientM24Tests
             // Counted per factory, so handlers other tests create in parallel do not count.
             Assert.Same(shared, Assert.Single(other.HandlersUsed));
         }
+    }
+
+    [Fact]
+    public async Task Direct_get_and_typed_post_fast_paths_preserve_bodies_headers_and_large_payloads()
+    {
+        var large = new string('L', 40_000);
+        await using var server = await M24TestServer.StartAsync(async context =>
+        {
+            if (context.Request.Path == "/large")
+            {
+                context.Response.Headers["X-Size"] = "40000";
+                await context.Response.WriteAsync(large);
+                return;
+            }
+            await Echo(context);
+        });
+
+        var http = Factory();
+        var get = await http.GetAsync(server.Url("/ping?ok=1"));
+        Assert.Equal(200, get.Status);
+        Assert.Equal("GET", get["method"]!.GetValue<string>());
+        Assert.Equal("/ping", get["path"]!.GetValue<string>());
+        Assert.Equal("?ok=1", get["query"]!.GetValue<string>());
+
+        var posted = await http.PostAsync(server.Url("/items"), new Dictionary<string, object?> { ["id"] = 7, ["name"] = "Ada" });
+        Assert.Equal(200, posted.Status);
+        Assert.Equal("POST", posted["method"]!.GetValue<string>());
+        Assert.Contains("application/json", posted["content_type"]!.GetValue<string>(), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"name\":\"Ada\"", posted["body"]!.GetValue<string>(), StringComparison.Ordinal);
+
+        var big = await http.GetAsync(server.Url("/large"));
+        Assert.Equal(200, big.Status);
+        Assert.Equal("40000", big.Header("X-Size"));
+        Assert.Equal(large, big.Body());
+    }
+
+    [Fact]
+    public async Task Reused_pending_request_never_leaks_cookies_or_content_type_across_sends()
+    {
+        var seen = new List<(string Method, string Url, IReadOnlyList<string> Cookies, IReadOnlyList<string> ContentTypes)>();
+        var services = new ServiceCollection().AddHttp().BuildServiceProvider();
+        using var fake = FakeHttp.Fake(services, [new("*", (Func<ClientRequest, object?>)(request =>
+        {
+            var cookies = request.Headers().TryGetValue("Cookie", out var c) ? c : [];
+            var contentTypes = request.Headers().TryGetValue("Content-Type", out var ct) ? ct : [];
+            seen.Add((request.Method, request.Url, cookies, contentTypes));
+            return FakeHttp.Response("ok", 200);
+        }))]);
+        var http = services.GetRequiredService<HttpFactory>();
+
+        var pending = http.Request().WithHeader("X-Trace", "1")
+            .WithCookies(new Dictionary<string, string> { ["session"] = "secret" }, "a.example");
+
+        await pending.GetAsync("http://a.example/one");
+        await pending.GetAsync("http://a.example/two");
+        await pending.GetAsync("http://b.example/other");
+
+        Assert.Equal(["session=secret"], seen[0].Cookies);
+        Assert.Equal(["session=secret"], seen[1].Cookies);
+        Assert.Empty(seen[2].Cookies);
+
+        seen.Clear();
+        var postThenGet = http.Request().WithHeader("X-Trace", "1");
+        await postThenGet.PostAsync("http://a.example/items", new Dictionary<string, object?> { ["name"] = "Ada" });
+        await postThenGet.GetAsync("http://a.example/items");
+
+        Assert.Equal(["application/json"], seen[0].ContentTypes);
+        Assert.Empty(seen[1].ContentTypes);
+
+        // Also verify the real-socket direct path (no fake, copyHeaders: false in SendDirectAsync).
+        await using var server = await M24TestServer.StartAsync(Echo);
+        var realHttp = Factory();
+        var direct = realHttp.Request().WithHeader("X-Trace", "1");
+        var postRes = await direct.PostAsync(server.Url("/items"), new Dictionary<string, object?> { ["name"] = "Ada" });
+        var getRes = await direct.GetAsync(server.Url("/items"));
+        Assert.Contains("application/json", postRes["content_type"]!.GetValue<string>(), StringComparison.OrdinalIgnoreCase);
+        Assert.True(string.IsNullOrEmpty(getRes["content_type"]?.GetValue<string>()));
+    }
+
+    [Fact]
+    public async Task Head_204_and_304_with_content_length_return_empty_body_without_reading()
+    {
+        await using var server = await M24TestServer.StartAsync(context =>
+        {
+            if (context.Request.Method == "HEAD")
+            {
+                context.Response.StatusCode = 200;
+                context.Response.ContentLength = 12_345;
+                return Task.CompletedTask;
+            }
+            return context.Response.WriteAsync("ok");
+        });
+
+        var http = Factory();
+        var head = await http.HeadAsync(server.Url("/file"));
+        Assert.Equal(200, head.Status);
+        Assert.Empty(head.BodyBytes);
+
+        // Kestrel forbids setting Content-Length on 204/304, so test raw HTTP/1.1 servers sending them.
+        foreach (var (status, reason) in new[] { (204, "No Content"), (304, "Not Modified") })
+        {
+            using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            listener.Start();
+            var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+            var serverTask = Task.Run(async () =>
+            {
+                using var client = await listener.AcceptTcpClientAsync();
+                await using var stream = client.GetStream();
+                var reqBuf = new byte[1024];
+                _ = await stream.ReadAsync(reqBuf);
+                var raw = Encoding.ASCII.GetBytes($"HTTP/1.1 {status} {reason}\r\nContent-Length: 12345\r\nConnection: close\r\n\r\n");
+                await stream.WriteAsync(raw);
+                await stream.FlushAsync();
+            });
+
+            var response = await http.GetAsync($"http://127.0.0.1:{port}/{status}");
+            Assert.Equal(status, response.Status);
+            Assert.Empty(response.BodyBytes);
+            await serverTask;
+        }
+    }
+
+    [Fact]
+    public async Task Hostile_two_gigabyte_content_length_does_not_allocate_up_front()
+    {
+        static async Task<(int Port, Task ServerTask)> StartHostileServerAsync()
+        {
+            var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            listener.Start();
+            var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+            var serverTask = Task.Run(async () =>
+            {
+                using (listener)
+                using (var client = await listener.AcceptTcpClientAsync())
+                await using (var stream = client.GetStream())
+                {
+                    var reqBuf = new byte[1024];
+                    _ = await stream.ReadAsync(reqBuf);
+                    var raw = "HTTP/1.1 200 OK\r\nContent-Length: 2147483647\r\nConnection: close\r\n\r\nhi"u8.ToArray();
+                    await stream.WriteAsync(raw);
+                    await stream.FlushAsync();
+                    client.Client.Shutdown(System.Net.Sockets.SocketShutdown.Both);
+                }
+            });
+            return (port, serverTask);
+        }
+
+        // Default 64 MiB limit rejects early without reading or allocating 2 GB.
+        var (port1, server1) = await StartHostileServerAsync();
+        var http = Factory();
+        await Assert.ThrowsAsync<ResponseTooLargeException>(() => http.GetAsync($"http://127.0.0.1:{port1}/hostile"));
+        await server1;
+
+        // With MaxResponseSize disabled (null), streaming must never allocate 2 GB up front from Content-Length.
+        var (port2, server2) = await StartHostileServerAsync();
+        var unCapped = Factory(o => o.MaxResponseSize = null);
+        try
+        {
+            var response = await unCapped.GetAsync($"http://127.0.0.1:{port2}/hostile");
+            Assert.Equal("hi", response.Body());
+        }
+        catch (ConnectionException)
+        {
+            // SocketsHttpHandler may raise IOException/HttpRequestException on premature EOF; wrapped as ConnectionException.
+        }
+        await server2;
+    }
+
+    [Fact]
+    public async Task Typed_post_with_custom_non_json_content_type_still_exposes_request_data()
+    {
+        ClientRequest? captured = null;
+        var services = new ServiceCollection().AddHttp().BuildServiceProvider();
+        using var fake = FakeHttp.Fake(services, [new("*", (Func<ClientRequest, object?>)(request =>
+        {
+            captured = request;
+            return FakeHttp.Response("ok", 200);
+        }))]);
+        var http = services.GetRequiredService<HttpFactory>();
+
+        await http.Request().ContentType("application/vnd.acme+custom")
+            .PostAsync("http://a.example/repos", new M24Repo("laranet", 42), M24RepoJson.Default.M24Repo);
+
+        Assert.NotNull(captured);
+        Assert.Equal("laranet", captured!.Data()["Name"]);
+        Assert.Equal(42L, captured.Data()["Stars"]);
+    }
+
+    [Fact]
+    public async Task Mutating_pending_request_after_send_does_not_mutate_prior_request_snapshots_or_recorded_history()
+    {
+        // 1. Direct real-socket path (SendDirectAsync): ClientResponse.Request must stay immutable.
+        await using var server = await M24TestServer.StartAsync(Echo);
+        var realHttp = Factory();
+        var direct = realHttp.Request()
+            .WithToken("token-one")
+            .WithHeader("X-First", "1")
+            .WithQueryParameters(new Dictionary<string, object?> { ["page"] = 1 })
+            .WithAttributes(new Dictionary<string, object?> { ["trace"] = "first" })
+            .WithCookies(new Dictionary<string, string> { ["sid"] = "s1" }, "127.0.0.1");
+
+        var r1 = await direct.GetAsync(server.Url("/one"));
+
+        direct.WithToken("token-two")
+            .WithHeader("X-After", "yes")
+            .WithHeaders([new("X-Batch", "yes")])
+            .ReplaceHeaders([new("X-First", "2")])
+            .WithQueryParameters(new Dictionary<string, object?> { ["page"] = 2 })
+            .WithAttributes(new Dictionary<string, object?> { ["trace"] = "second" })
+            .WithCookies(new Dictionary<string, string> { ["sid"] = "s2" }, "127.0.0.1")
+            .WithBody("{\"changed\":true}", "application/json");
+
+        Assert.Equal("Bearer token-one", r1.Request!.Header("Authorization")[0]);
+        Assert.Equal("1", r1.Request.Header("X-First")[0]);
+        Assert.False(r1.Request.HasHeader("X-After"));
+        Assert.False(r1.Request.HasHeader("X-Batch"));
+        Assert.Equal("first", r1.Request.Attributes()["trace"]);
+        Assert.Contains("page=1", r1.Request.Url, StringComparison.Ordinal);
+        Assert.Equal("sid=s1", r1.Request.Header("Cookie")[0]);
+        Assert.Empty(r1.Request.BodyBytes);
+
+        // 2. Http.Fake Recorded() path + BeforeSending + attachments/body/query/options.
+        var services = new ServiceCollection().AddHttp().BuildServiceProvider();
+        using var fake = FakeHttp.Fake(services, [new("*", FakeHttp.Response("ok", 200))]);
+        var http = services.GetRequiredService<HttpFactory>();
+
+        string? middlewareSawAddedOnPending = null;
+        var pending = http.Request()
+            .WithToken("token-one")
+            .WithHeader("X-Initial", "a")
+            .WithQueryParameters(new Dictionary<string, object?> { ["q"] = "one" })
+            .WithAttributes(new Dictionary<string, object?> { ["k"] = "v1" })
+            .BeforeSending((_, req) =>
+            {
+                req.WithHeader("X-Added-On-Pending", "yes");
+                return null;
+            })
+            .WithRequestMiddleware(req =>
+            {
+                middlewareSawAddedOnPending = req.HasHeader("X-Added-On-Pending") ? req.Header("X-Added-On-Pending")[0] : null;
+                return req;
+            });
+
+        await pending.GetAsync("http://a.example/first");
+        Assert.Null(middlewareSawAddedOnPending);
+
+        pending.WithToken("token-two")
+            .WithHeader("X-Second", "b")
+            .WithQueryParameters(new Dictionary<string, object?> { ["q"] = "two" })
+            .WithAttributes(new Dictionary<string, object?> { ["k"] = "v2" })
+            .Attach("file", "hello", "a.txt");
+
+        await pending.PostAsync("http://a.example/second");
+
+        pending.Attach("file2", "world", "b.txt")
+            .WithBody("raw-third", "text/plain");
+
+        var recorded = fake.Recorded();
+        Assert.Equal(2, recorded.Count);
+
+        var first = recorded[0].Request;
+        Assert.Equal("Bearer token-one", first.Header("Authorization")[0]);
+        Assert.Equal("a", first.Header("X-Initial")[0]);
+        Assert.False(first.HasHeader("X-Added-On-Pending"));
+        Assert.False(first.HasHeader("X-Second"));
+        Assert.Contains("q=one", first.Url, StringComparison.Ordinal);
+        Assert.Equal("v1", first.Attributes()["k"]);
+        Assert.Null(first.Parts);
+
+        var second = recorded[1].Request;
+        Assert.Equal("Bearer token-two", second.Header("Authorization")[0]);
+        Assert.True(second.HasHeader("X-Second"));
+        Assert.Equal("v2", second.Attributes()["k"]);
+        Assert.NotNull(second.Parts);
+        Assert.Single(second.Parts!);
+        Assert.Equal("file", second.Parts![0].Name);
     }
 }

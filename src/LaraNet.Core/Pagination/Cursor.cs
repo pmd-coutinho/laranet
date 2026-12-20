@@ -1,5 +1,6 @@
 // Ported from Laravel (laravel/framework), MIT License, Copyright (c) Taylor Otwell: Illuminate\Pagination\Cursor.
 // See THIRD-PARTY-NOTICES.md.
+using System.Buffers.Text;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -36,6 +37,17 @@ public sealed class Cursor
                 list.Add(new(name, primitive));
         }
         _parameters = [.. list];
+        PointsToNextItems = pointsToNextItems;
+    }
+
+    internal Cursor(KeyValuePair<string, object?>[] ownedParameters, bool pointsToNextItems, bool alreadyPrimitive)
+    {
+        if (!alreadyPrimitive)
+        {
+            for (var i = 0; i < ownedParameters.Length; i++)
+                ownedParameters[i] = new(ownedParameters[i].Key, Primitive(ownedParameters[i].Value));
+        }
+        _parameters = ownedParameters;
         PointsToNextItems = pointsToNextItems;
     }
 
@@ -80,10 +92,17 @@ public sealed class Cursor
     /// <summary>Laravel's <c>encode()</c>: base64url (no padding) of PHP's <c>json_encode</c> of <see cref="ToArray"/>.</summary>
     public string Encode()
     {
+        // Fast path: pure-ASCII PHP JSON directly into a stack buffer -> Base64Url.EncodeToString (1 allocation total).
+        Span<byte> buf = stackalloc byte[256];
+        if (TryWriteFastJson(buf, out var written))
+            return Base64Url.EncodeToString(buf[..written]);
+
         var json = new StringBuilder("{");
         var first = true;
-        foreach (var (name, value) in ToArray())
+        foreach (var (name, value) in _parameters)
         {
+            if (name == "_pointsToNextItems")
+                continue;
             if (!first)
                 json.Append(',');
             first = false;
@@ -91,20 +110,88 @@ public sealed class Cursor
             json.Append(':');
             PhpJson.WriteValue(json, value);
         }
+        if (!first)
+            json.Append(',');
+        json.Append("\"_pointsToNextItems\":");
+        json.Append(PointsToNextItems ? "true" : "false");
         json.Append('}');
-        var base64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(json.ToString()));
-        var result = new StringBuilder(base64.Length);
-        foreach (var c in base64)
+        var byteCount = Encoding.UTF8.GetByteCount(json.ToString());
+        var bytes = byteCount <= 512 ? stackalloc byte[byteCount] : new byte[byteCount];
+        Encoding.UTF8.GetBytes(json.ToString(), bytes);
+        return Base64Url.EncodeToString(bytes);
+    }
+
+    private bool TryWriteFastJson(Span<byte> dst, out int pos)
+    {
+        pos = 0;
+        if (dst.Length < 32)
+            return false;
+        dst[pos++] = (byte)'{';
+        var first = true;
+        foreach (var (name, value) in _parameters)
         {
-            switch (c)
+            if (name == "_pointsToNextItems")
+                continue;
+            if (!first)
             {
-                case '+': result.Append('-'); break;
-                case '/': result.Append('_'); break;
-                case '=': break;
-                default: result.Append(c); break;
+                if (pos >= dst.Length) return false;
+                dst[pos++] = (byte)',';
+            }
+            first = false;
+            if (!TryWriteSimpleAsciiJsonString(dst, ref pos, name))
+                return false;
+            if (pos >= dst.Length) return false;
+            dst[pos++] = (byte)':';
+            switch (value)
+            {
+                case null:
+                    if (!TryWriteLiteral(dst, ref pos, "null"u8)) return false;
+                    break;
+                case bool b:
+                    if (!TryWriteLiteral(dst, ref pos, b ? "true"u8 : "false"u8)) return false;
+                    break;
+                case long l:
+                    if (!Utf8Formatter.TryFormat(l, dst[pos..], out var numWritten)) return false;
+                    pos += numWritten;
+                    break;
+                case string s:
+                    if (!TryWriteSimpleAsciiJsonString(dst, ref pos, s)) return false;
+                    break;
+                default:
+                    return false;
             }
         }
-        return result.ToString();
+        if (!first)
+        {
+            if (pos >= dst.Length) return false;
+            dst[pos++] = (byte)',';
+        }
+        var tail = PointsToNextItems ? "\"_pointsToNextItems\":true}"u8 : "\"_pointsToNextItems\":false}"u8;
+        return TryWriteLiteral(dst, ref pos, tail);
+    }
+
+    private static bool TryWriteLiteral(Span<byte> dst, ref int pos, ReadOnlySpan<byte> literal)
+    {
+        if (pos + literal.Length > dst.Length)
+            return false;
+        literal.CopyTo(dst[pos..]);
+        pos += literal.Length;
+        return true;
+    }
+
+    private static bool TryWriteSimpleAsciiJsonString(Span<byte> dst, ref int pos, string s)
+    {
+        if (pos + s.Length + 2 > dst.Length)
+            return false;
+        dst[pos++] = (byte)'"';
+        foreach (var c in s)
+        {
+            if (c < 0x20 || c >= 0x7F || c is '"' or '\\' or '/')
+                return false;
+            dst[pos++] = (byte)c;
+        }
+        dst[pos++] = (byte)'"';
+        return true;
     }
 
     /// <summary>
@@ -125,8 +212,18 @@ public sealed class Cursor
     {
         cursor = null;
         error = "The cursor is not valid.";
-        if (encoded is null)
+        if (encoded is null || encoded.Length == 0)
             return false;
+
+        // Fast path: clean unpadded base64url <= 512 chars (every cursor produced by LaraNet / Laravel).
+        if (encoded.Length <= 512 && IsCleanBase64Url(encoded))
+        {
+            Span<byte> decoded = stackalloc byte[384];
+            if (Base64Url.TryDecodeFromChars(encoded, decoded, out var bytesWritten))
+                return TryParseCursorJson(decoded[..bytesWritten], out cursor, out error);
+            return false;
+        }
+
         // base64_decode without strict mode skips characters outside the alphabet; '-' and '_' are '+' and '/'.
         var clean = new StringBuilder(encoded.Length + 3);
         foreach (var c in encoded)
@@ -154,21 +251,53 @@ public sealed class Cursor
             return false;
         }
 
+        return TryParseCursorJson(bytes, out cursor, out error);
+    }
+
+    private static bool IsCleanBase64Url(string s)
+    {
+        if (s.Length % 4 == 1)
+            return false;
+        foreach (var c in s)
+        {
+            if (c is not ((>= 'A' and <= 'Z') or (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-' or '_'))
+                return false;
+        }
+        return true;
+    }
+
+    private static bool TryParseCursorJson(ReadOnlySpan<byte> utf8, out Cursor? cursor, out string? error)
+    {
+        cursor = null;
+        error = "The cursor is not valid.";
         try
         {
-            using var document = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 4 });
-            if (document.RootElement.ValueKind != JsonValueKind.Object)
+            var reader = new Utf8JsonReader(utf8, new JsonReaderOptions { MaxDepth = 4 });
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
                 return false;
             bool? next = null;
-            var parameters = new List<KeyValuePair<string, object?>>();
-            foreach (var property in document.RootElement.EnumerateObject())
+            // Fast 1-2 parameter storage without List allocation in the common case.
+            KeyValuePair<string, object?> p0 = default;
+            KeyValuePair<string, object?> p1 = default;
+            int count = 0;
+            List<KeyValuePair<string, object?>>? overflow = null;
+
+            while (reader.Read())
             {
-                if (property.Name == "_pointsToNextItems")
+                if (reader.TokenType == JsonTokenType.EndObject)
+                    break;
+                if (reader.TokenType != JsonTokenType.PropertyName)
+                    return false;
+                var isNextKey = reader.ValueTextEquals("_pointsToNextItems"u8);
+                string? propName = isNextKey ? null : reader.GetString();
+                if (!reader.Read())
+                    return false;
+                if (isNextKey)
                 {
-                    next = property.Value.ValueKind switch
+                    next = reader.TokenType switch
                     {
-                        JsonValueKind.True => true,
-                        JsonValueKind.False => false,
+                        JsonTokenType.True => true,
+                        JsonTokenType.False => false,
                         _ => null,
                     };
                     if (next is null)
@@ -176,25 +305,64 @@ public sealed class Cursor
                     continue;
                 }
                 object? value;
-                switch (property.Value.ValueKind)
+                switch (reader.TokenType)
                 {
-                    case JsonValueKind.Null: value = null; break;
-                    case JsonValueKind.True: value = true; break;
-                    case JsonValueKind.False: value = false; break;
-                    case JsonValueKind.String: value = property.Value.GetString(); break;
-                    case JsonValueKind.Number:
-                        value = property.Value.TryGetInt64(out var integer) ? (object)integer : property.Value.GetDouble();
+                    case JsonTokenType.Null: value = null; break;
+                    case JsonTokenType.True: value = true; break;
+                    case JsonTokenType.False: value = false; break;
+                    case JsonTokenType.String: value = reader.GetString(); break;
+                    case JsonTokenType.Number:
+                        value = reader.TryGetInt64(out var integer) ? (object)integer : reader.GetDouble();
                         break;
                     default:
-                        error = $"The cursor parameter [{property.Name}] is not a single value.";
+                        error = $"The cursor parameter [{propName}] is not a single value.";
                         return false;
                 }
-                parameters.RemoveAll(p => p.Key == property.Name);
-                parameters.Add(new(property.Name, value));
+
+                if (overflow is null)
+                {
+                    if (count == 0)
+                    {
+                        p0 = new(propName!, value);
+                        count = 1;
+                    }
+                    else if (count == 1)
+                    {
+                        if (string.Equals(p0.Key, propName, StringComparison.Ordinal))
+                        {
+                            p0 = new(propName!, value);
+                        }
+                        else
+                        {
+                            p1 = new(propName!, value);
+                            count = 2;
+                        }
+                    }
+                    else
+                    {
+                        overflow = new List<KeyValuePair<string, object?>>(4) { p0, p1 };
+                        overflow.RemoveAll(p => string.Equals(p.Key, propName, StringComparison.Ordinal));
+                        overflow.Add(new(propName!, value));
+                    }
+                }
+                else
+                {
+                    overflow.RemoveAll(p => string.Equals(p.Key, propName, StringComparison.Ordinal));
+                    overflow.Add(new(propName!, value));
+                }
             }
-            if (next is null)
+            if (next is null || reader.Read())
                 return false;
-            cursor = new Cursor(parameters, next.Value);
+
+            KeyValuePair<string, object?>[] parameters = overflow is not null
+                ? [.. overflow]
+                : count switch
+                {
+                    0 => [],
+                    1 => [p0],
+                    _ => [p0, p1],
+                };
+            cursor = new Cursor(parameters, next.Value, alreadyPrimitive: true);
             return true;
         }
         catch (JsonException)

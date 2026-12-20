@@ -92,6 +92,10 @@ namespace LaraNet.Core.Http.Client
     public sealed class HttpFactory
     {
         private static readonly ConcurrentDictionary<(bool Verify, bool DenyPrivate), HttpClient> s_clients = new();
+        private static volatile HttpClient? s_client0; // verify=true,  denyPrivate=false
+        private static volatile HttpClient? s_client1; // verify=false, denyPrivate=false
+        private static volatile HttpClient? s_client2; // verify=true,  denyPrivate=true
+        private static volatile HttpClient? s_client3; // verify=false, denyPrivate=true
         private readonly IServiceProvider? _services;
         private IEventDispatcher? _events;
         private bool _eventsResolved;
@@ -111,18 +115,37 @@ namespace LaraNet.Core.Http.Client
         /// <summary>How many distinct handlers this process has created.</summary>
         internal static int HandlerCount => s_clients.Count;
 
-        // The shared clients this factory's requests went through, for tests: another test's factory never shows up
-        // here, so a test can assert reuse while other tests create handlers in parallel. TryAdd of a known key does
-        // not allocate.
-        private readonly ConcurrentDictionary<HttpClient, byte> _used = new(ReferenceEqualityComparer.Instance);
+        // Bitmask of which of the 4 shared clients this factory has used (zero lookup/allocation on the hot path).
+        private int _usedMask;
 
         /// <summary>The shared clients (one per handler) this factory's requests have used.</summary>
-        internal IReadOnlyCollection<HttpClient> HandlersUsed => (IReadOnlyCollection<HttpClient>)_used.Keys;
+        internal IReadOnlyCollection<HttpClient> HandlersUsed
+        {
+            get
+            {
+                var mask = Volatile.Read(ref _usedMask);
+                var list = new List<HttpClient>(4);
+                if ((mask & 1) != 0 && s_client0 is { } c0) list.Add(c0);
+                if ((mask & 2) != 0 && s_client1 is { } c1) list.Add(c1);
+                if ((mask & 4) != 0 && s_client2 is { } c2) list.Add(c2);
+                if ((mask & 8) != 0 && s_client3 is { } c3) list.Add(c3);
+                return list;
+            }
+        }
 
         internal HttpClient Use(bool verify, bool denyPrivate)
         {
-            var client = ClientFor(verify, denyPrivate);
-            _used.TryAdd(client, 0);
+            var bit = (verify ? 0 : 1) | (denyPrivate ? 2 : 0);
+            var client = bit switch
+            {
+                0 => s_client0 ??= ClientFor(true, false),
+                1 => s_client1 ??= ClientFor(false, false),
+                2 => s_client2 ??= ClientFor(true, true),
+                _ => s_client3 ??= ClientFor(false, true),
+            };
+            var flag = 1 << bit;
+            if ((Volatile.Read(ref _usedMask) & flag) == 0)
+                Interlocked.Or(ref _usedMask, flag);
             return client;
         }
 
@@ -183,8 +206,27 @@ namespace LaraNet.Core.Http.Client
         public PendingRequest Retry(int times, int sleepMilliseconds = 0, Func<Exception, PendingRequest, bool>? when = null, bool throwOnFailure = true)
             => Request().Retry(times, sleepMilliseconds, when, throwOnFailure);
 
+        internal bool HasAnyEventListeners()
+        {
+            var events = Events;
+            return events is not null
+                && (events.HasListeners<RequestSending>() || events.HasListeners<ResponseReceived>() || events.HasListeners<ConnectionFailed>());
+        }
+
         /// <summary><c>Http::get</c>.</summary>
-        public Task<ClientResponse> GetAsync(string url, object? query = null, CancellationToken ct = default) => Request().GetAsync(url, query, ct);
+        public Task<ClientResponse> GetAsync(string url, object? query = null, CancellationToken ct = default)
+        {
+            if (query is null
+                && Options.GlobalOptions.Count == 0
+                && Options.RequestMiddlewares.Count == 0
+                && Options.ResponseMiddlewares.Count == 0
+                && (!TestingHooks.On || Fake is null)
+                && !HasAnyEventListeners())
+            {
+                return PendingRequest.SendSimpleGetAsync(this, url, ct);
+            }
+            return Request().GetAsync(url, query, ct);
+        }
 
         /// <summary><c>Http::head</c>.</summary>
         public Task<ClientResponse> HeadAsync(string url, object? query = null, CancellationToken ct = default) => Request().HeadAsync(url, query, ct);
@@ -282,6 +324,8 @@ namespace LaraNet.Core.Http.Client
         /// <summary>The request option that carries <see cref="PendingRequest.ConnectTimeout(TimeSpan)"/> to the connect callback.</summary>
         public static readonly HttpRequestOptionsKey<TimeSpan> ConnectTimeoutOption = new("LaraNet.ConnectTimeout");
 
+        internal static readonly TimeSpan DefaultConnectTimeout = TimeSpan.FromSeconds(10);
+
         /// <summary>Connects without the private-network check, within the request's connect timeout.</summary>
         public static ValueTask<Stream> ConnectAnyAsync(SocketsHttpConnectionContext context, CancellationToken ct)
             => WithConnectTimeout(context, ct, static async (context, ct) =>
@@ -305,7 +349,10 @@ namespace LaraNet.Core.Http.Client
         private static async ValueTask<Stream> WithConnectTimeout(
             SocketsHttpConnectionContext context, CancellationToken ct, Func<SocketsHttpConnectionContext, CancellationToken, ValueTask<Stream>> connect)
         {
-            if (!context.InitialRequestMessage.Options.TryGetValue(ConnectTimeoutOption, out var timeout) || timeout <= TimeSpan.Zero)
+            var timeout = context.InitialRequestMessage.Options.TryGetValue(ConnectTimeoutOption, out var configured)
+                ? configured
+                : DefaultConnectTimeout;
+            if (timeout <= TimeSpan.Zero)
                 return await connect(context, ct).ConfigureAwait(false);
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
             limit.CancelAfter(timeout);
@@ -537,16 +584,24 @@ namespace LaraNet.Core.Http.Client
                || string.Equals(name, "Last-Modified", StringComparison.OrdinalIgnoreCase)
                || string.Equals(name, "Allow", StringComparison.OrdinalIgnoreCase);
 
-        public static void Add(HttpRequestMessage message, string name, string value)
+        private static readonly System.Net.Http.Headers.MediaTypeHeaderValue s_applicationJson = new("application/json");
+
+        public static void Add(HttpRequestMessage message, string name, string value, bool alreadyValidated = false)
         {
-            // Every header is checked again here, whatever path it came by (a request a BeforeSending callback or a
-            // middleware built), so nothing unchecked reaches TryAddWithoutValidation.
-            HeaderValidation.Check(name, value);
+            // Every header is checked again here unless it came straight from PendingRequest's own validated setters
+            // without callbacks or middleware, so nothing unchecked reaches TryAddWithoutValidation.
+            if (!alreadyValidated)
+                HeaderValidation.Check(name, value);
             if (IsContentHeader(name))
             {
                 message.Content ??= new ByteArrayContent([]);
                 if (string.Equals(name, "Content-Type", StringComparison.OrdinalIgnoreCase))
                 {
+                    if (string.Equals(value, "application/json", StringComparison.Ordinal))
+                    {
+                        message.Content.Headers.ContentType = s_applicationJson;
+                        return;
+                    }
                     message.Content.Headers.Remove("Content-Type");
                     message.Content.Headers.TryAddWithoutValidation(name, value);
                     return;
@@ -557,18 +612,21 @@ namespace LaraNet.Core.Http.Client
             message.Headers.TryAddWithoutValidation(name, value);
         }
 
-        public static IEnumerable<KeyValuePair<string, string>> Read(HttpResponseMessage response)
+        public static List<KeyValuePair<string, string>> ReadList(HttpResponseMessage response)
         {
-            foreach (var (name, values) in response.Headers)
+            var capacity = response.Headers.NonValidated.Count + response.Content.Headers.NonValidated.Count;
+            var list = new List<KeyValuePair<string, string>>(capacity);
+            foreach (var header in response.Headers.NonValidated)
             {
-                foreach (var value in values)
-                    yield return new(name, value);
+                foreach (var value in header.Value)
+                    list.Add(new(header.Key, value));
             }
-            foreach (var (name, values) in response.Content.Headers)
+            foreach (var header in response.Content.Headers.NonValidated)
             {
-                foreach (var value in values)
-                    yield return new(name, value);
+                foreach (var value in header.Value)
+                    list.Add(new(header.Key, value));
             }
+            return list;
         }
     }
 }

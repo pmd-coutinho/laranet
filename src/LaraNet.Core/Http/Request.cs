@@ -31,6 +31,7 @@ public sealed class Request
     private string? _item2Key;
     private object? _item2Val;
     private int _itemCount;
+    internal bool InKernel;
     private Dictionary<string, object?>? _overflowItems;
 
     // Browser state for a web route (session, queued cookies, form). Null on API routes, which never allocate it.
@@ -113,6 +114,7 @@ public sealed class Request
         _item2Key = null;
         _item2Val = null;
         _itemCount = 0;
+        InKernel = false;
         _overflowItems = null;
         WebState = null;
         AuthManager = null;

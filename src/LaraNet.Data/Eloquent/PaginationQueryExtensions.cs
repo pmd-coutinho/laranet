@@ -128,43 +128,130 @@ public sealed class CursorPaginationException(string message) : InvalidOperation
 /// The cursor columns of a query and how to read them: the outermost <c>OrderBy</c>/<c>ThenBy</c> chain, each
 /// a property of the item, named by its column (EF Core metadata) as Laravel names an order-by column.
 /// </summary>
-internal sealed class CursorPlan<T>
+internal readonly struct CursorPlan<T>
 {
-    private sealed record Order(MemberInfo Member, Type Type, bool Descending, string Name, LambdaExpression Key, bool Utc = false, bool Nullable = false);
+    private sealed class Order
+    {
+        public Order(MemberInfo member, Type type, bool descending, string name, LambdaExpression key, ParameterExpression sharedParam, bool utc = false, bool nullable = false)
+        {
+            Member = member;
+            Type = type;
+            Descending = descending;
+            Name = name;
+            Key = key;
+            QuotedKey = Expression.Quote(key);
+            Column = Expression.MakeMemberAccess(sharedParam, member);
+            Utc = utc;
+            Nullable = nullable;
+            OrderByAsc = s_orderByDef.MakeGenericMethod(typeof(T), type);
+            OrderByDesc = s_orderByDescDef.MakeGenericMethod(typeof(T), type);
+            ThenByAsc = s_thenByDef.MakeGenericMethod(typeof(T), type);
+            ThenByDesc = s_thenByDescDef.MakeGenericMethod(typeof(T), type);
+        }
+
+        public MemberInfo Member { get; }
+        public Type Type { get; }
+        public bool Descending { get; }
+        public string Name { get; }
+        public LambdaExpression Key { get; }
+        public UnaryExpression QuotedKey { get; }
+        public MemberExpression Column { get; }
+        public bool Utc { get; }
+        public bool Nullable { get; }
+        public MethodInfo OrderByAsc { get; }
+        public MethodInfo OrderByDesc { get; }
+        public MethodInfo ThenByAsc { get; }
+        public MethodInfo ThenByDesc { get; }
+    }
+
+    private sealed class CachedPlan
+    {
+        public CachedPlan(Order[] orders, ParameterExpression parameter, bool fromDefaultPrimaryKey)
+        {
+            Orders = orders;
+            Parameter = parameter;
+            FromDefaultPrimaryKey = fromDefaultPrimaryKey;
+            Getters = new Func<T, object?>[orders.Length];
+            var names = new string[orders.Length];
+            for (var i = 0; i < orders.Length; i++)
+            {
+                Getters[i] = CursorPlan<T>.Getters.GetOrAdd(orders[i].Member, static (_, key) => Compile(key), orders[i].Key);
+                names[i] = orders[i].Name;
+            }
+            ParameterNames = names;
+            ReadParameter = ReadParameterCore;
+        }
+
+        public Order[] Orders { get; }
+        public ParameterExpression Parameter { get; }
+        public bool FromDefaultPrimaryKey { get; }
+        public Func<T, object?>[] Getters { get; }
+        public IReadOnlyList<string> ParameterNames { get; }
+        public Func<T, string, object?> ReadParameter { get; }
+
+        private object? ReadParameterCore(T item, string name)
+        {
+            var orders = Orders;
+            for (var i = 0; i < orders.Length; i++)
+            {
+                if (orders[i].Name == name)
+                    return Getters[i](item);
+            }
+            return null;
+        }
+    }
+
+    private readonly record struct PlanShapeKey(MemberInfo? M0, bool D0, MemberInfo? M1, bool D1);
 
     private static readonly ConcurrentDictionary<MemberInfo, Func<T, object?>> Getters = new();
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IEntityType, ConcurrentDictionary<PlanShapeKey, CachedPlan>> EntityPlans = new();
+    private static readonly ConcurrentDictionary<PlanShapeKey, CachedPlan> NullEntityPlans = new();
 
-    private readonly Order[] _orders;
+    private static ConcurrentDictionary<PlanShapeKey, CachedPlan> GetPlanCache(IEntityType? entity)
+        => entity is null ? NullEntityPlans : EntityPlans.GetOrCreateValue(entity);
+
+    private static readonly MethodInfo s_whereMethod = typeof(Queryable).GetMethods()
+        .First(static m => m.Name == nameof(Queryable.Where) && m.GetParameters().Length == 2
+            && m.GetParameters()[1].ParameterType.GetGenericArguments()[0].GetGenericArguments().Length == 2)
+        .MakeGenericMethod(typeof(T));
+
+    private static readonly MethodInfo s_orderByDef = typeof(Queryable).GetMethods()
+        .First(static m => m.Name == nameof(Queryable.OrderBy) && m.GetParameters().Length == 2);
+    private static readonly MethodInfo s_orderByDescDef = typeof(Queryable).GetMethods()
+        .First(static m => m.Name == nameof(Queryable.OrderByDescending) && m.GetParameters().Length == 2);
+    private static readonly MethodInfo s_thenByDef = typeof(Queryable).GetMethods()
+        .First(static m => m.Name == nameof(Queryable.ThenBy) && m.GetParameters().Length == 2);
+    private static readonly MethodInfo s_thenByDescDef = typeof(Queryable).GetMethods()
+        .First(static m => m.Name == nameof(Queryable.ThenByDescending) && m.GetParameters().Length == 2);
+
+    private static readonly ConstantExpression s_zero = Expression.Constant(0);
+
+    private readonly CachedPlan _plan;
     private readonly Expression _source;
-    private readonly Func<T, object?>[] _getters;
 
-    private CursorPlan(Order[] orders, Expression source)
+    private CursorPlan(CachedPlan plan, Expression source)
     {
-        _orders = orders;
+        _plan = plan;
         _source = source;
-        _getters = new Func<T, object?>[orders.Length];
-        for (var i = 0; i < orders.Length; i++)
-            _getters[i] = Getters.GetOrAdd(orders[i].Member, static (member, key) => Compile(key), orders[i].Key);
-        ParameterNames = [.. orders.Select(static o => o.Name)];
     }
 
-    public IReadOnlyList<string> ParameterNames { get; }
+    public IReadOnlyList<string> ParameterNames => _plan.ParameterNames;
 
-    public object? ReadParameter(T item, string name)
-    {
-        for (var i = 0; i < _orders.Length; i++)
-        {
-            if (_orders[i].Name == name)
-                return _getters[i](item);
-        }
-        return null;
-    }
+    public Func<T, string, object?> ReadParameter => _plan.ReadParameter;
 
     public static CursorPlan<T> For(IQueryable<T> query)
     {
-        var orders = new List<Order>();
         var expression = query.Expression;
         var entity = EntityTypes.Find(expression, typeof(T));
+
+        // Fast zero-allocation walk for 0, 1, or 2 order columns (covers almost all cursor queries).
+        MemberInfo? m0 = null, m1 = null;
+        bool d0 = false, d1 = false;
+        LambdaExpression? k0 = null, k1 = null;
+        Type? t0 = null, t1 = null;
+        int count = 0;
+        List<(MemberInfo Member, Type Type, bool Descending, LambdaExpression Key)>? extra = null;
+
         while (expression is MethodCallExpression call && call.Method.DeclaringType == typeof(Queryable)
                && call.Method.Name is nameof(Queryable.ThenBy) or nameof(Queryable.ThenByDescending) or nameof(Queryable.OrderBy) or nameof(Queryable.OrderByDescending))
         {
@@ -173,75 +260,143 @@ internal sealed class CursorPlan<T>
             if (body is not MemberExpression { Member: PropertyInfo or FieldInfo } member || member.Expression != key.Parameters[0])
                 throw new CursorPaginationException($"Cursor pagination orders by properties of {typeof(T).Name} only; '{key}' is an expression.");
             var descending = call.Method.Name.EndsWith("Descending", StringComparison.Ordinal);
-            var property = entity?.FindProperty(member.Member);
-            orders.Insert(0, new Order(member.Member, member.Type, descending, ColumnName(entity, member.Member), key, IsUtc(property), property?.IsNullable ?? IsNullableType(member.Type)));
+
+            if (extra is not null)
+            {
+                extra.Insert(0, (member.Member, member.Type, descending, key));
+            }
+            else if (count == 0)
+            {
+                m0 = member.Member; t0 = member.Type; d0 = descending; k0 = key;
+                count = 1;
+            }
+            else if (count == 1)
+            {
+                // Prepend: current becomes m0, previous becomes m1.
+                m1 = m0; t1 = t0; d1 = d0; k1 = k0;
+                m0 = member.Member; t0 = member.Type; d0 = descending; k0 = key;
+                count = 2;
+            }
+            else
+            {
+                extra = new List<(MemberInfo, Type, bool, LambdaExpression)>(4)
+                {
+                    (member.Member, member.Type, descending, key),
+                    (m0!, t0!, d0, k0!),
+                    (m1!, t1!, d1, k1!),
+                };
+            }
+
             expression = call.Arguments[0];
             if (call.Method.Name is nameof(Queryable.OrderBy) or nameof(Queryable.OrderByDescending))
                 break;
         }
-        if (orders.Count == 0)
+
+        if (extra is null)
         {
-            if (ContainsOrdering(expression))
-                throw new CursorPaginationException("Cursor pagination reads the order of the query: call OrderBy and ThenBy last, after Where and Include.");
-            // Laravel's ensureOrderForCursorPagination: no order is the qualified primary key, ascending.
-            var key = entity?.FindPrimaryKey() is { Properties.Count: 1 } primary ? primary.Properties[0] : null;
-            if (entity is null || key?.PropertyInfo is not { } property)
-                throw new CursorPaginationException($"Cursor pagination needs an order: {typeof(T).Name} has no single-column primary key to order by.");
-            var parameter = Expression.Parameter(typeof(T), "e");
-            var lambda = Expression.Lambda(Expression.Property(parameter, property), parameter);
-            var table = entity.GetTableName() ?? entity.ClrType.Name;
-            orders.Add(new Order(property, property.PropertyType, false, table + "." + (key!.GetColumnName() ?? property.Name), lambda, IsUtc(key)));
-        }
-        else
-        {
-            for (var i = 0; i < orders.Count; i++)
+            var planCache = GetPlanCache(entity);
+            if (count == 0)
             {
-                for (var j = 0; j < i; j++)
-                {
-                    if (orders[j].Name == orders[i].Name)
-                        throw new CursorPaginationException($"Cursor pagination cannot order by '{orders[i].Name}' twice.");
-                }
+                if (ContainsOrdering(expression))
+                    throw new CursorPaginationException("Cursor pagination reads the order of the query: call OrderBy and ThenBy last, after Where and Include.");
+                var pkShape = new PlanShapeKey(null, false, null, false);
+                if (planCache.TryGetValue(pkShape, out var cachedPk))
+                    return new CursorPlan<T>(cachedPk, expression);
+
+                // Laravel's ensureOrderForCursorPagination: no order is the qualified primary key, ascending.
+                var key = entity?.FindPrimaryKey() is { Properties.Count: 1 } primary ? primary.Properties[0] : null;
+                if (entity is null || key?.PropertyInfo is not { } property)
+                    throw new CursorPaginationException($"Cursor pagination needs an order: {typeof(T).Name} has no single-column primary key to order by.");
+                var parameter = Expression.Parameter(typeof(T), "e");
+                var lambda = Expression.Lambda(Expression.Property(parameter, property), parameter);
+                var table = entity.GetTableName() ?? entity.ClrType.Name;
+                var pkOrder = new Order(property, property.PropertyType, false, table + "." + (key.GetColumnName() ?? property.Name), lambda, parameter, IsUtc(key));
+                var plan = new CachedPlan([pkOrder], parameter, fromDefaultPrimaryKey: true);
+                planCache.TryAdd(pkShape, plan);
+                return new CursorPlan<T>(plan, expression);
+            }
+
+            var shape = new PlanShapeKey(m0, d0, m1, d1);
+            if (planCache.TryGetValue(shape, out var cached))
+                return new CursorPlan<T>(cached, expression);
+
+            var sharedParam = Expression.Parameter(typeof(T), "e");
+            var prop0 = entity?.FindProperty(m0!);
+            var o0 = new Order(m0!, t0!, d0, ColumnName(entity, m0!), k0!, sharedParam, IsUtc(prop0), prop0?.IsNullable ?? IsNullableType(t0!));
+            Order[] orderArray;
+            if (count == 1)
+            {
+                orderArray = [o0];
+            }
+            else
+            {
+                var prop1 = entity?.FindProperty(m1!);
+                var o1 = new Order(m1!, t1!, d1, ColumnName(entity, m1!), k1!, sharedParam, IsUtc(prop1), prop1?.IsNullable ?? IsNullableType(t1!));
+                if (o0.Name == o1.Name)
+                    throw new CursorPaginationException($"Cursor pagination cannot order by '{o1.Name}' twice.");
+                orderArray = [o0, o1];
+            }
+            var newPlan = new CachedPlan(orderArray, sharedParam, fromDefaultPrimaryKey: false);
+            planCache.TryAdd(shape, newPlan);
+            return new CursorPlan<T>(newPlan, expression);
+        }
+
+        // 3+ order columns: build directly (rare).
+        var param = Expression.Parameter(typeof(T), "e");
+        var orders = new Order[extra.Count];
+        for (var i = 0; i < extra.Count; i++)
+        {
+            var (member, type, descending, key) = extra[i];
+            var property = entity?.FindProperty(member);
+            orders[i] = new Order(member, type, descending, ColumnName(entity, member), key, param, IsUtc(property), property?.IsNullable ?? IsNullableType(type));
+            for (var j = 0; j < i; j++)
+            {
+                if (orders[j].Name == orders[i].Name)
+                    throw new CursorPaginationException($"Cursor pagination cannot order by '{orders[i].Name}' twice.");
             }
         }
-        return new CursorPlan<T>([.. orders], expression);
+        return new CursorPlan<T>(new CachedPlan(orders, param, fromDefaultPrimaryKey: false), expression);
     }
 
     /// <summary>The query without its order, with the keyset condition of <paramref name="cursor"/>, ordered again.</summary>
     public IQueryable<T> Build(IQueryable<T> query, Cursor? cursor)
     {
-        var source = query.Provider.CreateQuery<T>(_source);
+        if (cursor is null && !_plan.FromDefaultPrimaryKey)
+            return query;
+
+        var provider = query.Provider;
+        var current = _source;
         if (cursor is not null)
-            source = source.Where(Condition(cursor));
+            current = Expression.Call(null, s_whereMethod, current, Expression.Quote(Condition(cursor)));
+
         var reverse = cursor is { PointsToPreviousItems: true };
-        IOrderedQueryable<T>? ordered = null;
-        for (var i = 0; i < _orders.Length; i++)
+        var orders = _plan.Orders;
+        for (var i = 0; i < orders.Length; i++)
         {
-            var order = _orders[i];
+            var order = orders[i];
             var descending = order.Descending != reverse;
             var method = (i == 0, descending) switch
             {
-                (true, false) => nameof(Queryable.OrderBy),
-                (true, true) => nameof(Queryable.OrderByDescending),
-                (false, false) => nameof(Queryable.ThenBy),
-                (false, true) => nameof(Queryable.ThenByDescending),
+                (true, false) => order.OrderByAsc,
+                (true, true) => order.OrderByDesc,
+                (false, false) => order.ThenByAsc,
+                (false, true) => order.ThenByDesc,
             };
-            var target = i == 0 ? source.Expression : ordered!.Expression;
-            var call = Expression.Call(typeof(Queryable), method, [typeof(T), order.Type], target, Expression.Quote(order.Key));
-            ordered = (IOrderedQueryable<T>)source.Provider.CreateQuery<T>(call);
+            current = Expression.Call(null, method, current, order.QuotedKey);
         }
-        return ordered!;
+        return provider.CreateQuery<T>(current);
     }
 
     // Laravel's addCursorConditions: (c0 > v0) OR (c0 = v0 AND ((c1 > v1) OR (c1 = v1 AND ...))), '<' for a
     // descending column; the directions are reversed for a cursor that points to previous items.
     private Expression<Func<T, bool>> Condition(Cursor cursor)
     {
-        var parameter = Expression.Parameter(typeof(T), "e");
+        var orders = _plan.Orders;
         var reverse = cursor.PointsToPreviousItems;
         Expression? condition = null;
-        for (var i = _orders.Length - 1; i >= 0; i--)
+        for (var i = orders.Length - 1; i >= 0; i--)
         {
-            var order = _orders[i];
+            var order = orders[i];
             if (!cursor.HasParameter(order.Name))
                 throw new InvalidCursorException($"The cursor has no value for [{order.Name}].");
             var value = CursorValues.Convert(cursor.Parameter(order.Name), order.Type, order.Name, order.Utc);
@@ -254,14 +409,14 @@ internal sealed class CursorPlan<T>
                 throw new CursorPaginationException(
                     $"The cursor's value for [{order.Name}] is null: cursor pagination cannot page past a null in an order column, because a comparison with null is never true and the rows after it would be skipped. Order by columns that are not nullable, and end the order with the key.");
             }
-            var column = Expression.MakeMemberAccess(parameter, order.Member);
+            var column = order.Column;
             var constant = CursorValues.Parameter(value, order.Type);
             var after = Compare(column, constant, (order.Descending != reverse) ? ExpressionType.LessThan : ExpressionType.GreaterThan);
             condition = condition is null
                 ? after
                 : Expression.OrElse(after, Expression.AndAlso(Expression.Equal(column, constant), condition));
         }
-        return Expression.Lambda<Func<T, bool>>(condition!, parameter);
+        return Expression.Lambda<Func<T, bool>>(condition!, _plan.Parameter);
     }
 
     private static readonly MethodInfo StringCompare = typeof(string).GetMethod(nameof(string.Compare), [typeof(string), typeof(string)])!;
@@ -271,7 +426,7 @@ internal sealed class CursorPlan<T>
         if (column.Type == typeof(string))
         {
             var compare = Expression.Call(StringCompare, column, value);
-            return Expression.MakeBinary(comparison, compare, Expression.Constant(0));
+            return Expression.MakeBinary(comparison, compare, s_zero);
         }
         return Expression.MakeBinary(comparison, column, value);
     }
@@ -409,6 +564,13 @@ internal static class EntityTypes
 {
     public static IEntityType? Find(Expression expression, Type clrType)
     {
+        // Fast zero-allocation walk along the primary query chain before falling back to ExpressionVisitor.
+        var node = expression;
+        while (node is MethodCallExpression call && call.Arguments.Count > 0)
+            node = call.Arguments[0];
+        if (node is Microsoft.EntityFrameworkCore.Query.EntityQueryRootExpression root && root.EntityType.ClrType == clrType)
+            return root.EntityType;
+
         var finder = new Finder(clrType, exact: true);
         finder.Visit(expression);
         return finder.Found;

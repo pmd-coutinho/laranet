@@ -63,7 +63,30 @@ public sealed class PaginationAllocationM23Tests(ITestOutputHelper output)
         Assert.True(huge <= small + 4096, $"{huge} B for a million pages vs {small} B for ten");
         // A page of 15 rows: the URLs and links are strings, so a few KB; a regression to per-link allocation of
         // JSON nodes or a reflection fallback costs several times this.
-        Assert.True(small < 24 * 1024, $"{small} B");
-        Assert.True(simple < 8 * 1024, $"{simple} B");
+        Assert.True(small < 10 * 1024, $"{small} B");
+        Assert.True(simple < 3 * 1024, $"{simple} B");
+    }
+
+    [Fact]
+    public void Cursor_fast_path_round_trips_ascii_unicode_null_and_special_characters()
+    {
+        var cases = new[]
+        {
+            new Cursor(new Dictionary<string, object?> { ["id"] = 42L }, pointsToNextItems: true),
+            new Cursor(new Dictionary<string, object?> { ["created_at"] = "2026-12-20T12:00:00Z", ["id"] = 99L }, pointsToNextItems: false),
+            new Cursor(new Dictionary<string, object?> { ["title"] = "quote\"slash\\line\nnext", ["note"] = null }, pointsToNextItems: true),
+            new Cursor(new Dictionary<string, object?> { ["label"] = "café 日本", ["flag"] = true }, pointsToNextItems: false),
+        };
+
+        foreach (var expected in cases)
+        {
+            var encoded = expected.Encode();
+            var decoded = Cursor.FromEncoded(encoded);
+            Assert.NotNull(decoded);
+            Assert.Equal(expected.PointsToNextItems, decoded!.PointsToNextItems);
+            Assert.Equal(expected.Parameters.Count, decoded.Parameters.Count);
+            foreach (var (key, value) in expected.Parameters)
+                Assert.Equal(value?.ToString(), decoded.Parameter(key)?.ToString());
+        }
     }
 }

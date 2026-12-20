@@ -106,8 +106,11 @@ public sealed class WorkerProcessM16Tests(ITestOutputHelper output) : IAsyncLife
     }
 
     private async Task<int> RunToEndAsync(params string[] args)
+        => await RunToEndWithAsync(null, args);
+
+    private async Task<int> RunToEndWithAsync(Dictionary<string, string>? environment, params string[] args)
     {
-        var process = Start(args);
+        var process = StartWith(environment, args);
         await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(60));
         return process.ExitCode;
     }
@@ -154,7 +157,9 @@ public sealed class WorkerProcessM16Tests(ITestOutputHelper output) : IAsyncLife
         await using (var shorten = _db.CreateCommand("UPDATE jobs SET payload = replace(payload, '\"Milliseconds\":30000', '\"Milliseconds\":0')"))
             await shorten.ExecuteNonQueryAsync();
         // A worker that stops when empty finds nothing yet: the reserved job is not available before retry_after.
-        Assert.Equal(0, await RunToEndAsync("queue:work", "database", "--stop-when-empty", "--sleep=0"));
+        // Use a wider retry_after for this probe so slow process startup under CI load cannot cross the 3 s boundary
+        // (DatabaseQueue stores reserved_at in integer Unix seconds).
+        Assert.Equal(0, await RunToEndWithAsync(new() { ["QUEUE_RETRY_AFTER"] = "60" }, "queue:work", "database", "--stop-when-empty", "--sleep=0"));
         Assert.Equal(0, await ScalarAsync("SELECT count(*) FROM job_effects"));
         var second = Worker();
         await WaitUntilAsync(async () => await ScalarAsync("SELECT count(*) FROM jobs") == 0, 30, "the retried job");

@@ -41,7 +41,7 @@ public static class AuthenticationServiceCollectionExtensions
         // Phase 2: the Password facade, and Laravel's SendEmailVerificationNotification on Registered (registered for
         // every application, as EventServiceProvider::configureEmailVerification does).
         services.TryAddScoped(static sp => new PasswordBrokerManager(sp));
-        services.TryAddScoped<GuardCurrentPasswordVerifier>();
+        services.TryAddScoped(static sp => new GuardCurrentPasswordVerifier(sp));
         services.TryAddScoped<Validation.ICurrentPasswordVerifier>(static sp => sp.GetRequiredService<GuardCurrentPasswordVerifier>());
         services.AddEvents(static events => SendEmailVerificationNotification.Register(events));
         services.TryAddSingleton(static sp => new LoginRateLimiter(sp.GetService<RateLimiter>()

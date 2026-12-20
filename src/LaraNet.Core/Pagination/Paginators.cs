@@ -118,7 +118,11 @@ public static class Paginator
             host = RequestUrlExtensions.OriginHost(request) ?? (request.Raw?.Host.HasValue == true ? request.Raw.Host.Value! : "localhost");
         }
         var path = request.Raw is { } raw ? request.BaseUrl() + raw.Path.ToUriComponent() : request.Path;
-        return (scheme + "://" + host + path).TrimEnd('/');
+        if (path.EndsWith('/'))
+            path = path.TrimEnd('/');
+        if (path.Length == 0 && host.EndsWith('/'))
+            host = host.TrimEnd('/');
+        return string.Concat(scheme, "://", host, path);
     }
 
     /// <summary>Laravel's query string resolver: the request's query, parsed as PHP's <c>parse_str</c> parses it.</summary>
@@ -258,7 +262,7 @@ public abstract class PaginatorBase : IPaginator, Inertia.IInertiaScrollable
 
     private protected abstract Inertia.ScrollMetadata ScrollMetadataCore();
 
-    private protected PhpArray QueryParameters = new();
+    private protected PhpArray? QueryParameters;
     private protected string? FragmentValue;
     private protected string PathValue = "/";
     private protected string Name;
@@ -281,7 +285,7 @@ public abstract class PaginatorBase : IPaginator, Inertia.IInertiaScrollable
             }
         }
         // Laravel's constructors trim the path; withPath() later does not.
-        if (PathValue != "/")
+        if (PathValue != "/" && PathValue.EndsWith('/'))
             PathValue = PathValue.TrimEnd('/');
     }
 
@@ -292,7 +296,7 @@ public abstract class PaginatorBase : IPaginator, Inertia.IInertiaScrollable
         PathValue = other.PathValue;
         FragmentValue = other.FragmentValue;
         LangValue = other.LangValue;
-        QueryParameters = other.QueryParameters.Clone();
+        QueryParameters = other.QueryParameters is { Count: > 0 } qp ? qp.Clone() : null;
         SourceQuery = other.SourceQuery;
     }
 
@@ -307,7 +311,7 @@ public abstract class PaginatorBase : IPaginator, Inertia.IInertiaScrollable
         PathValue = other.PathValue;
         FragmentValue = other.FragmentValue;
         LangValue = other.LangValue;
-        QueryParameters = other.QueryParameters.Clone();
+        QueryParameters = other.QueryParameters is { Count: > 0 } qp ? qp.Clone() : null;
         SourceQuery = other.SourceQuery;
     }
 
@@ -347,7 +351,7 @@ public abstract class PaginatorBase : IPaginator, Inertia.IInertiaScrollable
     public string? GetFragment() => FragmentValue;
 
     /// <summary>The query parameters added to every link.</summary>
-    public PhpArray GetQuery() => QueryParameters.Clone();
+    public PhpArray GetQuery() => QueryParameters is { Count: > 0 } qp ? qp.Clone() : new PhpArray();
 
     /// <inheritdoc/>
     public abstract bool HasPages();
@@ -381,20 +385,61 @@ public abstract class PaginatorBase : IPaginator, Inertia.IInertiaScrollable
     /// <summary>The model the links views receive.</summary>
     public abstract PaginationView CreateView();
 
+    private static bool IsUnreservedUrlToken(string value)
+    {
+        foreach (var c in value)
+        {
+            if (c is not ((>= 'A' and <= 'Z') or (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-' or '_' or '.' or '~'))
+                return false;
+        }
+        return true;
+    }
+
+    private protected string BuildPageUrl(int page)
+    {
+        if ((QueryParameters is null || QueryParameters.Count == 0) && IsUnreservedUrlToken(Name))
+        {
+            var sep = PathValue.Contains('?') ? '&' : '?';
+            return string.IsNullOrEmpty(FragmentValue)
+                ? string.Create(CultureInfo.InvariantCulture, $"{PathValue}{sep}{Name}={page}")
+                : string.Create(CultureInfo.InvariantCulture, $"{PathValue}{sep}{Name}={page}#{FragmentValue}");
+        }
+        return BuildUrl((long)page);
+    }
+
+    private protected string BuildStringUrl(string? value)
+    {
+        if ((QueryParameters is null || QueryParameters.Count == 0) && IsUnreservedUrlToken(Name) && (value is null || IsUnreservedUrlToken(value)))
+        {
+            var sep = PathValue.Contains('?') ? "&" : "?";
+            if (value is null)
+            {
+                return string.IsNullOrEmpty(FragmentValue)
+                    ? string.Concat(PathValue, sep)
+                    : string.Concat(PathValue, sep, "#", FragmentValue);
+            }
+            return string.IsNullOrEmpty(FragmentValue)
+                ? string.Concat(PathValue, sep, Name, "=", value)
+                : string.Concat(PathValue, sep, Name, "=", value, "#", FragmentValue);
+        }
+        return BuildUrl(value);
+    }
+
     // Laravel's array_merge($this->query, [$name => $value]) and Arr::query (RFC 3986), then the fragment.
     private protected string BuildUrl(object? value)
     {
         PhpArray parameters;
+        var hasQuery = QueryParameters is { Count: > 0 };
         if (value is null)
         {
-            parameters = QueryParameters.Count > 0 ? QueryParameters.Clone() : new PhpArray();
+            parameters = hasQuery ? QueryParameters!.Clone() : new PhpArray();
         }
         else
         {
             parameters = new PhpArray();
             parameters.Set(Name, value);
-            if (QueryParameters.Count > 0)
-                parameters = QueryParameters.Merge(parameters);
+            if (hasQuery)
+                parameters = QueryParameters!.Merge(parameters);
         }
         var builder = new StringBuilder(PathValue.Length + 32);
         builder.Append(PathValue).Append(PathValue.Contains('?') ? '&' : '?').Append(parameters.BuildQuery());
@@ -407,7 +452,7 @@ public abstract class PaginatorBase : IPaginator, Inertia.IInertiaScrollable
     {
         if (key is string name && name == Name)
             return;
-        QueryParameters.Set(key, value);
+        (QueryParameters ??= new PhpArray()).Set(key, value);
     }
 
     private protected void AppendQuery(string key, object? value)
@@ -433,7 +478,7 @@ public abstract class PaginatorBase : IPaginator, Inertia.IInertiaScrollable
     internal JsonObject ToPaginationArrayWithQuery(PhpArray values)
     {
         var saved = QueryParameters;
-        QueryParameters = saved.Clone();
+        QueryParameters = saved is { Count: > 0 } ? saved.Clone() : null;
         try
         {
             AppendQuery(values);
@@ -449,7 +494,7 @@ public abstract class PaginatorBase : IPaginator, Inertia.IInertiaScrollable
     internal JsonObject ToPaginationArrayWithQuery(IEnumerable<KeyValuePair<string, object?>> values)
     {
         var saved = QueryParameters;
-        QueryParameters = saved.Clone();
+        QueryParameters = saved is { Count: > 0 } ? saved.Clone() : null;
         try
         {
             AppendQuery(values);
@@ -606,23 +651,50 @@ public sealed class LengthAwarePaginator<T> : AbstractPaginator<T, LengthAwarePa
     {
         get
         {
-            var links = new List<PaginatorLink>(16)
+            var window = UrlWindow.Make(CurrentPage, LastPage, _onEachSide);
+            var capacity = 2
+                + (window.First?.Count ?? 0)
+                + (window.Slider is not null ? 1 + window.Slider.Count : 0)
+                + (window.Last is not null ? 1 + window.Last.Count : 0);
+            var links = new List<PaginatorLink>(capacity)
             {
                 new(PreviousPageUrl, LangValue.Get("pagination.previous"), CurrentPage > 1 ? CurrentPage - 1 : null, false),
             };
-            foreach (var element in Elements())
-            {
-                if (element.IsSeparator)
-                {
-                    links.Add(PaginatorLink.Separator(element.Separator!));
-                    continue;
-                }
-                foreach (var (page, url) in element.Pages)
-                    links.Add(new PaginatorLink(url, page.ToString(CultureInfo.InvariantCulture), page, CurrentPage == page));
-            }
+            if (window.First is { Count: > 0 } first)
+                AddPageLinks(links, first);
+            if (window.Slider is not null)
+                links.Add(PaginatorLink.Separator("..."));
+            if (window.Slider is { Count: > 0 } slider)
+                AddPageLinks(links, slider);
+            if (window.Last is not null)
+                links.Add(PaginatorLink.Separator("..."));
+            if (window.Last is { Count: > 0 } last)
+                AddPageLinks(links, last);
             links.Add(new PaginatorLink(NextPageUrl, LangValue.Get("pagination.next"), HasMorePages() ? CurrentPage + 1 : null, false));
             return links;
         }
+    }
+
+    private void AddPageLinks(List<PaginatorLink> links, IReadOnlyList<int> pages)
+    {
+        for (var i = 0; i < pages.Count; i++)
+        {
+            var page = pages[i];
+            links.Add(new PaginatorLink(Url(page), PageLabel(page), page, CurrentPage == page));
+        }
+    }
+
+    private static string PageLabel(int page)
+        => (uint)page < (uint)s_smallPageLabels.Length ? s_smallPageLabels[page] : page.ToString(CultureInfo.InvariantCulture);
+
+    private static readonly string[] s_smallPageLabels = CreateSmallPageLabels();
+
+    private static string[] CreateSmallPageLabels()
+    {
+        var labels = new string[65];
+        for (var i = 0; i < labels.Length; i++)
+            labels[i] = i.ToString(CultureInfo.InvariantCulture);
+        return labels;
     }
 
     /// <inheritdoc/>
@@ -664,7 +736,7 @@ public sealed class LengthAwarePaginator<T> : AbstractPaginator<T, LengthAwarePa
     public long? LastItem() => To;
 
     /// <inheritdoc/>
-    public string Url(int page) => BuildUrl((long)(page <= 0 ? 1 : page));
+    public string Url(int page) => BuildPageUrl(page <= 0 ? 1 : page);
 
     /// <summary>The URLs of the pages from <paramref name="start"/> to <paramref name="end"/> (<c>getUrlRange()</c>).</summary>
     public IReadOnlyList<KeyValuePair<int, string>> GetUrlRange(int start, int end)
@@ -865,7 +937,7 @@ public sealed class Paginator<T> : AbstractPaginator<T, Paginator<T>>
     public long? LastItem() => To;
 
     /// <summary>The URL of <paramref name="page"/>.</summary>
-    public string Url(int page) => BuildUrl((long)(page <= 0 ? 1 : page));
+    public string Url(int page) => BuildPageUrl(page <= 0 ? 1 : page);
 
     /// <summary>Overrides whether there is a next page (<c>hasMorePagesWhen()</c>).</summary>
     public Paginator<T> HasMorePagesWhen(bool hasMore = true)
@@ -944,8 +1016,12 @@ public sealed class CursorPaginator<T> : AbstractPaginator<T, CursorPaginator<T>
     private readonly bool _hasMore;
     private readonly IReadOnlyList<string> _parameters;
     private readonly Func<T, string, object?>? _parameterValue;
-    // Reads a cursor column of the item at an index of the page; after Through it still reads the original items.
-    private readonly Func<int, string, object?> _parameterAt;
+    // Reads a cursor column of the item at an index of the page; only populated after Through() to read the original items.
+    private readonly Func<int, string, object?>? _parameterAt;
+    private string? _nextCursorEncoded;
+    private bool _nextCursorEncodedCached;
+    private string? _prevCursorEncoded;
+    private bool _prevCursorEncodedCached;
 
     /// <summary>
     /// Creates a page. <paramref name="parameters"/> are the cursor's columns, the query's order-by columns;
@@ -964,8 +1040,6 @@ public sealed class CursorPaginator<T> : AbstractPaginator<T, CursorPaginator<T>
         Cursor = cursor;
         _parameters = parameters ?? throw new ArgumentNullException(nameof(parameters));
         _parameterValue = parameterValue ?? throw new ArgumentNullException(nameof(parameterValue));
-        var page = ItemsValue;
-        _parameterAt = (index, name) => parameterValue(page[index], name);
     }
 
     private CursorPaginator(IReadOnlyList<T> items, PaginatorBase source, bool hasMore, Cursor? cursor, IReadOnlyList<string> parameters, Func<int, string, object?> parameterAt)
@@ -1005,19 +1079,41 @@ public sealed class CursorPaginator<T> : AbstractPaginator<T, CursorPaginator<T>
 
     /// <summary>The encoded cursor of the next page, or null.</summary>
     [JsonPropertyName("next_cursor"), JsonPropertyOrder(4), JsonIgnore(Condition = JsonIgnoreCondition.Never)]
-    public string? NextCursorEncoded => NextCursor()?.Encode();
+    public string? NextCursorEncoded
+    {
+        get
+        {
+            if (!_nextCursorEncodedCached)
+            {
+                _nextCursorEncoded = NextCursor()?.Encode();
+                _nextCursorEncodedCached = true;
+            }
+            return _nextCursorEncoded;
+        }
+    }
 
     /// <summary>The URL of the next page, or null.</summary>
     [JsonPropertyName("next_page_url"), JsonPropertyOrder(5), JsonIgnore(Condition = JsonIgnoreCondition.Never)]
-    public string? NextPageUrl => NextCursor() is { } next ? Url(next) : null;
+    public string? NextPageUrl => NextCursorEncoded is { } encoded ? BuildStringUrl(encoded) : null;
 
     /// <summary>The encoded cursor of the previous page, or null.</summary>
     [JsonPropertyName("prev_cursor"), JsonPropertyOrder(6), JsonIgnore(Condition = JsonIgnoreCondition.Never)]
-    public string? PreviousCursorEncoded => PreviousCursor()?.Encode();
+    public string? PreviousCursorEncoded
+    {
+        get
+        {
+            if (!_prevCursorEncodedCached)
+            {
+                _prevCursorEncoded = PreviousCursor()?.Encode();
+                _prevCursorEncodedCached = true;
+            }
+            return _prevCursorEncoded;
+        }
+    }
 
     /// <summary>The URL of the previous page, or null.</summary>
     [JsonPropertyName("prev_page_url"), JsonPropertyOrder(7), JsonIgnore(Condition = JsonIgnoreCondition.Never)]
-    public string? PreviousPageUrl => PreviousCursor() is { } previous ? Url(previous) : null;
+    public string? PreviousPageUrl => PreviousCursorEncoded is { } encoded ? BuildStringUrl(encoded) : null;
 
     /// <summary>The cursor this page was found with, or null for the first page.</summary>
     [JsonIgnore]
@@ -1032,7 +1128,7 @@ public sealed class CursorPaginator<T> : AbstractPaginator<T, CursorPaginator<T>
     public IReadOnlyList<string> Parameters => _parameters;
 
     /// <summary>The URL of <paramref name="cursor"/>, or of the first page when it is null.</summary>
-    public string Url(Cursor? cursor) => BuildUrl(cursor?.Encode());
+    public string Url(Cursor? cursor) => BuildStringUrl(cursor?.Encode());
 
     /// <summary>The cursor of the next page, or null (<c>nextCursor()</c>).</summary>
     public Cursor? NextCursor()
@@ -1060,15 +1156,25 @@ public sealed class CursorPaginator<T> : AbstractPaginator<T, CursorPaginator<T>
         var values = new KeyValuePair<string, object?>[_parameters.Count];
         for (var i = 0; i < values.Length; i++)
             values[i] = new(_parameters[i], read(item, _parameters[i]));
-        return new Cursor(values, isNext);
+        return new Cursor(values, isNext, alreadyPrimitive: false);
     }
 
     private Cursor CursorAt(int index, bool isNext)
     {
         var values = new KeyValuePair<string, object?>[_parameters.Count];
-        for (var i = 0; i < values.Length; i++)
-            values[i] = new(_parameters[i], _parameterAt(index, _parameters[i]));
-        return new Cursor(values, isNext);
+        if (_parameterAt is { } at)
+        {
+            for (var i = 0; i < values.Length; i++)
+                values[i] = new(_parameters[i], at(index, _parameters[i]));
+        }
+        else
+        {
+            var item = ItemsValue[index];
+            var read = _parameterValue!;
+            for (var i = 0; i < values.Length; i++)
+                values[i] = new(_parameters[i], read(item, _parameters[i]));
+        }
+        return new Cursor(values, isNext, alreadyPrimitive: false);
     }
 
     /// <summary>Changes the query parameter of the cursor (<c>setCursorName()</c>).</summary>
@@ -1096,7 +1202,7 @@ public sealed class CursorPaginator<T> : AbstractPaginator<T, CursorPaginator<T>
 
     // Inertia's fromPaginator: the current "page" of a cursor paginator is its encoded cursor, or 1 on the first page.
     private protected override Inertia.ScrollMetadata ScrollMetadataCore()
-        => new(Name, PreviousCursor()?.Encode(), NextCursor()?.Encode(), OnFirstPage() ? 1 : (object?)Cursor?.Encode() ?? 1);
+        => new(Name, PreviousCursorEncoded, NextCursorEncoded, OnFirstPage() ? 1 : (object?)Cursor?.Encode() ?? 1);
 
     /// <summary>
     /// A paginator with each item mapped by <paramref name="map"/> and the same cursors and links (<c>through()</c>).
@@ -1108,8 +1214,12 @@ public sealed class CursorPaginator<T> : AbstractPaginator<T, CursorPaginator<T>
         var mapped = new TResult[ItemsValue.Count];
         for (var i = 0; i < mapped.Length; i++)
             mapped[i] = map(ItemsValue[i]);
-        return new CursorPaginator<TResult>(mapped, this, _hasMore, Cursor, _parameters, _parameterAt);
+        var parameterAt = _parameterAt ?? CreateParameterAt(ItemsValue, _parameterValue!);
+        return new CursorPaginator<TResult>(mapped, this, _hasMore, Cursor, _parameters, parameterAt);
     }
+
+    private static Func<int, string, object?> CreateParameterAt(IReadOnlyList<T> page, Func<T, string, object?> read)
+        => (index, name) => read(page[index], name);
 
     /// <inheritdoc/>
     public override PaginationView CreateView() => new(this, LangValue);

@@ -23,10 +23,11 @@ public sealed record ClientPart(string Name, byte[] Contents, string? FileName =
 public sealed class ClientRequest
 {
     private readonly List<KeyValuePair<string, string>> _headers;
+    private readonly bool _isJsonBody;
     private PhpArray? _data;
 
     internal ClientRequest(string method, string url, List<KeyValuePair<string, string>> headers, byte[] body,
-        IReadOnlyList<ClientPart>? parts, PhpArray? laravelData, IReadOnlyDictionary<string, object?> attributes)
+        IReadOnlyList<ClientPart>? parts, PhpArray? laravelData, IReadOnlyDictionary<string, object?> attributes, bool isJsonBody = false)
     {
         Method = method;
         Url = url;
@@ -35,6 +36,7 @@ public sealed class ClientRequest
         Parts = parts;
         LaravelData = laravelData;
         RequestAttributes = attributes;
+        _isJsonBody = isJsonBody;
     }
 
     /// <summary>The method, upper case (<c>method()</c>).</summary>
@@ -122,7 +124,7 @@ public sealed class ClientRequest
         if (IsForm())
             return _data = LaravelData is { Count: > 0 } form ? form : PhpArray.ParseQueryString(Body());
         // Laravel's json(): the data the request was given (a GET's query too), else the decoded body.
-        if (IsJson())
+        if (IsJson() || _isJsonBody)
             return _data = LaravelData is { Count: > 0 } given ? given : JsonToPhp(BodyBytes) as PhpArray ?? new PhpArray();
         return _data = LaravelData ?? new PhpArray();
     }
@@ -235,6 +237,14 @@ public sealed class ClientResponse
         Status = status;
         BodyBytes = body ?? [];
         _headers = headers is null ? [] : [.. headers];
+        ReasonPhrase = reason ?? GuzzlePhrases.For(status);
+    }
+
+    internal ClientResponse(int status, byte[] body, List<KeyValuePair<string, string>> ownedHeaders, string? reason)
+    {
+        Status = status;
+        BodyBytes = body;
+        _headers = ownedHeaders;
         ReasonPhrase = reason ?? GuzzlePhrases.For(status);
     }
 

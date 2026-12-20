@@ -137,10 +137,52 @@ public sealed class P5AuthTests(ITestOutputHelper output)
         Assert.True(token <= 428, $"The token guard allocated {token} B over the hand-written check (bound 428 B).");
         Assert.True(sanctum <= 416, $"The Sanctum guard allocated {sanctum} B over the hand-written check (bound 416 B).");
         // Closure routes (the macOS round's benchmark shape), over the hand-written check on a closure route too:
-        // before P5 +624 B and +640 B; after +600 B and +560 B. Both are still over the 512 B target: on a closure
-        // route the guard's scoped resolution pays for the request scope's table (184 B).
-        Assert.True(closureToken <= 612, $"The token guard's closure route allocated {closureToken} B over the hand-written closure (bound 612 B).");
-        Assert.True(closureSanctum <= 600, $"The Sanctum guard's closure route allocated {closureSanctum} B over the hand-written closure (bound 600 B).");
+        // previously +600 B and +560 B because GuardCurrentPasswordVerifier resolved a scoped service on every
+        // request; ActiveAuthTable avoids scoped DI resolution when current_password is not invoked (+392 B / +352 B).
+        Assert.True(closureToken <= 428, $"The token guard's closure route allocated {closureToken} B over the hand-written closure (bound 428 B).");
+        Assert.True(closureSanctum <= 416, $"The Sanctum guard's closure route allocated {closureSanctum} B over the hand-written closure (bound 416 B).");
+    }
+
+    [Fact]
+    public async Task Current_password_verifier_sees_active_auth_on_closure_routes()
+    {
+        const string apiToken = "ada-api-token-current-pw";
+        var hasher = new HashManager(new HashingOptions { BcryptRounds = 4 });
+        var passwordHash = hasher.Make("s3cr3t-pass");
+        var users = new InMemoryUserProvider<P1AllocationRegressionTests.P1AuthUser>(hasher,
+        [
+            new P1AllocationRegressionTests.P1AuthUser
+            {
+                Id = 1, Name = "Ada", Email = "ada@example.com", Password = passwordHash,
+                ApiToken = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(apiToken))),
+            },
+        ], static u => u.Copy(), static (u, k) => k switch { "email" => u.Email, "api_token" => u.ApiToken, _ => null });
+        using var app = Application.Configure()
+            .WithServices(s =>
+            {
+                s.AddAppKey(AppKey);
+                s.AddAuth(o =>
+                {
+                    o.Provider("users", users).TokenGuard("api", hash: true);
+                    o.DefaultGuard = "api";
+                });
+            })
+            .WithRoutes(r => r.Map(router =>
+            {
+                router.Get("/closure/check-pw", static (sp, req) =>
+                {
+                    var verifier = sp.GetRequiredService<LaraNet.Core.Validation.ICurrentPasswordVerifier>();
+                    var ok = verifier.Check("s3cr3t-pass", "api");
+                    var bad = verifier.Check("wrong-pass", "api");
+                    return ValueTask.FromResult(Response.Text($"{ok}:{bad}"));
+                }, Requires.Auth("api"));
+            }))
+            .Build();
+
+        var headers = new Dictionary<string, string> { ["Authorization"] = "Bearer " + apiToken };
+        var response = await app.Kernel.HandleAsync(Request.Create("GET", "/closure/check-pw", headers: headers), CancellationToken.None);
+        Assert.Equal(200, response.StatusCode);
+        Assert.Equal("True:False", response.TextBody);
     }
 
     // ------------------------------------------------------------------------------------------- Sanctum's secret

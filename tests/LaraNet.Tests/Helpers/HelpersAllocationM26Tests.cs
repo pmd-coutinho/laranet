@@ -113,5 +113,56 @@ public sealed class HelpersAllocationM26Tests(ITestOutputHelper output)
         Assert.True(mfvEager - mfvLinq <= 2048, $"Eager Collection Map->Filter->Values extra {mfvEager - mfvLinq} B exceeded documented bound");
     }
 
+    [Fact]
+    public void StrFastPathsAndCaseCachesStayWithinAllocationBudgetAndMatchLaravel()
+    {
+        const string longText = "The quick brown fox jumps over the lazy dog and keeps running down the hill";
+        const string slugInput = "Hello World! This is a Laravel-style Title 2026";
+        const string snakeInput = "LaravelFrameworkHTTPRequestHandler";
+        const string studlyInput = "foo_bar-baz qux";
+
+        Assert.Equal("The quick brown fox jumps over the lazy...", Str.Limit(longText, 40));
+        Assert.Equal("hello-world-this-is-a-laravel-style-title-2026", Str.Slug(slugInput));
+        Assert.Equal("laravel_framework_h_t_t_p_request_handler", Str.Snake(snakeInput));
+        Assert.Equal("FooBarBazQux", Str.Studly(studlyInput));
+        Assert.Equal("fooBarBazQux", Str.Camel(studlyInput));
+
+        // Unicode edge cases still fall back cleanly and match Laravel output.
+        Assert.Equal("café…", Str.Limit("café crème", 4, "…"));
+        Assert.Equal("uber-strasse", Str.Slug("Über Straße"));
+        Assert.Equal("über_straße", Str.Snake("ÜberStraße"));
+        Assert.Equal("CaféCrème", Str.Studly("café_crème"));
+        Assert.Equal("caféCrème", Str.Camel("café_crème"));
+
+        // FlushCache clears case caches without changing output.
+        Str.FlushCache();
+        Assert.Equal("laravel_framework_h_t_t_p_request_handler", Str.Snake(snakeInput));
+        Assert.Equal("FooBarBazQux", Str.Studly(studlyInput));
+        Assert.Equal("fooBarBazQux", Str.Camel(studlyInput));
+
+        static long Measure(Func<string> fn)
+        {
+            for (var i = 0; i < 50; i++)
+                _ = fn();
+            var start = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 100; i++)
+                _ = fn();
+            return (GC.GetAllocatedBytesForCurrentThread() - start) / 100;
+        }
+
+        var limitAlloc = Measure(() => Str.Limit(longText, 40));
+        var slugAlloc = Measure(() => Str.Slug(slugInput));
+        var snakeAlloc = Measure(() => Str.Snake(snakeInput));
+        var studlyAlloc = Measure(() => Str.Studly(studlyInput));
+        var camelAlloc = Measure(() => Str.Camel(studlyInput));
+        output.WriteLine($"Str allocs: Limit={limitAlloc} B, Slug={slugAlloc} B, Snake={snakeAlloc} B, Studly={studlyAlloc} B, Camel={camelAlloc} B");
+
+        Assert.True(limitAlloc <= 160, $"Str.Limit allocated {limitAlloc} B");
+        Assert.True(slugAlloc <= 160, $"Str.Slug allocated {slugAlloc} B");
+        Assert.Equal(0, snakeAlloc);
+        Assert.Equal(0, studlyAlloc);
+        Assert.Equal(0, camelAlloc);
+    }
+
     private sealed record Item(int Id, int Group, string Name);
 }

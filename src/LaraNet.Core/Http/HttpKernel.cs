@@ -69,6 +69,7 @@ public sealed class HttpKernel : IHttpKernel
         Logging.Context.EnterRequest();
         await using var scope = _rootServices.CreateAsyncScope();
         request.Services = scope.ServiceProvider;
+        request.InKernel = true;
         var trackMetrics = LaraNetMetrics.HttpRequestDuration.Enabled || LaraNetMetrics.HttpRequestErrors.Enabled;
         var trackHandled = HasRealListeners<RequestHandled>();
         var startTs = (trackMetrics || trackHandled) ? Stopwatch.GetTimestamp() : 0;
@@ -105,6 +106,9 @@ public sealed class HttpKernel : IHttpKernel
         }
         finally
         {
+            if (request.AuthManager is not null)
+                Auth.ActiveAuthTable.Remove(request.Services);
+            request.InKernel = false;
             request.Services = default!;
         }
     }
@@ -128,6 +132,7 @@ public sealed class HttpKernel : IHttpKernel
             request.Initialize(context.Request, ct);
             await using var scope = _rootServices.CreateAsyncScope();
             request.Services = scope.ServiceProvider;
+            request.InKernel = true;
             if (HasRealListeners<RequestStarting>())
                 DispatchSafe(_events!, new RequestStarting(request));
             Response response;
@@ -153,6 +158,8 @@ public sealed class HttpKernel : IHttpKernel
         }
         finally
         {
+            if (request.AuthManager is not null && request.Services is { } services)
+                Auth.ActiveAuthTable.Remove(services);
             requestPool.Return(request);
         }
     }

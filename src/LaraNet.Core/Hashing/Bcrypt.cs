@@ -2,6 +2,8 @@
 // where that is void, Copyright (c) 1998-2015 Solar Designer, redistribution and use permitted.
 // See THIRD-PARTY-NOTICES.md.
 using System.Buffers.Binary;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -91,53 +93,56 @@ public static class Bcrypt
         if (nul >= 0)
             password = password[..nul];
 
-        var p = new uint[Rounds + 2];
-        var s = new uint[4 * 256];
+        // Single contiguous buffer: [0..1023] = S (4x256), [1024..1041] = P (18) — single base register like BF_ctx.
+        Span<uint> ctx = stackalloc uint[1024 + Rounds + 2];
         Span<uint> expanded = stackalloc uint[Rounds + 2];
         try
         {
+            var s = ctx[..1024];
+            var p = ctx[1024..];
             SetKey(password, expanded, p, safety.Value);
-            InitS.CopyTo(s, 0);
+            InitS.CopyTo(s);
 
+            ref var b = ref MemoryMarshal.GetReference(ctx);
             uint l = 0, r = 0;
             for (var i = 0; i < Rounds + 2; i += 2)
             {
                 l ^= salt[i & 2];
                 r ^= salt[(i & 2) + 1];
-                Encrypt(p, s, ref l, ref r);
-                p[i] = l;
-                p[i + 1] = r;
+                Encrypt(ref b, ref l, ref r);
+                Unsafe.Add(ref b, 1024 + i) = l;
+                Unsafe.Add(ref b, 1024 + i + 1) = r;
             }
-            for (var i = 0; i < s.Length; i += 4)
+            for (var i = 0; i < 1024; i += 4)
             {
                 l ^= salt[(Rounds + 2) & 3];
                 r ^= salt[(Rounds + 3) & 3];
-                Encrypt(p, s, ref l, ref r);
-                s[i] = l;
-                s[i + 1] = r;
+                Encrypt(ref b, ref l, ref r);
+                Unsafe.Add(ref b, i) = l;
+                Unsafe.Add(ref b, i + 1) = r;
                 l ^= salt[(Rounds + 4) & 3];
                 r ^= salt[(Rounds + 5) & 3];
-                Encrypt(p, s, ref l, ref r);
-                s[i + 2] = l;
-                s[i + 3] = r;
+                Encrypt(ref b, ref l, ref r);
+                Unsafe.Add(ref b, i + 2) = l;
+                Unsafe.Add(ref b, i + 3) = r;
             }
 
             var count = 1L << cost;
             do
             {
                 for (var i = 0; i < Rounds + 2; i++)
-                    p[i] ^= expanded[i];
-                ExpandWithoutSalt(p, s);
+                    Unsafe.Add(ref b, 1024 + i) ^= expanded[i];
+                ExpandWithoutSalt(ref b);
                 for (var i = 0; i < Rounds; i += 4)
                 {
-                    p[i] ^= salt[0];
-                    p[i + 1] ^= salt[1];
-                    p[i + 2] ^= salt[2];
-                    p[i + 3] ^= salt[3];
+                    Unsafe.Add(ref b, 1024 + i) ^= salt[0];
+                    Unsafe.Add(ref b, 1024 + i + 1) ^= salt[1];
+                    Unsafe.Add(ref b, 1024 + i + 2) ^= salt[2];
+                    Unsafe.Add(ref b, 1024 + i + 3) ^= salt[3];
                 }
-                p[16] ^= salt[0];
-                p[17] ^= salt[1];
-                ExpandWithoutSalt(p, s);
+                Unsafe.Add(ref b, 1024 + 16) ^= salt[0];
+                Unsafe.Add(ref b, 1024 + 17) ^= salt[1];
+                ExpandWithoutSalt(ref b);
             }
             while (--count != 0);
 
@@ -147,7 +152,7 @@ public static class Bcrypt
                 l = Magic[i];
                 r = Magic[i + 1];
                 for (var n = 0; n < 64; n++)
-                    Encrypt(p, s, ref l, ref r);
+                    Encrypt(ref b, ref l, ref r);
                 BinaryPrimitives.WriteUInt32BigEndian(output[(4 * i)..], l);
                 BinaryPrimitives.WriteUInt32BigEndian(output[(4 * i + 4)..], r);
             }
@@ -161,9 +166,8 @@ public static class Bcrypt
         }
         finally
         {
-            Array.Clear(p);
-            Array.Clear(s);
-            expanded.Clear();
+            CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(ctx));
+            CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(expanded));
         }
     }
 
@@ -212,43 +216,56 @@ public static class Bcrypt
         return true;
     }
 
-    private static void ExpandWithoutSalt(uint[] p, uint[] s)
+    private static void ExpandWithoutSalt(ref uint b)
     {
         uint l = 0, r = 0;
-        for (var i = 0; i < Rounds + 2; i += 2)
+        for (var i = 1024; i < 1024 + Rounds + 2; i += 2)
         {
-            Encrypt(p, s, ref l, ref r);
-            p[i] = l;
-            p[i + 1] = r;
+            Encrypt(ref b, ref l, ref r);
+            Unsafe.Add(ref b, i) = l;
+            Unsafe.Add(ref b, i + 1) = r;
         }
-        for (var i = 0; i < s.Length; i += 2)
+        for (var i = 0; i < 1024; i += 2)
         {
-            Encrypt(p, s, ref l, ref r);
-            s[i] = l;
-            s[i + 1] = r;
+            Encrypt(ref b, ref l, ref r);
+            Unsafe.Add(ref b, i) = l;
+            Unsafe.Add(ref b, i + 1) = r;
         }
     }
 
-    private static void Encrypt(uint[] p, uint[] s, ref uint left, ref uint right)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void Round(ref uint b, uint x, ref uint target, int pIdx)
     {
-        var l = left ^ p[0];
+        // Overlap target ^= P[pIdx] with S-box loads, matching crypt_blowfish BF_ROUND.
+        uint t1 = Unsafe.Add(ref b, (nint)(x >> 24));
+        uint t2 = Unsafe.Add(ref b, 256 + (nint)(byte)(x >> 16));
+        uint t3 = Unsafe.Add(ref b, 512 + (nint)(byte)(x >> 8));
+        uint t4 = Unsafe.Add(ref b, 768 + (nint)(byte)x);
+        target ^= Unsafe.Add(ref b, pIdx);
+        target ^= ((t1 + t2) ^ t3) + t4;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void Encrypt(ref uint b, ref uint left, ref uint right)
+    {
+        var l = left ^ Unsafe.Add(ref b, 1024);
         var r = right;
-        for (var i = 1; i <= Rounds; i += 2)
-        {
-            r ^= F(s, l) ^ p[i];
-            l ^= F(s, r) ^ p[i + 1];
-        }
-        left = r ^ p[Rounds + 1];
+        Round(ref b, l, ref r, 1025); Round(ref b, r, ref l, 1026);
+        Round(ref b, l, ref r, 1027); Round(ref b, r, ref l, 1028);
+        Round(ref b, l, ref r, 1029); Round(ref b, r, ref l, 1030);
+        Round(ref b, l, ref r, 1031); Round(ref b, r, ref l, 1032);
+        Round(ref b, l, ref r, 1033); Round(ref b, r, ref l, 1034);
+        Round(ref b, l, ref r, 1035); Round(ref b, r, ref l, 1036);
+        Round(ref b, l, ref r, 1037); Round(ref b, r, ref l, 1038);
+        Round(ref b, l, ref r, 1039); Round(ref b, r, ref l, 1040);
+        left = r ^ Unsafe.Add(ref b, 1041);
         right = l;
     }
-
-    private static uint F(uint[] s, uint x)
-        => ((s[x >> 24] + s[256 + ((x >> 16) & 0xFF)]) ^ s[512 + ((x >> 8) & 0xFF)]) + s[768 + (x & 0xFF)];
 
     // crypt_blowfish's BF_set_key with bug = 0: the key bytes, with the terminating NUL, cycled over 18 words.
     // For $2a$ the safety flag flips bit 16 of the first word when the old sign-extension bug would have changed
     // the key, so a $2a$ hash made by the buggy code no longer verifies under the corrected algorithm.
-    private static void SetKey(ReadOnlySpan<byte> key, Span<uint> expanded, uint[] p, bool safety)
+    private static void SetKey(ReadOnlySpan<byte> key, Span<uint> expanded, Span<uint> p, bool safety)
     {
         var position = 0;
         uint sign = 0, diff = 0;

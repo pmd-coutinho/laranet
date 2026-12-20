@@ -210,12 +210,26 @@ public sealed class SendEmailVerificationNotification : IListener
 /// </remarks>
 public sealed class GuardCurrentPasswordVerifier : Validation.ICurrentPasswordVerifier
 {
-    /// <summary>The request's auth manager, set when <c>request.Auth()</c> first runs in this scope.</summary>
+    private readonly IServiceProvider? _services;
+
+    /// <summary>Creates a verifier without a scope (uses <see cref="Auth"/> when set directly).</summary>
+    public GuardCurrentPasswordVerifier()
+    {
+    }
+
+    /// <summary>Creates a verifier bound to the request's scoped <see cref="IServiceProvider"/>.</summary>
+    public GuardCurrentPasswordVerifier(IServiceProvider services)
+    {
+        _services = services;
+    }
+
+    /// <summary>Optional explicit auth manager override; otherwise looks up the active request's <see cref="AuthManager"/>.</summary>
     internal AuthManager? Auth { get; set; }
 
     public bool Check(object? password, string? guard)
     {
-        if (Auth is not { } auth || password is not string plain)
+        var auth = Auth ?? (_services is not null ? ActiveAuthTable.TryGet(_services) : null);
+        if (auth is null || password is not string plain)
             return false;
         var instance = auth.Guard(guard);
         if (!instance.HasUser)

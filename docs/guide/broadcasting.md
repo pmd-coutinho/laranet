@@ -71,8 +71,19 @@ memory per connection matters:
   defaults; an earlier pair, on a CPU whose clock moved between runs, did not show it. Expect a cost and measure it
   on your own load: this trades CPU for memory. Tiered compilation off alone saved about 7–8 MB. With tiered
   compilation on, ReadyToRun or `<TieredPGO>false</TieredPGO>` saves 1–5 MB, within the noise between runs.
-- **Optionally, set `DOTNET_GCgen0size`** (for example `0x400000`, 4 MB) to make Workstation GC collect sooner. Server
-  GC with DATAS, its .NET 10 default, ignores it.
+- **Set `DOTNET_gcServer=0` and `DOTNET_GCgen0size=200000` (2 MiB, unprefixed hex)** on standalone Linux hosts with
+  large L3 caches to stop Workstation GC from growing gen0 to the CPU's L3 cache size (for example, 36 MiB on large
+  x86_64 chips). **Do not add a `0x` prefix:** Native AOT's `rhconfig` hex parser silently ignores `0x`-prefixed values,
+  whereas unprefixed hex (`200000`) is accepted by both CoreCLR JIT and Native AOT (verified on .NET 10.0.15 by reading
+  `GC.GetConfigurationVariables()`: `ServerGC=False`, `HeapCount=1`, `GCGen0MaxBudget=6291456` / ~2.0 MiB effective
+  gen0 budget, vs `GCGen0MaxBudget=18874368` when `0x200000` is passed to Native AOT). Server GC with DATAS (the .NET 10
+  default) ignores `DOTNET_GCgen0size`.
+  - **Trade-offs:** capping gen0 at 2 MiB keeps broadcasting RSS flat and lowers worst-case GC pause spikes (13.6 ms vs
+    29.8 ms max in 90 s @ 40 events/s tests), at the cost of more frequent Gen0 collections. On low-allocation WebSocket
+    fan-out hosts that CPU cost is negligible, and on small-L3 hosts (such as Apple M1 Pro or small cloud VMs) the
+    default gen0 budget is already small enough that the setting makes little difference. **Do not use it on high-throughput
+    web/API hosts** or on servers mounted inside the web app (`MapBroadcastServer`): frequent 2 MiB Gen0 collections hurt
+    request throughput and CPU efficiency on allocation-heavy HTTP workloads, where Server GC should be kept.
 - **If the host must use Server GC**, only a heap limit made it level off: `DOTNET_GCHeapHardLimit` (for example
   `0x5000000`, 80 MB, for 900 connections). The process fails with `OutOfMemoryException` past the limit, so size
   it from the connection limit (about 16 KB of managed heap per connection) with a wide margin. DATAS off,

@@ -315,11 +315,102 @@ public static class AuthManagerRequestExtensions
                       ?? throw new InvalidOperationException("request.Auth() needs services.AddAuth(...).");
         var manager = new AuthManager(request, options);
         request.AuthManager = manager;
-        if (request.Services?.GetService(typeof(GuardCurrentPasswordVerifier)) is GuardCurrentPasswordVerifier verifier)
-            verifier.Auth = manager; // M17 phase 2: the current_password rule reads this request's guards
+        if (request.InKernel && request.Services is { } services)
+            ActiveAuthTable.Set(services, manager);
+        else if (request.Services?.GetService(typeof(GuardCurrentPasswordVerifier)) is GuardCurrentPasswordVerifier verifier)
+            verifier.Auth = manager;
         if (TestingHooks.On)
             manager.UseActingAsGuard(); // M19: ActingAs's guard becomes the default (Auth::shouldUse)
         return manager;
+    }
+}
+
+/// <summary>
+/// Zero-allocation map from an active request's scoped <see cref="IServiceProvider"/> to its <see cref="AuthManager"/>,
+/// so <see cref="GuardCurrentPasswordVerifier"/> works without eager scoped DI resolution on every authenticated request.
+/// </summary>
+internal static class ActiveAuthTable
+{
+    private const int Capacity = 1024;
+    private const int Mask = Capacity - 1;
+    private const int MaxProbe = 16;
+
+    private struct Slot
+    {
+        public IServiceProvider? Key;
+        public AuthManager? Value;
+    }
+
+    private static readonly Slot[] s_slots = new Slot[Capacity];
+    private static System.Collections.Concurrent.ConcurrentDictionary<IServiceProvider, AuthManager>? s_overflow;
+
+    public static void Set(IServiceProvider key, AuthManager value)
+    {
+        var start = System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(key) & Mask;
+        var firstEmpty = -1;
+        for (var i = 0; i < MaxProbe; i++)
+        {
+            var idx = (start + i) & Mask;
+            var existing = Volatile.Read(ref s_slots[idx].Key);
+            if (ReferenceEquals(existing, key))
+            {
+                Volatile.Write(ref s_slots[idx].Value, value);
+                return;
+            }
+            if (existing is null && firstEmpty < 0)
+                firstEmpty = idx;
+        }
+        if (firstEmpty >= 0
+            && Interlocked.CompareExchange(ref s_slots[firstEmpty].Key, key, null) is null)
+        {
+            Volatile.Write(ref s_slots[firstEmpty].Value, value);
+            return;
+        }
+        for (var i = 0; i < MaxProbe; i++)
+        {
+            var idx = (start + i) & Mask;
+            if (Volatile.Read(ref s_slots[idx].Key) is null
+                && Interlocked.CompareExchange(ref s_slots[idx].Key, key, null) is null)
+            {
+                Volatile.Write(ref s_slots[idx].Value, value);
+                return;
+            }
+        }
+        (s_overflow ?? EnsureOverflow())[key] = value;
+    }
+
+    public static AuthManager? TryGet(IServiceProvider key)
+    {
+        var start = System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(key) & Mask;
+        for (var i = 0; i < MaxProbe; i++)
+        {
+            var idx = (start + i) & Mask;
+            if (ReferenceEquals(Volatile.Read(ref s_slots[idx].Key), key))
+                return Volatile.Read(ref s_slots[idx].Value);
+        }
+        return s_overflow is { } overflow && overflow.TryGetValue(key, out var value) ? value : null;
+    }
+
+    public static void Remove(IServiceProvider key)
+    {
+        var start = System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(key) & Mask;
+        for (var i = 0; i < MaxProbe; i++)
+        {
+            var idx = (start + i) & Mask;
+            if (ReferenceEquals(Volatile.Read(ref s_slots[idx].Key), key))
+            {
+                Volatile.Write(ref s_slots[idx].Value, null);
+                Volatile.Write(ref s_slots[idx].Key, null);
+                return;
+            }
+        }
+        s_overflow?.TryRemove(key, out _);
+    }
+
+    private static System.Collections.Concurrent.ConcurrentDictionary<IServiceProvider, AuthManager> EnsureOverflow()
+    {
+        var created = new System.Collections.Concurrent.ConcurrentDictionary<IServiceProvider, AuthManager>(ReferenceEqualityComparer.Instance);
+        return Interlocked.CompareExchange(ref s_overflow, created, null) ?? created;
     }
 }
 
