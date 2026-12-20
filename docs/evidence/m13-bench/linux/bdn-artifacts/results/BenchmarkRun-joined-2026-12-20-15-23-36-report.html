@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8' />
+<title>BenchmarkRun-joined-2026-12-20-15-23-36</title>
+
+<style type="text/css">
+	table { border-collapse: collapse; display: block; width: 100%; overflow: auto; }
+	td, th { padding: 6px 13px; border: 1px solid #ddd; text-align: right; }
+	tr { background-color: #fff; border-top: 1px solid #ccc; }
+	tr:nth-child(even) { background: #f8f8f8; }
+</style>
+</head>
+<body>
+<pre><code>
+BenchmarkDotNet v0.14.0, NixOS 27.05 (Axolotl)
+Intel Core i9-14900HX, 1 CPU, 32 logical and 24 physical cores
+.NET SDK 10.0.404
+  [Host]     : .NET 10.0.15 (10.0.1526.53008), X64 RyuJIT AVX2
+  Job-SUKTIG : .NET 10.0.15 (10.0.1526.53008), X64 RyuJIT AVX2
+</code></pre>
+<pre><code>IterationCount=10  LaunchCount=1  WarmupCount=3  
+</code></pre>
+
+<table>
+<thead><tr><th>Type             </th><th>Method           </th><th>Mean     </th><th>Error  </th><th>StdDev </th><th>Gen0</th><th>Allocated</th>
+</tr>
+</thead><tbody><tr><td>CacheArrayBenchmarks</td><td>LaraNetGet</td><td>314.0 ns</td><td>2.16 ns</td><td>1.43 ns</td><td>0.0157</td><td>304 B</td>
+</tr><tr><td>CacheDatabaseBenchmarks</td><td>LaraNetGet</td><td>43,763.7 ns</td><td>2,218.09 ns</td><td>1,467.13 ns</td><td>0.1831</td><td>3734 B</td>
+</tr><tr><td>CacheFileBenchmarks</td><td>LaraNetGet</td><td>4,208.6 ns</td><td>61.43 ns</td><td>40.63 ns</td><td>0.1068</td><td>2048 B</td>
+</tr><tr><td>CacheRedisBenchmarks</td><td>LaraNetGet</td><td>47,679.1 ns</td><td>495.37 ns</td><td>327.66 ns</td><td>0.0610</td><td>1152 B</td>
+</tr><tr><td>CacheArrayBenchmarks</td><td>LaraNetPut</td><td>216.9 ns</td><td>1.27 ns</td><td>0.75 ns</td><td>0.0079</td><td>152 B</td>
+</tr><tr><td>CacheDatabaseBenchmarks</td><td>LaraNetPut</td><td>6,031,659.5 ns</td><td>391,159.01 ns</td><td>258,727.46 ns</td><td>-</td><td>3945 B</td>
+</tr><tr><td>CacheFileBenchmarks</td><td>LaraNetPut</td><td>29,854.0 ns</td><td>352.24 ns</td><td>209.61 ns</td><td>0.3052</td><td>6560 B</td>
+</tr><tr><td>CacheRedisBenchmarks</td><td>LaraNetPut</td><td>49,205.0 ns</td><td>683.65 ns</td><td>452.19 ns</td><td>-</td><td>776 B</td>
+</tr><tr><td>CacheArrayBenchmarks</td><td>LaraNetRememberHit</td><td>332.2 ns</td><td>1.38 ns</td><td>0.91 ns</td><td>0.0157</td><td>304 B</td>
+</tr><tr><td>CacheDatabaseBenchmarks</td><td>LaraNetRememberHit</td><td>44,347.4 ns</td><td>1,898.97 ns</td><td>1,130.05 ns</td><td>0.1221</td><td>3856 B</td>
+</tr><tr><td>CacheFileBenchmarks</td><td>LaraNetRememberHit</td><td>4,171.8 ns</td><td>52.11 ns</td><td>34.47 ns</td><td>0.1068</td><td>2136 B</td>
+</tr><tr><td>CacheRedisBenchmarks</td><td>LaraNetRememberHit</td><td>47,470.5 ns</td><td>470.52 ns</td><td>280.00 ns</td><td>0.0610</td><td>1240 B</td>
+</tr><tr><td>CacheArrayBenchmarks</td><td>LaraNetRememberMiss</td><td>557.2 ns</td><td>7.40 ns</td><td>4.90 ns</td><td>0.0286</td><td>544 B</td>
+</tr><tr><td>CacheDatabaseBenchmarks</td><td>LaraNetRememberMiss</td><td>12,670,055.2 ns</td><td>696,711.00 ns</td><td>460,831.19 ns</td><td>-</td><td>10754 B</td>
+</tr><tr><td>CacheFileBenchmarks</td><td>LaraNetRememberMiss</td><td>39,668.3 ns</td><td>393.73 ns</td><td>260.43 ns</td><td>0.5493</td><td>10968 B</td>
+</tr><tr><td>CacheRedisBenchmarks</td><td>LaraNetRememberMiss</td><td>138,301.5 ns</td><td>3,038.47 ns</td><td>2,009.76 ns</td><td>-</td><td>3073 B</td>
+</tr><tr><td>CacheArrayBenchmarks</td><td>DistributedGet</td><td>292.7 ns</td><td>1.82 ns</td><td>1.09 ns</td><td>0.0267</td><td>504 B</td>
+</tr><tr><td>CacheDatabaseBenchmarks</td><td>DistributedGet</td><td>101,862.2 ns</td><td>4,402.82 ns</td><td>2,912.19 ns</td><td>0.2441</td><td>7183 B</td>
+</tr><tr><td>CacheFileBenchmarks</td><td>DistributedGet</td><td>NA</td><td>NA</td><td>NA</td><td>NA</td><td>NA</td>
+</tr><tr><td>CacheRedisBenchmarks</td><td>DistributedGet</td><td>49,368.5 ns</td><td>942.17 ns</td><td>623.19 ns</td><td>0.0610</td><td>1504 B</td>
+</tr><tr><td>CacheArrayBenchmarks</td><td>DistributedPut</td><td>152.9 ns</td><td>0.93 ns</td><td>0.62 ns</td><td>0.0186</td><td>352 B</td>
+</tr><tr><td>CacheDatabaseBenchmarks</td><td>DistributedPut</td><td>6,372,268.8 ns</td><td>279,465.54 ns</td><td>184,849.15 ns</td><td>-</td><td>6320 B</td>
+</tr><tr><td>CacheFileBenchmarks</td><td>DistributedPut</td><td>NA</td><td>NA</td><td>NA</td><td>NA</td><td>NA</td>
+</tr><tr><td>CacheRedisBenchmarks</td><td>DistributedPut</td><td>54,163.2 ns</td><td>654.12 ns</td><td>389.26 ns</td><td>0.0610</td><td>1584 B</td>
+</tr><tr><td>CacheArrayBenchmarks</td><td>DistributedRememberMiss</td><td>249.2 ns</td><td>1.64 ns</td><td>1.09 ns</td><td>0.0348</td><td>656 B</td>
+</tr><tr><td>CacheDatabaseBenchmarks</td><td>DistributedRememberMiss</td><td>13,373,185.4 ns</td><td>999,966.26 ns</td><td>661,415.77 ns</td><td>-</td><td>15305 B</td>
+</tr><tr><td>CacheFileBenchmarks</td><td>DistributedRememberMiss</td><td>NA</td><td>NA</td><td>NA</td><td>NA</td><td>NA</td>
+</tr><tr><td>CacheRedisBenchmarks</td><td>DistributedRememberMiss</td><td>145,208.6 ns</td><td>2,463.85 ns</td><td>1,629.68 ns</td><td>-</td><td>3048 B</td>
+</tr><tr><td>CacheArrayBenchmarks</td><td>HybridGet</td><td>516.5 ns</td><td>2.67 ns</td><td>1.77 ns</td><td>0.0229</td><td>432 B</td>
+</tr><tr><td>CacheDatabaseBenchmarks</td><td>HybridGet</td><td>496.2 ns</td><td>2.48 ns</td><td>1.48 ns</td><td>0.0229</td><td>432 B</td>
+</tr><tr><td>CacheFileBenchmarks</td><td>HybridGet</td><td>NA</td><td>NA</td><td>NA</td><td>NA</td><td>NA</td>
+</tr><tr><td>CacheRedisBenchmarks</td><td>HybridGet</td><td>506.5 ns</td><td>1.92 ns</td><td>1.14 ns</td><td>0.0229</td><td>432 B</td>
+</tr><tr><td>CacheArrayBenchmarks</td><td>HybridPut</td><td>665.9 ns</td><td>13.00 ns</td><td>6.80 ns</td><td>0.0553</td><td>1048 B</td>
+</tr><tr><td>CacheDatabaseBenchmarks</td><td>HybridPut</td><td>6,023,388.2 ns</td><td>309,620.68 ns</td><td>204,794.91 ns</td><td>-</td><td>7652 B</td>
+</tr><tr><td>CacheFileBenchmarks</td><td>HybridPut</td><td>NA</td><td>NA</td><td>NA</td><td>NA</td><td>NA</td>
+</tr><tr><td>CacheRedisBenchmarks</td><td>HybridPut</td><td>56,706.7 ns</td><td>706.19 ns</td><td>467.10 ns</td><td>0.1221</td><td>2752 B</td>
+</tr><tr><td>CacheArrayBenchmarks</td><td>HybridRememberMiss</td><td>1,485.4 ns</td><td>31.46 ns</td><td>20.81 ns</td><td>0.0744</td><td>1400 B</td>
+</tr><tr><td>CacheDatabaseBenchmarks</td><td>HybridRememberMiss</td><td>5,779,480.8 ns</td><td>248,308.04 ns</td><td>164,240.40 ns</td><td>-</td><td>16110 B</td>
+</tr><tr><td>CacheFileBenchmarks</td><td>HybridRememberMiss</td><td>NA</td><td>NA</td><td>NA</td><td>NA</td><td>NA</td>
+</tr><tr><td>CacheRedisBenchmarks</td><td>HybridRememberMiss</td><td>122,904.4 ns</td><td>2,635.08 ns</td><td>1,742.94 ns</td><td>0.2441</td><td>4768 B</td>
+</tr><tr><td>CacheArrayBenchmarks</td><td>HybridL2Get</td><td>805.6 ns</td><td>8.96 ns</td><td>5.92 ns</td><td>0.0467</td><td>896 B</td>
+</tr><tr><td>CacheDatabaseBenchmarks</td><td>HybridL2Get</td><td>116,853.9 ns</td><td>8,804.99 ns</td><td>5,823.96 ns</td><td>0.2441</td><td>7957 B</td>
+</tr><tr><td>CacheFileBenchmarks</td><td>HybridL2Get</td><td>NA</td><td>NA</td><td>NA</td><td>NA</td><td>NA</td>
+</tr><tr><td>CacheRedisBenchmarks</td><td>HybridL2Get</td><td>51,262.1 ns</td><td>1,938.64 ns</td><td>1,153.65 ns</td><td>-</td><td>2264 B</td>
+</tr><tr><td>CacheArrayBenchmarks</td><td>HybridL2Put</td><td>197.7 ns</td><td>1.53 ns</td><td>1.01 ns</td><td>0.0381</td><td>720 B</td>
+</tr><tr><td>CacheDatabaseBenchmarks</td><td>HybridL2Put</td><td>6,324,330.6 ns</td><td>469,383.20 ns</td><td>310,467.93 ns</td><td>-</td><td>7296 B</td>
+</tr><tr><td>CacheFileBenchmarks</td><td>HybridL2Put</td><td>NA</td><td>NA</td><td>NA</td><td>NA</td><td>NA</td>
+</tr><tr><td>CacheRedisBenchmarks</td><td>HybridL2Put</td><td>56,616.6 ns</td><td>1,214.04 ns</td><td>803.01 ns</td><td>0.1221</td><td>2424 B</td>
+</tr><tr><td>CacheArrayBenchmarks</td><td>HybridL2RememberMiss</td><td>890.5 ns</td><td>7.23 ns</td><td>4.78 ns</td><td>0.0544</td><td>1040 B</td>
+</tr><tr><td>CacheDatabaseBenchmarks</td><td>HybridL2RememberMiss</td><td>5,966,739.4 ns</td><td>196,402.79 ns</td><td>102,722.46 ns</td><td>-</td><td>15846 B</td>
+</tr><tr><td>CacheFileBenchmarks</td><td>HybridL2RememberMiss</td><td>NA</td><td>NA</td><td>NA</td><td>NA</td><td>NA</td>
+</tr><tr><td>CacheRedisBenchmarks</td><td>HybridL2RememberMiss</td><td>120,921.0 ns</td><td>1,832.46 ns</td><td>1,212.06 ns</td><td>-</td><td>4408 B</td>
+</tr></tbody></table>
+</body>
+</html>

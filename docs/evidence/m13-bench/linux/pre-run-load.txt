@@ -1,0 +1,4 @@
+dom 20 dez 2026 15:15:13 UTC
+1.77 3.48 8.38 2/5376 1692507
+    PID USER     %CPU %MEM COMMAND
+(14 unrelated processes on the shared machine redacted; none were LaraNet builds, tests or benchmarks)
