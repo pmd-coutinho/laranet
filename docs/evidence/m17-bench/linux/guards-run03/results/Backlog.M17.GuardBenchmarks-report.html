@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8' />
+<title>BenchmarkRun-joined-2026-12-20-15-42-49</title>
+
+<style type="text/css">
+	table { border-collapse: collapse; display: block; width: 100%; overflow: auto; }
+	td, th { padding: 6px 13px; border: 1px solid #ddd; text-align: right; }
+	tr { background-color: #fff; border-top: 1px solid #ccc; }
+	tr:nth-child(even) { background: #f8f8f8; }
+</style>
+</head>
+<body>
+<pre><code>
+BenchmarkDotNet v0.14.0, NixOS 27.05 (Axolotl)
+Intel Core i9-14900HX, 1 CPU, 32 logical and 24 physical cores
+.NET SDK 10.0.404
+  [Host]     : .NET 10.0.15 (10.0.1526.53008), X64 RyuJIT AVX2
+  Job-XAGBDY : .NET 10.0.15 (10.0.1526.53008), X64 RyuJIT AVX2
+</code></pre>
+<pre><code>IterationCount=10  LaunchCount=1  WarmupCount=3  
+</code></pre>
+
+<table>
+<thead><tr><th>Method            </th><th>Mean</th><th>Error</th><th>StdDev</th><th>Ratio</th><th>RatioSD</th><th>Gen0</th><th>Allocated</th><th>Alloc Ratio</th>
+</tr>
+</thead><tbody><tr><td>NoAuth</td><td>230.6 ns</td><td>0.86 ns</td><td>0.57 ns</td><td>1.00</td><td>0.00</td><td>0.0391</td><td>736 B</td><td>1.00</td>
+</tr><tr><td>HandWrittenBearer</td><td>1,209.8 ns</td><td>6.81 ns</td><td>4.50 ns</td><td>5.25</td><td>0.02</td><td>0.0381</td><td>736 B</td><td>1.00</td>
+</tr><tr><td>TokenGuard</td><td>874.1 ns</td><td>4.20 ns</td><td>2.50 ns</td><td>3.79</td><td>0.01</td><td>0.0610</td><td>1152 B</td><td>1.57</td>
+</tr><tr><td>SanctumGuard</td><td>996.1 ns</td><td>2.35 ns</td><td>1.23 ns</td><td>4.32</td><td>0.01</td><td>0.0572</td><td>1112 B</td><td>1.51</td>
+</tr><tr><td>HandWrittenBearerClosure</td><td>1,154.8 ns</td><td>5.95 ns</td><td>3.93 ns</td><td>5.01</td><td>0.02</td><td>0.0267</td><td>528 B</td><td>0.72</td>
+</tr><tr><td>TokenGuardClosure</td><td>795.8 ns</td><td>9.11 ns</td><td>6.02 ns</td><td>3.45</td><td>0.03</td><td>0.0591</td><td>1128 B</td><td>1.53</td>
+</tr><tr><td>SanctumGuardClosure</td><td>970.6 ns</td><td>7.67 ns</td><td>4.57 ns</td><td>4.21</td><td>0.02</td><td>0.0572</td><td>1088 B</td><td>1.48</td>
+</tr></tbody></table>
+</body>
+</html>

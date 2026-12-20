@@ -1,0 +1,8 @@
+# M17 bcrypt cost 12 factor-isolation diagnostic | 2026-12-20T15:48:54.3622479+00:00
+# Reference hash prefix: $2y$12$4AH80uLDTldQUUHyQF8mGul
+| 1. LaraNet Bcrypt.Hash (current) | median 170.44 ms (min 166.57, max 171.51) | sink=00000000 |
+| 2. Rolled uint[] loop (bounds-checked, reproduces Bcrypt.cs) | median 169.55 ms (min 165.26, max 172.32) | sink=00000000 |
+| 3. Rolled ref uint / Unsafe.Add (no bounds checks) | median 163.07 ms (min 161.54, max 164.01) | sink=00000000 |
+| 4. Unrolled 16 rounds + ref uint / Unsafe.Add (BF_ENCRYPT style) | median 148.45 ms (min 147.21, max 150.10) | sink=00000000 |
+| 5. Unrolled 16 rounds + stackalloc + ref uint (BF_ENCRYPT + stack) | median 150.07 ms (min 148.74, max 151.42) | sink=00000000 |
+| 6. Single-base ctx + byte casts + early P-XOR (crypt_blowfish schedule) | median 137.24 ms (min 135.36, max 139.25) | sink=00000000 |

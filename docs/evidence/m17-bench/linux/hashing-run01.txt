@@ -1,0 +1,356 @@
+// Validating benchmarks:
+// ***** BenchmarkRunner: Start   *****
+// ***** Found 4 benchmark(s) in total *****
+// ***** Building 1 exe(s) in Parallel: Start   *****
+// start dotnet  restore /p:UseSharedCompilation=false /p:BuildInParallel=false /m:1 /p:Deterministic=true /p:Optimize=true /p:IntermediateOutputPath="/home/pedrocoutinho/orca/workspaces/laranet/bench-linux/benchmarks/LaraNet.Backlog.Benchmarks/bin/Release/net10.0/4505539a-569a-4211-87f0-d10a8d5c10c7/obj/Release/net10.0/" /p:OutDir="/home/pedrocoutinho/orca/workspaces/laranet/bench-linux/benchmarks/LaraNet.Backlog.Benchmarks/bin/Release/net10.0/4505539a-569a-4211-87f0-d10a8d5c10c7/bin/Release/net10.0/" /p:OutputPath="/home/pedrocoutinho/orca/workspaces/laranet/bench-linux/benchmarks/LaraNet.Backlog.Benchmarks/bin/Release/net10.0/4505539a-569a-4211-87f0-d10a8d5c10c7/bin/Release/net10.0/" in /home/pedrocoutinho/orca/workspaces/laranet/bench-linux/benchmarks/LaraNet.Backlog.Benchmarks/bin/Release/net10.0/4505539a-569a-4211-87f0-d10a8d5c10c7
+// command took 1.29 sec and exited with 0
+// start dotnet  build -c Release --no-restore /p:UseSharedCompilation=false /p:BuildInParallel=false /m:1 /p:Deterministic=true /p:Optimize=true /p:IntermediateOutputPath="/home/pedrocoutinho/orca/workspaces/laranet/bench-linux/benchmarks/LaraNet.Backlog.Benchmarks/bin/Release/net10.0/4505539a-569a-4211-87f0-d10a8d5c10c7/obj/Release/net10.0/" /p:OutDir="/home/pedrocoutinho/orca/workspaces/laranet/bench-linux/benchmarks/LaraNet.Backlog.Benchmarks/bin/Release/net10.0/4505539a-569a-4211-87f0-d10a8d5c10c7/bin/Release/net10.0/" /p:OutputPath="/home/pedrocoutinho/orca/workspaces/laranet/bench-linux/benchmarks/LaraNet.Backlog.Benchmarks/bin/Release/net10.0/4505539a-569a-4211-87f0-d10a8d5c10c7/bin/Release/net10.0/" --output "/home/pedrocoutinho/orca/workspaces/laranet/bench-linux/benchmarks/LaraNet.Backlog.Benchmarks/bin/Release/net10.0/4505539a-569a-4211-87f0-d10a8d5c10c7/bin/Release/net10.0/" in /home/pedrocoutinho/orca/workspaces/laranet/bench-linux/benchmarks/LaraNet.Backlog.Benchmarks/bin/Release/net10.0/4505539a-569a-4211-87f0-d10a8d5c10c7
+// command took 14.83 sec and exited with 0
+// ***** Done, took 00:00:16 (16.16 sec)   *****
+// Found 4 benchmarks:
+//   HashingBenchmarks.BcryptMake: Job-UGGWJG(IterationCount=10, LaunchCount=1, WarmupCount=3)
+//   HashingBenchmarks.BcryptCheck: Job-UGGWJG(IterationCount=10, LaunchCount=1, WarmupCount=3)
+//   HashingBenchmarks.Argon2idMake: Job-UGGWJG(IterationCount=10, LaunchCount=1, WarmupCount=3)
+//   HashingBenchmarks.Argon2idCheck: Job-UGGWJG(IterationCount=10, LaunchCount=1, WarmupCount=3)
+
+// **************************
+// Benchmark: HashingBenchmarks.BcryptMake: Job-UGGWJG(IterationCount=10, LaunchCount=1, WarmupCount=3)
+// *** Execute ***
+// Launch: 1 / 1
+// Execute: dotnet 4505539a-569a-4211-87f0-d10a8d5c10c7.dll --anonymousPipes 180 181 --benchmarkName Backlog.M17.HashingBenchmarks.BcryptMake --job "IterationCount=10, LaunchCount=1, WarmupCount=3" --benchmarkId 0 in /home/pedrocoutinho/orca/workspaces/laranet/bench-linux/benchmarks/LaraNet.Backlog.Benchmarks/bin/Release/net10.0/4505539a-569a-4211-87f0-d10a8d5c10c7/bin/Release/net10.0
+// Failed to set up high priority (Permission denied). In order to run benchmarks with high priority, make sure you have the right permissions.
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.14.0
+// Runtime=.NET 10.0.15 (10.0.1526.53008), X64 RyuJIT AVX2
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AVX2,AES,BMI1,BMI2,FMA,LZCNT,PCLMUL,POPCNT,AvxVnni,SERIALIZE VectorSize=256
+// Job: Job-ZDFOTO(IterationCount=10, LaunchCount=1, WarmupCount=3)
+
+OverheadJitting  1: 1 op, 179809.00 ns, 179.8090 us/op
+WorkloadJitting  1: 1 op, 163508395.00 ns, 163.5084 ms/op
+
+WorkloadPilot    1: 2 op, 325065370.00 ns, 162.5327 ms/op
+WorkloadPilot    2: 3 op, 491996213.00 ns, 163.9987 ms/op
+WorkloadPilot    3: 4 op, 652889505.00 ns, 163.2224 ms/op
+
+WorkloadWarmup   1: 4 op, 652919583.00 ns, 163.2299 ms/op
+WorkloadWarmup   2: 4 op, 661670214.00 ns, 165.4176 ms/op
+WorkloadWarmup   3: 4 op, 654227480.00 ns, 163.5569 ms/op
+
+// BeforeActualRun
+WorkloadActual   1: 4 op, 663482921.00 ns, 165.8707 ms/op
+WorkloadActual   2: 4 op, 669951801.00 ns, 167.4880 ms/op
+WorkloadActual   3: 4 op, 671503861.00 ns, 167.8760 ms/op
+WorkloadActual   4: 4 op, 657838732.00 ns, 164.4597 ms/op
+WorkloadActual   5: 4 op, 660865921.00 ns, 165.2165 ms/op
+WorkloadActual   6: 4 op, 667609466.00 ns, 166.9024 ms/op
+WorkloadActual   7: 4 op, 661019146.00 ns, 165.2548 ms/op
+WorkloadActual   8: 4 op, 660406871.00 ns, 165.1017 ms/op
+WorkloadActual   9: 4 op, 659245689.00 ns, 164.8114 ms/op
+WorkloadActual  10: 4 op, 655645795.00 ns, 163.9114 ms/op
+
+// AfterActualRun
+WorkloadResult   1: 4 op, 663482921.00 ns, 165.8707 ms/op
+WorkloadResult   2: 4 op, 669951801.00 ns, 167.4880 ms/op
+WorkloadResult   3: 4 op, 671503861.00 ns, 167.8760 ms/op
+WorkloadResult   4: 4 op, 657838732.00 ns, 164.4597 ms/op
+WorkloadResult   5: 4 op, 660865921.00 ns, 165.2165 ms/op
+WorkloadResult   6: 4 op, 667609466.00 ns, 166.9024 ms/op
+WorkloadResult   7: 4 op, 661019146.00 ns, 165.2548 ms/op
+WorkloadResult   8: 4 op, 660406871.00 ns, 165.1017 ms/op
+WorkloadResult   9: 4 op, 659245689.00 ns, 164.8114 ms/op
+WorkloadResult  10: 4 op, 655645795.00 ns, 163.9114 ms/op
+// GC:  0 0 0 22112 4
+// Threading:  0 0 4
+
+// AfterAll
+// Benchmark Process 1713212 has exited with code 0.
+
+Mean = 165.689 ms, StdErr = 0.418 ms (0.25%), N = 10, StdDev = 1.322 ms
+Min = 163.911 ms, Q1 = 164.884 ms, Median = 165.236 ms, Q3 = 166.644 ms, Max = 167.876 ms
+IQR = 1.760 ms, LowerFence = 162.243 ms, UpperFence = 169.285 ms
+ConfidenceInterval = [163.691 ms; 167.687 ms] (CI 99.9%), Margin = 1.998 ms (1.21% of Mean)
+Skewness = 0.41, Kurtosis = 1.59, MValue = 2
+
+// ** Remained 3 (75.0%) benchmark(s) to run. Estimated finish 2026-12-20 15:44 (0h 0m from now) **
+// **************************
+// Benchmark: HashingBenchmarks.BcryptCheck: Job-UGGWJG(IterationCount=10, LaunchCount=1, WarmupCount=3)
+// *** Execute ***
+// Launch: 1 / 1
+// Execute: dotnet 4505539a-569a-4211-87f0-d10a8d5c10c7.dll --anonymousPipes 180 181 --benchmarkName Backlog.M17.HashingBenchmarks.BcryptCheck --job "IterationCount=10, LaunchCount=1, WarmupCount=3" --benchmarkId 1 in /home/pedrocoutinho/orca/workspaces/laranet/bench-linux/benchmarks/LaraNet.Backlog.Benchmarks/bin/Release/net10.0/4505539a-569a-4211-87f0-d10a8d5c10c7/bin/Release/net10.0
+// Failed to set up high priority (Permission denied). In order to run benchmarks with high priority, make sure you have the right permissions.
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.14.0
+// Runtime=.NET 10.0.15 (10.0.1526.53008), X64 RyuJIT AVX2
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AVX2,AES,BMI1,BMI2,FMA,LZCNT,PCLMUL,POPCNT,AvxVnni,SERIALIZE VectorSize=256
+// Job: Job-NKNRGE(IterationCount=10, LaunchCount=1, WarmupCount=3)
+
+OverheadJitting  1: 1 op, 188133.00 ns, 188.1330 us/op
+WorkloadJitting  1: 1 op, 165832632.00 ns, 165.8326 ms/op
+
+WorkloadPilot    1: 2 op, 328549299.00 ns, 164.2746 ms/op
+WorkloadPilot    2: 3 op, 494684995.00 ns, 164.8950 ms/op
+WorkloadPilot    3: 4 op, 673065895.00 ns, 168.2665 ms/op
+
+WorkloadWarmup   1: 4 op, 670149257.00 ns, 167.5373 ms/op
+WorkloadWarmup   2: 4 op, 663987034.00 ns, 165.9968 ms/op
+WorkloadWarmup   3: 4 op, 653435240.00 ns, 163.3588 ms/op
+
+// BeforeActualRun
+WorkloadActual   1: 4 op, 656452201.00 ns, 164.1131 ms/op
+WorkloadActual   2: 4 op, 666366496.00 ns, 166.5916 ms/op
+WorkloadActual   3: 4 op, 659046479.00 ns, 164.7616 ms/op
+WorkloadActual   4: 4 op, 666488199.00 ns, 166.6220 ms/op
+WorkloadActual   5: 4 op, 658139249.00 ns, 164.5348 ms/op
+WorkloadActual   6: 4 op, 657547941.00 ns, 164.3870 ms/op
+WorkloadActual   7: 4 op, 659229557.00 ns, 164.8074 ms/op
+WorkloadActual   8: 4 op, 668882244.00 ns, 167.2206 ms/op
+WorkloadActual   9: 4 op, 665678629.00 ns, 166.4197 ms/op
+WorkloadActual  10: 4 op, 665051692.00 ns, 166.2629 ms/op
+
+// AfterActualRun
+WorkloadResult   1: 4 op, 656452201.00 ns, 164.1131 ms/op
+WorkloadResult   2: 4 op, 666366496.00 ns, 166.5916 ms/op
+WorkloadResult   3: 4 op, 659046479.00 ns, 164.7616 ms/op
+WorkloadResult   4: 4 op, 666488199.00 ns, 166.6220 ms/op
+WorkloadResult   5: 4 op, 658139249.00 ns, 164.5348 ms/op
+WorkloadResult   6: 4 op, 657547941.00 ns, 164.3870 ms/op
+WorkloadResult   7: 4 op, 659229557.00 ns, 164.8074 ms/op
+WorkloadResult   8: 4 op, 668882244.00 ns, 167.2206 ms/op
+WorkloadResult   9: 4 op, 665678629.00 ns, 166.4197 ms/op
+WorkloadResult  10: 4 op, 665051692.00 ns, 166.2629 ms/op
+// GC:  0 0 0 22080 4
+// Threading:  0 0 4
+
+// AfterAll
+// Benchmark Process 1713309 has exited with code 0.
+
+Mean = 165.572 ms, StdErr = 0.364 ms (0.22%), N = 10, StdDev = 1.150 ms
+Min = 164.113 ms, Q1 = 164.592 ms, Median = 165.535 ms, Q3 = 166.549 ms, Max = 167.221 ms
+IQR = 1.957 ms, LowerFence = 161.656 ms, UpperFence = 169.484 ms
+ConfidenceInterval = [163.833 ms; 167.311 ms] (CI 99.9%), Margin = 1.739 ms (1.05% of Mean)
+Skewness = 0.05, Kurtosis = 1.08, MValue = 2
+
+// ** Remained 2 (50.0%) benchmark(s) to run. Estimated finish 2026-12-20 15:44 (0h 0m from now) **
+// **************************
+// Benchmark: HashingBenchmarks.Argon2idMake: Job-UGGWJG(IterationCount=10, LaunchCount=1, WarmupCount=3)
+// *** Execute ***
+// Launch: 1 / 1
+// Execute: dotnet 4505539a-569a-4211-87f0-d10a8d5c10c7.dll --anonymousPipes 180 181 --benchmarkName Backlog.M17.HashingBenchmarks.Argon2idMake --job "IterationCount=10, LaunchCount=1, WarmupCount=3" --benchmarkId 2 in /home/pedrocoutinho/orca/workspaces/laranet/bench-linux/benchmarks/LaraNet.Backlog.Benchmarks/bin/Release/net10.0/4505539a-569a-4211-87f0-d10a8d5c10c7/bin/Release/net10.0
+// Failed to set up high priority (Permission denied). In order to run benchmarks with high priority, make sure you have the right permissions.
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.14.0
+// Runtime=.NET 10.0.15 (10.0.1526.53008), X64 RyuJIT AVX2
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AVX2,AES,BMI1,BMI2,FMA,LZCNT,PCLMUL,POPCNT,AvxVnni,SERIALIZE VectorSize=256
+// Job: Job-JOYCVM(IterationCount=10, LaunchCount=1, WarmupCount=3)
+
+OverheadJitting  1: 1 op, 192176.00 ns, 192.1760 us/op
+WorkloadJitting  1: 1 op, 81835484.00 ns, 81.8355 ms/op
+
+WorkloadPilot    1: 2 op, 156600486.00 ns, 78.3002 ms/op
+WorkloadPilot    2: 3 op, 234435979.00 ns, 78.1453 ms/op
+WorkloadPilot    3: 4 op, 303923842.00 ns, 75.9810 ms/op
+WorkloadPilot    4: 5 op, 380230093.00 ns, 76.0460 ms/op
+WorkloadPilot    5: 6 op, 456023158.00 ns, 76.0039 ms/op
+WorkloadPilot    6: 7 op, 539704423.00 ns, 77.1006 ms/op
+
+WorkloadWarmup   1: 7 op, 537782092.00 ns, 76.8260 ms/op
+WorkloadWarmup   2: 7 op, 539803794.00 ns, 77.1148 ms/op
+WorkloadWarmup   3: 7 op, 541153117.00 ns, 77.3076 ms/op
+
+// BeforeActualRun
+WorkloadActual   1: 7 op, 545959421.00 ns, 77.9942 ms/op
+WorkloadActual   2: 7 op, 544851064.00 ns, 77.8359 ms/op
+WorkloadActual   3: 7 op, 539254089.00 ns, 77.0363 ms/op
+WorkloadActual   4: 7 op, 555201373.00 ns, 79.3145 ms/op
+WorkloadActual   5: 7 op, 542776026.00 ns, 77.5394 ms/op
+WorkloadActual   6: 7 op, 556796623.00 ns, 79.5424 ms/op
+WorkloadActual   7: 7 op, 569282729.00 ns, 81.3261 ms/op
+WorkloadActual   8: 7 op, 554080378.00 ns, 79.1543 ms/op
+WorkloadActual   9: 7 op, 561599129.00 ns, 80.2284 ms/op
+WorkloadActual  10: 7 op, 551979990.00 ns, 78.8543 ms/op
+
+// AfterActualRun
+WorkloadResult   1: 7 op, 545959421.00 ns, 77.9942 ms/op
+WorkloadResult   2: 7 op, 544851064.00 ns, 77.8359 ms/op
+WorkloadResult   3: 7 op, 539254089.00 ns, 77.0363 ms/op
+WorkloadResult   4: 7 op, 555201373.00 ns, 79.3145 ms/op
+WorkloadResult   5: 7 op, 542776026.00 ns, 77.5394 ms/op
+WorkloadResult   6: 7 op, 556796623.00 ns, 79.5424 ms/op
+WorkloadResult   7: 7 op, 569282729.00 ns, 81.3261 ms/op
+WorkloadResult   8: 7 op, 554080378.00 ns, 79.1543 ms/op
+WorkloadResult   9: 7 op, 561599129.00 ns, 80.2284 ms/op
+WorkloadResult  10: 7 op, 551979990.00 ns, 78.8543 ms/op
+// GC:  0 0 0 113128 7
+// Threading:  0 0 7
+
+// AfterAll
+// Benchmark Process 1713433 has exited with code 0.
+
+Mean = 78.883 ms, StdErr = 0.416 ms (0.53%), N = 10, StdDev = 1.316 ms
+Min = 77.036 ms, Q1 = 77.875 ms, Median = 79.004 ms, Q3 = 79.485 ms, Max = 81.326 ms
+IQR = 1.610 ms, LowerFence = 75.461 ms, UpperFence = 81.900 ms
+ConfidenceInterval = [76.894 ms; 80.872 ms] (CI 99.9%), Margin = 1.989 ms (2.52% of Mean)
+Skewness = 0.3, Kurtosis = 1.86, MValue = 2
+
+// ** Remained 1 (25.0%) benchmark(s) to run. Estimated finish 2026-12-20 15:44 (0h 0m from now) **
+// **************************
+// Benchmark: HashingBenchmarks.Argon2idCheck: Job-UGGWJG(IterationCount=10, LaunchCount=1, WarmupCount=3)
+// *** Execute ***
+// Launch: 1 / 1
+// Execute: dotnet 4505539a-569a-4211-87f0-d10a8d5c10c7.dll --anonymousPipes 180 181 --benchmarkName Backlog.M17.HashingBenchmarks.Argon2idCheck --job "IterationCount=10, LaunchCount=1, WarmupCount=3" --benchmarkId 3 in /home/pedrocoutinho/orca/workspaces/laranet/bench-linux/benchmarks/LaraNet.Backlog.Benchmarks/bin/Release/net10.0/4505539a-569a-4211-87f0-d10a8d5c10c7/bin/Release/net10.0
+// Failed to set up high priority (Permission denied). In order to run benchmarks with high priority, make sure you have the right permissions.
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.14.0
+// Runtime=.NET 10.0.15 (10.0.1526.53008), X64 RyuJIT AVX2
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AVX2,AES,BMI1,BMI2,FMA,LZCNT,PCLMUL,POPCNT,AvxVnni,SERIALIZE VectorSize=256
+// Job: Job-VJLCIV(IterationCount=10, LaunchCount=1, WarmupCount=3)
+
+OverheadJitting  1: 1 op, 201166.00 ns, 201.1660 us/op
+WorkloadJitting  1: 1 op, 81770026.00 ns, 81.7700 ms/op
+
+WorkloadPilot    1: 2 op, 157797846.00 ns, 78.8989 ms/op
+WorkloadPilot    2: 3 op, 227919634.00 ns, 75.9732 ms/op
+WorkloadPilot    3: 4 op, 299886412.00 ns, 74.9716 ms/op
+WorkloadPilot    4: 5 op, 394139077.00 ns, 78.8278 ms/op
+WorkloadPilot    5: 6 op, 464218745.00 ns, 77.3698 ms/op
+WorkloadPilot    6: 7 op, 565860495.00 ns, 80.8372 ms/op
+
+WorkloadWarmup   1: 7 op, 537691472.00 ns, 76.8131 ms/op
+WorkloadWarmup   2: 7 op, 546410096.00 ns, 78.0586 ms/op
+WorkloadWarmup   3: 7 op, 559092384.00 ns, 79.8703 ms/op
+
+// BeforeActualRun
+WorkloadActual   1: 7 op, 542446479.00 ns, 77.4924 ms/op
+WorkloadActual   2: 7 op, 544570241.00 ns, 77.7957 ms/op
+WorkloadActual   3: 7 op, 543862704.00 ns, 77.6947 ms/op
+WorkloadActual   4: 7 op, 545846489.00 ns, 77.9781 ms/op
+WorkloadActual   5: 7 op, 546170186.00 ns, 78.0243 ms/op
+WorkloadActual   6: 7 op, 546858230.00 ns, 78.1226 ms/op
+WorkloadActual   7: 7 op, 546935235.00 ns, 78.1336 ms/op
+WorkloadActual   8: 7 op, 542597914.00 ns, 77.5140 ms/op
+WorkloadActual   9: 7 op, 551818622.00 ns, 78.8312 ms/op
+WorkloadActual  10: 7 op, 540454444.00 ns, 77.2078 ms/op
+
+// AfterActualRun
+WorkloadResult   1: 7 op, 542446479.00 ns, 77.4924 ms/op
+WorkloadResult   2: 7 op, 544570241.00 ns, 77.7957 ms/op
+WorkloadResult   3: 7 op, 543862704.00 ns, 77.6947 ms/op
+WorkloadResult   4: 7 op, 545846489.00 ns, 77.9781 ms/op
+WorkloadResult   5: 7 op, 546170186.00 ns, 78.0243 ms/op
+WorkloadResult   6: 7 op, 546858230.00 ns, 78.1226 ms/op
+WorkloadResult   7: 7 op, 546935235.00 ns, 78.1336 ms/op
+WorkloadResult   8: 7 op, 542597914.00 ns, 77.5140 ms/op
+WorkloadResult   9: 7 op, 551818622.00 ns, 78.8312 ms/op
+WorkloadResult  10: 7 op, 540454444.00 ns, 77.2078 ms/op
+// GC:  0 0 0 117168 7
+// Threading:  0 0 7
+
+// AfterAll
+// Benchmark Process 1713574 has exited with code 0.
+
+Mean = 77.879 ms, StdErr = 0.143 ms (0.18%), N = 10, StdDev = 0.452 ms
+Min = 77.208 ms, Q1 = 77.559 ms, Median = 77.887 ms, Q3 = 78.098 ms, Max = 78.831 ms
+IQR = 0.539 ms, LowerFence = 76.751 ms, UpperFence = 78.906 ms
+ConfidenceInterval = [77.197 ms; 78.562 ms] (CI 99.9%), Margin = 0.683 ms (0.88% of Mean)
+Skewness = 0.52, Kurtosis = 2.58, MValue = 2
+
+// ** Remained 0 (0.0%) benchmark(s) to run. Estimated finish 2026-12-20 15:44 (0h 0m from now) **
+Run time: 00:00:44 (44.98 sec), executed benchmarks: 4
+
+// ***** BenchmarkRunner: Finish  *****
+
+// * Export *
+  docs/evidence/m17-bench/linux/hashing-run01/results/Backlog.M17.HashingBenchmarks-report.csv
+  docs/evidence/m17-bench/linux/hashing-run01/results/Backlog.M17.HashingBenchmarks-report-github.md
+  docs/evidence/m17-bench/linux/hashing-run01/results/Backlog.M17.HashingBenchmarks-report.html
+
+// * Detailed results *
+HashingBenchmarks.BcryptMake: Job-UGGWJG(IterationCount=10, LaunchCount=1, WarmupCount=3)
+Runtime = .NET 10.0.15 (10.0.1526.53008), X64 RyuJIT AVX2; GC = Concurrent Workstation
+Mean = 165.689 ms, StdErr = 0.418 ms (0.25%), N = 10, StdDev = 1.322 ms
+Min = 163.911 ms, Q1 = 164.884 ms, Median = 165.236 ms, Q3 = 166.644 ms, Max = 167.876 ms
+IQR = 1.760 ms, LowerFence = 162.243 ms, UpperFence = 169.285 ms
+ConfidenceInterval = [163.691 ms; 167.687 ms] (CI 99.9%), Margin = 1.998 ms (1.21% of Mean)
+Skewness = 0.41, Kurtosis = 1.59, MValue = 2
+-------------------- Histogram --------------------
+[163.106 ms ; 168.681 ms) | @@@@@@@@@@
+---------------------------------------------------
+
+HashingBenchmarks.BcryptCheck: Job-UGGWJG(IterationCount=10, LaunchCount=1, WarmupCount=3)
+Runtime = .NET 10.0.15 (10.0.1526.53008), X64 RyuJIT AVX2; GC = Concurrent Workstation
+Mean = 165.572 ms, StdErr = 0.364 ms (0.22%), N = 10, StdDev = 1.150 ms
+Min = 164.113 ms, Q1 = 164.592 ms, Median = 165.535 ms, Q3 = 166.549 ms, Max = 167.221 ms
+IQR = 1.957 ms, LowerFence = 161.656 ms, UpperFence = 169.484 ms
+ConfidenceInterval = [163.833 ms; 167.311 ms] (CI 99.9%), Margin = 1.739 ms (1.05% of Mean)
+Skewness = 0.05, Kurtosis = 1.08, MValue = 2
+-------------------- Histogram --------------------
+[163.412 ms ; 167.921 ms) | @@@@@@@@@@
+---------------------------------------------------
+
+HashingBenchmarks.Argon2idMake: Job-UGGWJG(IterationCount=10, LaunchCount=1, WarmupCount=3)
+Runtime = .NET 10.0.15 (10.0.1526.53008), X64 RyuJIT AVX2; GC = Concurrent Workstation
+Mean = 78.883 ms, StdErr = 0.416 ms (0.53%), N = 10, StdDev = 1.316 ms
+Min = 77.036 ms, Q1 = 77.875 ms, Median = 79.004 ms, Q3 = 79.485 ms, Max = 81.326 ms
+IQR = 1.610 ms, LowerFence = 75.461 ms, UpperFence = 81.900 ms
+ConfidenceInterval = [76.894 ms; 80.872 ms] (CI 99.9%), Margin = 1.989 ms (2.52% of Mean)
+Skewness = 0.3, Kurtosis = 1.86, MValue = 2
+-------------------- Histogram --------------------
+[76.714 ms ; 78.317 ms) | @@@@
+[78.317 ms ; 80.343 ms) | @@@@@
+[80.343 ms ; 82.128 ms) | @
+---------------------------------------------------
+
+HashingBenchmarks.Argon2idCheck: Job-UGGWJG(IterationCount=10, LaunchCount=1, WarmupCount=3)
+Runtime = .NET 10.0.15 (10.0.1526.53008), X64 RyuJIT AVX2; GC = Concurrent Workstation
+Mean = 77.879 ms, StdErr = 0.143 ms (0.18%), N = 10, StdDev = 0.452 ms
+Min = 77.208 ms, Q1 = 77.559 ms, Median = 77.887 ms, Q3 = 78.098 ms, Max = 78.831 ms
+IQR = 0.539 ms, LowerFence = 76.751 ms, UpperFence = 78.906 ms
+ConfidenceInterval = [77.197 ms; 78.562 ms] (CI 99.9%), Margin = 0.683 ms (0.88% of Mean)
+Skewness = 0.52, Kurtosis = 2.58, MValue = 2
+-------------------- Histogram --------------------
+[77.135 ms ; 79.106 ms) | @@@@@@@@@@
+---------------------------------------------------
+
+// * Summary *
+
+BenchmarkDotNet v0.14.0, NixOS 27.05 (Axolotl)
+Intel Core i9-14900HX, 1 CPU, 32 logical and 24 physical cores
+.NET SDK 10.0.404
+  [Host]     : .NET 10.0.15 (10.0.1526.53008), X64 RyuJIT AVX2
+  Job-UGGWJG : .NET 10.0.15 (10.0.1526.53008), X64 RyuJIT AVX2
+
+IterationCount=10  LaunchCount=1  WarmupCount=3  
+
+| Method        | Mean      | Error    | StdDev   | Allocated |
+|-------------- |----------:|---------:|---------:|----------:|
+| BcryptMake    | 165.69 ms | 1.998 ms | 1.322 ms |    5.4 KB |
+| BcryptCheck   | 165.57 ms | 1.739 ms | 1.150 ms |   5.39 KB |
+| Argon2idMake  |  78.88 ms | 1.989 ms | 1.316 ms |  15.78 KB |
+| Argon2idCheck |  77.88 ms | 0.683 ms | 0.452 ms |  16.35 KB |
+
+// * Legends *
+  Mean      : Arithmetic mean of all measurements
+  Error     : Half of 99.9% confidence interval
+  StdDev    : Standard deviation of all measurements
+  Allocated : Allocated memory per single operation (managed only, inclusive, 1KB = 1024B)
+  1 ms      : 1 Millisecond (0.001 sec)
+
+// * Diagnostic Output - MemoryDiagnoser *
+
+
+// ***** BenchmarkRunner: End *****
+Global total time: 00:01:01 (61.19 sec), executed benchmarks: 4
+// * Artifacts cleanup *
+Artifacts cleanup is finished

@@ -32,6 +32,9 @@ if (args is ["--m24-http-diag", ..])
 if (args is ["--m24-gate-client", ..])
     return await M24GateClientRunner.RunAsync(args[1..]);
 
+if (args is ["--m17-bcrypt-diag", ..])
+    return M17BcryptDiag.Run();
+
 var config = DefaultConfig.Instance
     .AddJob(Job.ShortRun
         .WithWarmupCount(3)
