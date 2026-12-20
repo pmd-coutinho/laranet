@@ -1,0 +1,81 @@
+# M23 Pagination HTTP (SQLite WAL, c=16) (6 interleaved pairs, c=16, warmup=2s, duration=5s)
+
+## Pair 1 (forward: baseline -> candidate)
+| Scenario | Side | RPS | P50 (ms) | P95 (ms) | P99 (ms) | B/req | Gen0 | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Paginate Page 1 | baseline | 20546.2 | 0.686 | 1.216 | 2.870 | 34754 | 191 | 0 |
+| Paginate Page 1 | candidate | 21003.9 | 0.689 | 1.217 | 2.432 | 48649 | 275 | 0 |
+| Paginate Page 200 | baseline | 15758.5 | 0.937 | 1.554 | 2.890 | 36632 | 155 | 0 |
+| Paginate Page 200 | candidate | 14682.7 | 1.003 | 1.797 | 2.734 | 51273 | 201 | 0 |
+| SimplePaginate Page 200 | baseline | 19243.3 | 0.785 | 1.130 | 2.265 | 26448 | 136 | 0 |
+| SimplePaginate Page 200 | candidate | 18958.2 | 0.796 | 1.143 | 2.241 | 29696 | 151 | 0 |
+| CursorPaginate Deep (Id<7016) | baseline | 27277.8 | 0.537 | 0.865 | 2.154 | 27456 | 200 | 0 |
+| CursorPaginate Deep (Id<7016) | candidate | 23296.1 | 0.635 | 1.047 | 2.108 | 43785 | 275 | 0 |
+
+## Pair 2 (reversed: candidate -> baseline)
+| Scenario | Side | RPS | P50 (ms) | P95 (ms) | P99 (ms) | B/req | Gen0 | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Paginate Page 1 | baseline | 22112.4 | 0.656 | 1.060 | 2.698 | 34840 | 206 | 0 |
+| Paginate Page 1 | candidate | 20441.2 | 0.708 | 1.286 | 2.467 | 48649 | 267 | 0 |
+| Paginate Page 200 | baseline | 15663.0 | 0.940 | 1.582 | 2.934 | 36632 | 154 | 0 |
+| Paginate Page 200 | candidate | 14878.4 | 0.988 | 1.749 | 2.746 | 51273 | 204 | 0 |
+| SimplePaginate Page 200 | baseline | 19205.5 | 0.790 | 1.102 | 2.295 | 26448 | 136 | 0 |
+| SimplePaginate Page 200 | candidate | 18835.2 | 0.802 | 1.146 | 2.274 | 29696 | 150 | 0 |
+| CursorPaginate Deep (Id<7016) | baseline | 27054.7 | 0.545 | 0.871 | 2.105 | 27456 | 199 | 0 |
+| CursorPaginate Deep (Id<7016) | candidate | 22988.9 | 0.645 | 1.063 | 2.109 | 43785 | 271 | 0 |
+
+## Pair 3 (forward: baseline -> candidate)
+| Scenario | Side | RPS | P50 (ms) | P95 (ms) | P99 (ms) | B/req | Gen0 | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Paginate Page 1 | baseline | 21951.3 | 0.663 | 1.067 | 2.644 | 34840 | 205 | 0 |
+| Paginate Page 1 | candidate | 19151.5 | 0.754 | 1.369 | 2.679 | 48649 | 251 | 0 |
+| Paginate Page 200 | baseline | 15696.3 | 0.942 | 1.584 | 2.855 | 36632 | 154 | 0 |
+| Paginate Page 200 | candidate | 14242.7 | 1.027 | 1.940 | 2.866 | 51273 | 196 | 0 |
+| SimplePaginate Page 200 | baseline | 19040.1 | 0.793 | 1.169 | 2.243 | 26448 | 135 | 0 |
+| SimplePaginate Page 200 | candidate | 18994.8 | 0.798 | 1.114 | 2.179 | 29696 | 151 | 0 |
+| CursorPaginate Deep (Id<7016) | baseline | 25497.3 | 0.578 | 0.927 | 2.334 | 27457 | 187 | 0 |
+| CursorPaginate Deep (Id<7016) | candidate | 23206.2 | 0.643 | 1.050 | 2.047 | 43785 | 274 | 0 |
+
+## Pair 4 (reversed: candidate -> baseline)
+| Scenario | Side | RPS | P50 (ms) | P95 (ms) | P99 (ms) | B/req | Gen0 | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Paginate Page 1 | baseline | 21342.4 | 0.677 | 1.121 | 2.774 | 34840 | 199 | 0 |
+| Paginate Page 1 | candidate | 19577.4 | 0.744 | 1.321 | 2.631 | 48649 | 256 | 0 |
+| Paginate Page 200 | baseline | 15812.3 | 0.934 | 1.583 | 2.817 | 36632 | 155 | 0 |
+| Paginate Page 200 | candidate | 14745.5 | 1.001 | 1.839 | 2.717 | 51273 | 202 | 0 |
+| SimplePaginate Page 200 | baseline | 19125.2 | 0.791 | 1.151 | 2.243 | 26448 | 136 | 0 |
+| SimplePaginate Page 200 | candidate | 18182.9 | 0.832 | 1.214 | 2.341 | 29696 | 144 | 0 |
+| CursorPaginate Deep (Id<7016) | baseline | 26995.8 | 0.544 | 0.875 | 2.098 | 27456 | 198 | 0 |
+| CursorPaginate Deep (Id<7016) | candidate | 22492.5 | 0.661 | 1.043 | 2.201 | 43785 | 265 | 0 |
+
+## Pair 5 (forward: baseline -> candidate)
+| Scenario | Side | RPS | P50 (ms) | P95 (ms) | P99 (ms) | B/req | Gen0 | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Paginate Page 1 | baseline | 21034.2 | 0.693 | 1.139 | 2.916 | 34841 | 196 | 0 |
+| Paginate Page 1 | candidate | 19063.6 | 0.762 | 1.364 | 2.692 | 48649 | 250 | 0 |
+| Paginate Page 200 | baseline | 15808.1 | 0.934 | 1.588 | 2.819 | 36632 | 155 | 0 |
+| Paginate Page 200 | candidate | 14552.7 | 1.011 | 1.892 | 2.776 | 51273 | 200 | 0 |
+| SimplePaginate Page 200 | baseline | 18557.1 | 0.818 | 1.162 | 2.327 | 26448 | 132 | 0 |
+| SimplePaginate Page 200 | candidate | 18786.4 | 0.804 | 1.162 | 2.196 | 29696 | 149 | 0 |
+| CursorPaginate Deep (Id<7016) | baseline | 25675.1 | 0.570 | 0.940 | 2.324 | 27456 | 188 | 0 |
+| CursorPaginate Deep (Id<7016) | candidate | 23362.6 | 0.640 | 1.017 | 1.991 | 43785 | 275 | 0 |
+
+## Pair 6 (reversed: candidate -> baseline)
+| Scenario | Side | RPS | P50 (ms) | P95 (ms) | P99 (ms) | B/req | Gen0 | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Paginate Page 1 | baseline | 21445.1 | 0.678 | 1.118 | 2.829 | 34840 | 201 | 0 |
+| Paginate Page 1 | candidate | 19537.6 | 0.742 | 1.350 | 2.642 | 48649 | 256 | 0 |
+| Paginate Page 200 | baseline | 14923.0 | 0.985 | 1.724 | 3.065 | 36632 | 146 | 0 |
+| Paginate Page 200 | candidate | 14967.1 | 0.986 | 1.780 | 2.620 | 51273 | 205 | 0 |
+| SimplePaginate Page 200 | baseline | 18245.6 | 0.830 | 1.221 | 2.403 | 26449 | 130 | 0 |
+| SimplePaginate Page 200 | candidate | 18669.8 | 0.808 | 1.219 | 2.228 | 29696 | 148 | 0 |
+| CursorPaginate Deep (Id<7016) | baseline | 25212.2 | 0.583 | 0.936 | 2.342 | 27456 | 186 | 0 |
+| CursorPaginate Deep (Id<7016) | candidate | 22981.9 | 0.650 | 1.041 | 2.041 | 43785 | 271 | 0 |
+
+## Median of Paired Ratios
+| Scenario | Base RPS | Cand RPS | Throughput | Base P99 (ms) | Cand P99 (ms) | P99 Ratio | Base B/req | Cand B/req | Alloc Delta | Errors |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Paginate Page 1 | 21394 | 19557 | **91.4%** | 2.802 | 2.637 | **0.929×** | 34840 | 48649 | +13808 B | 0 |
+| Paginate Page 200 | 15727 | 14714 | **93.2%** | 2.873 | 2.740 | **0.955×** | 36632 | 51273 | +14640 B | 0 |
+| SimplePaginate Page 200 | 19083 | 18811 | **99.1%** | 2.280 | 2.235 | **0.980×** | 26448 | 29696 | +3248 B | 0 |
+| CursorPaginate Deep (Id<7016) | 26335 | 23098 | **88.2%** | 2.239 | 2.077 | **0.928×** | 27456 | 43785 | +16328 B | 0 |

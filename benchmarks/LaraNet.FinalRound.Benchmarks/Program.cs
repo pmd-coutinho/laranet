@@ -14,6 +14,12 @@ if (args is ["--m22-cold-child", ..])
 if (args is ["--m22-cold-startup", ..])
     return await M22ColdStartupHarness.RunAllAsync(args[1..]);
 
+if (args is ["--m23-server", ..])
+    return await M23HttpServer.RunAsync(args[1..]);
+
+if (args is ["--m23-client", ..])
+    return await M23HttpClientRunner.RunAsync(args[1..]);
+
 var config = DefaultConfig.Instance
     .AddJob(Job.ShortRun
         .WithWarmupCount(3)

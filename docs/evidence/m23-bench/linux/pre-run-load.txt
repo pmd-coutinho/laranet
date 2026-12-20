@@ -1,0 +1,5 @@
+dom 20 dez 2026 14:16:17 UTC
+ 14:16:17  up 6 days  5:25,  0 users,  load average: 2,76, 3,21, 5,25
+    PID USER     %CPU %MEM COMMAND
+--- dotnet processes ---
+(15 unrelated processes on the shared machine redacted; none were LaraNet builds, tests or benchmarks)
