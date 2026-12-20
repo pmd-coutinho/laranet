@@ -19,6 +19,7 @@
     <Project Path="src/LaraNet.Mail/LaraNet.Mail.csproj" />
     <Project Path="src/LaraNet.Queue.Redis/LaraNet.Queue.Redis.csproj" />
     <Project Path="src/LaraNet.Storage/LaraNet.Storage.csproj" />
+    <Project Path="src/LaraNet.Telescope/LaraNet.Telescope.csproj" />
     <Project Path="src/LaraNet.Testing/LaraNet.Testing.csproj" />
   </Folder>
   <Folder Name="/tests/">

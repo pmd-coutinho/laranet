@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using LaraNet.Core.Diagnostics;
+using LaraNet.Core.Events;
 using LaraNet.Core.Routing;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -36,6 +37,8 @@ public sealed class HttpKernel : IHttpKernel
     private readonly Web.ViteHmrProxy? _viteHmr;
     // M24: Laravel's exception handler: reports and renders what the pipeline throws.
     private readonly Exceptions.ExceptionHandler _exceptions;
+    // M28: optional event dispatcher for RequestStarting/RequestHandled observability hooks.
+    private readonly IEventDispatcher? _events;
 
     public HttpKernel(
         IServiceProvider rootServices,
@@ -51,6 +54,7 @@ public sealed class HttpKernel : IHttpKernel
         // M25: Vite's HMR WebSocket proxy, registered by AddVite outside production only.
         _viteHmr = rootServices.GetService<Web.ViteHmrProxy>();
         _exceptions = Exceptions.ExceptionHandler.For(rootServices);
+        _events = rootServices.GetService<IEventDispatcher>();
         // M24: the flow that builds the kernel (and, through it, Kestrel's connections) starts with this application's
         // handler, so the per-request check below finds it already set and writes nothing: no allocation unless
         // several applications take turns in one flow.
@@ -66,7 +70,10 @@ public sealed class HttpKernel : IHttpKernel
         await using var scope = _rootServices.CreateAsyncScope();
         request.Services = scope.ServiceProvider;
         var trackMetrics = LaraNetMetrics.HttpRequestDuration.Enabled || LaraNetMetrics.HttpRequestErrors.Enabled;
-        var startTs = trackMetrics ? Stopwatch.GetTimestamp() : 0;
+        var trackHandled = HasRealListeners<RequestHandled>();
+        var startTs = (trackMetrics || trackHandled) ? Stopwatch.GetTimestamp() : 0;
+        if (HasRealListeners<RequestStarting>())
+            DispatchSafe(_events!, new RequestStarting(request));
         try
         {
             Response response;
@@ -88,8 +95,11 @@ public sealed class HttpKernel : IHttpKernel
             if (output is not null)
                 await response.WriteToAsync(output, ct).ConfigureAwait(false);
 
+            var elapsed = (trackMetrics || trackHandled) ? Stopwatch.GetElapsedTime(startTs) : TimeSpan.Zero;
             if (trackMetrics)
-                LaraNetMetrics.RecordHttpRequest(request.Method, request.CurrentRoute?.Template ?? "unmatched", response.StatusCode, Stopwatch.GetElapsedTime(startTs).TotalMilliseconds);
+                LaraNetMetrics.RecordHttpRequest(request.Method, request.CurrentRoute?.Template ?? "unmatched", response.StatusCode, elapsed.TotalMilliseconds);
+            if (trackHandled)
+                DispatchSafe(_events!, new RequestHandled(request, response, elapsed, request.CurrentRoute?.Template, request.CurrentRoute?.ActionName ?? request.CurrentRoute?.Name, GC.GetTotalMemory(false)));
 
             return response;
         }
@@ -110,13 +120,16 @@ public sealed class HttpKernel : IHttpKernel
         }
         var request = requestPool.Get();
         var trackMetrics = LaraNetMetrics.HttpRequestDuration.Enabled || LaraNetMetrics.HttpRequestErrors.Enabled;
-        var startTs = trackMetrics ? Stopwatch.GetTimestamp() : 0;
+        var trackHandled = HasRealListeners<RequestHandled>();
+        var startTs = (trackMetrics || trackHandled) ? Stopwatch.GetTimestamp() : 0;
         try
         {
             var ct = context.RequestAborted;
             request.Initialize(context.Request, ct);
             await using var scope = _rootServices.CreateAsyncScope();
             request.Services = scope.ServiceProvider;
+            if (HasRealListeners<RequestStarting>())
+                DispatchSafe(_events!, new RequestStarting(request));
             Response response;
             try
             {
@@ -132,12 +145,27 @@ public sealed class HttpKernel : IHttpKernel
             }
 
             await response.WriteToAsync(context.Response, ct).ConfigureAwait(false);
+            var elapsed = (trackMetrics || trackHandled) ? Stopwatch.GetElapsedTime(startTs) : TimeSpan.Zero;
             if (trackMetrics)
-                LaraNetMetrics.RecordHttpRequest(request.Method, request.CurrentRoute?.Template ?? "unmatched", response.StatusCode, Stopwatch.GetElapsedTime(startTs).TotalMilliseconds);
+                LaraNetMetrics.RecordHttpRequest(request.Method, request.CurrentRoute?.Template ?? "unmatched", response.StatusCode, elapsed.TotalMilliseconds);
+            if (trackHandled)
+                DispatchSafe(_events!, new RequestHandled(request, response, elapsed, request.CurrentRoute?.Template, request.CurrentRoute?.ActionName ?? request.CurrentRoute?.Name, GC.GetTotalMemory(false)));
         }
         finally
         {
             requestPool.Return(request);
+        }
+    }
+
+    private static void DispatchSafe<TEvent>(IEventDispatcher events, TEvent @event) where TEvent : class
+    {
+        try
+        {
+            events.Dispatch(@event);
+        }
+        catch
+        {
+            // Observability listeners must never fail an HTTP request.
         }
     }
 
@@ -258,4 +286,7 @@ public sealed class HttpKernel : IHttpKernel
             return await Web.HtmlErrorPagesExtensions.RenderPageAsync(request.Services.GetRequiredService<Web.IHtmlErrorPages>(), 404, request, null).ConfigureAwait(false);
         return CachedNotFound;
     }
+
+    private bool HasRealListeners<TEvent>() where TEvent : class
+        => _events is Events.EventDispatcher d && d.HasDirectOrWildcardListeners<TEvent>();
 }

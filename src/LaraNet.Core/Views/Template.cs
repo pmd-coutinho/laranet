@@ -68,6 +68,7 @@ public abstract class Template
             Execute(context);
             context.Complete();
         }
+        ViewRenderer.NotifyRendered(ViewName ?? GetType().Name);
         var flush = writer.FlushAsync(cancellationToken);
         return flush.IsCompletedSuccessfully ? Task.CompletedTask : flush.AsTask();
     }

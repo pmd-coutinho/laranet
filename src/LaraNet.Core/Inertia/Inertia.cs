@@ -91,9 +91,17 @@ public static partial class Inertia
             pulledState.PulledFlashJson = MergeObjects(pulledState.PulledFlashJson, pulled).ToJsonString();
         }
 
-        return new InertiaPage(
+        var page = new InertiaPage(
             component, resolved, url, version, resolver.Metadata, encrypt, clearHistory, preserveFragment,
             state?.PreserveBigIntegers ?? options.PreserveBigIntegers, flash, options.JsonOptions);
+        if (Views.ViewRenderer.HasObservers)
+        {
+            var keys = new string[resolved.Items.Count];
+            for (var i = 0; i < resolved.Items.Count; i++)
+                keys[i] = resolved.Items[i].Key;
+            Views.ViewRenderer.NotifyRendered(component, path: null, dataKeys: keys);
+        }
+        return page;
     }
 
     /// <summary>

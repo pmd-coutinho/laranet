@@ -335,6 +335,60 @@ public sealed partial class Response
     /// <summary>The JSON body before serialization. For a JsonResource response, a JsonNode copy of the body it writes.</summary>
     public object? JsonPayload => _kind == BodyKind.JsonResource ? ((Resources.ResourcePayload)_jsonPayload!).ToJsonNode() : _jsonPayload;
 
+    /// <summary>Enumerates all response headers (including <c>Content-Type</c> when non-empty and <c>Set-Cookie</c> entries).</summary>
+    public IEnumerable<KeyValuePair<string, string>> GetHeaders()
+    {
+        if (ContentType.Length > 0)
+            yield return new KeyValuePair<string, string>("Content-Type", ContentType);
+        if (_headerCount >= 1) yield return new KeyValuePair<string, string>(_h0Key!, _h0Val!);
+        if (_headerCount >= 2) yield return new KeyValuePair<string, string>(_h1Key!, _h1Val!);
+        if (_headerCount >= 3) yield return new KeyValuePair<string, string>(_h2Key!, _h2Val!);
+        if (_overflowHeaders is not null)
+        {
+            foreach (var kv in _overflowHeaders)
+                yield return kv;
+        }
+    }
+
+    /// <summary>
+    /// Returns a bounded UTF-8 text preview of the response body for observability without executing custom streams.
+    /// </summary>
+    public string? TryGetBodyPreview(int maxBytes)
+    {
+        if (maxBytes <= 0)
+            return null;
+        return _kind switch
+        {
+            BodyKind.Empty => string.Empty,
+            BodyKind.Text => _text is null ? string.Empty : TruncateUtf8(_text, maxBytes),
+            BodyKind.Utf8Bytes => _utf8Bytes.Length <= maxBytes
+                ? Encoding.UTF8.GetString(_utf8Bytes.Span)
+                : Encoding.UTF8.GetString(_utf8Bytes.Span[..maxBytes]) + "... (truncated)",
+            BodyKind.Custom => "Streamed Response",
+            BodyKind.JsonResource => TruncateUtf8(((Resources.ResourcePayload)_jsonPayload!).ToJsonNode()?.ToJsonString() ?? string.Empty, maxBytes),
+            BodyKind.JsonTypeInfo => TruncateUtf8(JsonSerializer.Serialize(_jsonPayload, _jsonTypeInfo!), maxBytes),
+            BodyKind.JsonObject => TruncateUtf8(SerializeObjectPreview(), maxBytes),
+            _ => _jsonPayload is string s ? TruncateUtf8(s, maxBytes) : null,
+        };
+    }
+
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Reached only through Response.Json<T>(T, int), which is annotated.")]
+    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Reached only through Response.Json<T>(T, int), which is annotated.")]
+    private string SerializeObjectPreview()
+        => _jsonPayload is System.Text.Json.Nodes.JsonNode node
+            ? node.ToJsonString()
+            : JsonSerializer.Serialize(_jsonPayload, _jsonType!, DefaultJsonOptions);
+
+    private static string TruncateUtf8(string text, int maxBytes)
+    {
+        if (Encoding.UTF8.GetByteCount(text) <= maxBytes)
+            return text;
+        var maxChars = Math.Min(text.Length, maxBytes);
+        while (maxChars > 0 && Encoding.UTF8.GetByteCount(text.AsSpan(0, maxChars)) > maxBytes)
+            maxChars--;
+        return text[..maxChars] + "... (truncated)";
+    }
+
     private Response CloneMutable()
     {
         KeyValuePair<string, string>[]? overflowCopy = null;

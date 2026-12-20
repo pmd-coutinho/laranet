@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using LaraNet.Core.Cache;
+using LaraNet.Core.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using StackExchange.Redis;
 
@@ -73,7 +75,10 @@ public sealed class RedisStore : ICacheStoreWithAdd, ILockProvider, ITaggableSto
 
     public async ValueTask<byte[]?> GetAsync(string key, CancellationToken ct = default)
     {
+        var ts = RedisCommandObserver.HasObservers ? Stopwatch.GetTimestamp() : 0;
         var value = await Connection.StringGetAsync(Prefix + key).ConfigureAwait(false);
+        if (ts != 0)
+            RedisCommandObserver.Record("cache", $"GET {Prefix}{key}", Stopwatch.GetElapsedTime(ts));
         return value.IsNull ? null : (byte[])value!;
     }
 
@@ -84,7 +89,10 @@ public sealed class RedisStore : ICacheStoreWithAdd, ILockProvider, ITaggableSto
         var redisKeys = new RedisKey[keys.Count];
         for (var i = 0; i < redisKeys.Length; i++)
             redisKeys[i] = Prefix + keys[i];
+        var ts = RedisCommandObserver.HasObservers ? Stopwatch.GetTimestamp() : 0;
         var values = await Connection.StringGetAsync(redisKeys).ConfigureAwait(false);
+        if (ts != 0)
+            RedisCommandObserver.Record("cache", $"MGET ({keys.Count} keys)", Stopwatch.GetElapsedTime(ts));
         var result = new byte[]?[values.Length];
         for (var i = 0; i < values.Length; i++)
             result[i] = values[i].IsNull ? null : (byte[])values[i]!;
@@ -92,7 +100,13 @@ public sealed class RedisStore : ICacheStoreWithAdd, ILockProvider, ITaggableSto
     }
 
     public async ValueTask<bool> PutAsync(string key, byte[] value, int seconds, CancellationToken ct = default)
-        => await Connection.StringSetAsync(Prefix + key, value, TimeSpan.FromSeconds(Math.Max(1, seconds))).ConfigureAwait(false);
+    {
+        var ts = RedisCommandObserver.HasObservers ? Stopwatch.GetTimestamp() : 0;
+        var ok = await Connection.StringSetAsync(Prefix + key, value, TimeSpan.FromSeconds(Math.Max(1, seconds))).ConfigureAwait(false);
+        if (ts != 0)
+            RedisCommandObserver.Record("cache", $"SETEX {Prefix}{key} {Math.Max(1, seconds)}", Stopwatch.GetElapsedTime(ts));
+        return ok;
+    }
 
     public async ValueTask<bool> PutManyAsync(IReadOnlyList<KeyValuePair<string, byte[]>> values, int seconds, CancellationToken ct = default)
     {
@@ -133,15 +147,30 @@ public sealed class RedisStore : ICacheStoreWithAdd, ILockProvider, ITaggableSto
         => await Connection.StringDecrementAsync(Prefix + key, value).ConfigureAwait(false);
 
     public async ValueTask<bool> ForeverAsync(string key, byte[] value, CancellationToken ct = default)
-        => await Connection.StringSetAsync(Prefix + key, value).ConfigureAwait(false);
+    {
+        var ts = RedisCommandObserver.HasObservers ? Stopwatch.GetTimestamp() : 0;
+        var ok = await Connection.StringSetAsync(Prefix + key, value).ConfigureAwait(false);
+        if (ts != 0)
+            RedisCommandObserver.Record("cache", $"SET {Prefix}{key}", Stopwatch.GetElapsedTime(ts));
+        return ok;
+    }
 
     public async ValueTask<bool> ForgetAsync(string key, CancellationToken ct = default)
-        => await Connection.KeyDeleteAsync(Prefix + key).ConfigureAwait(false);
+    {
+        var ts = RedisCommandObserver.HasObservers ? Stopwatch.GetTimestamp() : 0;
+        var ok = await Connection.KeyDeleteAsync(Prefix + key).ConfigureAwait(false);
+        if (ts != 0)
+            RedisCommandObserver.Record("cache", $"DEL {Prefix}{key}", Stopwatch.GetElapsedTime(ts));
+        return ok;
+    }
 
     /// <summary><c>FLUSHDB</c>: deletes every key in the cache's database, as Laravel does.</summary>
     public async ValueTask<bool> FlushAsync(CancellationToken ct = default)
     {
+        var ts = RedisCommandObserver.HasObservers ? Stopwatch.GetTimestamp() : 0;
         await Connection.ExecuteAsync("FLUSHDB").ConfigureAwait(false);
+        if (ts != 0)
+            RedisCommandObserver.Record("cache", "FLUSHDB", Stopwatch.GetElapsedTime(ts));
         return true;
     }
 

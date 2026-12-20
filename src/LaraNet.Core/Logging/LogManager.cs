@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using LaraNet.Core.Configuration;
+using LaraNet.Core.Events;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
@@ -32,6 +33,10 @@ public sealed class LogManager : IDisposable
 
     /// <summary>The local syslog socket the <c>syslog</c> driver writes to (tests point it elsewhere).</summary>
     internal string SyslogSocketPath { get; init; } = "/dev/log";
+
+    /// <summary>Optional event dispatcher for <see cref="MessageLogged"/> notifications.</summary>
+    public IEventDispatcher? Events { get; set; }
+
     private readonly ConcurrentDictionary<string, Func<IReadOnlyDictionary<string, object?>, IReadOnlyList<ILogHandler>>> _custom = new(StringComparer.Ordinal);
 
     /// <param name="config">The configuration; Laravel's default <c>logging.php</c> where it has no <c>logging</c> keys.</param>
@@ -298,6 +303,8 @@ public sealed class LogChannel
     private readonly LogManager _manager;
     private readonly string _key;
     private readonly LogManager.ResolvedChannel _channel;
+    [ThreadStatic]
+    private static bool t_dispatching;
 
     internal LogChannel(LogManager manager, string key, LogManager.ResolvedChannel channel)
     {
@@ -379,6 +386,22 @@ public sealed class LogChannel
             : LogManager.EmptyContext;
         var text = _channel.ReplacePlaceholders ? LineFormatter.ReplacePlaceholders(message, merged) : message;
         var record = new LogRecord(_manager.Now, _channel.Name, level, text, merged, extra);
+        if (_manager.Events is { } events && events.HasListeners<MessageLogged>() && !t_dispatching)
+        {
+            t_dispatching = true;
+            try
+            {
+                events.Dispatch(new MessageLogged(level, text, merged, extra, _channel.Name, record.Time));
+            }
+            catch
+            {
+                // Observability must never break logging.
+            }
+            finally
+            {
+                t_dispatching = false;
+            }
+        }
         foreach (var handler in _channel.Handlers)
         {
             if (level < handler.Level)
@@ -516,7 +539,10 @@ public static class LoggingServiceCollectionExtensions
                 sp.GetService<ConfigRepository>(),
                 sp.GetService<ApplicationEnvironment>()?.Name,
                 sp.GetService<ApplicationPaths>()?.StoragePath,
-                sp.GetService<TimeProvider>());
+                sp.GetService<TimeProvider>())
+            {
+                Events = sp.GetService<IEventDispatcher>(),
+            };
             configure?.Invoke(manager);
             return manager;
         });

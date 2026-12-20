@@ -1,7 +1,9 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
+using LaraNet.Core.Events;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -212,7 +214,28 @@ public sealed class Artisan
         input.IsInteractive = interactive && input.IsInteractive;
         var command = descriptor.Factory(services);
         command.Context = new CommandContext(this, descriptor, input, output, reader, services, cancellationToken);
-        return await command.HandleAsync().ConfigureAwait(false);
+        var events = services.GetService<IEventDispatcher>() as EventDispatcher;
+        if (events is not null && events.HasListeners<CommandStarting>())
+        {
+            try { events.Dispatch(new CommandStarting(descriptor.Name, input)); }
+            catch { /* Observability must never break CLI commands. */ }
+        }
+        var trackFinished = events is not null && events.HasListeners<CommandFinished>();
+        var startTs = trackFinished ? Stopwatch.GetTimestamp() : 0;
+        var exitCode = 1;
+        try
+        {
+            exitCode = await command.HandleAsync().ConfigureAwait(false);
+            return exitCode;
+        }
+        finally
+        {
+            if (trackFinished)
+            {
+                try { events!.Dispatch(new CommandFinished(descriptor.Name, input, exitCode, Stopwatch.GetElapsedTime(startTs))); }
+                catch { /* Observability must never break CLI commands. */ }
+            }
+        }
     }
 
     /// <summary>Symfony's <c>configureIO</c>: verbosity and colours from the global options.</summary>

@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
 using LaraNet.Core.Auth;
 using LaraNet.Core.Configuration;
+using LaraNet.Core.Events;
 using LaraNet.Core.Http;
 using LaraNet.Core.Queue;
 using LaraNet.Core.Validation;
@@ -348,7 +349,7 @@ public sealed class ExceptionHandler
         ArgumentNullException.ThrowIfNull(exception);
         var mapped = Map(exception);
         if (ShouldReport(mapped))
-            ReportCore(mapped, Logger(services, "LaraNet.Exceptions"), "{Message}", mapped.Message);
+            ReportCore(mapped, Logger(services, "LaraNet.Exceptions"), "{Message}", mapped.Message, services, request: null);
     }
 
     /// <summary>Laravel's <c>shouldReport($e)</c>.</summary>
@@ -413,7 +414,7 @@ public sealed class ExceptionHandler
         }
     }
 
-    private void ReportCore(Exception exception, ILogger? logger, string template, string argument)
+    private void ReportCore(Exception exception, ILogger? logger, string template, string argument, IServiceProvider? services, Request? request)
     {
         _reported.AddOrUpdate(exception, true);
         if (exception is IReportableException own && own.Report())
@@ -434,6 +435,18 @@ public sealed class ExceptionHandler
             }
         }
         var context = Context(exception);
+        var events = (services ?? Root)?.GetService<IEventDispatcher>();
+        if (events is not null && events.HasListeners<ExceptionReported>())
+        {
+            try
+            {
+                events.Dispatch(new ExceptionReported(exception, level, context, request));
+            }
+            catch
+            {
+                // Observability must never break exception reporting.
+            }
+        }
         if (logger is null)
         {
             Console.Error.WriteLine($"{template.Replace("{Message}", argument, StringComparison.Ordinal).Replace("{CorrelationId}", argument, StringComparison.Ordinal)} {exception}");
@@ -500,7 +513,7 @@ public sealed class ExceptionHandler
             if (ShouldReport(mapped))
             {
                 correlationId = CorrelationId(request);
-                ReportCore(mapped, logger ?? Logger(request.Services, "LaraNet.Exceptions"), logMessage, correlationId);
+                ReportCore(mapped, logger ?? Logger(request.Services, "LaraNet.Exceptions"), logMessage, correlationId, request.Services, request);
             }
         }
         catch (Exception failure)

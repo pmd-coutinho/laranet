@@ -252,6 +252,9 @@ public sealed partial class EventDispatcher : IEventDispatcher
     public bool HasListeners<TEvent>() where TEvent : class
         => (TestingHooks.On && MayBeFaked(typeof(TEvent), NameOf(typeof(TEvent)))) || _all.Length > 0 || _wildcards.Length > 0 || ListenersFor(typeof(TEvent)).Length > 0;
 
+    internal bool HasDirectOrWildcardListeners<TEvent>() where TEvent : class
+        => _all.Length > 0 || _wildcards.Length > 0 || ListenersFor(typeof(TEvent)).Length > 0;
+
     /// <summary>True when a string event has listeners, wildcard ones included.</summary>
     public bool HasListeners(string eventName)
         => (TestingHooks.On && MayBeFaked(null, eventName)) || _named.ContainsKey(eventName) || HasWildcardListeners(eventName) || _all.Length > 0;

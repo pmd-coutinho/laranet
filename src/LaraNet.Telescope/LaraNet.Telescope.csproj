@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>true</IsPackable>
+    <PackageId>LaraNet.Telescope</PackageId>
+    <Version>$(LaraNetPackageVersion)</Version>
+    <Authors>LaraNet contributors</Authors>
+    <Description>Laravel Telescope-inspired local debugging assistant for LaraNet: 18 watchers, bounded off-request recording, sensitive-data scrubbing, CLI commands, and an embedded Inertia v3 + Vue 3 dashboard.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\LaraNet.Core\LaraNet.Core.csproj" />
+    <ProjectReference Include="..\LaraNet.Data\LaraNet.Data.csproj" />
+    <ProjectReference Include="..\LaraNet.Mail\LaraNet.Mail.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\dist\**\*.*" LogicalName="laranet/telescope/dist/%(RecursiveDir)%(Filename)%(Extension)" />
+    <None Include="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="LaraNet.Tests" />
+  </ItemGroup>
+</Project>
