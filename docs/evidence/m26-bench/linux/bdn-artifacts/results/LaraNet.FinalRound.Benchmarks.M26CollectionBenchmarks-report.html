@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8' />
+<title>LaraNet.FinalRound.Benchmarks.M26CollectionBenchmarks-20261220-150521</title>
+
+<style type="text/css">
+	table { border-collapse: collapse; display: block; width: 100%; overflow: auto; }
+	td, th { padding: 6px 13px; border: 1px solid #ddd; text-align: right; }
+	tr { background-color: #fff; border-top: 1px solid #ccc; }
+	tr:nth-child(even) { background: #f8f8f8; }
+</style>
+</head>
+<body>
+<pre><code>
+BenchmarkDotNet v0.14.0, NixOS 27.05 (Axolotl)
+Intel Core i9-14900HX, 1 CPU, 32 logical and 24 physical cores
+.NET SDK 10.0.404
+  [Host]   : .NET 10.0.15 (10.0.1526.53008), X64 RyuJIT AVX2
+  ShortRun : .NET 10.0.15 (10.0.1526.53008), X64 RyuJIT AVX2
+</code></pre>
+<pre><code>Job=ShortRun  IterationCount=10  LaunchCount=1  
+WarmupCount=3  
+</code></pre>
+
+<table>
+<thead><tr><th>Method                    </th><th>Mean </th><th>Error</th><th>StdDev</th><th>Gen0</th><th>Gen1</th><th>Allocated</th>
+</tr>
+</thead><tbody><tr><td>Linq_Pluck</td><td>270.64 ns</td><td>1.372 ns</td><td>0.816 ns</td><td>0.0477</td><td>-</td><td>904 B</td>
+</tr><tr><td>Collection_Pluck</td><td>141.43 ns</td><td>0.601 ns</td><td>0.358 ns</td><td>0.0479</td><td>-</td><td>904 B</td>
+</tr><tr><td>Linq_KeyBy</td><td>668.01 ns</td><td>5.527 ns</td><td>2.891 ns</td><td>0.1659</td><td>0.0019</td><td>3128 B</td>
+</tr><tr><td>Collection_KeyBy</td><td>863.34 ns</td><td>9.584 ns</td><td>6.339 ns</td><td>0.1678</td><td>0.0019</td><td>3168 B</td>
+</tr><tr><td>Linq_GroupBy</td><td>1,029.91 ns</td><td>10.486 ns</td><td>6.936 ns</td><td>0.2804</td><td>0.0019</td><td>5296 B</td>
+</tr><tr><td>Collection_GroupBy</td><td>945.46 ns</td><td>2.661 ns</td><td>1.392 ns</td><td>0.2260</td><td>0.0019</td><td>4256 B</td>
+</tr><tr><td>Linq_Sum</td><td>38.28 ns</td><td>0.296 ns</td><td>0.196 ns</td><td>-</td><td>-</td><td>-</td>
+</tr><tr><td>Collection_Sum</td><td>47.35 ns</td><td>0.118 ns</td><td>0.078 ns</td><td>-</td><td>-</td><td>-</td>
+</tr><tr><td>Linq_Filter_Map_List</td><td>111.18 ns</td><td>1.747 ns</td><td>1.156 ns</td><td>0.0191</td><td>-</td><td>360 B</td>
+</tr><tr><td>Collection_Filter_Map_Values</td><td>399.00 ns</td><td>4.160 ns</td><td>2.752 ns</td><td>0.1407</td><td>0.0005</td><td>2656 B</td>
+</tr><tr><td>LazyCollection_Filter_Map_ToList</td><td>588.45 ns</td><td>1.827 ns</td><td>1.209 ns</td><td>0.0896</td><td>-</td><td>1696 B</td>
+</tr><tr><td>Linq_SortBy_Take10</td><td>634.20 ns</td><td>4.603 ns</td><td>3.044 ns</td><td>0.1068</td><td>-</td><td>2024 B</td>
+</tr><tr><td>Collection_SortBy_Take10</td><td>1,625.92 ns</td><td>7.373 ns</td><td>4.387 ns</td><td>0.1469</td><td>-</td><td>2792 B</td>
+</tr><tr><td>Linq_Chunk10</td><td>193.76 ns</td><td>1.609 ns</td><td>1.064 ns</td><td>0.0761</td><td>0.0002</td><td>1432 B</td>
+</tr><tr><td>Collection_Chunk10</td><td>428.38 ns</td><td>1.438 ns</td><td>0.856 ns</td><td>0.1707</td><td>0.0014</td><td>3216 B</td>
+</tr></tbody></table>
+</body>
+</html>
