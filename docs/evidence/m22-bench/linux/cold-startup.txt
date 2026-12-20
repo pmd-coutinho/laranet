@@ -1,0 +1,59 @@
+# M22 cold process startup (12 interleaved rounds, pinned to current CPU affinity)
+| Round | Order | Mode | In-process Build (ms) | Full Process Wall (ms) |
+|---:|---|---|---:|---:|
+| 1 | fwd | ms-config | 13.084 | 29.448 |
+| 1 | fwd | none | 49.967 | 68.143 |
+| 1 | fwd | dotenv | 58.477 | 76.871 |
+| 1 | fwd | cache | 55.396 | 72.995 |
+| 2 | rev | cache | 55.598 | 73.694 |
+| 2 | rev | dotenv | 57.393 | 75.703 |
+| 2 | rev | none | 49.218 | 66.804 |
+| 2 | rev | ms-config | 13.124 | 30.549 |
+| 3 | fwd | ms-config | 12.786 | 30.936 |
+| 3 | fwd | none | 49.028 | 66.590 |
+| 3 | fwd | dotenv | 58.028 | 75.339 |
+| 3 | fwd | cache | 55.563 | 76.343 |
+| 4 | rev | cache | 54.871 | 72.967 |
+| 4 | rev | dotenv | 58.350 | 76.874 |
+| 4 | rev | none | 49.788 | 68.390 |
+| 4 | rev | ms-config | 13.039 | 33.202 |
+| 5 | fwd | ms-config | 13.112 | 30.866 |
+| 5 | fwd | none | 49.687 | 67.582 |
+| 5 | fwd | dotenv | 57.616 | 75.692 |
+| 5 | fwd | cache | 54.602 | 72.445 |
+| 6 | rev | cache | 55.337 | 72.829 |
+| 6 | rev | dotenv | 56.687 | 75.325 |
+| 6 | rev | none | 49.609 | 67.801 |
+| 6 | rev | ms-config | 12.751 | 30.909 |
+| 7 | fwd | ms-config | 12.960 | 30.150 |
+| 7 | fwd | none | 49.349 | 67.479 |
+| 7 | fwd | dotenv | 58.196 | 76.640 |
+| 7 | fwd | cache | 55.284 | 73.661 |
+| 8 | rev | cache | 54.877 | 73.230 |
+| 8 | rev | dotenv | 56.873 | 74.640 |
+| 8 | rev | none | 50.550 | 68.880 |
+| 8 | rev | ms-config | 13.027 | 30.088 |
+| 9 | fwd | ms-config | 12.716 | 30.074 |
+| 9 | fwd | none | 49.015 | 66.598 |
+| 9 | fwd | dotenv | 58.306 | 76.854 |
+| 9 | fwd | cache | 55.427 | 74.271 |
+| 10 | rev | cache | 56.529 | 75.189 |
+| 10 | rev | dotenv | 56.442 | 74.641 |
+| 10 | rev | none | 50.620 | 69.415 |
+| 10 | rev | ms-config | 13.266 | 30.088 |
+| 11 | fwd | ms-config | 13.260 | 34.404 |
+| 11 | fwd | none | 50.273 | 68.297 |
+| 11 | fwd | dotenv | 57.836 | 76.399 |
+| 11 | fwd | cache | 55.245 | 72.918 |
+| 12 | rev | cache | 55.660 | 73.914 |
+| 12 | rev | dotenv | 58.143 | 79.693 |
+| 12 | rev | none | 49.782 | 67.811 |
+| 12 | rev | ms-config | 13.200 | 30.663 |
+
+## Summary (medians and ranges across rounds)
+| Mode | In-process Build median (min–max) ms | Delta vs `none` | Full Process Wall median (min–max) ms | Delta vs `none` |
+|---|---:|---:|---:|---:|
+| ms-config | 13.06 (12.72–13.27) | -36.67 ms | 30.61 (29.45–34.40) | -37.20 ms |
+| none | 49.73 (49.02–50.62) | 0.00 ms | 67.81 (66.59–69.41) | 0.00 ms |
+| dotenv | 57.93 (56.44–58.48) | +8.20 ms | 76.05 (74.64–79.69) | +8.25 ms |
+| cache | 55.37 (54.60–56.53) | +5.63 ms | 73.45 (72.45–76.34) | +5.64 ms |

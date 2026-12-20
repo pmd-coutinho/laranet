@@ -1,0 +1,25 @@
+using System.Globalization;
+using BenchmarkDotNet.Configs;
+using BenchmarkDotNet.Diagnosers;
+using BenchmarkDotNet.Jobs;
+using BenchmarkDotNet.Running;
+using LaraNet.FinalRound.Benchmarks;
+
+CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
+CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.InvariantCulture;
+
+if (args is ["--m22-cold-child", ..])
+    return await M22ColdStartupHarness.RunChildAsync(args[1..]);
+
+if (args is ["--m22-cold-startup", ..])
+    return await M22ColdStartupHarness.RunAllAsync(args[1..]);
+
+var config = DefaultConfig.Instance
+    .AddJob(Job.ShortRun
+        .WithWarmupCount(3)
+        .WithIterationCount(10)
+        .WithLaunchCount(1))
+    .AddDiagnoser(MemoryDiagnoser.Default);
+
+BenchmarkSwitcher.FromAssembly(typeof(M22ConfigStartupBenchmarks).Assembly).Run(args, config);
+return 0;
