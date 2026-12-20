@@ -735,3 +735,24 @@ heap and `GCgen0size` set. `GCConserveMemory` only changes gen2 compaction.
 
 **Pending.** The macOS rerun of the 10-minute soak against Reverb:
 `TARGETS="reverb laranet-aot laranet-r2r laranet-wks laranet" SOCKETS=900 CHANNELS=10 RATE=10 MINUTES=10`.
+
+## 2026-12-20 · Benchmarks (Linux)
+
+**Status: benchmarks run; revise (all four LaraNet configurations exceed 1.5× Reverb's per-connection delta RSS on Linux, though `laranet-aot` uses 0.66× Reverb's total RSS and every configuration beats Reverb by 3–3.6× on latency).** Run on `8aec77a` (`src/` unchanged from M27 HEAD) on Intel Core i9-14900HX (36 MiB L3, CPUs 8–9 excluded; server `0-7,10-15`, client `16-31`), NixOS 27.05, Linux `7.3.7-zen1`, .NET SDK `10.0.404` / runtime `10.0.15`, Release builds, using `scripts/bench/run-m12-soak.sh` with `TARGETS="reverb laranet-aot laranet-r2r laranet-wks laranet" SOCKETS=900 CHANNELS=10 RATE=10 MINUTES=10` against Laravel Reverb `1.15.0` (PHP `8.4.28` via `nix shell nixpkgs#php84`). Evidence: [`docs/evidence/m12-bench/linux/`](../evidence/m12-bench/linux/README.md).
+
+| Server | Idle / End RSS | Settled / Min-10 delta per conn | vs Reverb (Total / Settled / Min-10 delta) | P50 / P99 vs Reverb | CPU vs Reverb |
+|---|---:|---|---:|---:|---:|
+| Reverb 1.15.0 (PHP 8.4) | 64.9 / 84.2 MiB | 21.43 / 21.91 KiB (flat) | 1.00× / 1.00× / 1.00× | 6.042 / 7.905 ms | 33.76 s |
+| `laranet-aot` (Native AOT, WKS GC) | 11.7 / 56.0 MiB | 24.22 / 50.32 KiB (+12.5 MiB step min 4–6, then flat 49.5–50.3) | **0.66×** / 1.13× / **2.30×** | **0.29× / 0.28×** | **0.74×** |
+| `laranet-r2r` (ReadyToRun, TC=0, WKS GC) | 48.7 / 99.1 MiB | 30.92 / 57.27 KiB (+12.8 MiB step min 4–6, then flat 56.5–57.3) | 1.18× / 1.44× / **2.61×** | **0.34× / 0.33×** | **0.95×** |
+| `laranet-wks` (JIT, WKS GC) | 45.5 / 111.4 MiB | 35.15 / 75.00 KiB (+13.3 MiB step min 4–6, then drifting) | 1.32× / 1.64× / **3.42×** | **0.29× / 0.28×** | **0.77×** |
+| `laranet` (JIT, Server GC) | 46.9 / 129.3 MiB | 35.02 / 93.73 KiB (rising +4.8 KiB/conn/min) | 1.54× / 1.63× / **4.28×** | **0.29× / 0.29×** | **0.81×** |
+
+Every run delivered all 540,180 / 540,180 events with zero errors and zero socket closes.
+
+- **Diagnosed cause of the Linux memory gap:**
+  - Live managed heap after GC stays flat at **12.3–13.9 MiB** across all 900 sockets (~14–15 KiB/conn; zero leak).
+  - The shared **+12.5–13.3 MiB step at minutes 4–6** in `laranet-aot`, `laranet-r2r`, and `laranet-wks` is .NET Workstation GC sizing its gen0 budget from the i9-14900HX's **36 MiB L3 cache** (~24 MiB gen0 budget): in `laranet-r2r-server.log`, `committed` steps from `23.0 → 35.8 MiB` at GC #2 (`t≈360 s`), after which both `laranet-aot` and `laranet-r2r` plateau (`+0.2 KiB/conn/min` over minutes 6–10). On Apple M1 Pro (P4), the smaller L3 kept gen0 small enough for `laranet-aot` to settle at `31.4 KiB/conn` (`1.38×` Reverb).
+  - Demand-paged binary pages touched after the `11.7 MiB` idle sample (~5–6 MiB on `laranet-aot`) plus ~18 MiB of fixed first-connection Kestrel/runtime structures amortized over 900 sockets keep `laranet-aot` at `34.9–35.3 KiB/conn` (`1.59–1.61×`) even before the minute 4–6 gen0 step — even though `laranet-aot`'s **total RSS (56.0 MiB)** is 34% below Reverb's (84.2 MiB).
+  - `laranet-r2r` freezes `jitMethods` at `523` from minute 1, eliminating the tiered-JIT drift of `laranet-wks` (`-17.7 KiB/conn` at minute 10), while `laranet` (Server GC with DATAS) defers its first broadcast GC to `t=570 s` (`committed` `16.1 → 53.3 MiB`) and climbs linearly to `93.73 KiB/conn`.
+- **Verdict:** On Linux, **revise** for all four configurations under the strict `1.5×` Reverb delta-RSS/conn criterion (`laranet-aot` 2.30×, `laranet-r2r` 2.61×, `laranet-wks` 3.42×, `laranet` 4.28×; macOS P4 kept `laranet-aot` at `1.38×`). Latency (`0.28–0.33×` P99), CPU (`0.74–0.95×`), and delivery (100%) pass across every configuration, and `laranet-aot`'s absolute RSS (56.0 MiB) is `0.66×` Reverb's.

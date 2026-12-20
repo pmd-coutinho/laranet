@@ -1,0 +1,8 @@
+  Determining projects to restore...
+  Restored /home/pedrocoutinho/orca/workspaces/laranet/bench-linux/src/LaraNet.Core/LaraNet.Core.csproj (in 200 ms).
+  Restored /home/pedrocoutinho/orca/workspaces/laranet/bench-linux/benchmarks/LaraNet.BroadcastSoak/LaraNet.BroadcastSoak.csproj (in 200 ms).
+  1 of 3 projects are up-to-date for restore.
+  LaraNet.Generators -> /home/pedrocoutinho/orca/workspaces/laranet/bench-linux/src/LaraNet.Generators/bin/Release/netstandard2.0/LaraNet.Generators.dll
+  LaraNet.Core -> /home/pedrocoutinho/orca/workspaces/laranet/bench-linux/src/LaraNet.Core/bin/Release/net10.0/LaraNet.Core.dll
+  LaraNet.BroadcastSoak -> /home/pedrocoutinho/orca/workspaces/laranet/bench-linux/benchmarks/LaraNet.BroadcastSoak/bin/Release/net10.0/linux-x64/LaraNet.BroadcastSoak.dll
+  LaraNet.BroadcastSoak -> /home/pedrocoutinho/orca/workspaces/laranet/bench-linux/docs/evidence/m12-bench/linux/r2r-host/
