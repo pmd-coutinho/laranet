@@ -1,7 +1,7 @@
 # M27 · Starter kit, getting-started guide, and usability test kit
 
 - **Date and revision:** 2026-12-19 (based on `main` at `14cc4e2`)
-- **Status:** implemented, usability test pending
+- **Status:** implemented and reviewed, usability test pending; no benchmarks (its plan has no benchmark item: a starter kit template is judged by the usability test, and its underlying runtime features are measured in M11, M17 and M22–M26)
 
 ## Decisions
 
