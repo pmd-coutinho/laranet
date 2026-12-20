@@ -11,12 +11,11 @@ namespace Publishing.App.Routes;
 
 public sealed class ApiRoutes : IRouteDefinition
 {
-    public static void Define(IRouter router) => Define(router, useDataHelpers: null);
+    public static void Define(IRouter router) => Define(router, useDataHelpers: null, includeDiagnostics: true);
 
-    // Only the PostgreSQL host selects a publishing controller.
-    public static void Define(IRouter router, bool? useDataHelpers)
+    public static void DefineDiagnostics(IRouter router, bool? useDataHelpers)
     {
-        // Scenario 1: Plaintext baseline
+        // Scenario 1: Plaintext baseline / readiness health check
         router.Get("/health", GeneratedDispatchers.HealthController_Check);
 
         // Runtime GC / allocation diagnostics endpoint for benchmark harness
@@ -49,6 +48,25 @@ public sealed class ApiRoutes : IRouteDefinition
                 receiver.Snapshot(workerEnabled),
                 AppJsonContext.Default.NotificationDiagnosticsSnapshot));
         });
+
+        // M8 pilot telemetry snapshot (no personal data; intended for loopback diagnostics port only).
+        // Non-destructive by default so manual curls do not steal samples from the collector; pass ?reset=1 to drain.
+        router.Get("/_diagnostics/metrics", static async (services, request) =>
+        {
+            var collector = services.GetRequiredService<Publishing.App.App.Services.PilotMetricsCollector>();
+            var dataSource = services.GetService<Npgsql.NpgsqlDataSource>();
+            var resetVal = request.Query("reset");
+            var reset = resetVal == "1" || string.Equals(resetVal, "true", StringComparison.OrdinalIgnoreCase);
+            var json = await collector.RenderJsonSnapshotAsync(dataSource, request.Aborted, reset).ConfigureAwait(false);
+            return Response.Text(json).WithHeader("Content-Type", "application/json; charset=utf-8");
+        });
+    }
+
+    // Only the PostgreSQL host selects a publishing controller.
+    public static void Define(IRouter router, bool? useDataHelpers, bool includeDiagnostics = true)
+    {
+        if (includeDiagnostics)
+            DefineDiagnostics(router, useDataHelpers);
 
         // API v1 fluent group
         router.Prefix("api/v1").Group(api =>

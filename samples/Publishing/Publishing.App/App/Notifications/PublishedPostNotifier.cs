@@ -30,6 +30,9 @@ public sealed class PublishedPostNotifier(IServiceScopeFactory scopes, INotifica
                 Id = message.EventId.ToString(),
             };
             await notifications.SendNowAsync([author], notification, cancellationToken: ct).ConfigureAwait(false);
+            LaraNet.Core.Diagnostics.LaraNetMetrics.RecordNotificationDeliveryDelay(
+                "mail",
+                (DateTimeOffset.UtcNow - message.CreatedAtUtc).TotalMilliseconds);
         }
         await record.DeliverAsync(message, ct).ConfigureAwait(false);
     }

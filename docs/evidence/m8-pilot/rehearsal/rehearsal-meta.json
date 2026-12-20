@@ -1,0 +1,10 @@
+{
+  "started_utc": "2026-12-20T17:50:22Z",
+  "ended_utc": "2026-12-20T19:50:23Z",
+  "duration_s": 7200,
+  "offered_rps": 50,
+  "publish_rps": 2,
+  "loadavg_end": "2.13 2.45 2.39 1/5418 1865639",
+  "public_diagnostics_http_code": 404,
+  "loopback_diagnostics_http_code": 200
+}

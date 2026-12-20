@@ -1,0 +1,19 @@
+{
+  "duration_s": 30.001,
+  "offered_rps": 1000,
+  "offered_publish_rps": 10,
+  "achieved_rps": 999.98,
+  "client_cpu_cores": 0.6,
+  "totals": {
+    "total": 30000,
+    "ok_2xx": 30000,
+    "err_4xx": 0,
+    "err_5xx": 0,
+    "conn_err": 0,
+    "publishes_ok": 300
+  },
+  "overall_p50_ms": 1.447,
+  "overall_p95_ms": 3.103,
+  "overall_p99_ms": 7.606,
+  "overall_max_ms": 34.071
+}

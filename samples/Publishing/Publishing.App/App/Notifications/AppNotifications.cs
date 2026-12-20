@@ -55,5 +55,6 @@ public static class AppNotifications
         smtp.Username = env("MAIL_USERNAME");
         smtp.Password = env("MAIL_PASSWORD");
         smtp.RequireTls = LaraNet.Mail.Transport.SmtpOptions.IsTrue(env("MAIL_REQUIRE_TLS"));
+        smtp.Timeout = int.TryParse(env("MAIL_TIMEOUT"), out var timeout) && timeout > 0 ? timeout : 10;
     }
 }

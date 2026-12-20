@@ -1,0 +1,9 @@
+{"timestamp_utc":"2026-12-20T18:10:22Z","event":"drill1_deploy_start","detail":"switching symlink release-v1 -> release-v2 and restarting service"}
+{"timestamp_utc":"2026-12-20T18:10:22Z","event":"drill1_deploy_done","detail":"restart_ms=744"}
+{"timestamp_utc":"2026-12-20T18:40:22Z","event":"drill2_outage_start","detail":"proxy mode=outage for 60s"}
+{"timestamp_utc":"2026-12-20T18:41:22Z","event":"drill2_outage_end","detail":"proxy restored to normal"}
+{"timestamp_utc":"2026-12-20T19:10:22Z","event":"drill3_timeout_start","detail":"proxy mode=timeout for 45s (MAIL_TIMEOUT=10s)"}
+{"timestamp_utc":"2026-12-20T19:11:07Z","event":"drill3_timeout_end","detail":"proxy restored to normal"}
+{"timestamp_utc":"2026-12-20T19:30:22Z","event":"drill4_mid_delivery_restart_start","detail":"proxy mode=slow (1500ms), then systemctl restart"}
+{"timestamp_utc":"2026-12-20T19:30:32Z","event":"drill4_mid_delivery_restart_done","detail":"restart_ms=7033, proxy restored to normal"}
+{"timestamp_utc":"2026-12-20T19:50:23Z","event":"loadgen_complete","detail":"waiting up to 120s for notification queue drain"}

@@ -1,0 +1,41 @@
+[Unit]
+Description=LaraNet Publishing Pilot Service (Raw Kestrel + Queue Worker)
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=laranet
+Group=laranet
+WorkingDirectory=/opt/laranet-publishing/current
+EnvironmentFile=/etc/laranet-publishing/pilot.env
+ExecStart=/opt/laranet-publishing/current/Publishing.App --enable-worker --data-mode direct
+
+# Graceful shutdown: raw Kestrel + queue worker drain within 30s; systemd waits 35s before SIGKILL.
+KillSignal=SIGTERM
+TimeoutStopSec=35
+Restart=on-failure
+RestartSec=3
+
+# Security hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=false
+ReadWritePaths=/var/lib/laranet-publishing /var/cache/laranet-publishing
+
+# Structured stdout/stderr -> journald
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=laranet-publishing
+
+[Install]
+WantedBy=multi-user.target

@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using LaraNet.Core.Diagnostics;
 using LaraNet.Core.Routing;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -63,6 +65,8 @@ public sealed class HttpKernel : IHttpKernel
         Logging.Context.EnterRequest();
         await using var scope = _rootServices.CreateAsyncScope();
         request.Services = scope.ServiceProvider;
+        var trackMetrics = LaraNetMetrics.HttpRequestDuration.Enabled || LaraNetMetrics.HttpRequestErrors.Enabled;
+        var startTs = trackMetrics ? Stopwatch.GetTimestamp() : 0;
         try
         {
             Response response;
@@ -84,6 +88,9 @@ public sealed class HttpKernel : IHttpKernel
             if (output is not null)
                 await response.WriteToAsync(output, ct).ConfigureAwait(false);
 
+            if (trackMetrics)
+                LaraNetMetrics.RecordHttpRequest(request.Method, request.CurrentRoute?.Template ?? "unmatched", response.StatusCode, Stopwatch.GetElapsedTime(startTs).TotalMilliseconds);
+
             return response;
         }
         finally
@@ -102,6 +109,8 @@ public sealed class HttpKernel : IHttpKernel
             return;
         }
         var request = requestPool.Get();
+        var trackMetrics = LaraNetMetrics.HttpRequestDuration.Enabled || LaraNetMetrics.HttpRequestErrors.Enabled;
+        var startTs = trackMetrics ? Stopwatch.GetTimestamp() : 0;
         try
         {
             var ct = context.RequestAborted;
@@ -123,6 +132,8 @@ public sealed class HttpKernel : IHttpKernel
             }
 
             await response.WriteToAsync(context.Response, ct).ConfigureAwait(false);
+            if (trackMetrics)
+                LaraNetMetrics.RecordHttpRequest(request.Method, request.CurrentRoute?.Template ?? "unmatched", response.StatusCode, Stopwatch.GetElapsedTime(startTs).TotalMilliseconds);
         }
         finally
         {

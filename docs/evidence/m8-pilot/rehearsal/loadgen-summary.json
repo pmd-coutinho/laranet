@@ -1,0 +1,16 @@
+{
+  "duration_s": 7200.0,
+  "offered_rps": 50.0,
+  "offered_publish_rps": 2.0,
+  "totals": {
+    "total": 359984,
+    "ok_2xx": 359619,
+    "err_4xx": 0,
+    "err_5xx": 0,
+    "conn_err": 365,
+    "publishes_ok": 14384
+  },
+  "overall_p50_ms": 5.17,
+  "overall_p95_ms": 13.843,
+  "overall_p99_ms": 17.994
+}

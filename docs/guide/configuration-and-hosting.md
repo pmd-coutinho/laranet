@@ -8,6 +8,23 @@ An unhandled exception in an action or middleware returns Laravel's `500 {"messa
 
 - `Application.Configure().WithWorker<TWorker>()` registers an `IHostedService` (for example a `BackgroundService`). `RunAsync` starts it with the server and stops it on shutdown.
 - `Application.Configure().WithConfig("appsettings.json")` loads a flat `AppConfig` (inject `AppConfig`). `config.Get("Section:Key")` checks the `SECTION_KEY` environment variable first. For `.env` files, environments and Laravel-style `config/*.json` files read with dot notation, see [configuration](configuration.md).
+- `app.RunAsync(args, defaultPort, new ServerOptions { ... })` (or `ServerBootstrap.RunAsync(kernel, port, hostedServices, options, ct)`) configures the Kestrel listener and shutdown budget without introducing the Generic Host:
+  - `BindAddress` sets the address the main HTTP listener binds to (defaults to `IPAddress.Any`).
+  - `ShutdownTimeout` sets the graceful drain budget for Kestrel and hosted services on `SIGTERM`/`SIGINT` (defaults to 10 seconds).
+  - `DiagnosticsPort` and `DiagnosticsKernel` start a second Kestrel listener bound strictly to `127.0.0.1` (`IPAddress.Loopback`), keeping health and metrics endpoints off the public port. Both listeners drain on shutdown.
+
+## Metrics
+
+`LaraNetMetrics` (`LaraNet.Core.Diagnostics`) exposes a `System.Diagnostics.Metrics.Meter` named `"LaraNet"` with six instruments:
+
+- `laranet.http.request.duration` (histogram, `ms`, tagged by `http.request.method`, `http.route`, `http.response.status_code`)
+- `laranet.http.request.errors` (counter, 5xx responses)
+- `laranet.queue.job.duration` (histogram, `ms`, tagged by `queue`, `outcome`)
+- `laranet.queue.job.retries` (counter, tagged by `queue`)
+- `laranet.queue.job.failures` (counter, tagged by `queue`)
+- `laranet.notification.delivery_delay` (histogram, `ms`, tagged by `channel`)
+
+Every recording helper short-circuits on `Instrument.Enabled`, so applications without an attached `MeterListener` or OpenTelemetry exporter pay no measurement or tag allocation overhead.
 
 ## Publishing
 

@@ -21,12 +21,27 @@ public sealed class PostPublished(int postId, string slug, string title, string 
 
     public override IReadOnlyList<string> Via(INotifiable notifiable) => [NotificationChannels.Mail, NotificationChannels.Database];
 
-    public MailMessage ToMail(INotifiable notifiable) => new MailMessage()
-        .Subject(Lang.Get("Your post was published"))
-        .Greet(Lang.Get("Hello :name!", ("name", (notifiable as Author)?.Name ?? string.Empty)))
-        .Line(Lang.Get("\":title\" is now live.", ("title", Title)))
-        .Action(Lang.Get("View post"), Url)
-        .Line(Lang.Get("Thank you for writing."));
+    public MailMessage ToMail(INotifiable notifiable)
+    {
+        var mail = new MailMessage()
+            .Subject(Lang.Get("Your post was published"))
+            .Greet(Lang.Get("Hello :name!", ("name", (notifiable as Author)?.Name ?? string.Empty)))
+            .Line(Lang.Get("\":title\" is now live.", ("title", Title)))
+            .Action(Lang.Get("View post"), Url)
+            .Line(Lang.Get("Thank you for writing."));
+
+        if (!string.IsNullOrWhiteSpace(Id))
+        {
+            var eventId = Id;
+            mail.WithMessage(mime =>
+            {
+                mime.MessageId = $"evt-{eventId}@pilot.laranet.local";
+                mime.SetHeader("X-LaraNet-Event-Id", eventId);
+            });
+        }
+
+        return mail;
+    }
 
     public JsonObject ToDatabase(INotifiable notifiable) => new()
     {

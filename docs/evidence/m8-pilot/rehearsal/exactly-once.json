@@ -1,0 +1,17 @@
+{
+  "published_events": 14385,
+  "db_status_counts": {
+    "delivered": 14385
+  },
+  "provider_messages_total": 14385,
+  "provider_unique_events": 14385,
+  "provider_unmatched_message_ids": 0,
+  "missing_count": 0,
+  "missing_sample": [],
+  "duplicate_event_count": 0,
+  "duplicate_extra_deliveries": 0,
+  "duplicate_sample": {},
+  "unexpected_event_count": 0,
+  "unexpected_sample": [],
+  "exactly_once_clean": true
+}

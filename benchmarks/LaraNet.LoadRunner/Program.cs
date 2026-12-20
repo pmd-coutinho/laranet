@@ -19,6 +19,12 @@ if (args is ["--mixed", ..])
     return;
 }
 
+if (args is ["--capacity", ..])
+{
+    await CapacityRun.RunAsync(args);
+    return;
+}
+
 var options = RunnerOptions.Parse(args);
 var issues = options.Suite == "issues";
 var minimal = issues

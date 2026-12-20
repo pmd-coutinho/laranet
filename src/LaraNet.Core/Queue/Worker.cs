@@ -501,6 +501,8 @@ public sealed class QueueWorker
     public async Task ProcessAsync(string connectionName, QueuedJob job, WorkerOptions options, CancellationToken hardStopToken = default)
     {
         var exceptionOccurred = false;
+        var trackDuration = Diagnostics.LaraNetMetrics.QueueJobDuration.Enabled;
+        var startTs = trackDuration ? Stopwatch.GetTimestamp() : 0;
         try
         {
             // M25: Laravel's JobProcessing listener: the job's own Context, from its payload, never the previous
@@ -511,21 +513,29 @@ public sealed class QueueWorker
             if (job.IsDeleted)
             {
                 _events?.DispatchIfListened(new JobProcessed(connectionName, job));
+                if (trackDuration)
+                    Diagnostics.LaraNetMetrics.RecordQueueJob(job.Queue, "processed", Stopwatch.GetElapsedTime(startTs).TotalMilliseconds);
                 return;
             }
             await job.FireAsync().ConfigureAwait(false);
             _events?.DispatchIfListened(new JobProcessed(connectionName, job));
+            if (trackDuration)
+                Diagnostics.LaraNetMetrics.RecordQueueJob(job.Queue, "processed", Stopwatch.GetElapsedTime(startTs).TotalMilliseconds);
         }
         catch (OperationCanceledException) when (hardStopToken.IsCancellationRequested && !job.TimedOut && !job.IsDeletedOrReleased && !job.HasFailed)
         {
             exceptionOccurred = true;
             await job.ReleaseUnattemptedAsync().ConfigureAwait(false);
+            if (trackDuration)
+                Diagnostics.LaraNetMetrics.RecordQueueJob(job.Queue, "interrupted", Stopwatch.GetElapsedTime(startTs).TotalMilliseconds);
             throw;
         }
         catch (Exception error)
         {
             exceptionOccurred = true;
             await HandleJobExceptionAsync(connectionName, job, options, error).ConfigureAwait(false);
+            if (trackDuration)
+                Diagnostics.LaraNetMetrics.RecordQueueJob(job.Queue, job.HasFailed ? "failed" : "retried", Stopwatch.GetElapsedTime(startTs).TotalMilliseconds);
             throw;
         }
         finally
@@ -543,6 +553,8 @@ public sealed class QueueWorker
                 await MarkJobAsFailedIfWillExceedMaxAttemptsAsync(job, options.MaxTries, error).ConfigureAwait(false);
                 await MarkJobAsFailedIfWillExceedMaxExceptionsAsync(job, error).ConfigureAwait(false);
             }
+            if (job.HasFailed)
+                Diagnostics.LaraNetMetrics.RecordQueueFailure(job.Queue);
             _events?.DispatchIfListened(new JobExceptionOccurred(connectionName, job, error));
         }
         finally
@@ -551,6 +563,7 @@ public sealed class QueueWorker
             {
                 var backoff = CalculateBackoff(job, options);
                 await job.ReleaseAsync(backoff).ConfigureAwait(false);
+                Diagnostics.LaraNetMetrics.RecordQueueRetry(job.Queue);
                 _events?.DispatchIfListened(new JobReleasedAfterException(connectionName, job, backoff));
             }
         }

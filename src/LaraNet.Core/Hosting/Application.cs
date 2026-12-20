@@ -66,10 +66,14 @@ public sealed partial class Application : IAsyncDisposable, IDisposable
 
     /// <summary>Starts Kestrel and the workers. Throws when <see cref="ValidationErrors"/> is not empty.</summary>
     public Task RunAsync(int port = 8080, CancellationToken ct = default)
+        => RunAsync(port, options: null, ct);
+
+    /// <summary>Starts Kestrel and the workers with custom <see cref="ServerOptions"/>. Throws when <see cref="ValidationErrors"/> is not empty.</summary>
+    public Task RunAsync(int port, ServerOptions? options, CancellationToken ct = default)
     {
         // M24: the static report helpers use this application's exception handler in the server and its workers.
         Exceptions.ExceptionHandler.Enter(Exceptions.ExceptionHandler.For(Services));
-        return ServerBootstrap.RunAsync(Kernel, port, Services.GetServices<IHostedService>(), ct);
+        return ServerBootstrap.RunAsync(Kernel, port, Services.GetServices<IHostedService>(), options, ct);
     }
 
     /// <summary>
@@ -92,6 +96,9 @@ public sealed partial class Application : IAsyncDisposable, IDisposable
     /// The process exit code is set from the command's.
     /// </summary>
     public Task RunAsync(string[] args, int defaultPort = 8080, CancellationToken ct = default)
+        => RunAsync(args, defaultPort, options: null, ct);
+
+    public Task RunAsync(string[] args, int defaultPort, ServerOptions? options, CancellationToken ct = default)
     {
         if (IsRouteListingRequested(args))
         {
@@ -108,7 +115,7 @@ public sealed partial class Application : IAsyncDisposable, IDisposable
             System.Environment.ExitCode = 1;
             return Task.CompletedTask;
         }
-        return RunAsync(ParsePort(args, defaultPort), ct);
+        return RunAsync(ParsePort(args, defaultPort), options, ct);
     }
 
     private async Task RunConsoleCommandAsync(string[] args, CancellationToken ct)

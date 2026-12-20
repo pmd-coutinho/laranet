@@ -29,6 +29,8 @@ public sealed class AppServiceProvider : LaraNet.Core.DependencyInjection.Servic
     private readonly Action<DbContextOptionsBuilder>? _configureDbContext;
     private readonly string _sessionStore;
     private readonly string _cacheStore;
+    private readonly int _queueRetryAfterSeconds;
+    private readonly bool _enableMetrics;
 
     public AppServiceProvider()
         : this(
@@ -44,9 +46,13 @@ public sealed class AppServiceProvider : LaraNet.Core.DependencyInjection.Servic
         int maxPoolSize = PublishingDataServiceCollectionExtensions.DefaultMaxPoolSize,
         Action<DbContextOptionsBuilder>? configureDbContext = null,
         string? sessionStore = null,
-        string? cacheStore = null)
+        string? cacheStore = null,
+        int queueRetryAfterSeconds = 30,
+        bool enableMetrics = false)
     {
         _connectionString = string.IsNullOrWhiteSpace(connectionString) ? null : connectionString;
+        _queueRetryAfterSeconds = queueRetryAfterSeconds > 0 ? queueRetryAfterSeconds : 30;
+        _enableMetrics = enableMetrics;
         // M9: sessions live in PostgreSQL when there is a database, otherwise in the encrypted cookie.
         _sessionStore = (sessionStore ?? Environment.GetEnvironmentVariable("LARANET_SESSION_STORE"))?.ToLowerInvariant() switch
         {
@@ -80,6 +86,7 @@ public sealed class AppServiceProvider : LaraNet.Core.DependencyInjection.Servic
 
         // Register application services, route model binders & functional middlewares
         services.AddScoped<IUserService, InMemoryUserService>();
+        services.AddSingleton(new PilotMetricsCollector(_enableMetrics));
 
         if (_connectionString is not null)
         {
@@ -89,9 +96,10 @@ public sealed class AppServiceProvider : LaraNet.Core.DependencyInjection.Servic
             // M16: the queue (config/queue.php) on PostgreSQL. Queued broadcasts go to the "default" queue, worked by
             // a worker in this process; publication notifications go to "notifications", worked when the app runs
             // with --enable-worker (or by a separate `queue:work database --queue=notifications` process).
-            services.AddQueue(static queue =>
+            var retryAfter = _queueRetryAfterSeconds;
+            services.AddQueue(queue =>
             {
-                queue.AddDatabase("database", static sp => sp.GetRequiredService<Npgsql.NpgsqlDataSource>());
+                queue.AddDatabase("database", static sp => sp.GetRequiredService<Npgsql.NpgsqlDataSource>(), opts => opts.RetryAfter = retryAfter);
                 queue.AddSync();
             });
             services.AddQueueData<PublishingDbContext>();
