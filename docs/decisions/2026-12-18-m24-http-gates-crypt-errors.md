@@ -292,8 +292,18 @@ The tests compare LaraNet with the recording without PHP.
 
 ## Follow-ups
 
-- Run the benchmarks in the final round: the client's overhead against a raw `HttpClient`, a gate check, and Crypt.
+- Fix M24 HTTP client per-request allocations (`PendingRequest.ReadBodyAsync` 16 KB buffer pooling / `Content-Length` fast path, lazy `PendingRequest` collections and single header copy, direct `SerializeToUtf8Bytes` with lazy `ClientRequest.Data()`), then re-benchmark.
 - A shared, cache-backed `Throttle` if several servers need one count.
 - `@canany` (M10's left-out list) and `Rule::can` (M15).
 - `composer audit` reports a Guzzle advisory about proxy headers on CLI application servers. It does not affect the
   conformance recorder, which makes no real network calls. Re-pin when Laravel's lock allows.
+
+## 2026-12-20 — Benchmarks (Linux)
+
+Ran on Linux (Intel Core i9-14900HX, .NET 10.0.15, Server GC, server on `0-7,10-15`, client on `16-31`, 6 interleaved pairs per HTTP scenario + BenchmarkDotNet microbenchmarks). Full evidence and factor isolation: [`docs/evidence/m24-bench/linux/README.md`](../evidence/m24-bench/linux/README.md).
+
+- **Gate check on a request (`c=32`, ~395k RPS):** passes every comparison rule with **+0 B/req** (`Gate.Allows(ability)` 99.5% throughput / P99 1.015×; `Gate.Allows(ability, resource)` 97.7% / P99 1.016×; `can:edit-article` middleware 98.4% / P99 1.008×; microbenchmark 25.7–40.2 ns / 0 B).
+- **Crypt (context, 64 B payload):** AES-256-GCM encrypt 1.56 µs / 1,752 B vs raw `AesGcm` 1.32 µs / 320 B; AES-256-CBC encrypt 2.51 µs / 2,808 B, decrypt 3.51 µs / 3,584 B.
+- **HTTP client vs plain `HttpClient` (`c=16`):** misses all three comparison rules — GET JSON **25.3%** throughput (73.4k vs 293.0k RPS), P99 **10.552×**, **+21,182 B/req**; POST JSON + Bearer **22.1%** (51.7k vs 235.8k RPS), P99 **11.144×**, **+24,386 B/req**.
+- **Diagnosed cause:** factor isolation ([`http-client-diag.txt`](../evidence/m24-bench/linux/http-client-diag.txt)) shows `PendingRequest.ReadBodyAsync` allocating `new byte[16 * 1024]` + `MemoryStream` per request alone cuts plain `HttpClient` from 304k to 99k RPS (32.7%), spikes P99 7.2×, and accounts for +16,640 B/req (78.5% of GET overhead) via Gen0 GC contention. The remaining +4.2 KB/req on GET is `AutomaticDecompression.All`, 8 eagerly allocated collections on `PendingRequest`, triple header copying, and `ClientRequest`/`ClientResponse`/`PhpArray` wrappers; POST adds +3.2 KB/req from `SerializeToNode` → `EncodePhpJson` + `ClientData.ToPhp` double DOM conversion.
+- **Verdict:** **Benchmarks run; revise** (gate checks kept; HTTP client needs the `ReadBodyAsync` buffer/allocation fix and a retest).

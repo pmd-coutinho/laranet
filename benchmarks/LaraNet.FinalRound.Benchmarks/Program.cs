@@ -20,6 +20,18 @@ if (args is ["--m23-server", ..])
 if (args is ["--m23-client", ..])
     return await M23HttpClientRunner.RunAsync(args[1..]);
 
+if (args is ["--m24-server", ..])
+    return await M24Server.RunAsync(args[1..]);
+
+if (args is ["--m24-http-client", ..])
+    return await M24HttpClientBenchmarkRunner.RunAsync(args[1..]);
+
+if (args is ["--m24-http-diag", ..])
+    return await M24HttpClientBenchmarkRunner.RunDiagAsync(args[1..]);
+
+if (args is ["--m24-gate-client", ..])
+    return await M24GateClientRunner.RunAsync(args[1..]);
+
 var config = DefaultConfig.Instance
     .AddJob(Job.ShortRun
         .WithWarmupCount(3)

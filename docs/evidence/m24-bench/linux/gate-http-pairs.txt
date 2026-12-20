@@ -1,0 +1,68 @@
+# M24 Gate Check HTTP (c=32) (6 interleaved pairs, c=32, warmup=2s, duration=5s)
+
+## Pair 1 (forward: baseline -> candidate)
+| Scenario | Side | RPS | P50 (ms) | P95 (ms) | P99 (ms) | B/req | Gen0 | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Gate.Allows(ability) | baseline | 428717.5 | 0.049 | 0.169 | 0.510 | 352 | 41 | 0 |
+| Gate.Allows(ability) | candidate | 407501.2 | 0.053 | 0.196 | 0.484 | 352 | 39 | 0 |
+| Gate.Allows(ability, resource) | baseline | 410480.1 | 0.053 | 0.184 | 0.487 | 352 | 39 | 0 |
+| Gate.Allows(ability, resource) | candidate | 399130.2 | 0.054 | 0.191 | 0.476 | 352 | 38 | 0 |
+| can:edit-article middleware | baseline | 414305.6 | 0.053 | 0.184 | 0.486 | 352 | 39 | 0 |
+| can:edit-article middleware | candidate | 408122.5 | 0.053 | 0.199 | 0.475 | 352 | 39 | 0 |
+
+## Pair 2 (reversed: candidate -> baseline)
+| Scenario | Side | RPS | P50 (ms) | P95 (ms) | P99 (ms) | B/req | Gen0 | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Gate.Allows(ability) | baseline | 412773.6 | 0.052 | 0.199 | 0.483 | 352 | 39 | 0 |
+| Gate.Allows(ability) | candidate | 396400.5 | 0.055 | 0.195 | 0.491 | 352 | 38 | 0 |
+| Gate.Allows(ability, resource) | baseline | 390893.6 | 0.055 | 0.201 | 0.501 | 352 | 37 | 0 |
+| Gate.Allows(ability, resource) | candidate | 395297.8 | 0.054 | 0.202 | 0.508 | 352 | 38 | 0 |
+| can:edit-article middleware | baseline | 396862.5 | 0.055 | 0.190 | 0.483 | 352 | 38 | 0 |
+| can:edit-article middleware | candidate | 388227.7 | 0.055 | 0.203 | 0.499 | 352 | 36 | 0 |
+
+## Pair 3 (forward: baseline -> candidate)
+| Scenario | Side | RPS | P50 (ms) | P95 (ms) | P99 (ms) | B/req | Gen0 | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Gate.Allows(ability) | baseline | 395407.5 | 0.055 | 0.198 | 0.490 | 352 | 38 | 0 |
+| Gate.Allows(ability) | candidate | 394196.5 | 0.055 | 0.192 | 0.504 | 352 | 38 | 0 |
+| Gate.Allows(ability, resource) | baseline | 404787.1 | 0.053 | 0.198 | 0.483 | 352 | 38 | 0 |
+| Gate.Allows(ability, resource) | candidate | 396820.5 | 0.054 | 0.198 | 0.497 | 352 | 37 | 0 |
+| can:edit-article middleware | baseline | 387621.8 | 0.055 | 0.203 | 0.510 | 352 | 37 | 0 |
+| can:edit-article middleware | candidate | 370799.1 | 0.058 | 0.204 | 0.505 | 352 | 36 | 0 |
+
+## Pair 4 (reversed: candidate -> baseline)
+| Scenario | Side | RPS | P50 (ms) | P95 (ms) | P99 (ms) | B/req | Gen0 | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Gate.Allows(ability) | baseline | 395641.6 | 0.054 | 0.197 | 0.492 | 352 | 38 | 0 |
+| Gate.Allows(ability) | candidate | 394389.1 | 0.055 | 0.197 | 0.491 | 352 | 37 | 0 |
+| Gate.Allows(ability, resource) | baseline | 403809.8 | 0.055 | 0.180 | 0.485 | 352 | 39 | 0 |
+| Gate.Allows(ability, resource) | candidate | 393018.0 | 0.055 | 0.194 | 0.493 | 352 | 38 | 0 |
+| can:edit-article middleware | baseline | 388668.0 | 0.057 | 0.195 | 0.489 | 352 | 37 | 0 |
+| can:edit-article middleware | candidate | 393632.6 | 0.055 | 0.195 | 0.506 | 352 | 38 | 0 |
+
+## Pair 5 (forward: baseline -> candidate)
+| Scenario | Side | RPS | P50 (ms) | P95 (ms) | P99 (ms) | B/req | Gen0 | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Gate.Allows(ability) | baseline | 388867.8 | 0.057 | 0.194 | 0.485 | 352 | 37 | 0 |
+| Gate.Allows(ability) | candidate | 393279.2 | 0.055 | 0.192 | 0.492 | 352 | 38 | 0 |
+| Gate.Allows(ability, resource) | baseline | 392738.4 | 0.055 | 0.198 | 0.490 | 352 | 38 | 0 |
+| Gate.Allows(ability, resource) | candidate | 385586.5 | 0.056 | 0.201 | 0.500 | 352 | 37 | 0 |
+| can:edit-article middleware | baseline | 385395.7 | 0.056 | 0.194 | 0.505 | 352 | 37 | 0 |
+| can:edit-article middleware | candidate | 380911.3 | 0.057 | 0.198 | 0.512 | 352 | 37 | 0 |
+
+## Pair 6 (reversed: candidate -> baseline)
+| Scenario | Side | RPS | P50 (ms) | P95 (ms) | P99 (ms) | B/req | Gen0 | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Gate.Allows(ability) | baseline | 385984.8 | 0.056 | 0.202 | 0.490 | 352 | 37 | 0 |
+| Gate.Allows(ability) | candidate | 383583.3 | 0.055 | 0.206 | 0.508 | 352 | 37 | 0 |
+| Gate.Allows(ability, resource) | baseline | 404326.4 | 0.053 | 0.194 | 0.489 | 352 | 38 | 0 |
+| Gate.Allows(ability, resource) | candidate | 393164.7 | 0.054 | 0.203 | 0.486 | 352 | 38 | 0 |
+| can:edit-article middleware | baseline | 387862.4 | 0.056 | 0.197 | 0.497 | 352 | 37 | 0 |
+| can:edit-article middleware | candidate | 381263.5 | 0.056 | 0.204 | 0.498 | 352 | 37 | 0 |
+
+## Median of Paired Ratios
+| Scenario | Base RPS | Cand RPS | Throughput | Base P99 (ms) | Cand P99 (ms) | P99 Ratio | Base B/req | Cand B/req | Alloc Delta | Errors |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Gate.Allows(ability) | 395525 | 394293 | **99.5%** | 0.490 | 0.492 | **1.015×** | 352 | 352 | 0 B | 0 |
+| Gate.Allows(ability, resource) | 404068 | 394231 | **97.7%** | 0.488 | 0.495 | **1.016×** | 352 | 352 | 0 B | 0 |
+| can:edit-article middleware | 388265 | 384746 | **98.4%** | 0.493 | 0.502 | **1.008×** | 352 | 352 | 0 B | 0 |

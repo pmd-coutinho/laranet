@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8' />
+<title>LaraNet.FinalRound.Benchmarks.M24GateAndCryptBenchmarks-20261220-144332</title>
+
+<style type="text/css">
+	table { border-collapse: collapse; display: block; width: 100%; overflow: auto; }
+	td, th { padding: 6px 13px; border: 1px solid #ddd; text-align: right; }
+	tr { background-color: #fff; border-top: 1px solid #ccc; }
+	tr:nth-child(even) { background: #f8f8f8; }
+</style>
+</head>
+<body>
+<pre><code>
+BenchmarkDotNet v0.14.0, NixOS 27.05 (Axolotl)
+Intel Core i9-14900HX, 1 CPU, 32 logical and 24 physical cores
+.NET SDK 10.0.404
+  [Host]   : .NET 10.0.15 (10.0.1526.53008), X64 RyuJIT AVX2
+  ShortRun : .NET 10.0.15 (10.0.1526.53008), X64 RyuJIT AVX2
+</code></pre>
+<pre><code>Job=ShortRun  IterationCount=10  LaunchCount=1  
+WarmupCount=3  
+</code></pre>
+
+<table>
+<thead><tr><th>Method           </th><th>Mean   </th><th>Error</th><th>StdDev</th><th>Ratio</th><th>RatioSD</th><th>Gen0</th><th>Allocated</th><th>Alloc Ratio</th>
+</tr>
+</thead><tbody><tr><td>HandWritten_Ability</td><td>0.2143 ns</td><td>0.0074 ns</td><td>0.0044 ns</td><td>1.00</td><td>0.03</td><td>-</td><td>-</td><td>NA</td>
+</tr><tr><td>Gate_Inspect_Ability</td><td>25.7330 ns</td><td>0.0658 ns</td><td>0.0391 ns</td><td>120.14</td><td>2.34</td><td>-</td><td>-</td><td>NA</td>
+</tr><tr><td>Gate_Inspect_Resource</td><td>40.2006 ns</td><td>0.1545 ns</td><td>0.1022 ns</td><td>187.69</td><td>3.67</td><td>-</td><td>-</td><td>NA</td>
+</tr><tr><td>Crypt_Encrypt_Aes256Cbc</td><td>2,513.8666 ns</td><td>22.5461 ns</td><td>14.9129 ns</td><td>11,736.85</td><td>236.98</td><td>0.1488</td><td>2808 B</td><td>NA</td>
+</tr><tr><td>Crypt_Decrypt_Aes256Cbc</td><td>3,514.3782 ns</td><td>16.5781 ns</td><td>8.6706 ns</td><td>16,408.09</td><td>320.74</td><td>0.1869</td><td>3584 B</td><td>NA</td>
+</tr><tr><td>Crypt_Encrypt_Aes256Gcm</td><td>1,559.9273 ns</td><td>9.5286 ns</td><td>5.6703 ns</td><td>7,283.06</td><td>143.46</td><td>0.0916</td><td>1752 B</td><td>NA</td>
+</tr><tr><td>Crypt_Decrypt_Aes256Gcm</td><td>2,346.3949 ns</td><td>18.7987 ns</td><td>12.4342 ns</td><td>10,954.95</td><td>219.43</td><td>0.1297</td><td>2448 B</td><td>NA</td>
+</tr><tr><td>Raw_AesGcm_Encrypt</td><td>1,315.0886 ns</td><td>5.5220 ns</td><td>2.8881 ns</td><td>6,139.95</td><td>119.84</td><td>0.0153</td><td>320 B</td><td>NA</td>
+</tr></tbody></table>
+</body>
+</html>
