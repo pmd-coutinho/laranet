@@ -1,0 +1,7 @@
+{
+  "default": "file",
+  "stores": {
+    "array": { "driver": "array" },
+    "file": { "driver": "file", "path": "storage/framework/cache/data" }
+  }
+}

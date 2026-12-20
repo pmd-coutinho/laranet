@@ -1,0 +1,10 @@
+{
+  "registration": true,
+  "reset_passwords": true,
+  "email_verification": true,
+  "two_factor_authentication": {
+    "enabled": true,
+    "confirm": true,
+    "confirm_password": true
+  }
+}

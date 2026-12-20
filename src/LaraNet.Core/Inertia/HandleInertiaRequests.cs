@@ -123,10 +123,13 @@ public class HandleInertiaRequests : IMiddleware
         if (!request.IsWeb() || request.Errors() is not { Count: > 0 } errors)
             return new Dictionary<string, string>();
 
+        var errorBag = request.Header(InertiaHeaders.ErrorBag) is { Length: > 0 } headerBag
+            ? headerBag
+            : request.Session().ErrorBag;
         if (WithAllErrors)
         {
             var all = errors.ToDictionary(static e => e.Key, static e => e.Value, StringComparer.Ordinal);
-            return request.Header(InertiaHeaders.ErrorBag) is { Length: > 0 } bag
+            return errorBag is { Length: > 0 } bag
                 ? new Dictionary<string, Dictionary<string, string[]>> { [bag] = all }
                 : all;
         }
@@ -137,7 +140,7 @@ public class HandleInertiaRequests : IMiddleware
             if (messages.Length > 0)
                 first[field] = messages[0];
         }
-        return request.Header(InertiaHeaders.ErrorBag) is { Length: > 0 } name
+        return errorBag is { Length: > 0 } name
             ? new Dictionary<string, Dictionary<string, string>> { [name] = first }
             : first;
     }

@@ -55,6 +55,7 @@ benchmarks were run. Paths are relative to the repository root. Test counts come
 | 30 | Testing helpers | Minimal | M | In-memory `Kernel.HandleAsync` only. No fluent assertions, `actingAs` or fakes |
 | 31 | Collections, helpers, Str (M26) | High | S | `Str`, `Stringable`, `Pluralizer`, `Arr`, `Collection`, `LazyCollection`, `Pipeline`, `Process` (+ `ProcessFake`), `Concurrency`, `Lottery`, `Sleep` (+ `SleepFake`), `Benchmark`, and completed `Number` (`Clamp`, `Pairs`, `Trim`, app-wide + `AsyncLocal` locale/currency). Conformance-checked against Laravel 12.77.0 across all recorded keys and 9 locales with documented security/Unicode/C# differences; benchmarks pending ([helpers](helpers.md), [collections](collections.md)) |
 | 32 | Octane-style hosting | **Full, and stronger** | — | Long-lived process by design, isolation tests, Native AOT |
+| 33 | Starter kit (M27) | High | S | `dotnet new laranet-vue` mirroring `laravel/vue-starter-kit@b634812983` (12 Inertia v3 + Vue 3 pages, SQLite/PostgreSQL, TOTP 2FA with RFC 6238 + pure-C# QR SVG + encrypted secrets/recovery codes, zero CDN, bundled M19 tests). Lightweight Tailwind v4 UI instead of full shadcn-vue primitive dirs ([parity table](starter-kit.md)) |
 
 By level, over the 33 rows: Full 2, High 28 (Cache counted here), Partial 2, Minimal 1, None 0. Every High or Full row is a milestone's
 work (M9–M26); M24 moved authorization, encryption, error handling and the HTTP client up, M25 logging, and M26 helpers/collections. The Minimal row is an area no milestone has finished updating in this table.

@@ -1,0 +1,27 @@
+@model(LaraNet.Core.Inertia.InertiaRootModel)
+<!DOCTYPE html>
+<html lang="{{ lang.HtmlLang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title inertia>LaraNet</title>
+  <script>
+    (function () {
+      var saved = null;
+      try { saved = localStorage.getItem('appearance'); } catch (e) {}
+      var match = document.cookie.match(/(?:^|; )appearance=([^;]+)/);
+      var appearance = saved || (match ? decodeURIComponent(match[1]) : 'system');
+      var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      if (appearance === 'dark' || (appearance === 'system' && prefersDark)) {
+        document.documentElement.classList.add('dark');
+      }
+    })();
+  </script>
+  @vite('resources/css/app.css')
+  @vite('resources/js/app.ts')
+  @inertiaHead
+</head>
+<body class="font-sans antialiased bg-background text-foreground">
+  @inertia
+</body>
+</html>

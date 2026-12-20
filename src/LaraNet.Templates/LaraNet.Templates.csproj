@@ -5,7 +5,7 @@
     <PackageId>LaraNet.Templates</PackageId>
     <Version>$(LaraNetPackageVersion)</Version>
     <Authors>LaraNet contributors</Authors>
-    <Description>Project template for a LaraNet HTTP API (dotnet new laranet-api).</Description>
+    <Description>Project templates for LaraNet (dotnet new laranet-api, dotnet new laranet-vue).</Description>
     <TargetFramework>netstandard2.0</TargetFramework>
     <IncludeContentInPack>true</IncludeContentInPack>
     <IncludeBuildOutput>false</IncludeBuildOutput>
@@ -15,6 +15,6 @@
     <NoWarn>$(NoWarn);NU5128</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <Content Include="content\**\*" Exclude="content\**\bin\**;content\**\obj\**" />
+    <Content Include="content\**\*" Exclude="content\**\bin\**;content\**\obj\**;content\**\node_modules\**;content\**\wwwroot\build\**;content\**\.env;content\**\database\*.sqlite;content\**\database\*.sqlite-*" />
   </ItemGroup>
 </Project>

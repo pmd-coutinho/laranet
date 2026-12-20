@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="LaraNetVue.csproj" />
+  <Project Path="tests/LaraNetVue.Tests/LaraNetVue.Tests.csproj" />
+</Solution>

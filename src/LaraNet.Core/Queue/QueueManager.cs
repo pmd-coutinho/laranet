@@ -60,6 +60,21 @@ public sealed class QueueOptions
     public QueueOptions AddDatabase(string name, DbDataSource dataSource, Action<DatabaseQueueOptions>? configure = null)
         => AddDatabase(name, _ => dataSource, configure);
 
+    /// <summary>The <c>database</c> driver on SQLite (or any ADO.NET <see cref="DbConnection"/> factory).</summary>
+    public QueueOptions AddSqliteDatabase(string name, Func<IServiceProvider, DbConnection> connectionFactory, Action<DatabaseQueueOptions>? configure = null)
+    {
+        var options = new DatabaseQueueOptions();
+        configure?.Invoke(options);
+        return Add(name, sp => new SqliteQueue(sp, () => connectionFactory(sp), options, sp.GetService<TimeProvider>()));
+    }
+
+    /// <summary>Failed jobs in SQLite's <c>failed_jobs</c> table.</summary>
+    public QueueOptions UseSqliteFailedJobs(Func<IServiceProvider, DbConnection> connectionFactory, string table = "failed_jobs")
+    {
+        Failed = sp => new SqliteFailedJobProvider(() => connectionFactory(sp), table, sp.GetService<TimeProvider>());
+        return this;
+    }
+
     /// <summary>Failed jobs in PostgreSQL's <c>failed_jobs</c> (<c>database-uuids</c>).</summary>
     public QueueOptions UseDatabaseFailedJobs(Func<IServiceProvider, DbDataSource> dataSource, string table = "failed_jobs")
     {

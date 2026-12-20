@@ -141,13 +141,26 @@ public sealed class ValidationGenerator : IIncrementalGenerator
             if (ctx.SemanticModel.GetDeclaredSymbol(declaration, ct) is not INamedTypeSymbol type || type.IsStatic || type.IsValueType)
                 return null;
             var formInterface = type.AllInterfaces.FirstOrDefault(static i => i.ToDisplayString() == FormRequestMeta);
-            if (formInterface is null || formInterface.GetMembers("Rules").OfType<IMethodSymbol>().FirstOrDefault() is not { } rulesMember)
+            if (formInterface is null)
+                return null;
+            var rulesMembers = formInterface.GetMembers("Rules").OfType<IMethodSymbol>().ToList();
+            if (rulesMembers.Count == 0)
                 return null;
             // One model per type: a partial type is read from its first declaration.
             if (type.DeclaringSyntaxReferences.Length > 1 && type.DeclaringSyntaxReferences[0].GetSyntax(ct) != declaration)
                 return null;
             var diagnostics = UnusedMembers(type, formInterface);
-            if (type.FindImplementationForInterfaceMember(rulesMember) is not IMethodSymbol rules || rules.ContainingType.TypeKind == TypeKind.Interface)
+            IMethodSymbol? rules = null;
+            foreach (var candidate in rulesMembers)
+            {
+                if (type.FindImplementationForInterfaceMember(candidate) is IMethodSymbol impl && impl.ContainingType.TypeKind != TypeKind.Interface)
+                {
+                    rules = impl;
+                    if (candidate.Parameters.Length == 0)
+                        break;
+                }
+            }
+            if (rules is null)
                 return diagnostics.Count == 0 ? null : new FormModel(string.Empty, new EquatableArray<DiagnosticModel>(diagnostics));
 
             var declaresRules = SymbolEqualityComparer.Default.Equals(rules.ContainingType, type);

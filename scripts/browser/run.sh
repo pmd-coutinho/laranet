@@ -28,7 +28,8 @@ case "$name" in
   m11) port="${PORT:-19160}" modes="${MODES:-csr ssr}" ready_path=/inertia ;;
   m12) port="${PORT:-19170}" modes="${MODES:-csr ssr}" ready_path=/inertia ;;
   m17) port="${PORT:-19347}" modes=mail ready_path=/login ;;
-  *) echo "usage: $0 m11|m12|m17 [playwright arguments]" >&2; exit 2 ;;
+  m27) exec bash "$(cd "$(dirname "$0")/../.." && pwd)/tests/browser/m27/run.sh" "${@:2}" ;;
+  *) echo "usage: $0 m11|m12|m17|m27 [playwright arguments]" >&2; exit 2 ;;
 esac
 shift
 

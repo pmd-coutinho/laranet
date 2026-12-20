@@ -1,0 +1,76 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "LaraNet contributors",
+  "classifications": [ "Web", "Vue", "Inertia", "LaraNet" ],
+  "identity": "LaraNet.Templates.Vue",
+  "name": "LaraNet Vue Starter Kit",
+  "shortName": "laranet-vue",
+  "description": "A LaraNet full-stack starter kit mirroring Laravel 12's Vue starter kit: Inertia v3, Vue 3, Tailwind CSS v4, SQLite (or PostgreSQL), authentication, email verification, password reset, settings, and TOTP two-factor authentication.",
+  "sourceName": "LaraNetVue",
+  "preferNameDirectory": true,
+  "tags": { "language": "C#", "type": "project" },
+  "symbols": {
+    "laranetVersion": {
+      "type": "parameter",
+      "datatype": "string",
+      "defaultValue": "0.4.0-local",
+      "replaces": "LARANET_PACKAGE_VERSION",
+      "description": "LaraNet.* package version to reference."
+    },
+    "database": {
+      "type": "parameter",
+      "datatype": "choice",
+      "defaultValue": "sqlite",
+      "choices": [
+        { "choice": "sqlite", "description": "SQLite database (zero external services, default)." },
+        { "choice": "postgres", "description": "PostgreSQL database." }
+      ],
+      "description": "Database provider to configure."
+    },
+    "usePostgres": {
+      "type": "computed",
+      "value": "(database == \"postgres\")"
+    },
+    "useSqlite": {
+      "type": "computed",
+      "value": "(database == \"sqlite\")"
+    },
+    "defaultPort": {
+      "type": "parameter",
+      "datatype": "integer",
+      "defaultValue": "5000",
+      "replaces": "5000",
+      "description": "Port the application uses when started without --port."
+    },
+    "noTwoFactor": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "false",
+      "description": "Disable two-factor authentication in config/fortify.json."
+    },
+    "noRegister": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "false",
+      "description": "Disable public registration in config/fortify.json."
+    },
+    "feed": {
+      "type": "parameter",
+      "datatype": "string",
+      "defaultValue": "",
+      "replaces": "LARANET_FEED_PATH",
+      "description": "Path to a local LaraNet package folder. When set, writes a nuget.config pointing LaraNet.* at it."
+    },
+    "hasFeed": {
+      "type": "computed",
+      "value": "(feed != \"\")"
+    }
+  },
+  "sources": [
+    {
+      "modifiers": [
+        { "condition": "(!hasFeed)", "exclude": [ "nuget.config" ] }
+      ]
+    }
+  ]
+}

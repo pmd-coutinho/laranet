@@ -28,6 +28,7 @@ public sealed partial class Session
 {
     internal const string TokenKey = "_token";
     internal const string ErrorsKey = "errors";
+    internal const string ErrorBagKey = "_error_bag";
     internal const string OldInputKey = "_old_input";
     internal const string PreviousUrlKey = "_previous.url";
     internal const string IntendedUrlKey = "url.intended";
@@ -170,11 +171,21 @@ public sealed partial class Session
         return _oldInput.TryGetValue(field, out var value) ? value : null;
     }
 
-    internal void FlashErrors(Dictionary<string, string[]> errors)
+    internal void FlashErrors(Dictionary<string, string[]> errors, string bag = "default")
     {
         Flash(ErrorsKey, JsonSerializer.Serialize(errors, WebJsonContext.Default.DictionaryStringStringArray));
+        if (!string.IsNullOrEmpty(bag) && !string.Equals(bag, "default", StringComparison.Ordinal))
+            Flash(ErrorBagKey, bag);
+        else
+        {
+            Remove(ErrorBagKey);
+            _flashNew.Remove(ErrorBagKey);
+            _flashOld.Remove(ErrorBagKey);
+        }
         _errors = null;
     }
+
+    internal string? ErrorBag => Get(ErrorBagKey);
 
     internal void FlashInput(Dictionary<string, string> input)
     {

@@ -300,6 +300,193 @@ public sealed class DatabaseTokenRepository : ITokenRepository
 }
 
 /// <summary>
+/// Laravel's <c>DatabaseTokenRepository</c> over any <see cref="DbConnection"/> factory (SQLite and other non-Npgsql
+/// ADO.NET providers): one row per email in <c>password_reset_tokens</c>, the token stored as an <see cref="IHasher"/>
+/// hash, and <c>created_at</c> stored as UTC <c>yyyy-MM-dd HH:mm:ss</c> text.
+/// </summary>
+public sealed class SqliteTokenRepository : ITokenRepository
+{
+    /// <summary>SQLite migration DDL matching Laravel's <c>password_reset_tokens</c> table.</summary>
+    public const string CreateTableSqlFormat = """
+        CREATE TABLE IF NOT EXISTS {0} (
+            email TEXT NOT NULL PRIMARY KEY,
+            token TEXT NOT NULL,
+            created_at TEXT NULL
+        )
+        """;
+
+    private readonly Func<DbConnection> _connectionFactory;
+    private readonly IHasher _hasher;
+    private readonly byte[] _hashKey;
+    private readonly TimeProvider _time;
+    private readonly string _delete;
+    private readonly string _insert;
+    private readonly string _first;
+    private readonly string _consume;
+    private readonly string _deleteExpired;
+
+    public SqliteTokenRepository(Func<DbConnection> connectionFactory, IHasher hasher, string table, byte[] hashKey, int expires = 3600, int throttle = 60, TimeProvider? time = null)
+    {
+        _connectionFactory = connectionFactory ?? throw new ArgumentNullException(nameof(connectionFactory));
+        _hasher = hasher ?? throw new ArgumentNullException(nameof(hasher));
+        _hashKey = hashKey ?? throw new ArgumentNullException(nameof(hashKey));
+        Table = SqlName(table);
+        Expires = expires;
+        Throttle = throttle;
+        _time = time ?? TimeProvider.System;
+        _delete = $"DELETE FROM {Table} WHERE email = @email";
+        _insert = $"INSERT INTO {Table} (email, token, created_at) VALUES (@email, @token, @created_at) "
+                  + "ON CONFLICT (email) DO UPDATE SET token = excluded.token, created_at = excluded.created_at";
+        _first = $"SELECT token, created_at FROM {Table} WHERE email = @email LIMIT 1";
+        _consume = $"DELETE FROM {Table} WHERE email = @email AND token = @token";
+        _deleteExpired = $"DELETE FROM {Table} WHERE created_at < @expired_at";
+    }
+
+    /// <summary>The table, <c>password_reset_tokens</c> by default.</summary>
+    public string Table { get; }
+
+    /// <summary>How long a token lives, in seconds (<c>expire</c> minutes times 60).</summary>
+    public int Expires { get; }
+
+    /// <summary>The seconds before a user may ask for another token (<c>throttle</c>).</summary>
+    public int Throttle { get; }
+
+    /// <summary>The hasher that stores and checks tokens.</summary>
+    public IHasher Hasher => _hasher;
+
+    /// <summary>Creates the table when it does not exist.</summary>
+    public async Task EnsureTableAsync(CancellationToken ct = default)
+    {
+        await using var connection = await OpenAsync(ct).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = string.Format(CultureInfo.InvariantCulture, CreateTableSqlFormat, Table);
+        await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    public async ValueTask<string> CreateAsync(ICanResetPassword user, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        var email = user.GetEmailForPasswordReset();
+        var token = PasswordResetTokens.NewToken(_hashKey);
+        await using var connection = await OpenAsync(ct).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = _insert;
+        Add(command, "email", email);
+        Add(command, "token", _hasher.Make(token));
+        Add(command, "created_at", PasswordResetTokens.Format(PasswordResetTokens.Now(_time)));
+        await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        return token;
+    }
+
+    public async ValueTask<bool> ExistsAsync(ICanResetPassword user, string token, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        return await ValidRowAsync(user.GetEmailForPasswordReset(), token, ct).ConfigureAwait(false) is not null;
+    }
+
+    public async ValueTask<bool> ConsumeAsync(ICanResetPassword user, string token, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        var email = user.GetEmailForPasswordReset();
+        if (await ValidRowAsync(email, token, ct).ConfigureAwait(false) is not { } hash)
+            return false;
+        await using var connection = await OpenAsync(ct).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = _consume;
+        Add(command, "email", email);
+        Add(command, "token", hash);
+        return await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false) == 1;
+    }
+
+    private async ValueTask<string?> ValidRowAsync(string email, string? token, CancellationToken ct)
+    {
+        var record = await FirstAsync(email, ct).ConfigureAwait(false);
+        return record is { } r
+               && !(r.CreatedAt is not { } created || PasswordResetTokens.Expired(created, Expires, PasswordResetTokens.Now(_time)))
+               && token is not null && _hasher.Check(token, r.Token)
+            ? r.Token
+            : null;
+    }
+
+    public async ValueTask<bool> RecentlyCreatedTokenAsync(ICanResetPassword user, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        var record = await FirstAsync(user.GetEmailForPasswordReset(), ct).ConfigureAwait(false);
+        return record is { CreatedAt: { } created } && PasswordResetTokens.RecentlyCreated(created, Throttle, PasswordResetTokens.Now(_time));
+    }
+
+    public async ValueTask DeleteAsync(ICanResetPassword user, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        await using var connection = await OpenAsync(ct).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = _delete;
+        Add(command, "email", user.GetEmailForPasswordReset());
+        await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    public async ValueTask DeleteExpiredAsync(CancellationToken ct = default)
+    {
+        await using var connection = await OpenAsync(ct).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = _deleteExpired;
+        Add(command, "expired_at", PasswordResetTokens.Format(PasswordResetTokens.Now(_time).AddSeconds(-Expires)));
+        await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    private async ValueTask<DbConnection> OpenAsync(CancellationToken ct)
+    {
+        var connection = _connectionFactory() ?? throw new InvalidOperationException("The token repository connection factory returned null.");
+        if (connection.State != System.Data.ConnectionState.Open)
+            await connection.OpenAsync(ct).ConfigureAwait(false);
+        return connection;
+    }
+
+    private async ValueTask<(string Token, DateTime? CreatedAt)?> FirstAsync(string email, CancellationToken ct)
+    {
+        await using var connection = await OpenAsync(ct).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = _first;
+        Add(command, "email", email);
+        await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        if (!await reader.ReadAsync(ct).ConfigureAwait(false))
+            return null;
+        var token = reader.GetString(0);
+        DateTime? created = reader.IsDBNull(1) ? null : ParseCreatedAt(reader.GetValue(1));
+        return (token, created);
+    }
+
+    private static DateTime? ParseCreatedAt(object value) => value switch
+    {
+        DateTime dt => DateTime.SpecifyKind(dt, DateTimeKind.Unspecified),
+        DateTimeOffset dto => DateTime.SpecifyKind(dto.UtcDateTime, DateTimeKind.Unspecified),
+        string s when DateTime.TryParseExact(s, "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var exact) => exact,
+        string s when DateTimeOffset.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var iso) => DateTime.SpecifyKind(iso.UtcDateTime, DateTimeKind.Unspecified),
+        string s when DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.None, out var any) => DateTime.SpecifyKind(any, DateTimeKind.Unspecified),
+        _ => null,
+    };
+
+    private static void Add(DbCommand command, string name, object value)
+    {
+        var parameter = command.CreateParameter();
+        parameter.ParameterName = name;
+        parameter.Value = value;
+        command.Parameters.Add(parameter);
+    }
+
+    private static string SqlName(string name)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        foreach (var part in name.Split('.'))
+        {
+            if (part.Length == 0 || !(char.IsAsciiLetter(part[0]) || part[0] == '_') || !part.All(static c => char.IsAsciiLetterOrDigit(c) || c == '_'))
+                throw new ArgumentException($"'{name}' is not a valid table name.", nameof(name));
+        }
+        return name;
+    }
+}
+
+/// <summary>
 /// Laravel's <c>CacheTokenRepository</c> (<c>'driver' =&gt; 'cache'</c>): the token's hash and creation time under
 /// <c>sha256(email)</c> in an M13 cache store, for <c>expire</c> seconds.
 /// </summary>
@@ -553,8 +740,10 @@ public sealed class PasswordBrokerManager(IServiceProvider services)
                 ?? throw new InvalidOperationException("The cache password broker needs M13's cache: services.AddCache(...).");
             return new CacheTokenRepository(cache.Store(definition.Store), hasher, hashKey, expires, definition.Throttle, time);
         }
+        if (definition.ConnectionFactory is { } connectionFactory)
+            return new SqliteTokenRepository(() => connectionFactory(services), hasher, definition.Table, hashKey, expires, definition.Throttle, time);
         var dataSource = definition.DataSource?.Invoke(services) ?? services.GetService<DbDataSource>()
-            ?? throw new InvalidOperationException($"The password broker [{definition.Name}] needs a database: register a DbDataSource or set its DataSource.");
+            ?? throw new InvalidOperationException($"The password broker [{definition.Name}] needs a database: register a DbDataSource, set DataSource, or set ConnectionFactory.");
         return new DatabaseTokenRepository(dataSource, hasher, definition.Table, hashKey, expires, definition.Throttle, time);
     }
 
@@ -584,6 +773,12 @@ public sealed record PasswordBrokerDefinition(string Name, string Provider)
 
     /// <summary><c>connection</c>: the database of the <c>database</c> driver (null: the registered <see cref="DbDataSource"/>).</summary>
     public Func<IServiceProvider, DbDataSource>? DataSource { get; init; }
+
+    /// <summary>
+    /// Optional <see cref="DbConnection"/> factory for SQLite (and other ADO.NET providers without a <see cref="DbDataSource"/>).
+    /// When set, <see cref="SqliteTokenRepository"/> is used instead of the PostgreSQL <see cref="DatabaseTokenRepository"/>.
+    /// </summary>
+    public Func<IServiceProvider, DbConnection>? ConnectionFactory { get; init; }
 }
 
 public static class PasswordRequestExtensions

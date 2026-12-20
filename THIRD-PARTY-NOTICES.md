@@ -19,6 +19,8 @@ carry their own licenses in their packages.
 |---|---|---|
 | [Laravel framework](https://github.com/laravel/framework) (`laravel/framework` 12.x) | MIT | `src/LaraNet.Mail/laranet-defaults/Views/vendor/mail/**` and `vendor/notifications/email.blade.html` (Laravel's mail components and notification view); `src/LaraNet.Mail/Resources/themes/default.css` (the default mail theme); `src/LaraNet.Core/laranet-defaults/Views/vendor/pagination/**` (Laravel's pagination views); `src/LaraNet.Core/Pagination/Paginators.cs` and `Cursor.cs` (Laravel's paginators, URL window and cursor); `src/LaraNet.Core/Localization/lang/en/*.json` (Laravel's English language lines); `src/LaraNet.Core/Validation/Validator.cs`, `Validator.Rules.cs`, `Validator.Messages.cs`; `src/LaraNet.Core/Auth/SessionGuard.cs`; `src/LaraNet.Core/Localization/MessageSelector.cs`; `src/LaraNet.Core/Validation/Internal/UrlValidation.cs`; `src/LaraNet.Mail/Notifications/AuthNotifications.cs` (the `ResetPassword` and `VerifyEmail` lines); `src/LaraNet.Testing/Json/AssertableJson.cs`, `TestResponse.cs`, `TestResponse.Json.cs`, `TestResponse.Session.cs` and `Database/DatabaseAssertions.cs` (Laravel's assertion rules and failure messages); `samples/Publishing/Publishing.App/resources/js/i18n/laravel.ts`; test cases in `tests/LaraNet.Tests/Cache/*ParityTests.cs` and `conformance/m15-laravel/make-cases.py` |
 | [Laravel Breeze](https://github.com/laravel/breeze) (`laravel/breeze`) | MIT | The account-page text in `samples/Publishing/Publishing.App/lang/en/messages.json` (the `account` lines) |
+| [Laravel Vue Starter Kit](https://github.com/laravel/vue-starter-kit) (`b634812983c8757cfc75a3b22b60abc7fa69896d`) | MIT | Page structure, layouts, application components, composables, routes, validation rules, and copy mirrored in `src/LaraNet.Templates/content/laranet-vue/` |
+| [shadcn-vue](https://github.com/unovue/shadcn-vue) | MIT | UI primitive components in `src/LaraNet.Templates/content/laranet-vue/resources/js/components/ui/**` |
 | [Laravel application skeleton](https://github.com/laravel/laravel) (`laravel/laravel`) | MIT | The Laravel apps used as conformance references: `conformance/laravel-inertia/` and `conformance/laravel-reverb/` (skeleton files, with LaraNet's test routes and scripts added) |
 | [Laravel Reverb](https://github.com/laravel/reverb) (`laravel/reverb` 1.x) | MIT | `src/LaraNet.Core/Broadcasting/Server/BroadcastServer.cs`, `BroadcastServer.Http.cs`, `ServerConnection.cs`, `ServerChannel.cs` |
 | [inertia-laravel](https://github.com/inertiajs/inertia-laravel) (`inertiajs/inertia-laravel` 3.x) | MIT | `src/LaraNet.Core/Inertia/HandleInertiaRequests.cs`, `PropsResolver.cs`; `src/LaraNet.Testing/Inertia/AssertableInertia.cs` |
@@ -37,7 +39,8 @@ carry their own licenses in their packages.
 
 The MIT License text in the next section applies to each of these, with its own copyright line:
 
-- Laravel framework, Laravel application skeleton, Laravel Breeze and Laravel Reverb: `Copyright (c) Taylor Otwell`
+- Laravel framework, Laravel application skeleton, Laravel Breeze, Laravel Vue Starter Kit and Laravel Reverb: `Copyright (c) Taylor Otwell`
+- shadcn-vue: `Copyright (c) 2023-present unovue`
 - inertia-laravel: `Copyright (c) Jonathan Reinink <jonathan@reinink.ca>`
 - Symfony CssSelector, HttpFoundation and Validator: `Copyright (c) 2004-present Fabien Potencier`
 - Symfony Mime: `Copyright (c) 2010-present Fabien Potencier`

@@ -4,7 +4,10 @@ How to use each part of LaraNet, in the order of Laravel's documentation. Each p
 
 ## Getting started
 
-- [Getting started](getting-started.md): the `laranet-api` template, a project without it, the minimal application and its namespaces.
+- [Getting started](getting-started.md): the `laranet-vue` starter kit and `laranet-api` template, first-run steps, and running the bundled tests.
+- [Starter kit](starter-kit.md): anatomy of a generated `laranet-vue` app, security defaults, and two-factor authentication.
+- [Coming from Laravel](from-laravel.md): concepts that map 1:1 and what differs (EF Core, DI, build-time checks, Native AOT).
+- [Laravel to LaraNet cheat sheet](laravel-cheat-sheet.md): artisan commands, folders, common APIs, and testing side by side.
 - [Configuration](configuration.md): `.env` files, environments, the `config/*.json` repository with dot notation, and `config:cache`.
 - [Logging](logging.md): `config/logging.php` channels, `Log`, `Log.WithContext` and `ShareContext`, and `Context` in logs and queued jobs.
 - [Errors](errors.md): the exception handler and `WithExceptions`, `Abort`, `Report` and `Rescue`, error views and the debug page.

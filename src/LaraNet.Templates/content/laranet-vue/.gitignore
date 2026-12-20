@@ -1,0 +1,13 @@
+bin/
+obj/
+node_modules/
+wwwroot/build/
+wwwroot/hot
+.env
+database/*.sqlite
+database/*.sqlite-wal
+database/*.sqlite-shm
+storage/framework/sessions/*
+storage/framework/cache/*
+storage/logs/*
+!storage/**/.gitkeep

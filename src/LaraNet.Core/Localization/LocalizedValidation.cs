@@ -68,8 +68,8 @@ public static class LocalizedValidation
         // P4: a form whose Rules() the generator proved constant runs its compiled plan without calling Rules().
         if (Validation.FormValidation.TryRunConstant(form, request, ValidationMessages.For, out var constantErrors))
             return constantErrors;
-        // M15: a form with Rules() runs them first, with the request's messages (English without a translator).
-        if (form.Rules() is { } rules)
+        // M15: a form with Rules() / Rules(Request) runs them first, with the request's messages (English without a translator).
+        if (form.Rules(request) is { } rules)
             return Validation.FormValidation.RunWithRules(form, rules, ValidationMessages.For(request), request);
         Validation.FormValidation.Authorize(form, request);
         return form is ILocalizedFormRequest localized && RequestLocalization.TranslatorOf(request) is { } translator

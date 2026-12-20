@@ -10,7 +10,7 @@ namespace LaraNet.Core.Http;
 public interface IFormRequest
 {
     /// <summary>
-    /// Return field errors, or null on success. With <see cref="Rules"/> this is the escape hatch: it runs after the
+    /// Return field errors, or null on success. With <see cref="Rules()"/> this is the escape hatch: it runs after the
     /// rules and its messages are added to theirs.
     /// </summary>
     Dictionary<string, string[]>? Validate() => null;
@@ -20,6 +20,12 @@ public interface IFormRequest
     /// keeps validation to <see cref="Validate()"/>. The generator checks the rule strings and the form's members (LN200-LN210; LN211-LN219 are reserved).
     /// </summary>
     global::LaraNet.Core.Validation.RuleSet? Rules() => null;
+
+    /// <summary>
+    /// Request-aware overload of <see cref="Rules()"/> (for rules that depend on the current user or request, such as
+    /// <c>Rule.Unique&lt;User&gt;("email").Ignore(request.GetUser&lt;User&gt;()!.Id)</c>). Defaults to <see cref="Rules()"/>.
+    /// </summary>
+    global::LaraNet.Core.Validation.RuleSet? Rules(Request request) => Rules();
 
     /// <summary>Messages by <c>attribute.rule</c> or <c>rule</c> (Laravel's <c>messages()</c>).</summary>
     IReadOnlyDictionary<string, string>? Messages() => null;

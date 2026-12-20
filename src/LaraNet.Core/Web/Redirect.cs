@@ -58,10 +58,10 @@ public static class Redirect
         return response;
     }
 
-    /// <summary>Flashes validation errors, read on the next page with <c>request.Error(field)</c>.</summary>
-    public static Response WithErrors(this Response response, Request request, Dictionary<string, string[]> errors)
+    /// <summary>Flashes validation errors (optionally into a named error bag), read on the next page with <c>request.Error(field)</c>.</summary>
+    public static Response WithErrors(this Response response, Request request, Dictionary<string, string[]> errors, string bag = "default")
     {
-        request.Session().FlashErrors(errors);
+        request.Session().FlashErrors(errors, bag);
         return response;
     }
 

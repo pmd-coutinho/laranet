@@ -1,0 +1,7 @@
+{
+  "driver": "database",
+  "lifetime": 120,
+  "cookie": "laranet_session",
+  "same_site": "lax",
+  "lottery": [2, 100]
+}

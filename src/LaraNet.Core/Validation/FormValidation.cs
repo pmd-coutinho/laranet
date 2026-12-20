@@ -11,7 +11,7 @@ using Microsoft.AspNetCore.Http;
 namespace LaraNet.Core.Validation;
 
 /// <summary>
-/// M15: runs an <see cref="IFormRequest"/>'s <see cref="IFormRequest.Rules"/> the way Laravel's <c>FormRequest</c>
+/// M15: runs an <see cref="IFormRequest"/>'s <see cref="IFormRequest.Rules()"/> the way Laravel's <c>FormRequest</c>
 /// does: <c>prepareForValidation()</c>, the validator with the form's <c>messages()</c> and <c>attributes()</c>,
 /// <c>withValidator()</c>, then the hand-written <see cref="IFormRequest.Validate()"/> as an after hook. On a
 /// precognitive request with <c>Precognition-Validate-Only</c>, only the matching rule keys run, as Laravel's
@@ -40,7 +40,7 @@ public static class FormValidation
             return RunPlan(form, constantConvert, constantPlan, messages, request);
         // Otherwise Rules() runs on every call, as Laravel calls rules() on every request: rules built from the current
         // tenant, the clock or configuration follow it. Only the compiled form of the exact rules returned is reused.
-        var rules = form.Rules();
+        var rules = request is not null ? form.Rules(request) : form.Rules();
         if (rules is null)
         {
             Authorize(form, request);
