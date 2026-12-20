@@ -1,0 +1,10 @@
+# Pre-baseline machine snapshot (2026-12-20T13:19:24Z)
+loadavg: 3.86 3.09 7.37 1/5617 1621514
+governor: powersave / balance_performance
+--- top CPU processes ---
+    PID USER     %CPU %MEM                  STARTED COMMAND
+1621519 pedroco+  300  0.0 dom dez 20 13:19:24 2026 ps -eo pid,user,pcpu,pmem,lstart,args --sort=-pcpu
+1620179 pedroco+  213  2.4 dom dez 20 13:18:22 2026 /nix/store/hnjjzk3yxx63x19ffzkxn4f7clsk8qm4-dotnet-sdk-10.0.404/share/dotnet/sdk/10.0.404/Roslyn/bincore/VBCSCompiler -pipename:KtNs3JmQEakCRrWEvKygdH2jJZHNz7uWwPr80OK8dSw
+--- dotnet processes ---
+1620179 pedroco+  213  2.4 dom dez 20 13:18:22 2026 /nix/store/hnjjzk3yxx63x19ffzkxn4f7clsk8qm4-dotnet-sdk-10.0.404/share/dotnet/sdk/10.0.404/Roslyn/bincore/VBCSCompiler -pipename:KtNs3JmQEakCRrWEvKygdH2jJZHNz7uWwPr80OK8dSw
+(15 unrelated processes on the shared machine redacted; none were LaraNet builds, tests or benchmarks)

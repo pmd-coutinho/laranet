@@ -1,0 +1,30 @@
+# linux-baseline inmemory | started 2026-12-20T13:43:15Z rev 7f4f92a load 2.92 7.05 7.82 runner-cpus 16-31 server-cpus 0-7,10-15
+=== LaraNet PoC Sustained Load Benchmark ===
+Suite: inmemory | Order: LaraNet PoC -> Minimal API Baseline
+Concurrency: 64 | Warmup: 3s | Duration: 8s per scenario
+
+--- Starting LaraNet PoC on port 18080 ---
+WARNING: APP_KEY is not set. A random key is used for this process (local environment): signed URLs and remember-me cookies stop working when it restarts. Set APP_KEY before deploying.
+LaraNet listening on all interfaces, port 18080: http://localhost:18080 (Press Ctrl+C to stop)
+  LaraNet PoC passed all response checks.
+  Running Scenario 1 (GET /health) (warmup 3s + load 8s)... 449,472 req/s | P99=1.06ms | 408 B/req | GC=569/1/1 | GC pause=246.94ms | err=0
+  Running Scenario 2 (GET /api/v1/users/42) (warmup 3s + load 8s)... 452,538 req/s | P99=0.98ms | 717 B/req | GC=380/2/2 | GC pause=149.52ms | err=0
+  Running Scenario 3 (POST /api/v1/users + 3 MW) (warmup 3s + load 8s)... 309,185 req/s | P99=1.64ms | 1,200 B/req | GC=388/0/0 | GC pause=192.62ms | err=0
+--- Starting Minimal API Baseline on port 18081 ---
+Minimal API Baseline running on http://localhost:18081
+  Minimal API Baseline passed all response checks.
+  Running Scenario 1 (GET /health) (warmup 3s + load 8s)... 455,797 req/s | P99=0.99ms | 961 B/req | GC=474/1/1 | GC pause=193.25ms | err=0
+  Running Scenario 2 (GET /api/v1/users/42) (warmup 3s + load 8s)... 451,086 req/s | P99=1.06ms | 712 B/req | GC=337/0/0 | GC pause=172.58ms | err=0
+  Running Scenario 3 (POST /api/v1/users + 3 MW) (warmup 3s + load 8s)... 299,666 req/s | P99=1.76ms | 1,800 B/req | GC=424/0/0 | GC pause=211.96ms | err=0
+
+=== SIDE-BY-SIDE COMPARISON ===
+
+| Scenario | Engine | Req/sec | Lara/Ref | P50 (ms) | P95 (ms) | P99 (ms) | P99 Ratio | Alloc/Req (B) | Alloc Delta | GC (G0/G1/G2) | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|
+| Scenario 1 (GET /health) | Minimal API | 455,797 | baseline | 0.10 | 0.34 | 0.99 | baseline | 961 | baseline | 474/1/1 | 0 |
+| Scenario 1 (GET /health) | **LaraNet PoC** | **449,472** | **98.6%** | 0.10 | 0.35 | 1.06 | 1.064x | 408 | -553 B (-57.5%) | 569/1/1 | 0 |
+| Scenario 2 (GET /api/v1/users/42) | Minimal API | 451,086 | baseline | 0.10 | 0.33 | 1.06 | baseline | 712 | baseline | 337/0/0 | 0 |
+| Scenario 2 (GET /api/v1/users/42) | **LaraNet PoC** | **452,538** | **100.3%** | 0.10 | 0.33 | 0.98 | 0.923x | 717 | +5 B (+0.8%) | 380/2/2 | 0 |
+| Scenario 3 (POST /api/v1/users + 3 MW) | Minimal API | 299,666 | baseline | 0.15 | 0.54 | 1.76 | baseline | 1,800 | baseline | 424/0/0 | 0 |
+| Scenario 3 (POST /api/v1/users + 3 MW) | **LaraNet PoC** | **309,185** | **103.2%** | 0.15 | 0.52 | 1.64 | 0.930x | 1,200 | -600 B (-33.3%) | 388/0/0 | 0 |
+# exit 0 finished 2026-12-20T13:44:22Z
