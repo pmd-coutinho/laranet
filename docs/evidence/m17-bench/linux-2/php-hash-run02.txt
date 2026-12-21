@@ -1,0 +1,3 @@
+# php 8.4.28 | iterations 20 | argon2id available
+| bcrypt cost 12 | make median 135.18 ms (min 131.38, max 138.10) | verify median 132.43 ms (min 130.52, max 134.50) | $2y$12$PgTzBMxf1PtWZNuTLzzmfOk |
+| argon2id 65536/4/1 | make median 106.07 ms (min 104.05, max 107.17) | verify median 105.64 ms (min 103.76, max 107.15) | $argon2id$v=19$m=65536,t=4,p=1 |
