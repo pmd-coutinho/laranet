@@ -1,0 +1,3 @@
+# M24 pre-run snapshot (2026-12-21T01:09:33Z)
+loadavg: 2.70 7.92 6.76 1/5402 2783414
+laranet_dotnet_processes: none

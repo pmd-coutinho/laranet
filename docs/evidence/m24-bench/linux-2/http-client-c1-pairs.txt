@@ -1,0 +1,55 @@
+# M24 HTTP Client vs Plain HttpClient (6 interleaved pairs, c=1, warmup=2s, duration=5s)
+
+## Pair 1 (forward: plain HttpClient -> LaraNet)
+| Scenario | Client | RPS | P50 (ms) | P95 (ms) | P99 (ms) | Client B/req | Gen0 | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| GET JSON (/echo) | plain HttpClient | 40560.8 | 0.023 | 0.029 | 0.036 | 2717 | 29 | 0 |
+| GET JSON (/echo) | LaraNet Http | 37293.4 | 0.025 | 0.031 | 0.042 | 3958 | 40 | 0 |
+| POST JSON + Bearer (/echo) | plain HttpClient | 35080.1 | 0.027 | 0.033 | 0.043 | 3760 | 34 | 0 |
+| POST JSON + Bearer (/echo) | LaraNet Http | 31976.8 | 0.030 | 0.038 | 0.050 | 5210 | 45 | 0 |
+
+## Pair 2 (reversed: LaraNet -> plain HttpClient)
+| Scenario | Client | RPS | P50 (ms) | P95 (ms) | P99 (ms) | Client B/req | Gen0 | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| GET JSON (/echo) | plain HttpClient | 41118.0 | 0.023 | 0.028 | 0.037 | 2716 | 30 | 0 |
+| GET JSON (/echo) | LaraNet Http | 37420.7 | 0.026 | 0.031 | 0.041 | 3958 | 39 | 0 |
+| POST JSON + Bearer (/echo) | plain HttpClient | 35271.1 | 0.027 | 0.032 | 0.044 | 3760 | 36 | 0 |
+| POST JSON + Bearer (/echo) | LaraNet Http | 32473.2 | 0.030 | 0.037 | 0.047 | 5210 | 45 | 0 |
+
+## Pair 3 (forward: plain HttpClient -> LaraNet)
+| Scenario | Client | RPS | P50 (ms) | P95 (ms) | P99 (ms) | Client B/req | Gen0 | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| GET JSON (/echo) | plain HttpClient | 40798.5 | 0.023 | 0.029 | 0.037 | 2716 | 29 | 0 |
+| GET JSON (/echo) | LaraNet Http | 36622.7 | 0.026 | 0.032 | 0.043 | 3959 | 40 | 0 |
+| POST JSON + Bearer (/echo) | plain HttpClient | 34900.2 | 0.027 | 0.033 | 0.044 | 3760 | 34 | 0 |
+| POST JSON + Bearer (/echo) | LaraNet Http | 32023.0 | 0.030 | 0.038 | 0.048 | 5210 | 46 | 0 |
+
+## Pair 4 (reversed: LaraNet -> plain HttpClient)
+| Scenario | Client | RPS | P50 (ms) | P95 (ms) | P99 (ms) | Client B/req | Gen0 | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| GET JSON (/echo) | plain HttpClient | 40554.9 | 0.024 | 0.029 | 0.036 | 2717 | 30 | 0 |
+| GET JSON (/echo) | LaraNet Http | 37155.3 | 0.026 | 0.031 | 0.042 | 3958 | 39 | 0 |
+| POST JSON + Bearer (/echo) | plain HttpClient | 35250.6 | 0.027 | 0.033 | 0.045 | 3760 | 36 | 0 |
+| POST JSON + Bearer (/echo) | LaraNet Http | 32413.7 | 0.029 | 0.036 | 0.048 | 5210 | 45 | 0 |
+
+## Pair 5 (forward: plain HttpClient -> LaraNet)
+| Scenario | Client | RPS | P50 (ms) | P95 (ms) | P99 (ms) | Client B/req | Gen0 | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| GET JSON (/echo) | plain HttpClient | 41063.8 | 0.023 | 0.028 | 0.038 | 2716 | 29 | 0 |
+| GET JSON (/echo) | LaraNet Http | 37210.7 | 0.026 | 0.031 | 0.042 | 3958 | 40 | 0 |
+| POST JSON + Bearer (/echo) | plain HttpClient | 34912.3 | 0.027 | 0.033 | 0.045 | 3760 | 34 | 0 |
+| POST JSON + Bearer (/echo) | LaraNet Http | 32223.0 | 0.030 | 0.037 | 0.049 | 5210 | 46 | 0 |
+
+## Pair 6 (reversed: LaraNet -> plain HttpClient)
+| Scenario | Client | RPS | P50 (ms) | P95 (ms) | P99 (ms) | Client B/req | Gen0 | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| GET JSON (/echo) | plain HttpClient | 41047.5 | 0.023 | 0.028 | 0.038 | 2716 | 31 | 0 |
+| GET JSON (/echo) | LaraNet Http | 37360.5 | 0.026 | 0.031 | 0.041 | 3958 | 39 | 0 |
+| POST JSON + Bearer (/echo) | plain HttpClient | 34848.9 | 0.027 | 0.033 | 0.045 | 3760 | 36 | 0 |
+| POST JSON + Bearer (/echo) | LaraNet Http | 32022.5 | 0.030 | 0.037 | 0.050 | 5210 | 44 | 0 |
+
+## Median of Paired Ratios
+| Scenario | Plain RPS | LaraNet RPS | Throughput | Plain P99 (ms) | LaraNet P99 (ms) | P99 Ratio | Plain B/req | LaraNet B/req | Alloc Delta | Errors |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| GET JSON (/echo) | 40923 | 37252 | **91.0%** | 0.037 | 0.042 | **1.123×** | 2716 | 3958 | +1242 B | 0 |
+| POST JSON + Bearer (/echo) | 34996 | 32123 | **91.9%** | 0.044 | 0.048 | **1.090×** | 3760 | 5210 | +1450 B | 0 |

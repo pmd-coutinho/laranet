@@ -1,0 +1,12 @@
+# M24 HTTP Client Factor Isolation Diagnostic (warmup=1s, duration=3s)
+| Case | RPS | P50 (ms) | P99 (ms) | Client B/req | Gen0 |
+|---|---:|---:|---:|---:|---:|
+| Plain GET (c=1) | 35168.6 | 0.023 | 0.062 | 2716 | 15 |
+| LaraNet GET (c=1) | 36942.5 | 0.026 | 0.041 | 3955 | 23 |
+| Plain GET (c=16) | 286654.5 | 0.039 | 0.367 | 2715 | 127 |
+| Plain + AutomaticDecompression.All (c=16) | 262217.3 | 0.042 | 0.383 | 3149 | 134 |
+| Plain + LinkedCTS.CancelAfter(30s) (c=16) | 275225.4 | 0.041 | 0.373 | 3028 | 136 |
+| Plain + 16KB ReadBodyAsync loop (c=16) | 99065.6 | 0.086 | 2.492 | 19354 | 390 |
+| Plain + LinkedCTS + 16KB ReadBodyAsync (c=16) | 92217.2 | 0.094 | 2.741 | 19668 | 363 |
+| LaraNet GET Timeout(0) (no CancelAfter) (c=16) | 242405.1 | 0.044 | 0.413 | 3710 | 147 |
+| LaraNet GET default (c=16) | 225999.6 | 0.047 | 0.419 | 3960 | 145 |

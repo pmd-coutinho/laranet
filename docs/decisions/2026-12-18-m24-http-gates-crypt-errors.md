@@ -317,4 +317,14 @@ Evidence: [`docs/evidence/perf-revise/README.md`](../evidence/perf-revise/README
   - GET alloc delta vs plain `HttpClient`: **+21,182 B → +1,234 B/req** (−94.2%); indicative throughput **25.3% → 96.4%**, P99 **10.55× → 1.000×**.
   - POST alloc delta vs plain `HttpClient`: **+24,386 B → +1,432 B/req** (−94.1%); indicative throughput **22.1% → 92.4%**, P99 **11.14× → 1.077×**.
   - The remaining ~1.2–1.4 KB allocation floor and any residual throughput gap vs plain `HttpClient` come from Laravel's `ClientResponse` contract (materializing `byte[]` body and capturing headers after `HttpResponseMessage` disposal), `AutomaticDecompression = DecompressionMethods.All` on `SocketsHttpHandler`, and the per-request timeout `CancellationTokenSource`.
-- **Status:** Fixes landed; **timing verdict awaits the next quiet benchmark round** (shared machine timings are indicative only).
+- **Status:** Fixes landed; confirmed on a quiet machine below (2026-12-21).
+
+## 2026-12-21 — Benchmarks (Linux, after the performance pass)
+
+Reran on a quiet Linux machine (Intel Core i9-14900HX, .NET 10.0.15, Workstation GC matching Round 1, server on `0-7,10-15`, client on `16-31`, 6 interleaved pairs at `c=1` and `c=16`, plus factor isolation). Full evidence: [`docs/evidence/m24-bench/linux-2/README.md`](../evidence/m24-bench/linux-2/README.md).
+
+- **At `c=1` (6 pairs):** GET JSON **91.0%** throughput (37.3k vs 40.9k RPS), P99 **1.123×** (0.042 vs 0.037 ms), **+1,242 B/req**; POST JSON + Bearer **91.9%** (32.1k vs 35.0k RPS), P99 **1.090×** (0.048 vs 0.044 ms), **+1,450 B/req**.
+- **At `c=16` (6 pairs):** GET JSON **80.7%** throughput (235.8k vs 291.7k RPS, up from 25.3%), P99 **1.145×** (0.410 vs 0.359 ms, down from 10.55×), **+1,245 B/req** (down from +21,182 B); POST JSON + Bearer **80.0%** (188.9k vs 239.2k RPS, up from 22.1%), P99 **1.223×** (0.512 vs 0.418 ms, down from 11.14×), **+1,437 B/req** (down from +24,386 B).
+- **Why the quiet numbers differ from the shared-host `perf-revise` run:** on the quiet machine plain `HttpClient` runs at full speed (`291.7k` / `239.2k` RPS, matching Round 1's `293.0k` / `235.8k`), whereas shared-host contention compressed the baseline and overstated the ratios (`96.4%` / `92.4%`).
+- **Diagnosed remaining causes at `c=16`:** (1) `AutomaticDecompression = DecompressionMethods.All` on `SocketsHttpHandler` (`−8.5%` RPS, `+434 B/req` even on uncompressed responses); (2) per-request `CancellationTokenSource(30s)` timer-queue contention (`~−5–6%` RPS, `+250–313 B/req`; `Timeout(0)` reaches `242.4k` RPS / `3,710 B/req`); (3) eager response header list copy (`HeaderNames.ReadList`), `ClientRequest`/`ClientResponse` wrappers, nested streaming async state machines, and `ArrayPool` + two-read EOF check (`~−6.9%` RPS, `+561 B/req`); (4) `WithToken`/`SetHeader` builder + closure overhead on POST (`+192 B/req`).
+- **Verdict:** **Benchmarks run; revise** (gate checks remain kept; HTTP client is 3.2–3.7× faster and −94% allocations vs Round 1, passing `c=1` throughput, but still misses ≥ 90% throughput, ≤ 1.10× P99, and ≤ +512 B/req at `c=16`).
