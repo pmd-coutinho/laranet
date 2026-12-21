@@ -1,0 +1,4 @@
+# M23 pre-run snapshot (2026-12-21T01:18:35Z)
+loadavg: 2.30 7.31 7.43 1/5389 2787935
+laranet_dotnet_processes: none
+sqlite pre-loadavg: 6.11 12.40 10.48 3/5382 2791675
