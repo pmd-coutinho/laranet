@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Globalization;
+using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
@@ -27,12 +28,16 @@ public sealed class PendingRequest
         Body,
     }
 
+    private static readonly TimeSpan s_defaultTimeout = TimeSpan.FromSeconds(30);
     private static readonly List<KeyValuePair<string, string>> s_emptyHeaders = [];
     private static readonly Dictionary<string, object?> s_emptyAttributes = new(0, StringComparer.Ordinal);
 
     private readonly HttpFactory _factory;
     private List<KeyValuePair<string, string>>? _headers;
     private bool _headersShared;
+    private string? _authScheme;
+    private string? _authParameter;
+    private bool _acceptJson;
     private List<ClientPart>? _files;
     private Dictionary<string, string>? _urlParameters;
     private List<Func<ClientRequest, PendingRequest, ClientRequest?>>? _beforeSending;
@@ -46,7 +51,7 @@ public sealed class PendingRequest
     private PhpArray? _query;
     private List<KeyValuePair<string, string>>? _cookies;
     private string? _cookieDomain;
-    private TimeSpan _timeout = TimeSpan.FromSeconds(30);
+    private TimeSpan _timeout = s_defaultTimeout;
     private TimeSpan _connectTimeout = PrivateNetworkGuard.DefaultConnectTimeout;
     private int _tries = 1;
     private int[]? _backoff;
@@ -163,6 +168,8 @@ public sealed class PendingRequest
         var list = headers.ToList();
         foreach (var (name, value) in list)
             HeaderValidation.Check(name, value);
+        foreach (var (name, _) in list)
+            MaterializeFastHeaderIfColliding(name);
         EnsureOwnedHeaders(list.Count).AddRange(list);
         return this;
     }
@@ -171,6 +178,7 @@ public sealed class PendingRequest
     public PendingRequest WithHeader(string name, string value)
     {
         HeaderValidation.Check(name, value);
+        MaterializeFastHeaderIfColliding(name);
         EnsureOwnedHeaders().Add(new(name, value));
         return this;
     }
@@ -191,7 +199,15 @@ public sealed class PendingRequest
     public PendingRequest Accept(string contentType) => WithHeader("Accept", contentType);
 
     /// <summary><c>acceptJson()</c>.</summary>
-    public PendingRequest AcceptJson() => Accept("application/json");
+    public PendingRequest AcceptJson()
+    {
+        if (!_acceptJson && (_headers is null || !HasHeaderName(_headers, "Accept")))
+        {
+            _acceptJson = true;
+            return this;
+        }
+        return Accept("application/json");
+    }
 
     /// <summary><c>contentType($type)</c>.</summary>
     public PendingRequest ContentType(string contentType)
@@ -210,10 +226,20 @@ public sealed class PendingRequest
     /// <summary><c>withToken($token, $type)</c>: <c>Authorization: Bearer token</c>.</summary>
     public PendingRequest WithToken(string token, string type = "Bearer")
     {
-        var value = type.Length > 0 && token.Length > 0
-            && !char.IsWhiteSpace(type[0]) && !char.IsWhiteSpace(token[^1])
-            ? string.Concat(type, " ", token)
-            : (type + " " + token).Trim();
+        if (type is { Length: > 0 } && token is { Length: > 0 }
+            && !char.IsWhiteSpace(type[0]) && !char.IsWhiteSpace(type[^1])
+            && !char.IsWhiteSpace(token[0]) && !char.IsWhiteSpace(token[^1])
+            && IsAuthSchemeToken(type))
+        {
+            HeaderValidation.CheckValue("Authorization", type);
+            HeaderValidation.CheckValue("Authorization", token);
+            if (_headers is not null)
+                RemoveHeader(EnsureOwnedHeaders(), "Authorization");
+            _authScheme = type;
+            _authParameter = token;
+            return this;
+        }
+        var value = (type + " " + token).Trim();
         SetHeader("Authorization", value);
         return this;
     }
@@ -599,6 +625,14 @@ public sealed class PendingRequest
 
     private bool HasAnyEventListeners() => _factory.HasAnyEventListeners();
 
+    internal static ClientRequest BuildSimpleGetRequest(string url)
+    {
+        PhpArray? laravelData = url.IndexOf('?', StringComparison.Ordinal) is var mark and >= 0
+            ? PhpArray.ParseQueryString(url[(mark + 1)..])
+            : null;
+        return new ClientRequest("GET", url, s_emptyHeaders, [], null, laravelData, s_emptyAttributes);
+    }
+
     internal static Task<ClientResponse> SendSimpleGetAsync(HttpFactory factory, string url, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(url);
@@ -606,16 +640,20 @@ public sealed class PendingRequest
             url = url.TrimStart('/');
         if (url.IndexOf('{', StringComparison.Ordinal) >= 0)
             url = UriTemplate.Expand(url, EmptyUrlParameters);
-        PhpArray? laravelData = url.IndexOf('?', StringComparison.Ordinal) is var mark and >= 0
-            ? PhpArray.ParseQueryString(url[(mark + 1)..])
-            : null;
-        var request = new ClientRequest("GET", url, s_emptyHeaders, [], null, laravelData, s_emptyAttributes);
         return SendTransportCoreAsync(
             factory,
-            request,
+            request: null,
+            method: "GET",
+            url: url,
+            body: [],
+            headers: s_emptyHeaders,
+            authScheme: null,
+            authParameter: null,
+            acceptJson: false,
+            defaultJsonContentType: false,
             verify: true,
             denyPrivate: false,
-            timeoutDuration: TimeSpan.FromSeconds(30),
+            timeoutDuration: s_defaultTimeout,
             connectTimeout: PrivateNetworkGuard.DefaultConnectTimeout,
             followRedirects: true,
             maxRedirects: 5,
@@ -635,7 +673,9 @@ public sealed class PendingRequest
             headers.Add(new("Cookie", string.Join("; ", _cookies.Select(static c => c.Key + "=" + c.Value))));
         }
         var attributes = _attributes is { Count: > 0 } ? new Dictionary<string, object?>(_attributes, StringComparer.Ordinal) : s_emptyAttributes;
-        var request = new ClientRequest(prepared.Method, prepared.Url, headers, prepared.Body, prepared.Parts, prepared.LaravelData, attributes, prepared.IsJsonBody);
+        var request = new ClientRequest(
+            prepared.Method, prepared.Url, headers, prepared.Body, prepared.Parts, prepared.LaravelData, attributes,
+            prepared.IsJsonBody, _authScheme, _authParameter, _acceptJson, prepared.DefaultJsonContentType);
         return TransportAsync(request, attachRequest: true, headersValidated: true, ct);
     }
 
@@ -695,7 +735,7 @@ public sealed class PendingRequest
         }
     }
 
-    private readonly struct Prepared(string method, string url, List<KeyValuePair<string, string>> headers, byte[] body, List<ClientPart>? parts, PhpArray? laravelData, bool isJsonBody = false)
+    private readonly struct Prepared(string method, string url, List<KeyValuePair<string, string>> headers, byte[] body, List<ClientPart>? parts, PhpArray? laravelData, bool isJsonBody = false, bool defaultJsonContentType = false)
     {
         public string Method { get; } = method;
         public string Url { get; } = url;
@@ -704,6 +744,7 @@ public sealed class PendingRequest
         public List<ClientPart>? Parts { get; } = parts;
         public PhpArray? LaravelData { get; } = laravelData;
         public bool IsJsonBody { get; } = isJsonBody;
+        public bool DefaultJsonContentType { get; } = defaultJsonContentType;
     }
 
     private Prepared PrepareSync(string method, string url, object? data, bool hasData, bool isQuery, byte[]? preEncodedJson, bool copyHeaders)
@@ -729,6 +770,7 @@ public sealed class PendingRequest
         byte[] body = [];
         PhpArray? laravelData = null;
         var isJsonBody = false;
+        var defaultJsonContentType = false;
 
         // The query: the request's own and withQueryParameters' replace the URL's query (Guzzle's query option).
         if (_query is not null || (isQuery && hasData))
@@ -766,11 +808,7 @@ public sealed class PendingRequest
                 body = preEncodedJson;
                 isJsonBody = true;
                 // Guzzle's json option: application/json unless a Content-Type was set.
-                if (!HasHeaderName(headers, "Content-Type"))
-                {
-                    headers = EnsureMutableHeaders(headers);
-                    headers.Add(new("Content-Type", "application/json"));
-                }
+                defaultJsonContentType = !HasHeaderName(headers, "Content-Type");
             }
             else
             {
@@ -783,11 +821,7 @@ public sealed class PendingRequest
                 isJsonBody = true;
                 laravelData = data is null ? null : ClientData.ToPhp(data is JsonNode ? data : node);
                 // Guzzle's json option: application/json unless a Content-Type was set.
-                if (!HasHeaderName(headers, "Content-Type"))
-                {
-                    headers = EnsureMutableHeaders(headers);
-                    headers.Add(new("Content-Type", "application/json"));
-                }
+                defaultJsonContentType = !HasHeaderName(headers, "Content-Type");
             }
         }
         else
@@ -799,7 +833,7 @@ public sealed class PendingRequest
                 laravelData = PhpArray.ParseQueryString(originalUrl[(mark + 1)..]);
         }
 
-        return new Prepared(method, url, headers, body, null, laravelData, isJsonBody);
+        return new Prepared(method, url, headers, body, null, laravelData, isJsonBody, defaultJsonContentType);
     }
 
     private async Task<Prepared> PrepareMultipartAsync(string method, string url, object? data, bool hasData, bool isQuery)
@@ -870,7 +904,9 @@ public sealed class PendingRequest
             headers.Add(new("Cookie", string.Join("; ", _cookies.Select(static c => c.Key + "=" + c.Value))));
         }
         var attributes = _attributes is { Count: > 0 } ? new Dictionary<string, object?>(_attributes, StringComparer.Ordinal) : s_emptyAttributes;
-        var request = new ClientRequest(prepared.Method, prepared.Url, headers, prepared.Body, prepared.Parts, prepared.LaravelData, attributes, prepared.IsJsonBody);
+        var request = new ClientRequest(
+            prepared.Method, prepared.Url, headers, prepared.Body, prepared.Parts, prepared.LaravelData, attributes,
+            prepared.IsJsonBody, _authScheme, _authParameter, _acceptJson, prepared.DefaultJsonContentType);
 
         // Laravel's handler stack: beforeSending (and RequestSending), the middleware, the recorder, the stub.
         var events = _factory.Events;
@@ -960,13 +996,27 @@ public sealed class PendingRequest
 
     private Task<ClientResponse> TransportAsync(ClientRequest request, bool attachRequest, bool headersValidated, CancellationToken ct)
         => SendTransportCoreAsync(
-            _factory, request, _verify, _denyPrivate, _timeout, _connectTimeout,
+            _factory, request, request.Method, request.Url, request.BodyBytes,
+            request.RawHeaderList, request.FastAuthScheme, request.FastAuthParameter,
+            request.FastAcceptJson, request.FastDefaultJsonContentType,
+            _verify, _denyPrivate, _timeout, _connectTimeout,
             _followRedirects, _maxRedirects, _maxResponseSize, _truncateAt,
             attachRequest, headersValidated, ct);
 
+    private const int ExactReadMaxBytes = 16 * 1024;
+    private const string DefaultAcceptEncoding = "gzip, deflate, br";
+
     private static async Task<ClientResponse> SendTransportCoreAsync(
         HttpFactory factory,
-        ClientRequest request,
+        ClientRequest? request,
+        string method,
+        string url,
+        byte[] body,
+        IReadOnlyList<KeyValuePair<string, string>> headers,
+        string? authScheme,
+        string? authParameter,
+        bool acceptJson,
+        bool defaultJsonContentType,
         bool verify,
         bool denyPrivate,
         TimeSpan timeoutDuration,
@@ -980,20 +1030,26 @@ public sealed class PendingRequest
         CancellationToken ct)
     {
         var client = factory.Use(verify, denyPrivate);
-        CancellationTokenSource? timeout = null;
+        CancellationTokenSource? linkedTimeout = null;
+        CancellationTokenSource? pooledTimeout = null;
         CancellationToken token;
         if (timeoutDuration > TimeSpan.Zero)
         {
             if (ct.CanBeCanceled)
             {
-                timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                timeout.CancelAfter(timeoutDuration);
+                linkedTimeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                linkedTimeout.CancelAfter(timeoutDuration);
+                token = linkedTimeout.Token;
+            }
+            else if (timeoutDuration == s_defaultTimeout)
+            {
+                token = TimeoutTokenPool.GetDefault30sToken();
             }
             else
             {
-                timeout = new CancellationTokenSource(timeoutDuration);
+                pooledTimeout = TimeoutTokenPool.Rent(timeoutDuration);
+                token = pooledTimeout.Token;
             }
-            token = timeout.Token;
         }
         else
         {
@@ -1002,12 +1058,9 @@ public sealed class PendingRequest
 
         try
         {
-            if (UriTemplate.ToRequestUri(request.Url) is not { } uri)
-                throw new ConnectionException($"The URL [{request.Url}] is not an absolute http or https URL.");
+            if (UriTemplate.ToRequestUri(url) is not { } uri)
+                throw new ConnectionException($"The URL [{url}] is not an absolute http or https URL.");
 
-            var method = request.Method;
-            var body = request.BodyBytes;
-            IReadOnlyList<KeyValuePair<string, string>> headers = request.HeaderList;
             List<KeyValuePair<string, string>>? mutableHeaders = null;
             var redirects = 0;
             while (true)
@@ -1016,7 +1069,17 @@ public sealed class PendingRequest
                 if (connectTimeout != PrivateNetworkGuard.DefaultConnectTimeout)
                     message.Options.Set(PrivateNetworkGuard.ConnectTimeoutOption, connectTimeout);
                 if (body.Length > 0)
+                {
                     message.Content = new ByteArrayContent(body);
+                    if (defaultJsonContentType)
+                        message.Content.Headers.ContentType = HeaderNames.ApplicationJson;
+                }
+                if (authScheme is not null)
+                    message.Headers.Authorization = new AuthenticationHeaderValue(authScheme, authParameter);
+                if (acceptJson)
+                    message.Headers.Accept.Add(HeaderNames.AcceptJson);
+
+                var hasAcceptEncoding = false;
                 for (var i = 0; i < headers.Count; i++)
                 {
                     var (name, value) = headers[i];
@@ -1024,8 +1087,12 @@ public sealed class PendingRequest
                         continue;
                     if (body.Length == 0 && HeaderNames.IsContentHeader(name))
                         continue;
+                    if (!hasAcceptEncoding && string.Equals(name, "Accept-Encoding", StringComparison.OrdinalIgnoreCase))
+                        hasAcceptEncoding = true;
                     HeaderNames.Add(message, name, value, headersValidated);
                 }
+                if (!hasAcceptEncoding)
+                    message.Headers.TryAddWithoutValidation("Accept-Encoding", DefaultAcceptEncoding);
 
                 HttpResponseMessage reply;
                 try
@@ -1061,11 +1128,16 @@ public sealed class PendingRequest
                         // Guzzle's UriComparator::isCrossOrigin: another host, scheme or port loses the credentials.
                         if (!string.Equals(next.Host, uri.Host, StringComparison.OrdinalIgnoreCase) || next.Scheme != uri.Scheme || next.Port != uri.Port)
                         {
-                            mutableHeaders ??= new List<KeyValuePair<string, string>>(headers);
-                            mutableHeaders.RemoveAll(static h => h.Key.Equals("Authorization", StringComparison.OrdinalIgnoreCase)
-                                || h.Key.Equals("Cookie", StringComparison.OrdinalIgnoreCase)
-                                || h.Key.Equals("Proxy-Authorization", StringComparison.OrdinalIgnoreCase));
-                            headers = mutableHeaders;
+                            authScheme = null;
+                            authParameter = null;
+                            if (headers.Count > 0)
+                            {
+                                mutableHeaders ??= new List<KeyValuePair<string, string>>(headers);
+                                mutableHeaders.RemoveAll(static h => h.Key.Equals("Authorization", StringComparison.OrdinalIgnoreCase)
+                                    || h.Key.Equals("Cookie", StringComparison.OrdinalIgnoreCase)
+                                    || h.Key.Equals("Proxy-Authorization", StringComparison.OrdinalIgnoreCase));
+                                headers = mutableHeaders;
+                            }
                         }
                         uri = next;
                         redirects++;
@@ -1075,6 +1147,7 @@ public sealed class PendingRequest
                     var limit = maxResponseSize;
                     var hasNoBody = string.Equals(method, "HEAD", StringComparison.OrdinalIgnoreCase)
                         || status is 204 or 304;
+                    string? decompressedContentEncoding = null;
                     byte[] bytes;
                     if (hasNoBody)
                     {
@@ -1082,18 +1155,72 @@ public sealed class PendingRequest
                     }
                     else
                     {
-                        if (limit is { } max && reply.Content.Headers.ContentLength > max)
-                            throw new ResponseTooLargeException(max);
-                        bytes = await ReadBodyStreamingAsync(reply, limit, timeoutDuration, token, ct).ConfigureAwait(false);
+                        List<string>? encodingsToDecode = null;
+                        if (reply.Content.Headers.NonValidated.TryGetValues("Content-Encoding", out var encodingValues))
+                            encodingsToDecode = ParseSupportedEncodings(encodingValues, out decompressedContentEncoding);
+
+                        if (encodingsToDecode is null)
+                        {
+                            var contentLength = reply.Content.Headers.ContentLength;
+                            if (limit is { } max && contentLength > max)
+                                throw new ResponseTooLargeException(max);
+
+                            if (contentLength is 0 && reply.Headers.TransferEncodingChunked != true)
+                            {
+                                bytes = [];
+                            }
+                            else if (contentLength is > 0 and <= ExactReadMaxBytes && reply.Headers.TransferEncodingChunked != true)
+                            {
+                                // Safe exact-length read for small known-length bodies (capped at 16 KiB so a large
+                                // Content-Length is never trusted for pre-allocation).
+                                try
+                                {
+                                    using var stream = reply.Content.ReadAsStream(token);
+                                    var exact = new byte[(int)contentLength.Value];
+                                    var total = 0;
+                                    while (total < exact.Length)
+                                    {
+                                        var read = await stream.ReadAsync(exact.AsMemory(total), token).ConfigureAwait(false);
+                                        if (read == 0)
+                                            break;
+                                        total += read;
+                                    }
+                                    bytes = total == exact.Length ? exact : exact.AsSpan(0, total).ToArray();
+                                }
+                                catch (OperationCanceledException error) when (!ct.IsCancellationRequested)
+                                {
+                                    throw new ConnectionException($"Operation timed out after {(long)timeoutDuration.TotalMilliseconds} milliseconds while reading the response.", error);
+                                }
+                                catch (HttpRequestException error)
+                                {
+                                    throw new ConnectionException(error.Message, error);
+                                }
+                                catch (IOException error)
+                                {
+                                    throw new ConnectionException(error.Message, error);
+                                }
+                            }
+                            else
+                            {
+                                bytes = await ReadBodyStreamingAsync(reply, encodingsToDecode: null, limit, timeoutDuration, token, ct).ConfigureAwait(false);
+                            }
+                        }
+                        else
+                        {
+                            bytes = await ReadBodyStreamingAsync(reply, encodingsToDecode, limit, timeoutDuration, token, ct).ConfigureAwait(false);
+                        }
                     }
 
-                    var clientResponse = new ClientResponse(status, bytes, HeaderNames.ReadList(reply), reply.ReasonPhrase)
+                    var clientResponse = new ClientResponse(status, bytes, reply.Headers, reply.Content.Headers, reply.ReasonPhrase, decompressedContentEncoding)
                     {
                         EffectiveUri = uri,
                     };
                     if (attachRequest)
                     {
-                        clientResponse.Request = request;
+                        if (request is not null)
+                            clientResponse.Request = request;
+                        else
+                            clientResponse.SetLazyGetRequest(url);
                         clientResponse.TruncateAt = truncateAt;
                     }
                     return clientResponse;
@@ -1102,50 +1229,123 @@ public sealed class PendingRequest
         }
         finally
         {
-            timeout?.Dispose();
+            if (pooledTimeout is not null)
+                TimeoutTokenPool.Return(pooledTimeout);
+            else
+                linkedTimeout?.Dispose();
         }
     }
 
-    private static async Task<byte[]> ReadBodyStreamingAsync(HttpResponseMessage reply, long? limit, TimeSpan timeoutDuration, CancellationToken token, CancellationToken caller)
+    // Walks Content-Encoding tokens from outermost (last) to innermost, collecting supported encodings
+    // (gzip, x-gzip, deflate, br) until hitting an unknown encoding, matching SocketsHttpHandler's DecompressionHandler.
+    // Sets remainingContentEncoding to null when nothing is decoded, "" when all layers are decoded, or the comma-joined
+    // undecoded layers when partially decoded (Content-Length is stripped whenever remainingContentEncoding is non-null).
+    private static List<string>? ParseSupportedEncodings(HeaderStringValues headerValues, out string? remainingContentEncoding)
+    {
+        remainingContentEncoding = null;
+        List<string>? tokens = null;
+        foreach (var raw in headerValues)
+        {
+            foreach (var part in raw.Split(','))
+            {
+                var trimmed = part.Trim();
+                if (trimmed.Length > 0)
+                    (tokens ??= new List<string>(2)).Add(trimmed);
+            }
+        }
+        if (tokens is null || tokens.Count == 0)
+            return null;
+
+        List<string>? toDecode = null;
+        for (var i = tokens.Count - 1; i >= 0; i--)
+        {
+            var token = tokens[i];
+            if (string.Equals(token, "gzip", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(token, "x-gzip", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(token, "deflate", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(token, "br", StringComparison.OrdinalIgnoreCase))
+            {
+                (toDecode ??= new List<string>(tokens.Count)).Add(token);
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        if (toDecode is null)
+            return null;
+        var remainingCount = tokens.Count - toDecode.Count;
+        remainingContentEncoding = remainingCount == 0
+            ? string.Empty
+            : string.Join(", ", tokens.GetRange(0, remainingCount));
+        return toDecode;
+    }
+
+    private static async Task<byte[]> ReadBodyStreamingAsync(
+        HttpResponseMessage reply,
+        List<string>? encodingsToDecode,
+        long? limit,
+        TimeSpan timeoutDuration,
+        CancellationToken token,
+        CancellationToken caller)
     {
         try
         {
-            await using var stream = await reply.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
-            var chunk = ArrayPool<byte>.Shared.Rent(16 * 1024);
+            Stream stream = reply.Content.ReadAsStream(token);
             try
             {
-                var firstRead = await stream.ReadAsync(chunk, token).ConfigureAwait(false);
-                if (firstRead == 0)
-                    return [];
-                if (limit is { } mostFirst && firstRead > mostFirst)
-                    throw new ResponseTooLargeException(mostFirst);
-
-                if (firstRead < chunk.Length)
+                if (encodingsToDecode is not null)
                 {
-                    var secondRead = await stream.ReadAsync(chunk.AsMemory(firstRead), token).ConfigureAwait(false);
-                    if (secondRead == 0)
-                        return chunk.AsSpan(0, firstRead).ToArray();
-                    firstRead += secondRead;
-                    if (limit is { } mostSecond && firstRead > mostSecond)
-                        throw new ResponseTooLargeException(mostSecond);
+                    for (var i = 0; i < encodingsToDecode.Count; i++)
+                    {
+                        var wrapped = await WrapDecompressionStreamAsync(stream, encodingsToDecode[i], token).ConfigureAwait(false);
+                        if (wrapped is null)
+                            return [];
+                        stream = wrapped;
+                    }
                 }
 
-                using var buffer = new MemoryStream(Math.Max(firstRead * 2, 16 * 1024));
-                buffer.Write(chunk, 0, firstRead);
-                int read;
-                while ((read = await stream.ReadAsync(chunk, token).ConfigureAwait(false)) > 0)
+                var chunk = ArrayPool<byte>.Shared.Rent(16 * 1024);
+                try
                 {
-                    if (limit is { } most && buffer.Length + read > most)
-                        throw new ResponseTooLargeException(most);
-                    buffer.Write(chunk, 0, read);
+                    var firstRead = await stream.ReadAsync(chunk, token).ConfigureAwait(false);
+                    if (firstRead == 0)
+                        return [];
+                    if (limit is { } mostFirst && firstRead > mostFirst)
+                        throw new ResponseTooLargeException(mostFirst);
+
+                    if (firstRead < chunk.Length)
+                    {
+                        var secondRead = await stream.ReadAsync(chunk.AsMemory(firstRead), token).ConfigureAwait(false);
+                        if (secondRead == 0)
+                            return chunk.AsSpan(0, firstRead).ToArray();
+                        firstRead += secondRead;
+                        if (limit is { } mostSecond && firstRead > mostSecond)
+                            throw new ResponseTooLargeException(mostSecond);
+                    }
+
+                    using var buffer = new MemoryStream(Math.Max(firstRead * 2, 16 * 1024));
+                    buffer.Write(chunk, 0, firstRead);
+                    int read;
+                    while ((read = await stream.ReadAsync(chunk, token).ConfigureAwait(false)) > 0)
+                    {
+                        if (limit is { } most && buffer.Length + read > most)
+                            throw new ResponseTooLargeException(most);
+                        buffer.Write(chunk, 0, read);
+                    }
+                    return buffer.Length == buffer.Capacity && buffer.TryGetBuffer(out var seg) && seg.Offset == 0
+                        ? seg.Array!
+                        : buffer.ToArray();
                 }
-                return buffer.Length == buffer.Capacity && buffer.TryGetBuffer(out var seg) && seg.Offset == 0
-                    ? seg.Array!
-                    : buffer.ToArray();
+                finally
+                {
+                    ArrayPool<byte>.Shared.Return(chunk);
+                }
             }
             finally
             {
-                ArrayPool<byte>.Shared.Return(chunk);
+                await stream.DisposeAsync().ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException error) when (!caller.IsCancellationRequested)
@@ -1160,6 +1360,81 @@ public sealed class PendingRequest
         {
             throw new ConnectionException(error.Message, error);
         }
+    }
+
+    private static async ValueTask<Stream?> WrapDecompressionStreamAsync(Stream source, string encoding, CancellationToken token)
+    {
+        var peek = new byte[2];
+        var peeked = 0;
+        while (peeked < 2)
+        {
+            var n = await source.ReadAsync(peek.AsMemory(peeked, 2 - peeked), token).ConfigureAwait(false);
+            if (n == 0)
+                break;
+            peeked += n;
+        }
+        if (peeked == 0)
+            return null;
+
+        var replay = new PrependStream(source, peek, peeked);
+        if (string.Equals(encoding, "gzip", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(encoding, "x-gzip", StringComparison.OrdinalIgnoreCase))
+            return new GZipStream(replay, CompressionMode.Decompress, leaveOpen: false);
+        if (string.Equals(encoding, "br", StringComparison.OrdinalIgnoreCase))
+            return new BrotliStream(replay, CompressionMode.Decompress, leaveOpen: false);
+        // RFC 9110 deflate is zlib-wrapped (RFC 1950); fall back to raw deflate (RFC 1951) like SocketsHttpHandler.
+        var isZlib = peeked == 2 && (peek[0] & 0x0F) == 8 && (peek[0] >> 4) <= 7 && ((peek[0] * 256 + peek[1]) % 31) == 0;
+        return isZlib
+            ? new ZLibStream(replay, CompressionMode.Decompress, leaveOpen: false)
+            : new DeflateStream(replay, CompressionMode.Decompress, leaveOpen: false);
+    }
+
+    private sealed class PrependStream(Stream inner, byte[] prefix, int prefixLength) : Stream
+    {
+        private int _offset;
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            if (_offset < prefixLength)
+            {
+                var take = Math.Min(count, prefixLength - _offset);
+                Buffer.BlockCopy(prefix, _offset, buffer, offset, take);
+                _offset += take;
+                return take;
+            }
+            return inner.Read(buffer, offset, count);
+        }
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (_offset < prefixLength)
+            {
+                var take = Math.Min(buffer.Length, prefixLength - _offset);
+                prefix.AsSpan(_offset, take).CopyTo(buffer.Span);
+                _offset += take;
+                return ValueTask.FromResult(take);
+            }
+            return inner.ReadAsync(buffer, cancellationToken);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+                inner.Dispose();
+            base.Dispose(disposing);
+        }
+
+        public override ValueTask DisposeAsync() => inner.DisposeAsync();
     }
 
     // ------------------------------------------------------------------ helpers
@@ -1193,9 +1468,54 @@ public sealed class PendingRequest
     private void SetHeader(string name, string value)
     {
         HeaderValidation.Check(name, value);
+        if (string.Equals(name, "Authorization", StringComparison.OrdinalIgnoreCase))
+        {
+            _authScheme = null;
+            _authParameter = null;
+        }
+        else if (string.Equals(name, "Accept", StringComparison.OrdinalIgnoreCase))
+        {
+            _acceptJson = false;
+        }
         var headers = EnsureOwnedHeaders();
-        headers.RemoveAll(h => string.Equals(h.Key, name, StringComparison.OrdinalIgnoreCase));
+        RemoveHeader(headers, name);
         headers.Add(new(name, value));
+    }
+
+    private static void RemoveHeader(List<KeyValuePair<string, string>> headers, string name)
+    {
+        for (var i = headers.Count - 1; i >= 0; i--)
+        {
+            if (string.Equals(headers[i].Key, name, StringComparison.OrdinalIgnoreCase))
+                headers.RemoveAt(i);
+        }
+    }
+
+    private void MaterializeFastHeaderIfColliding(string name)
+    {
+        if (_authScheme is not null && string.Equals(name, "Authorization", StringComparison.OrdinalIgnoreCase))
+        {
+            EnsureOwnedHeaders().Add(new("Authorization", string.Concat(_authScheme, " ", _authParameter)));
+            _authScheme = null;
+            _authParameter = null;
+        }
+        else if (_acceptJson && string.Equals(name, "Accept", StringComparison.OrdinalIgnoreCase))
+        {
+            EnsureOwnedHeaders().Add(new("Accept", "application/json"));
+            _acceptJson = false;
+        }
+    }
+
+    private static bool IsAuthSchemeToken(string scheme)
+    {
+        for (var i = 0; i < scheme.Length; i++)
+        {
+            var c = scheme[i];
+            if (c is not ((>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or (>= '0' and <= '9')
+                or '!' or '#' or '$' or '%' or '&' or '\'' or '*' or '+' or '-' or '.' or '^' or '_' or '`' or '|' or '~'))
+                return false;
+        }
+        return true;
     }
 
     private static bool IsEmpty(object? data) => data switch

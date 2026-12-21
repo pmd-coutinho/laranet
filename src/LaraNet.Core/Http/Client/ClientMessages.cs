@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Globalization;
+using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -23,11 +24,17 @@ public sealed record ClientPart(string Name, byte[] Contents, string? FileName =
 public sealed class ClientRequest
 {
     private readonly List<KeyValuePair<string, string>> _headers;
+    private List<KeyValuePair<string, string>>? _materializedHeaders;
     private readonly bool _isJsonBody;
+    private readonly string? _authScheme;
+    private readonly string? _authParameter;
+    private readonly bool _acceptJson;
+    private readonly bool _defaultJsonContentType;
     private PhpArray? _data;
 
     internal ClientRequest(string method, string url, List<KeyValuePair<string, string>> headers, byte[] body,
-        IReadOnlyList<ClientPart>? parts, PhpArray? laravelData, IReadOnlyDictionary<string, object?> attributes, bool isJsonBody = false)
+        IReadOnlyList<ClientPart>? parts, PhpArray? laravelData, IReadOnlyDictionary<string, object?> attributes,
+        bool isJsonBody = false, string? authScheme = null, string? authParameter = null, bool acceptJson = false, bool defaultJsonContentType = false)
     {
         Method = method;
         Url = url;
@@ -37,6 +44,10 @@ public sealed class ClientRequest
         LaravelData = laravelData;
         RequestAttributes = attributes;
         _isJsonBody = isJsonBody;
+        _authScheme = authScheme;
+        _authParameter = authParameter;
+        _acceptJson = acceptJson;
+        _defaultJsonContentType = defaultJsonContentType;
     }
 
     /// <summary>The method, upper case (<c>method()</c>).</summary>
@@ -55,7 +66,31 @@ public sealed class ClientRequest
 
     internal IReadOnlyDictionary<string, object?> RequestAttributes { get; }
 
-    internal IReadOnlyList<KeyValuePair<string, string>> HeaderList => _headers;
+    internal string? FastAuthScheme => _authScheme;
+    internal string? FastAuthParameter => _authParameter;
+    internal bool FastAcceptJson => _acceptJson;
+    internal bool FastDefaultJsonContentType => _defaultJsonContentType;
+    internal IReadOnlyList<KeyValuePair<string, string>> RawHeaderList => _headers;
+
+    internal IReadOnlyList<KeyValuePair<string, string>> HeaderList => EnsureMaterializedHeaders();
+
+    private List<KeyValuePair<string, string>> EnsureMaterializedHeaders()
+    {
+        if (_authScheme is null && !_acceptJson && !_defaultJsonContentType)
+            return _headers;
+        if (_materializedHeaders is { } materialized)
+            return materialized;
+        var extra = (_authScheme is not null ? 1 : 0) + (_acceptJson ? 1 : 0) + (_defaultJsonContentType ? 1 : 0);
+        var list = new List<KeyValuePair<string, string>>(_headers.Count + extra);
+        list.AddRange(_headers);
+        if (_authScheme is not null)
+            list.Add(new("Authorization", string.Concat(_authScheme, " ", _authParameter)));
+        if (_acceptJson)
+            list.Add(new("Accept", "application/json"));
+        if (_defaultJsonContentType)
+            list.Add(new("Content-Type", "application/json"));
+        return Interlocked.CompareExchange(ref _materializedHeaders, list, null) ?? list;
+    }
 
     /// <summary><c>body()</c>: the body as UTF-8 text.</summary>
     public string Body() => Encoding.UTF8.GetString(BodyBytes);
@@ -63,8 +98,9 @@ public sealed class ClientRequest
     /// <summary><c>headers()</c>: every header with its values.</summary>
     public IReadOnlyDictionary<string, string[]> Headers()
     {
+        var headers = EnsureMaterializedHeaders();
         var result = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (name, value) in _headers)
+        foreach (var (name, value) in headers)
             result[name] = result.TryGetValue(name, out var values) ? [.. values, value] : [value];
         return result;
     }
@@ -72,8 +108,9 @@ public sealed class ClientRequest
     /// <summary><c>header($name)</c>: the header's values (empty when missing).</summary>
     public string[] Header(string name)
     {
+        var headers = EnsureMaterializedHeaders();
         var values = new List<string>();
-        foreach (var (key, value) in _headers)
+        foreach (var (key, value) in headers)
         {
             if (string.Equals(key, name, StringComparison.OrdinalIgnoreCase))
                 values.Add(value);
@@ -152,26 +189,28 @@ public sealed class ClientRequest
     public ClientRequest WithHeader(string name, string value)
     {
         HeaderValidation.Check(name, value);
-        var headers = new List<KeyValuePair<string, string>>(_headers.Count + 1);
-        foreach (var header in _headers)
+        var current = EnsureMaterializedHeaders();
+        var headers = new List<KeyValuePair<string, string>>(current.Count + 1);
+        foreach (var header in current)
         {
             if (!string.Equals(header.Key, name, StringComparison.OrdinalIgnoreCase))
                 headers.Add(header);
         }
         headers.Add(new(name, value));
-        return new ClientRequest(Method, Url, headers, BodyBytes, Parts, LaravelData, RequestAttributes);
+        return new ClientRequest(Method, Url, headers, BodyBytes, Parts, LaravelData, RequestAttributes, _isJsonBody);
     }
 
     /// <summary>A copy without a header, for request middleware.</summary>
     public ClientRequest WithoutHeader(string name)
     {
-        var headers = _headers.Where(h => !string.Equals(h.Key, name, StringComparison.OrdinalIgnoreCase)).ToList();
-        return new ClientRequest(Method, Url, headers, BodyBytes, Parts, LaravelData, RequestAttributes);
+        var current = EnsureMaterializedHeaders();
+        var headers = current.Where(h => !string.Equals(h.Key, name, StringComparison.OrdinalIgnoreCase)).ToList();
+        return new ClientRequest(Method, Url, headers, BodyBytes, Parts, LaravelData, RequestAttributes, _isJsonBody);
     }
 
     /// <summary>A copy sent to another URL, for request middleware.</summary>
     public ClientRequest WithUrl(string url)
-        => new(Method, url ?? throw new ArgumentNullException(nameof(url)), [.. _headers], BodyBytes, Parts, LaravelData, RequestAttributes);
+        => new(Method, url ?? throw new ArgumentNullException(nameof(url)), [.. EnsureMaterializedHeaders()], BodyBytes, Parts, LaravelData, RequestAttributes, _isJsonBody);
 
     // json_decode($json, true): objects and arrays to PhpArray, integers to long, other numbers to double.
     internal static object? JsonToPhp(ReadOnlySpan<byte> utf8)
@@ -227,7 +266,13 @@ public sealed class ClientRequest
 /// </summary>
 public sealed class ClientResponse
 {
-    private readonly List<KeyValuePair<string, string>> _headers;
+    private List<KeyValuePair<string, string>>? _headers;
+    private readonly HttpResponseHeaders? _responseHeaders;
+    private readonly HttpContentHeaders? _contentHeaders;
+    // null = no decompression occurred; "" = all encodings decoded (strip CE & CL); non-empty = partial decode (strip CL, expose remaining CE).
+    private readonly string? _decompressedContentEncoding;
+    private ClientRequest? _request;
+    private string? _lazyGetUrl;
     private JsonNode? _json;
     private bool _jsonRead;
 
@@ -240,11 +285,13 @@ public sealed class ClientResponse
         ReasonPhrase = reason ?? GuzzlePhrases.For(status);
     }
 
-    internal ClientResponse(int status, byte[] body, List<KeyValuePair<string, string>> ownedHeaders, string? reason)
+    internal ClientResponse(int status, byte[] body, HttpResponseHeaders responseHeaders, HttpContentHeaders? contentHeaders, string? reason, string? decompressedContentEncoding = null)
     {
         Status = status;
         BodyBytes = body;
-        _headers = ownedHeaders;
+        _responseHeaders = responseHeaders;
+        _contentHeaders = contentHeaders;
+        _decompressedContentEncoding = decompressedContentEncoding;
         ReasonPhrase = reason ?? GuzzlePhrases.For(status);
     }
 
@@ -261,11 +308,39 @@ public sealed class ClientResponse
     public Uri? EffectiveUri { get; internal set; }
 
     /// <summary>The request that was sent (Laravel's <c>$response-&gt;transferStats-&gt;getRequest()</c>).</summary>
-    public ClientRequest? Request { get; internal set; }
+    public ClientRequest? Request
+    {
+        get
+        {
+            if (Volatile.Read(ref _request) is { } existing)
+                return existing;
+            if (Volatile.Read(ref _lazyGetUrl) is not { } url)
+                return null;
+            var built = PendingRequest.BuildSimpleGetRequest(url);
+            return Interlocked.CompareExchange(ref _request, built, null) ?? built;
+        }
+        internal set
+        {
+            Volatile.Write(ref _request, value);
+            Volatile.Write(ref _lazyGetUrl, null);
+        }
+    }
+
+    internal void SetLazyGetRequest(string url) => Volatile.Write(ref _lazyGetUrl, url);
 
     internal int? TruncateAt { get; set; } = RequestException.TruncateAt;
 
-    internal IReadOnlyList<KeyValuePair<string, string>> HeaderList => _headers;
+    internal IReadOnlyList<KeyValuePair<string, string>> HeaderList => EnsureHeaders();
+
+    private List<KeyValuePair<string, string>> EnsureHeaders()
+    {
+        if (_headers is { } existing)
+            return existing;
+        var list = _responseHeaders is not null
+            ? HeaderNames.ReadList(_responseHeaders, _contentHeaders, _decompressedContentEncoding)
+            : [];
+        return Interlocked.CompareExchange(ref _headers, list, null) ?? list;
+    }
 
     /// <summary><c>body()</c>: the body as UTF-8 text.</summary>
     public string Body() => Encoding.UTF8.GetString(BodyBytes);
@@ -333,7 +408,31 @@ public sealed class ClientResponse
     /// <summary><c>header($name)</c>: the first value, or an empty string.</summary>
     public string Header(string name)
     {
-        foreach (var (key, value) in _headers)
+        if (_headers is null && _responseHeaders is not null)
+        {
+            if (_responseHeaders.NonValidated.TryGetValues(name, out var responseValues))
+            {
+                foreach (var value in responseValues)
+                    return value;
+            }
+            if (_contentHeaders is not null)
+            {
+                if (_decompressedContentEncoding is not null)
+                {
+                    if (string.Equals(name, "Content-Length", StringComparison.OrdinalIgnoreCase))
+                        return string.Empty;
+                    if (string.Equals(name, "Content-Encoding", StringComparison.OrdinalIgnoreCase))
+                        return _decompressedContentEncoding;
+                }
+                if (_contentHeaders.NonValidated.TryGetValues(name, out var contentValues))
+                {
+                    foreach (var value in contentValues)
+                        return value;
+                }
+            }
+            return string.Empty;
+        }
+        foreach (var (key, value) in EnsureHeaders())
         {
             if (string.Equals(key, name, StringComparison.OrdinalIgnoreCase))
                 return value;
@@ -345,7 +444,7 @@ public sealed class ClientResponse
     public IReadOnlyDictionary<string, string[]> Headers()
     {
         var result = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (name, value) in _headers)
+        foreach (var (name, value) in EnsureHeaders())
             result[name] = result.TryGetValue(name, out var values) ? [.. values, value] : [value];
         return result;
     }
@@ -354,7 +453,7 @@ public sealed class ClientResponse
     public IReadOnlyDictionary<string, string> Cookies()
     {
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var (name, value) in _headers)
+        foreach (var (name, value) in EnsureHeaders())
         {
             if (!string.Equals(name, "Set-Cookie", StringComparison.OrdinalIgnoreCase))
                 continue;

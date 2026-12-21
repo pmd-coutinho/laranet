@@ -43,8 +43,10 @@ internal static class M24Server
     {
         var port = int.Parse(args[0], CultureInfo.InvariantCulture);
         using var cts = new CancellationTokenSource();
-        Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
-        AppDomain.CurrentDomain.ProcessExit += (_, _) => cts.Cancel();
+        ConsoleCancelEventHandler cancelHandler = (_, e) => { e.Cancel = true; cts.Cancel(); };
+        EventHandler exitHandler = (_, _) => { try { cts.Cancel(); } catch (ObjectDisposedException) { } };
+        Console.CancelKeyPress += cancelHandler;
+        AppDomain.CurrentDomain.ProcessExit += exitHandler;
 
         var staticUserMw = new StaticUserMiddleware(EditorUser);
         var app = Application.Configure()
@@ -114,6 +116,11 @@ internal static class M24Server
 
         try { await app.RunAsync(port, cts.Token); }
         catch (OperationCanceledException) { }
+        finally
+        {
+            Console.CancelKeyPress -= cancelHandler;
+            AppDomain.CurrentDomain.ProcessExit -= exitHandler;
+        }
 
         await app.DisposeAsync();
         return 0;
@@ -137,6 +144,14 @@ internal static class M24HttpClientBenchmarkRunner
             MaxConnectionsPerServer = Math.Max(64, concurrency * 2),
         };
         using var plainClient = new HttpClient(plainHandler) { Timeout = TimeSpan.FromSeconds(30) };
+
+        using var plainDecompHandler = new SocketsHttpHandler
+        {
+            PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+            MaxConnectionsPerServer = Math.Max(64, concurrency * 2),
+            AutomaticDecompression = System.Net.DecompressionMethods.All,
+        };
+        using var plainDecompClient = new HttpClient(plainDecompHandler) { Timeout = TimeSpan.FromSeconds(30) };
 
         var services = new ServiceCollection();
         services.AddHttp();
@@ -194,6 +209,49 @@ internal static class M24HttpClientBenchmarkRunner
                     req.Content = new ByteArrayContent(payloadBytes);
                     req.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
                     using var resp = await plainClient.SendAsync(req, HttpCompletionOption.ResponseContentRead);
+                    resp.EnsureSuccessStatusCode();
+                    var bytes = await resp.Content.ReadAsByteArrayAsync();
+                    var parsed = JsonSerializer.Deserialize(bytes, M24JsonContext.Default.M24EchoPayload);
+                    if (parsed is null) throw new InvalidOperationException();
+                },
+                async () =>
+                {
+                    var resp = await laraFactory.WithToken(BearerToken).AcceptJson()
+                        .PostAsync(postUrl, OutgoingPayload, M24JsonContext.Default.M24EchoPayload);
+                    if (!resp.Successful()) throw new InvalidOperationException();
+                    var parsed = resp.Json(M24JsonContext.Default.M24EchoPayload);
+                    if (parsed is null) throw new InvalidOperationException();
+                }
+            ),
+            (
+                "GET JSON vs Plain+Decomp (/echo)",
+                async () =>
+                {
+                    using var resp = await plainDecompClient.GetAsync(getUrl, HttpCompletionOption.ResponseContentRead);
+                    resp.EnsureSuccessStatusCode();
+                    var bytes = await resp.Content.ReadAsByteArrayAsync();
+                    var parsed = JsonSerializer.Deserialize(bytes, M24JsonContext.Default.M24EchoPayload);
+                    if (parsed is null) throw new InvalidOperationException();
+                },
+                async () =>
+                {
+                    var resp = await laraFactory.GetAsync(getUrl);
+                    if (!resp.Successful()) throw new InvalidOperationException();
+                    var parsed = resp.Json(M24JsonContext.Default.M24EchoPayload);
+                    if (parsed is null) throw new InvalidOperationException();
+                }
+            ),
+            (
+                "POST JSON + Bearer vs Plain+Decomp (/echo)",
+                async () =>
+                {
+                    using var req = new HttpRequestMessage(HttpMethod.Post, postUrl);
+                    req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", BearerToken);
+                    req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+                    var payloadBytes = JsonSerializer.SerializeToUtf8Bytes(OutgoingPayload, M24JsonContext.Default.M24EchoPayload);
+                    req.Content = new ByteArrayContent(payloadBytes);
+                    req.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+                    using var resp = await plainDecompClient.SendAsync(req, HttpCompletionOption.ResponseContentRead);
                     resp.EnsureSuccessStatusCode();
                     var bytes = await resp.Content.ReadAsByteArrayAsync();
                     var parsed = JsonSerializer.Deserialize(bytes, M24JsonContext.Default.M24EchoPayload);
@@ -520,5 +578,158 @@ public class M24GateAndCryptBenchmarks
         using var aes = new AesGcm(_key32, 16);
         aes.Encrypt(nonce, plainBytes, cipher, tag);
         return cipher;
+    }
+}
+
+public class M24HttpClientBenchmarks
+{
+    private static readonly M24EchoPayload FixedPayload = new(42, "LaraNet M24 Benchmark Payload", "published", 1766240000);
+    private const string BearerToken = "m24-benchmark-bearer-token-0123456789abcdef";
+
+    private Application _app = null!;
+    private CancellationTokenSource _serverCts = null!;
+    private Task _serverTask = null!;
+    private ServiceProvider _sp = null!;
+    private HttpFactory _laraFactory = null!;
+    private SocketsHttpHandler _plainHandler = null!;
+    private HttpClient _plainClient = null!;
+    private SocketsHttpHandler _decompHandler = null!;
+    private HttpClient _decompClient = null!;
+    private string _echoUrl = null!;
+
+    [GlobalSetup]
+    public void Setup()
+    {
+        int port;
+        using (var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0))
+        {
+            listener.Start();
+            port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+        }
+
+        _serverCts = new CancellationTokenSource();
+        _app = Application.Configure()
+            .WithRoutes(r => r.Map(g =>
+            {
+                g.Get("/health", static (_, _) => ValueTask.FromResult(Response.Text("OK")));
+                g.Get("/echo", static (_, _) => ValueTask.FromResult(Response.Json(FixedPayload, M24JsonContext.Default.M24EchoPayload)));
+                g.Post("/echo", static async (_, req) =>
+                {
+                    var body = await req.JsonAsync(M24JsonContext.Default.M24EchoPayload, req.Aborted);
+                    return Response.Json(body ?? FixedPayload, M24JsonContext.Default.M24EchoPayload);
+                });
+            }))
+            .Build();
+        _serverTask = _app.RunAsync(port, _serverCts.Token);
+        _echoUrl = $"http://127.0.0.1:{port}/echo";
+
+        _plainHandler = new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(2), MaxConnectionsPerServer = 64 };
+        _plainClient = new HttpClient(_plainHandler) { Timeout = TimeSpan.FromSeconds(30) };
+
+        _decompHandler = new SocketsHttpHandler
+        {
+            PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+            MaxConnectionsPerServer = 64,
+            AutomaticDecompression = System.Net.DecompressionMethods.All,
+        };
+        _decompClient = new HttpClient(_decompHandler) { Timeout = TimeSpan.FromSeconds(30) };
+
+        var services = new ServiceCollection();
+        services.AddHttp();
+        _sp = services.BuildServiceProvider();
+        _laraFactory = _sp.GetRequiredService<HttpFactory>();
+
+        // Wait for server readiness and warm up pools.
+        for (var i = 0; i < 100; i++)
+        {
+            try
+            {
+                using var health = _plainClient.GetAsync($"http://127.0.0.1:{port}/health").GetAwaiter().GetResult();
+                if (health.IsSuccessStatusCode)
+                    break;
+            }
+            catch
+            {
+                Thread.Sleep(25);
+            }
+        }
+        _ = Plain_Get_Json().GetAwaiter().GetResult();
+        _ = Plain_Decomp_Get_Json().GetAwaiter().GetResult();
+        _ = LaraNet_Get_Json().GetAwaiter().GetResult();
+    }
+
+    [GlobalCleanup]
+    public void Cleanup()
+    {
+        _plainClient.Dispose();
+        _plainHandler.Dispose();
+        _decompClient.Dispose();
+        _decompHandler.Dispose();
+        _sp.Dispose();
+        _serverCts.Cancel();
+        try { _serverTask.GetAwaiter().GetResult(); } catch { }
+        _app.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        _serverCts.Dispose();
+    }
+
+    [Benchmark(Baseline = true)]
+    public async Task<int> Plain_Get_Json()
+    {
+        using var resp = await _plainClient.GetAsync(_echoUrl, HttpCompletionOption.ResponseContentRead);
+        resp.EnsureSuccessStatusCode();
+        var bytes = await resp.Content.ReadAsByteArrayAsync();
+        return JsonSerializer.Deserialize(bytes, M24JsonContext.Default.M24EchoPayload)!.Id;
+    }
+
+    [Benchmark]
+    public async Task<int> Plain_Decomp_Get_Json()
+    {
+        using var resp = await _decompClient.GetAsync(_echoUrl, HttpCompletionOption.ResponseContentRead);
+        resp.EnsureSuccessStatusCode();
+        var bytes = await resp.Content.ReadAsByteArrayAsync();
+        return JsonSerializer.Deserialize(bytes, M24JsonContext.Default.M24EchoPayload)!.Id;
+    }
+
+    [Benchmark]
+    public async Task<int> LaraNet_Get_Json()
+    {
+        var resp = await _laraFactory.GetAsync(_echoUrl);
+        return resp.Json(M24JsonContext.Default.M24EchoPayload)!.Id;
+    }
+
+    [Benchmark]
+    public async Task<int> Plain_Post_Bearer_Json()
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, _echoUrl);
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", BearerToken);
+        req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        req.Content = new ByteArrayContent(JsonSerializer.SerializeToUtf8Bytes(FixedPayload, M24JsonContext.Default.M24EchoPayload));
+        req.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+        using var resp = await _plainClient.SendAsync(req, HttpCompletionOption.ResponseContentRead);
+        resp.EnsureSuccessStatusCode();
+        var bytes = await resp.Content.ReadAsByteArrayAsync();
+        return JsonSerializer.Deserialize(bytes, M24JsonContext.Default.M24EchoPayload)!.Id;
+    }
+
+    [Benchmark]
+    public async Task<int> Plain_Decomp_Post_Bearer_Json()
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, _echoUrl);
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", BearerToken);
+        req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        req.Content = new ByteArrayContent(JsonSerializer.SerializeToUtf8Bytes(FixedPayload, M24JsonContext.Default.M24EchoPayload));
+        req.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+        using var resp = await _decompClient.SendAsync(req, HttpCompletionOption.ResponseContentRead);
+        resp.EnsureSuccessStatusCode();
+        var bytes = await resp.Content.ReadAsByteArrayAsync();
+        return JsonSerializer.Deserialize(bytes, M24JsonContext.Default.M24EchoPayload)!.Id;
+    }
+
+    [Benchmark]
+    public async Task<int> LaraNet_Post_Bearer_Json()
+    {
+        var resp = await _laraFactory.WithToken(BearerToken).AcceptJson()
+            .PostAsync(_echoUrl, FixedPayload, M24JsonContext.Default.M24EchoPayload);
+        return resp.Json(M24JsonContext.Default.M24EchoPayload)!.Id;
     }
 }

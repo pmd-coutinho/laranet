@@ -297,7 +297,9 @@ namespace LaraNet.Core.Http.Client
                 {
                     AllowAutoRedirect = false,
                     UseCookies = false,
-                    AutomaticDecompression = DecompressionMethods.All,
+                    // Decompression is handled lazily in SendTransportCoreAsync (sending Accept-Encoding and
+                    // decoding only when Content-Encoding is present), avoiding DecompressionHandler's per-request
+                    // overhead on uncompressed responses while keeping Laravel's decode-by-default semantics.
                     PooledConnectionLifetime = TimeSpan.FromMinutes(2),
                     // A proxy would connect to the target itself, out of the private-network guard's reach.
                     UseProxy = !key.DenyPrivate,
@@ -584,7 +586,8 @@ namespace LaraNet.Core.Http.Client
                || string.Equals(name, "Last-Modified", StringComparison.OrdinalIgnoreCase)
                || string.Equals(name, "Allow", StringComparison.OrdinalIgnoreCase);
 
-        private static readonly System.Net.Http.Headers.MediaTypeHeaderValue s_applicationJson = new("application/json");
+        internal static readonly System.Net.Http.Headers.MediaTypeHeaderValue ApplicationJson = new("application/json");
+        internal static readonly System.Net.Http.Headers.MediaTypeWithQualityHeaderValue AcceptJson = new("application/json");
 
         public static void Add(HttpRequestMessage message, string name, string value, bool alreadyValidated = false)
         {
@@ -599,7 +602,7 @@ namespace LaraNet.Core.Http.Client
                 {
                     if (string.Equals(value, "application/json", StringComparison.Ordinal))
                     {
-                        message.Content.Headers.ContentType = s_applicationJson;
+                        message.Content.Headers.ContentType = ApplicationJson;
                         return;
                     }
                     message.Content.Headers.Remove("Content-Type");
@@ -612,21 +615,109 @@ namespace LaraNet.Core.Http.Client
             message.Headers.TryAddWithoutValidation(name, value);
         }
 
-        public static List<KeyValuePair<string, string>> ReadList(HttpResponseMessage response)
+        public static List<KeyValuePair<string, string>> ReadList(
+            System.Net.Http.Headers.HttpResponseHeaders responseHeaders,
+            System.Net.Http.Headers.HttpContentHeaders? contentHeaders,
+            string? decompressedContentEncoding = null)
         {
-            var capacity = response.Headers.NonValidated.Count + response.Content.Headers.NonValidated.Count;
+            var capacity = responseHeaders.NonValidated.Count + (contentHeaders?.NonValidated.Count ?? 0);
             var list = new List<KeyValuePair<string, string>>(capacity);
-            foreach (var header in response.Headers.NonValidated)
+            foreach (var header in responseHeaders.NonValidated)
             {
                 foreach (var value in header.Value)
                     list.Add(new(header.Key, value));
             }
-            foreach (var header in response.Content.Headers.NonValidated)
+            if (contentHeaders is not null)
             {
-                foreach (var value in header.Value)
-                    list.Add(new(header.Key, value));
+                foreach (var header in contentHeaders.NonValidated)
+                {
+                    if (decompressedContentEncoding is not null
+                        && (string.Equals(header.Key, "Content-Encoding", StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(header.Key, "Content-Length", StringComparison.OrdinalIgnoreCase)))
+                        continue;
+                    foreach (var value in header.Value)
+                        list.Add(new(header.Key, value));
+                }
+                if (decompressedContentEncoding is { Length: > 0 })
+                    list.Add(new("Content-Encoding", decompressedContentEncoding));
             }
             return list;
+        }
+    }
+
+    /// <summary>
+    /// Supplies timeout <see cref="CancellationToken"/>s without per-request <see cref="CancellationTokenSource"/>
+    /// allocations or <c>TimerQueue</c> lock contention under concurrency.
+    /// </summary>
+    internal static class TimeoutTokenPool
+    {
+        private const long DefaultTimeoutMs = 30_000;
+        private const long BucketWindowMs = 250;
+        private const int MaxPooledCts = 64;
+
+        private sealed class Bucket(long validUntilMs, CancellationTokenSource cts)
+        {
+            public readonly long ValidUntilMs = validUntilMs;
+            public readonly CancellationTokenSource Cts = cts;
+        }
+
+        private static volatile Bucket? s_default30sBucket;
+        private static readonly ConcurrentQueue<CancellationTokenSource> s_pool = new();
+        private static int s_poolCount;
+
+        public static CancellationToken GetDefault30sToken()
+        {
+            var now = Environment.TickCount64;
+            var bucket = s_default30sBucket;
+            if (bucket is not null && now < bucket.ValidUntilMs)
+                return bucket.Cts.Token;
+            return RotateDefault30sBucket(now, bucket);
+        }
+
+        private static CancellationToken RotateDefault30sBucket(long now, Bucket? previous)
+        {
+            // Cancels after 30,000 + BucketWindowMs so every request in this 250 ms window gets at least 30 s and at most 30.25 s.
+            // Once the one-shot timer fires, TimerQueue drops its reference and the Bucket + CTS are collected normally.
+            var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(DefaultTimeoutMs + BucketWindowMs));
+            var next = new Bucket(now + BucketWindowMs, cts);
+            var existing = Interlocked.CompareExchange(ref s_default30sBucket, next, previous);
+            if (ReferenceEquals(existing, previous))
+                return cts.Token;
+            cts.Dispose();
+            return existing is not null && now < existing.ValidUntilMs ? existing.Cts.Token : GetDefault30sToken();
+        }
+
+        public static CancellationTokenSource Rent(TimeSpan timeout)
+        {
+            if (s_pool.TryDequeue(out var cts))
+            {
+                Interlocked.Decrement(ref s_poolCount);
+                try
+                {
+                    cts.CancelAfter(timeout);
+                }
+                catch
+                {
+                    cts.Dispose();
+                    throw;
+                }
+                return cts;
+            }
+            return new CancellationTokenSource(timeout);
+        }
+
+        public static void Return(CancellationTokenSource cts)
+        {
+            if (cts.TryReset())
+            {
+                if (Interlocked.Increment(ref s_poolCount) <= MaxPooledCts)
+                {
+                    s_pool.Enqueue(cts);
+                    return;
+                }
+                Interlocked.Decrement(ref s_poolCount);
+            }
+            cts.Dispose();
         }
     }
 }

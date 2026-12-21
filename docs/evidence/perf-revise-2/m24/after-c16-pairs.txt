@@ -1,0 +1,59 @@
+# loadavg before: 21.91 15.34 10.20 30/5617 3022641
+# M24 HTTP Client vs Plain HttpClient (4 interleaved pairs, c=16, warmup=2s, duration=5s)
+
+## Pair 1 (forward: plain HttpClient -> LaraNet)
+| Scenario | Client | RPS | P50 (ms) | P95 (ms) | P99 (ms) | Client B/req | Gen0 | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| GET JSON (/echo) | plain HttpClient | 266840.4 | 0.046 | 0.108 | 0.280 | 2721 | 197 | 0 |
+| GET JSON (/echo) | LaraNet Http | 193176.5 | 0.064 | 0.152 | 0.359 | 2881 | 148 | 0 |
+| POST JSON + Bearer (/echo) | plain HttpClient | 209014.4 | 0.054 | 0.162 | 0.400 | 3752 | 211 | 0 |
+| POST JSON + Bearer (/echo) | LaraNet Http | 176889.3 | 0.052 | 0.306 | 0.552 | 4107 | 195 | 0 |
+| GET JSON vs Plain+Decomp (/echo) | plain HttpClient | 203680.6 | 0.047 | 0.239 | 0.457 | 3448 | 189 | 0 |
+| GET JSON vs Plain+Decomp (/echo) | LaraNet Http | 250350.1 | 0.049 | 0.113 | 0.285 | 2891 | 195 | 0 |
+| POST JSON + Bearer vs Plain+Decomp (/echo) | plain HttpClient | 181971.6 | 0.067 | 0.167 | 0.419 | 4250 | 207 | 0 |
+| POST JSON + Bearer vs Plain+Decomp (/echo) | LaraNet Http | 163354.8 | 0.075 | 0.179 | 0.483 | 4108 | 179 | 0 |
+
+## Pair 2 (reversed: LaraNet -> plain HttpClient)
+| Scenario | Client | RPS | P50 (ms) | P95 (ms) | P99 (ms) | Client B/req | Gen0 | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| GET JSON (/echo) | plain HttpClient | 222167.6 | 0.048 | 0.180 | 0.388 | 2726 | 164 | 0 |
+| GET JSON (/echo) | LaraNet Http | 187257.9 | 0.045 | 0.302 | 0.472 | 2882 | 145 | 0 |
+| POST JSON + Bearer (/echo) | plain HttpClient | 240528.9 | 0.045 | 0.149 | 0.344 | 3764 | 242 | 0 |
+| POST JSON + Bearer (/echo) | LaraNet Http | 206893.6 | 0.057 | 0.158 | 0.394 | 4104 | 229 | 0 |
+| GET JSON vs Plain+Decomp (/echo) | plain HttpClient | 208344.3 | 0.053 | 0.176 | 0.423 | 3448 | 192 | 0 |
+| GET JSON vs Plain+Decomp (/echo) | LaraNet Http | 237699.5 | 0.050 | 0.139 | 0.329 | 2892 | 185 | 0 |
+| POST JSON + Bearer vs Plain+Decomp (/echo) | plain HttpClient | 209350.0 | 0.056 | 0.153 | 0.395 | 4252 | 239 | 0 |
+| POST JSON + Bearer vs Plain+Decomp (/echo) | LaraNet Http | 118313.1 | 0.074 | 0.429 | 0.646 | 4116 | 132 | 0 |
+
+## Pair 3 (forward: plain HttpClient -> LaraNet)
+| Scenario | Client | RPS | P50 (ms) | P95 (ms) | P99 (ms) | Client B/req | Gen0 | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| GET JSON (/echo) | plain HttpClient | 207009.8 | 0.060 | 0.143 | 0.342 | 2712 | 152 | 0 |
+| GET JSON (/echo) | LaraNet Http | 244122.8 | 0.049 | 0.129 | 0.320 | 2891 | 190 | 0 |
+| POST JSON + Bearer (/echo) | plain HttpClient | 147510.4 | 0.060 | 0.374 | 0.644 | 3758 | 148 | 0 |
+| POST JSON + Bearer (/echo) | LaraNet Http | 185921.7 | 0.054 | 0.242 | 0.459 | 4106 | 204 | 0 |
+| GET JSON vs Plain+Decomp (/echo) | plain HttpClient | 238755.4 | 0.052 | 0.118 | 0.274 | 3460 | 223 | 0 |
+| GET JSON vs Plain+Decomp (/echo) | LaraNet Http | 249203.1 | 0.050 | 0.118 | 0.275 | 2890 | 192 | 0 |
+| POST JSON + Bearer vs Plain+Decomp (/echo) | plain HttpClient | 127495.8 | 0.082 | 0.375 | 0.695 | 4258 | 146 | 0 |
+| POST JSON + Bearer vs Plain+Decomp (/echo) | LaraNet Http | 178446.4 | 0.058 | 0.251 | 0.449 | 4106 | 196 | 0 |
+
+## Pair 4 (reversed: LaraNet -> plain HttpClient)
+| Scenario | Client | RPS | P50 (ms) | P95 (ms) | P99 (ms) | Client B/req | Gen0 | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| GET JSON (/echo) | plain HttpClient | 215586.5 | 0.060 | 0.129 | 0.280 | 2727 | 157 | 0 |
+| GET JSON (/echo) | LaraNet Http | 253386.0 | 0.051 | 0.111 | 0.224 | 2890 | 198 | 0 |
+| POST JSON + Bearer (/echo) | plain HttpClient | 185748.8 | 0.057 | 0.222 | 0.451 | 3754 | 188 | 0 |
+| POST JSON + Bearer (/echo) | LaraNet Http | 133578.9 | 0.071 | 0.405 | 0.711 | 4112 | 147 | 0 |
+| GET JSON vs Plain+Decomp (/echo) | plain HttpClient | 185646.4 | 0.068 | 0.164 | 0.384 | 3449 | 171 | 0 |
+| GET JSON vs Plain+Decomp (/echo) | LaraNet Http | 224360.7 | 0.058 | 0.127 | 0.302 | 2894 | 176 | 0 |
+| POST JSON + Bearer vs Plain+Decomp (/echo) | plain HttpClient | 136116.8 | 0.065 | 0.359 | 0.567 | 4256 | 157 | 0 |
+| POST JSON + Bearer vs Plain+Decomp (/echo) | LaraNet Http | 167215.4 | 0.070 | 0.196 | 0.533 | 4107 | 183 | 0 |
+
+## Median of Paired Ratios
+| Scenario | Plain RPS | LaraNet RPS | Throughput | Plain P99 (ms) | LaraNet P99 (ms) | P99 Ratio | Plain B/req | LaraNet B/req | Alloc Delta | Errors |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| GET JSON (/echo) | 218877 | 218650 | **100.9%** | 0.311 | 0.340 | **1.076×** | 2724 | 2886 | +162 B | 0 |
+| POST JSON + Bearer (/echo) | 197382 | 181405 | **85.3%** | 0.425 | 0.506 | **1.263×** | 3756 | 4106 | +351 B | 0 |
+| GET JSON vs Plain+Decomp (/echo) | 206012 | 243451 | **117.5%** | 0.403 | 0.293 | **0.782×** | 3449 | 2891 | -557 B | 0 |
+| POST JSON + Bearer vs Plain+Decomp (/echo) | 159044 | 165285 | **106.3%** | 0.493 | 0.508 | **1.046×** | 4254 | 4108 | -145 B | 0 |
+# loadavg after: 43.45 30.09 17.28 1/5552 3026203
