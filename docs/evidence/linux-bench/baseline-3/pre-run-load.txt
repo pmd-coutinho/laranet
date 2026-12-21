@@ -1,0 +1,6 @@
+# Pre-baseline machine check (2026-12-21T10:14:15Z)
+loadavg: 3.65 2.33 2.69 2/5392 3348585
+governor: powersave / balance_performance
+kernel: 7.3.7-zen1
+dotnet_sdk: 10.0.404
+laranet_dotnet_processes: none
