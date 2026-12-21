@@ -3,7 +3,7 @@
 ## Environment & Measurement Caveat
 
 - **Host:** Linux x86_64 (Intel Core i9-14900HX, 32 logical cores; CPUs 8–9 excluded via `taskset -c 0-7,10-31`, server pinned to `0-7,10-15`, client pinned to `16-31`), .NET 10.0.15, Workstation GC.
-- **Shared-machine caveat:** Load averages ranged from `5.93` to `43.45` during these runs because the workstation was shared. **Allocation numbers (`B/req` and BenchmarkDotNet `MemoryDiagnoser`) are exact and reliable; throughput and P99 timings are indicative only.** The confirming timing verdict waits for the next quiet benchmark round.
+- **Shared-machine caveat:** Load averages ranged from `5.93` to `43.45` during these runs because the workstation was shared. **Allocation numbers (`B/req` and BenchmarkDotNet `MemoryDiagnoser`) are exact and reliable; throughput and P99 timings below were indicative only.** Confirmed quiet-machine results from Linux Round 3 (`docs/evidence/m24-bench/linux-3/README.md`) are appended at the bottom.
 
 ## Allocation Summary (Before vs After)
 
@@ -57,3 +57,16 @@
 ### Post-Review Spot-Check
 
 After replacing `bool _stripDecompressedHeaders` with `string? _decompressedContentEncoding` on `ClientResponse` to preserve partial stacked `Content-Encoding` headers, a `c=16` factor-isolation spot-check measured `LaraNet GET default` at `2,900 B/req` (`+185 B/req` vs plain default `2,715 B/req`, `−251 B/req` vs `Plain + AutomaticDecompression.All` `3,151 B/req`; indicative `278.9k` vs `285.6k` RPS, `0.421` vs `0.426` ms P99).
+
+## Confirmed Quiet-Machine Results (Linux Round 3, 2026-12-21)
+
+Confirmed on the quiet Linux machine across 6 interleaved pairs at `c=1` and 6 interleaved pairs at `c=16` ([full evidence](../../m24-bench/linux-3/README.md), verdict **Kept**):
+
+| Scenario | Concurrency | Confirmed Throughput | Confirmed P99 Ratio | Confirmed Δ Alloc | Verdict |
+|---|---:|---:|---:|---:|---|
+| GET JSON vs plain default | `c=1` | **96.3%** | **1.067×** | **+185 B** | Pass |
+| POST JSON + Bearer vs plain default | `c=1` | **99.3%** | **1.042×** | **+368 B** | Pass |
+| GET JSON vs plain default | `c=16` | **96.1%** | **1.032×** | **+185 B** | Pass |
+| POST JSON + Bearer vs plain default | `c=16` | **90.4%** | **1.069×** | **+371 B** | Pass |
+| GET JSON vs plain + `AutomaticDecompression.All` | `c=1` / `c=16` | **111.9% / 109.1%** | **0.950× / 0.925×** | **−555 B / −554 B** | Pass |
+| POST JSON + Bearer vs plain + `AutomaticDecompression.All` | `c=1` / `c=16` | **106.7% / 105.3%** | **0.971× / 0.981×** | **−146 B / −128 B** | Pass |

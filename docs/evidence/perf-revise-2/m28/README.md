@@ -10,7 +10,7 @@
 - **CPU pinning:** Builds on `0-7,10-31` (`dotnet build-server shutdown` before benchmarking); server pinned to `0-7,10-15`; load generator pinned to `16-31` (CPUs 8–9 excluded throughout). Zero process aborts, zero HTTP errors, zero storage/ingest errors across all 144 timed measurements.
 - **Load average:** Telescope suite pre-run `8.70 8.85 7.37`, post-run `20.77 26.07 17.76`; Pulse suite pre-run `20.77 26.07 17.76`, post-run `25.16 24.78 20.70`.
 - **Protocol:** 3 interleaved rounds per suite (`R1` forward, `R2` reversed, `R3` interleaved) pairing every mode against same-round `off`, `c=16`, 2 s warmup + 4 s timed window per endpoint (16 live 250 ms flush ticks).
-- **Timing caveat:** Because this host is shared with concurrent workloads, **allocation deltas (B/req), Gen2 GC counts, and flush/ingest rates are reliable, while RPS and P99 ratios below are indicative only**. The confirming timing verdict waits for the next quiet Linux round.
+- **Timing caveat:** Because this host was shared with concurrent workloads during the initial pass, **allocation deltas (B/req), Gen2 GC counts, and flush/ingest rates were reliable, while the RPS and P99 ratios below were indicative only**. Confirmed quiet-machine results from Linux Round 3 (`docs/evidence/m28-bench/linux-2/README.md`) are appended at the bottom.
 
 ---
 
@@ -109,3 +109,16 @@
 - [`telescope-raw.txt`](telescope-raw.txt)
 - [`pulse-load.txt`](pulse-load.txt)
 - [`pulse-raw.txt`](pulse-raw.txt)
+
+## Confirmed Quiet-Machine Results (Linux Round 3, 2026-12-21)
+
+Confirmed on the quiet Linux machine across 3 interleaved rounds per suite (`c=16`, 3 s warmup + 6 s timed windows, 0 errors/aborts; [full evidence](../../m28-bench/linux-2/README.md)):
+
+- **M28 Phase A — Telescope (Kept):**
+  - Production default (`APP_ENV=production`): **`96.9–102.6%`** RPS, **`0.942–1.048×`** P99, **`+0.1 B/req`**.
+  - Active default watchers (PostgreSQL): `GET /health` **`104.2%`** (`0.919×`, `+557 B`, `33.5k rows/s`), `GET /api/v1/users/42` **`85.7%`** (`1.088×`, `+1,113 B`, `32.3k rows/s`), `POST /api/v1/users` **`88.0%`** (`1.022×`, `+1,327 B`, `24.5k rows/s`), `GET /api/v1/posts` **`89.7%`** (`1.492×`, `+8,350 B`, `11.8k rows/s`).
+  - Active default watchers (SQLite WAL): micro-endpoints **`91.2–103.2%`** (`0.912–0.998×` P99), `GET /api/v1/posts` **`86.9%`** (`1.599×` P99, down 4.0× from Round 2's `6.469×`).
+- **M28 Phase B — Pulse (Benchmarks run; narrow revise):**
+  - Production default (`APP_ENV=production`): **`95.7–101.4%`** RPS, **`0.956–1.037×`** P99, **`+0.1 B/req`**.
+  - Default recorders pass every allocation gate (**`+120 B/req`** non-DB, **`+5.4–5.7%`** DB), every P99 gate (**`0.993–1.097×`**), `GET /health` (**`98.3%`** PG / **`99.7%`** Redis), `GET /api/v1/posts` (**`97.6%`** PG / **`92.5%`** Redis), `GET /api/v1/users/42` Redis (**`90.5%`**), and pipelined Redis ingest (**`0`** drops on `/posts`, `DigestAsync` **`18,304 items/s`**).
+  - Remaining miss (3 of 8 default micro-endpoint throughput cells): `GET /api/v1/users/42` PG **`88.4%`**, `POST /api/v1/users` PG **`87.4%`** / Redis **`89.1%`** (0.9–2.6 pp shy of 90%), diagnosed by 16-thread Server GC microbenchmark to unconditional `GC.GetTotalMemory(false)` in `HttpKernel.ProcessHttpAsync` (4.7× slower `RequestHandled` dispatch, 79% of its CPU cost, even though Pulse never reads `MemoryBytes`).
