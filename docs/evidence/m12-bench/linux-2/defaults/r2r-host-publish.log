@@ -1,0 +1,6 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  LaraNet.Generators -> /home/pedrocoutinho/orca/workspaces/laranet/bench-linux-2/src/LaraNet.Generators/bin/Release/netstandard2.0/LaraNet.Generators.dll
+  LaraNet.Core -> /home/pedrocoutinho/orca/workspaces/laranet/bench-linux-2/src/LaraNet.Core/bin/Release/net10.0/LaraNet.Core.dll
+  LaraNet.BroadcastSoak -> /home/pedrocoutinho/orca/workspaces/laranet/bench-linux-2/benchmarks/LaraNet.BroadcastSoak/bin/Release/net10.0/linux-x64/LaraNet.BroadcastSoak.dll
+  LaraNet.BroadcastSoak -> /home/pedrocoutinho/orca/workspaces/laranet/bench-linux-2/docs/evidence/m12-bench/linux-2/defaults/r2r-host/
