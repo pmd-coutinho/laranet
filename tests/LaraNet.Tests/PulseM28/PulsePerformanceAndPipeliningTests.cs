@@ -308,6 +308,135 @@ public sealed class PulsePerformanceAndPipeliningTests
         }
     }
 
+    [Fact]
+    public async Task Pulse_Default_Recorders_Never_Read_RequestHandled_MemoryBytes_And_Explicit_Or_Lazy_Values_Work()
+    {
+        var events = new EventDispatcher();
+        var ingest = new CapturingIngest();
+        var options = new PulseOptions
+        {
+            Enabled = true,
+            Recorders = { SlowRequests = { ThresholdMs = 0, SampleRate = 1.0 } },
+        };
+        var pulse = CreatePulse(options, ingest);
+        using var slowRequests = new SlowRequestsRecorder();
+        using var userRequests = new UserRequestsRecorder();
+        using var userJobs = new UserJobsRecorder();
+        slowRequests.Register(pulse, events);
+        userRequests.Register(pulse, events);
+        userJobs.Register(pulse, events);
+
+        RequestHandled? observed = null;
+        using var spy = events.Subscribe<RequestHandled>(e => observed = e);
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IEventDispatcher>(events);
+        services.AddSingleton(events);
+        await using var sp = services.BuildServiceProvider();
+
+        var router = new RadixRouter();
+        router.Get("/api/ping", (_, _) => ValueTask.FromResult(Response.Text("pong")));
+        var kernel = new HttpKernel(sp, router);
+
+        var httpCtx = new DefaultHttpContext();
+        httpCtx.Request.Method = "GET";
+        httpCtx.Request.Path = "/api/ping";
+        var request = new Request();
+        request.Initialize(httpCtx.Request, CancellationToken.None);
+
+        var response = await kernel.HandleAsync(request, CancellationToken.None);
+        Assert.Equal(200, response.StatusCode);
+        Assert.NotNull(observed);
+        Assert.False(observed!.HasReadMemory);
+
+        // First read lazily computes and caches MemoryBytes.
+        var firstRead = observed.MemoryBytes;
+        Assert.True(firstRead > 0);
+        Assert.True(observed.HasReadMemory);
+        var allocated = new byte[256 * 1024];
+        GC.KeepAlive(allocated);
+        Assert.Equal(firstRead, observed.MemoryBytes);
+
+        // Explicit constructor values (including 0) are preserved verbatim.
+        var explicitZero = new RequestHandled(request, response, TimeSpan.FromMilliseconds(1), "/api/ping", null, 0);
+        Assert.True(explicitZero.HasReadMemory);
+        Assert.Equal(0, explicitZero.MemoryBytes);
+
+        const long explicitFiveMb = 5L * 1024 * 1024;
+        var explicitValue = new RequestHandled(request, response, TimeSpan.FromMilliseconds(1), "/api/ping", null, explicitFiveMb);
+        Assert.True(explicitValue.HasReadMemory);
+        Assert.Equal(explicitFiveMb, explicitValue.MemoryBytes);
+        var (_, _, _, _, _, deconstructedMemory) = explicitValue;
+        Assert.Equal(explicitFiveMb, deconstructedMemory);
+
+        // Event.Fake assertions inspecting RequestHandled still see a lazily populated MemoryBytes value.
+        using var eventFake = LaraNet.Testing.Fakes.Event.Fake(sp);
+        events.Dispatch(new RequestHandled(request, response, TimeSpan.FromMilliseconds(1), "/api/ping", "Ping@index"));
+        eventFake.AssertDispatched<RequestHandled>(e => e.MemoryBytes > 0);
+    }
+
+    [Fact]
+    public void RequestHandled_Record_Semantics_BinaryCompat_And_ToString_Are_Stable_Across_Lazy_Reads()
+    {
+        var httpCtx = new DefaultHttpContext();
+        httpCtx.Request.Method = "GET";
+        httpCtx.Request.Path = "/api/test";
+        var req = new Request();
+        req.Initialize(httpCtx.Request, CancellationToken.None);
+        var resp = Response.Text("ok", 200);
+        var dur = TimeSpan.FromMilliseconds(12);
+
+        // 1) Equality, GetHashCode, and HashSet lookup stay stable across a lazy MemoryBytes read.
+        var a = new RequestHandled(req, resp, dur, "/api/test", "Test@index");
+        var b = new RequestHandled(req, resp, dur, "/api/test", "Test@index");
+        var hashBefore = a.GetHashCode();
+        var set = new HashSet<RequestHandled> { a };
+        Assert.Equal(a, b);
+        Assert.Contains(a, set);
+
+        var memA = a.MemoryBytes;
+        Assert.True(memA > 0);
+        Assert.Equal(hashBefore, a.GetHashCode());
+        Assert.Equal(a, b);
+        Assert.Contains(a, set);
+        Assert.False(b.HasReadMemory);
+
+        // 2) ToString() never triggers GC.GetTotalMemory(false) or mutates hash/equality.
+        var c = new RequestHandled(req, resp, dur, "/api/test", "Test@index");
+        var hashCBefore = c.GetHashCode();
+        var unreadText = c.ToString();
+        Assert.False(c.HasReadMemory);
+        Assert.Equal(hashCBefore, c.GetHashCode());
+        Assert.Contains("MemoryBytes = <not read>", unreadText);
+
+        var memC = c.MemoryBytes;
+        var readText = c.ToString();
+        Assert.Contains($"MemoryBytes = {memC}", readText);
+
+        // 3) 'with' copies keep consistent equality even when read at different times.
+        var origUnread = new RequestHandled(req, resp, dur, "/api/test", "Test@index");
+        var copyUnread = origUnread with { };
+        Assert.False(origUnread.HasReadMemory);
+        Assert.False(copyUnread.HasReadMemory);
+        Assert.Equal(origUnread, copyUnread);
+        _ = origUnread.MemoryBytes;
+        var junk = new byte[256 * 1024];
+        GC.KeepAlive(junk);
+        _ = copyUnread.MemoryBytes;
+        Assert.Equal(origUnread, copyUnread);
+        Assert.Equal(origUnread.GetHashCode(), copyUnread.GetHashCode());
+
+        // 4) Binary & source compatibility: exact 6-arg long ctor and 5-arg lazy ctor both exist.
+        var pos6 = new RequestHandled(req, resp, dur, "/api/test", "Test@index", 12345L);
+        var named6 = new RequestHandled(req, resp, dur, "/api/test", "Test@index", MemoryBytes: 67890L);
+        Assert.Equal(12345L, pos6.MemoryBytes);
+        Assert.Equal(67890L, named6.MemoryBytes);
+        var ctors = typeof(RequestHandled).GetConstructors();
+        Assert.Contains(ctors, ctor => ctor.GetParameters() is [_, _, _, _, _, { ParameterType: var t }] && t == typeof(long));
+        Assert.Contains(ctors, ctor => ctor.GetParameters().Length == 5);
+        Assert.DoesNotContain(ctors, ctor => ctor.GetParameters() is [_, _, _, _, _, { ParameterType: var t }] && t == typeof(long?));
+    }
+
     [ReleaseOnlyFact]
     public async Task Pulse_Default_Fast_Guest_Request_And_Fast_Query_Stay_Within_Allocation_Budget()
     {
@@ -335,7 +464,7 @@ public sealed class PulsePerformanceAndPipeliningTests
         // Warmup
         for (var i = 0; i < 200; i++)
         {
-            events.Dispatch(new RequestHandled(req, resp, fastDuration, "/api/v1/users/{id}", "UserController@show", 0));
+            events.Dispatch(new RequestHandled(req, resp, fastDuration, "/api/v1/users/{id}", "UserController@show"));
             events.Dispatch(new QueryExecuted("pgsql", "SELECT 1", [], fastDuration, null));
         }
 
@@ -346,7 +475,7 @@ public sealed class PulsePerformanceAndPipeliningTests
         {
             var beforeReq = GC.GetAllocatedBytesForCurrentThread();
             for (var i = 0; i < iterations; i++)
-                events.Dispatch(new RequestHandled(req, resp, fastDuration, "/api/v1/users/{id}", "UserController@show", 0));
+                events.Dispatch(new RequestHandled(req, resp, fastDuration, "/api/v1/users/{id}", "UserController@show"));
             minReqBytes = Math.Min(minReqBytes, (GC.GetAllocatedBytesForCurrentThread() - beforeReq) / iterations);
 
             var beforeQ = GC.GetAllocatedBytesForCurrentThread();

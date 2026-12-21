@@ -712,5 +712,89 @@ public sealed class TelescopePerformanceAndBatchingTests
         }
     }
 
+    [Fact]
+    public async Task RequestWatcher_Reads_MemoryBytes_Synchronously_Only_After_Ignore_And_Backpressure_Guards()
+    {
+        var events = new EventDispatcher();
+        var repo = new CapturingRepository();
+        var options = new TelescopeOptions
+        {
+            Enabled = true,
+            BufferCapacity = 2,
+            FlushInterval = TimeSpan.FromMinutes(10),
+            IgnorePaths = { "ignored/*" },
+            Watchers =
+            {
+                Request =
+                {
+                    Enabled = true,
+                    IgnoreHttpMethods = { "OPTIONS" },
+                    IgnoreStatusCodes = { 304 },
+                },
+            },
+        };
+        var telescope = CreateTelescope(options, repo);
+        new RequestWatcher().Register(telescope, events);
+
+        static Request MakeReq(string method, string path)
+        {
+            var ctx = new DefaultHttpContext();
+            ctx.Request.Method = method;
+            ctx.Request.Path = path;
+            var r = new Request();
+            r.Initialize(ctx.Request, CancellationToken.None);
+            return r;
+        }
+
+        // 1) Ignored requests must NOT read MemoryBytes.
+        var ignoredPathEv = new RequestHandled(MakeReq("GET", "/ignored/health"), Response.Text("ok", 200), TimeSpan.FromMilliseconds(1), "/ignored/health", null);
+        events.Dispatch(ignoredPathEv);
+        Assert.False(ignoredPathEv.HasReadMemory);
+
+        var telescopeOwnEv = new RequestHandled(MakeReq("GET", "/telescope/api/requests"), Response.Text("ok", 200), TimeSpan.FromMilliseconds(1), "/telescope/api/requests", null);
+        events.Dispatch(telescopeOwnEv);
+        Assert.False(telescopeOwnEv.HasReadMemory);
+
+        var ignoredMethodEv = new RequestHandled(MakeReq("OPTIONS", "/api/items"), Response.Empty(200), TimeSpan.FromMilliseconds(1), "/api/items", null);
+        events.Dispatch(ignoredMethodEv);
+        Assert.False(ignoredMethodEv.HasReadMemory);
+
+        var ignoredStatusEv = new RequestHandled(MakeReq("GET", "/api/items"), Response.Empty(304), TimeSpan.FromMilliseconds(1), "/api/items", null);
+        events.Dispatch(ignoredStatusEv);
+        Assert.False(ignoredStatusEv.HasReadMemory);
+
+        // 2) Active off-thread RawRequestSnapshot path reads MemoryBytes synchronously on the request thread.
+        var recordedEv = new RequestHandled(MakeReq("GET", "/api/items"), Response.Text("ok", 200), TimeSpan.FromMilliseconds(2), "/api/items", "Items@index");
+        events.Dispatch(recordedEv);
+        Assert.True(recordedEv.HasReadMemory);
+        Assert.True(recordedEv.MemoryBytes > 0);
+
+        // 3) Explicit MemoryBytes is preserved through Telescope's recorded memory field.
+        var explicitEv = new RequestHandled(MakeReq("GET", "/api/explicit"), Response.Text("ok", 200), TimeSpan.FromMilliseconds(2), "/api/explicit", "Items@show", 4L * 1024 * 1024);
+        events.Dispatch(explicitEv);
+
+        // 4) Full buffer drops BEFORE reading MemoryBytes.
+        Assert.True(telescope.Buffer.IsFull);
+        var droppedEv = new RequestHandled(MakeReq("GET", "/api/dropped"), Response.Text("ok", 200), TimeSpan.FromMilliseconds(2), "/api/dropped", "Items@drop");
+        events.Dispatch(droppedEv);
+        Assert.False(droppedEv.HasReadMemory);
+
+        await telescope.FlushAsync();
+        Assert.Equal(2, repo.Stored.Count);
+        Assert.Equal(Math.Round(recordedEv.MemoryBytes / (1024.0 * 1024.0), 2), repo.Stored[0].Content["memory"]!.GetValue<double>());
+        Assert.Equal(4.0, repo.Stored[1].Content["memory"]!.GetValue<double>());
+
+        // 5) Synchronous RecordHandledRequest path (with Filter callback) also reads MemoryBytes synchronously.
+        repo.Stored.Clear();
+        telescope.Filter(_ => true);
+        var syncEv = new RequestHandled(MakeReq("GET", "/api/sync"), Response.Text("ok", 200), TimeSpan.FromMilliseconds(3), "/api/sync", "Items@sync");
+        events.Dispatch(syncEv);
+        Assert.True(syncEv.HasReadMemory);
+        await telescope.FlushAsync();
+
+        var syncEntry = Assert.Single(repo.Stored);
+        Assert.Equal(Math.Round(syncEv.MemoryBytes / (1024.0 * 1024.0), 2), syncEntry.Content["memory"]!.GetValue<double>());
+    }
+
     private sealed record CustomDomainEvent(string Name);
 }

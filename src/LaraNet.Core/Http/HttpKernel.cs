@@ -102,7 +102,7 @@ public sealed class HttpKernel : IHttpKernel
             if (trackMetrics)
                 LaraNetMetrics.RecordHttpRequest(request.Method, request.CurrentRoute?.Template ?? "unmatched", response.StatusCode, elapsed.TotalMilliseconds);
             if (trackHandled)
-                DispatchSafe(_events!, new RequestHandled(request, response, elapsed, request.CurrentRoute?.Template, request.CurrentRoute?.ActionName ?? request.CurrentRoute?.Name, GC.GetTotalMemory(false)));
+                DispatchSafe(_events!, new RequestHandled(request, response, elapsed, request.CurrentRoute?.Template, request.CurrentRoute?.ActionName ?? request.CurrentRoute?.Name));
 
             return response;
         }
@@ -157,7 +157,7 @@ public sealed class HttpKernel : IHttpKernel
             if (trackMetrics)
                 LaraNetMetrics.RecordHttpRequest(request.Method, request.CurrentRoute?.Template ?? "unmatched", response.StatusCode, elapsed.TotalMilliseconds);
             if (trackHandled)
-                DispatchSafe(_events!, new RequestHandled(request, response, elapsed, request.CurrentRoute?.Template, request.CurrentRoute?.ActionName ?? request.CurrentRoute?.Name, GC.GetTotalMemory(false)));
+                DispatchSafe(_events!, new RequestHandled(request, response, elapsed, request.CurrentRoute?.Template, request.CurrentRoute?.ActionName ?? request.CurrentRoute?.Name));
         }
         finally
         {
