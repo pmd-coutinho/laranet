@@ -32,13 +32,17 @@ CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.InvariantCulture;
 if (args.Length == 0)
 {
     Console.Error.WriteLine("Usage: server --mode <mode> --port <port> --pg <appPg> [--obs-pg <obsPg>] [--obs-sqlite <path>] [--redis <redis>]");
-    Console.Error.WriteLine("       load --url <baseUrl> --label <label> --concurrency <c> --warmup <sec> --duration <sec>");
+    Console.Error.WriteLine("       load --url <baseUrl> --label <label> --concurrency <c> --warmup <sec> --duration <sec> [--health-profile]");
+    Console.Error.WriteLine("       probe (in-process kernel and event dispatch, no storage)");
     Console.Error.WriteLine("       seed --pg <appPg>");
     return 1;
 }
 
 switch (args[0])
 {
+    case "probe":
+        DispatchProbe.Run();
+        return 0;
     case "seed":
         return await SeedAsync(args[1..]);
     case "server":
@@ -87,6 +91,9 @@ static async Task<int> RunServerAsync(string[] a)
         "pulse-default-pg" or "pulse-all-pg" or "pulse-redis-default" or "pulse-redis-all";
 
     var sharedEvents = new EventDispatcher();
+    // Diagnostic control: enable kernel timing and dispatch without a telemetry backend.
+    if (mode == "listener-only")
+        sharedEvents.Listen<RequestHandled>(static _ => { });
     IConnectionMultiplexer? redisMux = null;
     if (mode is "pulse-redis-default" or "pulse-redis-all")
         redisMux = await ConnectionMultiplexer.ConnectAsync(redisConn);
@@ -197,7 +204,7 @@ static async Task<int> RunServerAsync(string[] a)
                 r.Get("/_bench/gc", static (_, _) =>
                 {
                     var alloc = GC.GetTotalAllocatedBytes(precise: true);
-                    return ValueTask.FromResult(Response.Text($"{alloc}|{GC.CollectionCount(0)}|{GC.CollectionCount(1)}|{GC.CollectionCount(2)}"));
+                    return ValueTask.FromResult(Response.Text($"{alloc}|{GC.CollectionCount(0)}|{GC.CollectionCount(1)}|{GC.CollectionCount(2)}|{GC.GetTotalPauseDuration().Ticks}"));
                 });
 
                 r.Get("/_bench/telemetry", async (sp, req) =>
@@ -364,6 +371,11 @@ static async Task<int> RunLoadAsync(string[] a)
     foreach (var sc in scenarios)
         await RunWindowAsync(client, sc.MakeRequest, sc.ExpectedStatus, concurrency, TimeSpan.FromMilliseconds(500), collectLatencies: false);
 
+    // Compare the first measured route with an immediate repeat on the same server and client.
+    var healthProfile = a.Contains("--health-profile");
+    if (healthProfile)
+        scenarios = [scenarios[0], ("GET /health repeat", scenarios[0].MakeRequest, scenarios[0].ExpectedStatus)];
+
     foreach (var sc in scenarios)
     {
         using (var probe = await client.SendAsync(sc.MakeRequest()))
@@ -396,6 +408,8 @@ static async Task<int> RunLoadAsync(string[] a)
             $"RESULT|{label}|{sc.Name}|{rps:F1}|{Pct(0.50):F3}|{Pct(0.95):F3}|{Pct(0.99):F3}|{bytesPerReq:F1}|" +
             $"{gcAfter.G0 - gcBefore.G0}/{gcAfter.G1 - gcBefore.G1}/{gcAfter.G2 - gcBefore.G2}|{errors}|" +
             $"drops={drops}|errs={storageErrs}|liveRows={telLive.Persisted}|flushedRows={telFlushed.Persisted}|streamLen={telFlushed.StreamLen}");
+        if (healthProfile)
+            Console.WriteLine($"PAUSE|{label}|{sc.Name}|ms={TimeSpan.FromTicks(gcAfter.PauseTicks - gcBefore.PauseTicks).TotalMilliseconds:F3}");
     }
 
     return 0;
@@ -478,11 +492,13 @@ static async Task<(long Reqs, long Errors, double ElapsedSec, double[] Latencies
     return (totalReqs, totalErrs, sw.Elapsed.TotalSeconds, allLat);
 }
 
-static async Task<(long Alloc, int G0, int G1, int G2)> ReadGcAsync(HttpClient client)
+static async Task<(long Alloc, int G0, int G1, int G2, long PauseTicks)> ReadGcAsync(HttpClient client)
 {
     var txt = (await client.GetStringAsync("/_bench/gc")).Trim();
     var p = txt.Split('|');
-    return (long.Parse(p[0], CultureInfo.InvariantCulture), int.Parse(p[1], CultureInfo.InvariantCulture), int.Parse(p[2], CultureInfo.InvariantCulture), int.Parse(p[3], CultureInfo.InvariantCulture));
+    return (long.Parse(p[0], CultureInfo.InvariantCulture), int.Parse(p[1], CultureInfo.InvariantCulture),
+        int.Parse(p[2], CultureInfo.InvariantCulture), int.Parse(p[3], CultureInfo.InvariantCulture),
+        long.Parse(p[4], CultureInfo.InvariantCulture));
 }
 
 static async Task<(long Dropped, long Errors, long Persisted, long StreamLen)> ReadTelemetryAsync(HttpClient client, bool flush)

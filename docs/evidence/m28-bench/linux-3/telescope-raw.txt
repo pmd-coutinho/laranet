@@ -1,0 +1,180 @@
+# ROUND 1 MODE off loadavg=2.92 10.89 13.69
+M28_READY mode=off port=18410 env=local enabled=False gcServer=True
+RESULT|r1:off|GET /health|269869.5|0.036|0.163|0.432|408.0|260/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r1:off|GET /api/v1/users/42|295311.1|0.037|0.127|0.409|736.0|339/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r1:off|POST /api/v1/users|254264.5|0.042|0.153|0.463|1216.0|236/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r1:off|GET /api/v1/posts|24421.9|0.603|1.008|1.337|38552.4|318/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+# ROUND 1 MODE telescope-disabled loadavg=11.89 12.25 14.04
+M28_READY mode=telescope-disabled port=18411 env=production enabled=False gcServer=True
+RESULT|r1:telescope-disabled|GET /health|292732.5|0.035|0.127|0.422|408.1|280/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r1:telescope-disabled|GET /api/v1/users/42|275691.4|0.039|0.146|0.426|736.1|283/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r1:telescope-disabled|POST /api/v1/users|229258.4|0.046|0.184|0.499|1216.1|227/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r1:telescope-disabled|GET /api/v1/posts|24712.9|0.597|0.986|1.319|38449.4|293/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+# ROUND 1 MODE telescope-default-pg loadavg=15.55 13.16 14.27
+M28_READY mode=telescope-default-pg port=18412 env=local enabled=True gcServer=True
+RESULT|r1:telescope-default-pg|GET /health|280436.7|0.037|0.155|0.413|1315.9|56/56/1|0|drops=1468888|errs=0|liveRows=209008|flushedRows=214104|streamLen=0
+RESULT|r1:telescope-default-pg|GET /api/v1/users/42|245001.4|0.042|0.183|0.454|1868.4|73/73/8|0|drops=1266082|errs=0|liveRows=200006|flushedRows=204104|streamLen=0
+RESULT|r1:telescope-default-pg|POST /api/v1/users|216892.8|0.046|0.227|0.505|2026.3|83/45/13|0|drops=1154097|errs=0|liveRows=143009|flushedRows=147629|streamLen=0
+RESULT|r1:telescope-default-pg|GET /api/v1/posts|21849.4|0.663|1.118|2.047|47132.6|149/60/29|0|drops=319812|errs=0|liveRows=69014|flushedRows=73585|streamLen=0
+# ROUND 1 MODE telescope-all-pg loadavg=20.03 14.57 14.69
+M28_READY mode=telescope-all-pg port=18413 env=local enabled=True gcServer=True
+RESULT|r1:telescope-all-pg|GET /health|290280.9|0.036|0.136|0.413|1392.2|56/25/9|0|drops=5081373|errs=0|liveRows=139013|flushedRows=144110|streamLen=0
+RESULT|r1:telescope-all-pg|GET /api/v1/users/42|247147.4|0.041|0.196|0.459|1861.4|67/25/9|0|drops=4305339|errs=0|liveRows=140010|flushedRows=144110|streamLen=0
+RESULT|r1:telescope-all-pg|POST /api/v1/users|205679.3|0.049|0.240|0.511|2595.6|78/23/10|0|drops=3572719|errs=0|liveRows=126011|flushedRows=130111|streamLen=0
+RESULT|r1:telescope-all-pg|GET /api/v1/posts|21672.9|0.668|1.100|2.122|61258.0|143/54/24|0|drops=834993|errs=0|liveRows=71003|flushedRows=75437|streamLen=0
+# ROUND 1 MODE telescope-default-sqlite loadavg=18.49 14.93 14.81
+M28_READY mode=telescope-default-sqlite port=18414 env=local enabled=True gcServer=True
+RESULT|r1:telescope-default-sqlite|GET /health|300479.9|0.035|0.131|0.415|949.7|47/31/3|0|drops=1678101|errs=0|liveRows=120991|flushedRows=125089|streamLen=0
+RESULT|r1:telescope-default-sqlite|GET /api/v1/users/42|245153.5|0.046|0.158|0.423|1393.1|55/31/6|0|drops=1359943|errs=0|liveRows=106905|flushedRows=111001|streamLen=0
+RESULT|r1:telescope-default-sqlite|POST /api/v1/users|222524.2|0.045|0.231|0.484|2152.9|80/33/10|0|drops=1223095|errs=0|liveRows=110041|flushedRows=112139|streamLen=0
+RESULT|r1:telescope-default-sqlite|GET /api/v1/posts|18698.2|0.784|1.287|2.401|46767.9|123/44/19|0|drops=271278|errs=0|liveRows=61013|flushedRows=65373|streamLen=0
+# ROUND 1 MODE telescope-all-sqlite loadavg=17.60 15.07 14.85
+M28_READY mode=telescope-all-sqlite port=18415 env=local enabled=True gcServer=True
+RESULT|r1:telescope-all-sqlite|GET /health|319174.8|0.034|0.114|0.364|750.6|53/15/6|0|drops=5639528|errs=0|liveRows=102262|flushedRows=106359|streamLen=0
+RESULT|r1:telescope-all-sqlite|GET /api/v1/users/42|269466.2|0.040|0.148|0.400|584.9|57/16/7|0|drops=4749133|errs=0|liveRows=97517|flushedRows=101614|streamLen=0
+RESULT|r1:telescope-all-sqlite|POST /api/v1/users|225584.2|0.045|0.209|0.470|182.6|79/25/12|0|drops=3964734|errs=0|liveRows=92058|flushedRows=96155|streamLen=0
+RESULT|r1:telescope-all-sqlite|GET /api/v1/posts|18313.4|0.800|1.342|2.501|36120.2|129/46/23|0|drops=699249|errs=0|liveRows=70012|flushedRows=70117|streamLen=0
+# ROUND 2 MODE telescope-all-sqlite loadavg=18.37 15.67 15.07
+M28_READY mode=telescope-all-sqlite port=18420 env=local enabled=True gcServer=True
+RESULT|r2:telescope-all-sqlite|GET /health|283823.7|0.041|0.121|0.367|803.4|49/13/6|0|drops=5012462|errs=0|liveRows=93143|flushedRows=97248|streamLen=0
+RESULT|r2:telescope-all-sqlite|GET /api/v1/users/42|267186.4|0.040|0.145|0.404|478.2|62/22/9|0|drops=4708660|errs=0|liveRows=97058|flushedRows=101155|streamLen=0
+RESULT|r2:telescope-all-sqlite|POST /api/v1/users|227458.7|0.045|0.207|0.467|272.8|84/27/14|0|drops=3997502|errs=0|liveRows=93050|flushedRows=97155|streamLen=0
+RESULT|r2:telescope-all-sqlite|GET /api/v1/posts|19684.2|0.738|1.260|2.363|38001.6|132/47/21|0|drops=754927|errs=0|liveRows=68013|flushedRows=72110|streamLen=0
+# ROUND 2 MODE telescope-default-sqlite loadavg=20.15 16.51 15.38
+M28_READY mode=telescope-default-sqlite port=18421 env=local enabled=True gcServer=True
+RESULT|r2:telescope-default-sqlite|GET /health|296890.4|0.035|0.129|0.411|953.0|47/30/3|0|drops=1655838|errs=0|liveRows=121525|flushedRows=125623|streamLen=0
+RESULT|r2:telescope-default-sqlite|GET /api/v1/users/42|264308.7|0.039|0.175|0.433|1390.8|59/33/5|0|drops=1465027|errs=0|liveRows=116739|flushedRows=120837|streamLen=0
+RESULT|r2:telescope-default-sqlite|POST /api/v1/users|225621.9|0.045|0.196|0.477|2119.8|88/34/13|0|drops=1248458|errs=0|liveRows=101184|flushedRows=105282|streamLen=0
+RESULT|r2:telescope-default-sqlite|GET /api/v1/posts|19891.4|0.735|1.216|2.258|46818.3|137/53/24|0|drops=290926|errs=0|liveRows=67158|flushedRows=67158|streamLen=0
+# ROUND 2 MODE telescope-all-pg loadavg=19.45 16.77 15.52
+M28_READY mode=telescope-all-pg port=18422 env=local enabled=True gcServer=True
+RESULT|r2:telescope-all-pg|GET /health|278417.7|0.042|0.124|0.360|1354.8|56/21/8|0|drops=4882953|errs=0|liveRows=124013|flushedRows=129110|streamLen=0
+RESULT|r2:telescope-all-pg|GET /api/v1/users/42|239623.5|0.042|0.189|0.454|964.1|62/19/8|0|drops=4192523|errs=0|liveRows=117011|flushedRows=121110|streamLen=0
+RESULT|r2:telescope-all-pg|POST /api/v1/users|197518.1|0.056|0.199|0.493|806.6|77/23/11|0|drops=3445032|errs=0|liveRows=105011|flushedRows=110108|streamLen=0
+RESULT|r2:telescope-all-pg|GET /api/v1/posts|19625.7|0.748|1.263|2.161|59314.2|124/47/19|0|drops=754899|errs=0|liveRows=65003|flushedRows=69526|streamLen=0
+# ROUND 2 MODE telescope-default-pg loadavg=21.87 17.84 15.94
+M28_READY mode=telescope-default-pg port=18423 env=local enabled=True gcServer=True
+RESULT|r2:telescope-default-pg|GET /health|276366.6|0.037|0.151|0.427|1206.0|53/53/3|0|drops=1486177|errs=0|liveRows=167006|flushedRows=172102|streamLen=0
+RESULT|r2:telescope-default-pg|GET /api/v1/users/42|248191.6|0.041|0.188|0.456|1601.3|63/57/9|0|drops=1350375|errs=0|liveRows=135015|flushedRows=139308|streamLen=0
+RESULT|r2:telescope-default-pg|POST /api/v1/users|211400.1|0.048|0.231|0.490|2363.2|77/45/13|0|drops=1139221|errs=0|liveRows=124003|flushedRows=129099|streamLen=0
+RESULT|r2:telescope-default-pg|GET /api/v1/posts|20921.8|0.687|1.165|2.430|46083.9|131/58/24|0|drops=316545|errs=0|liveRows=55007|flushedRows=60103|streamLen=0
+# ROUND 2 MODE telescope-disabled loadavg=20.02 17.92 16.07
+M28_READY mode=telescope-disabled port=18424 env=production enabled=False gcServer=True
+RESULT|r2:telescope-disabled|GET /health|293935.0|0.036|0.137|0.409|408.1|282/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r2:telescope-disabled|GET /api/v1/users/42|277831.8|0.038|0.143|0.431|736.1|303/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r2:telescope-disabled|POST /api/v1/users|242954.8|0.044|0.166|0.471|1216.1|229/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r2:telescope-disabled|GET /api/v1/posts|24175.1|0.613|0.990|1.327|38467.6|253/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+# ROUND 2 MODE off loadavg=20.56 18.43 16.33
+M28_READY mode=off port=18425 env=local enabled=False gcServer=True
+RESULT|r2:off|GET /health|261250.0|0.038|0.161|0.446|408.0|252/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r2:off|GET /api/v1/users/42|264606.1|0.039|0.154|0.460|736.0|382/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r2:off|POST /api/v1/users|234057.5|0.044|0.179|0.497|1216.0|253/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r2:off|GET /api/v1/posts|20584.5|0.732|1.193|1.607|38332.5|243/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+# ROUND 3 MODE telescope-default-pg loadavg=19.47 18.47 16.43
+M28_READY mode=telescope-default-pg port=18430 env=local enabled=True gcServer=True
+RESULT|r3:telescope-default-pg|GET /health|287457.0|0.036|0.142|0.420|982.3|57/56/2|0|drops=1508868|errs=0|liveRows=211015|flushedRows=216111|streamLen=0
+RESULT|r3:telescope-default-pg|GET /api/v1/users/42|249289.8|0.041|0.193|0.460|1884.8|73/73/8|0|drops=1283638|errs=0|liveRows=208015|flushedRows=212111|streamLen=0
+RESULT|r3:telescope-default-pg|POST /api/v1/users|215028.8|0.049|0.207|0.486|666.7|77/48/16|0|drops=1134129|errs=0|liveRows=151014|flushedRows=156112|streamLen=0
+RESULT|r3:telescope-default-pg|GET /api/v1/posts|19729.9|0.748|1.215|2.322|72114.2|129/48/22|0|drops=288455|errs=0|liveRows=62003|flushedRows=66828|streamLen=0
+# ROUND 3 MODE off loadavg=20.70 18.97 16.69
+M28_READY mode=off port=18431 env=local enabled=False gcServer=True
+RESULT|r3:off|GET /health|266741.1|0.037|0.159|0.469|408.0|256/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r3:off|GET /api/v1/users/42|276687.5|0.038|0.141|0.427|736.0|239/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r3:off|POST /api/v1/users|247824.8|0.043|0.164|0.476|1216.1|356/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r3:off|GET /api/v1/posts|22321.3|0.666|1.126|1.501|38329.4|299/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+# ROUND 3 MODE telescope-all-sqlite loadavg=21.03 19.32 16.91
+M28_READY mode=telescope-all-sqlite port=18432 env=local enabled=True gcServer=True
+RESULT|r3:telescope-all-sqlite|GET /health|317688.2|0.034|0.114|0.362|658.5|52/16/5|0|drops=5613525|errs=0|liveRows=101317|flushedRows=105422|streamLen=0
+RESULT|r3:telescope-all-sqlite|GET /api/v1/users/42|272584.2|0.039|0.146|0.408|1474.6|67/19/10|0|drops=4806427|errs=0|liveRows=97323|flushedRows=101428|streamLen=0
+RESULT|r3:telescope-all-sqlite|POST /api/v1/users|221211.2|0.048|0.191|0.469|2021.4|78/28/14|0|drops=3888776|errs=0|liveRows=88645|flushedRows=92750|streamLen=0
+RESULT|r3:telescope-all-sqlite|GET /api/v1/posts|19025.4|0.775|1.306|2.220|61662.6|129/47/21|0|drops=727211|errs=0|liveRows=68011|flushedRows=72108|streamLen=0
+# ROUND 3 MODE telescope-disabled loadavg=21.75 19.61 17.11
+M28_READY mode=telescope-disabled port=18433 env=production enabled=False gcServer=True
+RESULT|r3:telescope-disabled|GET /health|294128.0|0.036|0.137|0.406|408.1|281/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r3:telescope-disabled|GET /api/v1/users/42|273007.4|0.038|0.146|0.427|736.1|229/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r3:telescope-disabled|POST /api/v1/users|237467.9|0.044|0.166|0.489|1216.1|190/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r3:telescope-disabled|GET /api/v1/posts|23416.9|0.630|1.054|1.405|38328.6|254/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+# ROUND 3 MODE telescope-all-pg loadavg=22.76 20.11 17.38
+M28_READY mode=telescope-all-pg port=18434 env=local enabled=True gcServer=True
+RESULT|r3:telescope-all-pg|GET /health|288764.9|0.036|0.138|0.428|1411.7|59/28/8|0|drops=5054136|errs=0|liveRows=139006|flushedRows=144103|streamLen=0
+RESULT|r3:telescope-all-pg|GET /api/v1/users/42|232071.3|0.049|0.169|0.431|1863.3|58/21/8|0|drops=4044523|errs=0|liveRows=128003|flushedRows=133100|streamLen=0
+RESULT|r3:telescope-all-pg|POST /api/v1/users|203541.5|0.049|0.249|0.514|-541.8|77/25/9|0|drops=3528551|errs=0|liveRows=131011|flushedRows=136108|streamLen=0
+RESULT|r3:telescope-all-pg|GET /api/v1/posts|18670.2|0.794|1.303|2.315|41090.8|122/49/21|0|drops=713955|errs=0|liveRows=66004|flushedRows=70556|streamLen=0
+# ROUND 3 MODE telescope-default-sqlite loadavg=17.62 19.03 17.14
+M28_READY mode=telescope-default-sqlite port=18435 env=local enabled=True gcServer=True
+RESULT|r3:telescope-default-sqlite|GET /health|275110.1|0.041|0.139|0.384|954.2|42/29/3|0|drops=1533259|errs=0|liveRows=113657|flushedRows=117755|streamLen=0
+RESULT|r3:telescope-default-sqlite|GET /api/v1/users/42|264120.9|0.040|0.164|0.429|1386.5|56/32/5|0|drops=1468732|errs=0|liveRows=115121|flushedRows=116235|streamLen=0
+RESULT|r3:telescope-default-sqlite|POST /api/v1/users|212332.4|0.052|0.195|0.469|2145.7|72/27/8|0|drops=1170564|errs=0|liveRows=101512|flushedRows=103608|streamLen=0
+RESULT|r3:telescope-default-sqlite|GET /api/v1/posts|18474.0|0.796|1.344|2.362|47082.3|124/45/18|0|drops=268509|errs=0|liveRows=60016|flushedRows=64112|streamLen=0
+# ROUND 4 MODE telescope-default-sqlite loadavg=2.97 12.14 14.87
+M28_READY mode=telescope-default-sqlite port=18440 env=local enabled=True gcServer=True
+RESULT|r4:telescope-default-sqlite|GET /health|319744.6|0.034|0.116|0.387|928.4|47/30/3|0|drops=1799078|errs=0|liveRows=115431|flushedRows=119527|streamLen=0
+RESULT|r4:telescope-default-sqlite|GET /api/v1/users/42|275978.3|0.038|0.159|0.427|1368.1|54/27/4|0|drops=1540421|errs=0|liveRows=113502|flushedRows=115598|streamLen=0
+RESULT|r4:telescope-default-sqlite|POST /api/v1/users|240167.1|0.043|0.185|0.465|2087.3|83/32/11|0|drops=1333492|errs=0|liveRows=103528|flushedRows=107624|streamLen=0
+RESULT|r4:telescope-default-sqlite|GET /api/v1/posts|22018.0|0.657|1.091|2.073|46838.1|144/54/22|0|drops=324258|errs=0|liveRows=68014|flushedRows=72112|streamLen=0
+# ROUND 4 MODE telescope-all-pg loadavg=11.86 13.19 15.09
+M28_READY mode=telescope-all-pg port=18441 env=local enabled=True gcServer=True
+RESULT|r4:telescope-all-pg|GET /health|287687.3|0.036|0.142|0.412|1519.1|66/34/10|0|drops=5012681|errs=0|liveRows=161005|flushedRows=166102|streamLen=0
+RESULT|r4:telescope-all-pg|GET /api/v1/users/42|247748.9|0.041|0.188|0.444|1974.5|67/27/10|0|drops=4296988|errs=0|liveRows=159011|flushedRows=163111|streamLen=0
+RESULT|r4:telescope-all-pg|POST /api/v1/users|212019.7|0.048|0.238|0.501|2683.2|76/30/8|0|drops=3670255|errs=0|liveRows=141002|flushedRows=146107|streamLen=0
+RESULT|r4:telescope-all-pg|GET /api/v1/posts|21927.9|0.665|1.086|1.926|47954.7|140/52/24|0|drops=835941|errs=0|liveRows=80003|flushedRows=85100|streamLen=0
+# ROUND 4 MODE telescope-disabled loadavg=15.85 14.16 15.34
+M28_READY mode=telescope-disabled port=18442 env=production enabled=False gcServer=True
+RESULT|r4:telescope-disabled|GET /health|301594.0|0.035|0.128|0.395|408.1|289/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r4:telescope-disabled|GET /api/v1/users/42|277674.8|0.038|0.140|0.422|736.1|228/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r4:telescope-disabled|POST /api/v1/users|245320.2|0.043|0.157|0.471|1216.1|226/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r4:telescope-disabled|GET /api/v1/posts|24128.7|0.614|1.003|1.323|38500.3|311/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+# ROUND 4 MODE telescope-all-sqlite loadavg=17.38 14.71 15.47
+M28_READY mode=telescope-all-sqlite port=18443 env=local enabled=True gcServer=True
+RESULT|r4:telescope-all-sqlite|GET /health|306769.2|0.035|0.123|0.394|683.9|52/17/6|0|drops=5418883|errs=0|liveRows=99075|flushedRows=103180|streamLen=0
+RESULT|r4:telescope-all-sqlite|GET /api/v1/users/42|258583.3|0.041|0.159|0.415|1479.0|56/16/4|0|drops=4554620|errs=0|liveRows=96316|flushedRows=100413|streamLen=0
+RESULT|r4:telescope-all-sqlite|POST /api/v1/users|233299.6|0.045|0.188|0.452|-162.4|87/26/14|0|drops=4102757|errs=0|liveRows=93653|flushedRows=97758|streamLen=0
+RESULT|r4:telescope-all-sqlite|GET /api/v1/posts|19660.7|0.749|1.255|2.094|53474.0|132/47/20|0|drops=751193|errs=0|liveRows=70010|flushedRows=74859|streamLen=0
+# ROUND 4 MODE off loadavg=18.09 15.36 15.66
+M28_READY mode=off port=18444 env=local enabled=False gcServer=True
+RESULT|r4:off|GET /health|277265.1|0.038|0.148|0.414|408.0|267/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r4:off|GET /api/v1/users/42|269505.4|0.039|0.151|0.446|736.1|324/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r4:off|POST /api/v1/users|234671.6|0.045|0.183|0.506|1216.1|343/1/1|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r4:off|GET /api/v1/posts|24203.0|0.611|1.000|1.365|39029.9|298/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+# ROUND 4 MODE telescope-default-pg loadavg=18.65 15.91 15.84
+M28_READY mode=telescope-default-pg port=18445 env=local enabled=True gcServer=True
+RESULT|r4:telescope-default-pg|GET /health|292777.4|0.036|0.132|0.410|1282.3|58/56/3|0|drops=1552667|errs=0|liveRows=199016|flushedRows=204112|streamLen=0
+RESULT|r4:telescope-default-pg|GET /api/v1/users/42|243704.7|0.042|0.185|0.452|1872.1|73/73/9|0|drops=1257276|errs=0|liveRows=200015|flushedRows=205111|streamLen=0
+RESULT|r4:telescope-default-pg|POST /api/v1/users|206394.4|0.048|0.237|0.514|2617.9|81/51/15|0|drops=1076299|errs=0|liveRows=157017|flushedRows=162113|streamLen=0
+RESULT|r4:telescope-default-pg|GET /api/v1/posts|18481.4|0.798|1.345|2.292|31663.8|131/50/25|0|drops=264609|errs=0|liveRows=63006|flushedRows=68102|streamLen=0
+# ROUND 5 MODE telescope-disabled loadavg=18.17 16.19 15.94
+M28_READY mode=telescope-disabled port=18450 env=production enabled=False gcServer=True
+RESULT|r5:telescope-disabled|GET /health|257771.3|0.037|0.170|0.471|408.1|248/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r5:telescope-disabled|GET /api/v1/users/42|264112.8|0.040|0.152|0.427|736.1|201/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r5:telescope-disabled|POST /api/v1/users|236600.2|0.044|0.177|0.501|1216.1|339/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r5:telescope-disabled|GET /api/v1/posts|24033.0|0.616|1.011|1.348|38637.8|280/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+# ROUND 5 MODE telescope-default-sqlite loadavg=19.64 16.89 16.19
+M28_READY mode=telescope-default-sqlite port=18451 env=local enabled=True gcServer=True
+RESULT|r5:telescope-default-sqlite|GET /health|295050.6|0.035|0.130|0.423|956.9|46/30/3|0|drops=1643390|errs=0|liveRows=124847|flushedRows=126945|streamLen=0
+RESULT|r5:telescope-default-sqlite|GET /api/v1/users/42|268629.1|0.040|0.141|0.409|1378.8|59/33/6|0|drops=1496387|errs=0|liveRows=111907|flushedRows=116005|streamLen=0
+RESULT|r5:telescope-default-sqlite|POST /api/v1/users|224168.2|0.049|0.176|0.455|2118.7|77/27/9|0|drops=1241943|errs=0|liveRows=101082|flushedRows=103180|streamLen=0
+RESULT|r5:telescope-default-sqlite|GET /api/v1/posts|18493.7|0.796|1.329|2.365|47090.4|120/47/18|0|drops=269832|errs=0|liveRows=59012|flushedRows=63108|streamLen=0
+# ROUND 5 MODE telescope-all-pg loadavg=19.17 17.19 16.32
+M28_READY mode=telescope-all-pg port=18452 env=local enabled=True gcServer=True
+RESULT|r5:telescope-all-pg|GET /health|283998.4|0.036|0.136|0.431|1465.7|59/29/9|0|drops=4957156|errs=0|liveRows=150005|flushedRows=155102|streamLen=0
+RESULT|r5:telescope-all-pg|GET /api/v1/users/42|240558.2|0.044|0.186|0.441|1985.4|64/27/9|0|drops=4175247|errs=0|liveRows=150012|flushedRows=155109|streamLen=0
+RESULT|r5:telescope-all-pg|POST /api/v1/users|206459.9|0.048|0.248|0.517|5801.8|81/28/9|0|drops=3561940|errs=0|liveRows=149003|flushedRows=154108|streamLen=0
+RESULT|r5:telescope-all-pg|GET /api/v1/posts|19878.4|0.732|1.258|2.233|-5224.4|134/50/23|0|drops=755809|errs=0|liveRows=75004|flushedRows=79293|streamLen=0
+# ROUND 5 MODE off loadavg=18.24 17.24 16.39
+M28_READY mode=off port=18453 env=local enabled=False gcServer=True
+RESULT|r5:off|GET /health|247775.0|0.038|0.171|0.484|408.1|164/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r5:off|GET /api/v1/users/42|272688.9|0.039|0.145|0.421|736.0|167/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r5:off|POST /api/v1/users|239948.2|0.044|0.175|0.484|1216.1|344/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r5:off|GET /api/v1/posts|22390.0|0.663|1.106|1.506|38332.9|237/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+# ROUND 5 MODE telescope-default-pg loadavg=17.83 17.16 16.39
+M28_READY mode=telescope-default-pg port=18454 env=local enabled=True gcServer=True
+RESULT|r5:telescope-default-pg|GET /health|278317.2|0.037|0.153|0.427|1331.6|56/55/1|0|drops=1452084|errs=0|liveRows=214016|flushedRows=218112|streamLen=0
+RESULT|r5:telescope-default-pg|GET /api/v1/users/42|246001.4|0.042|0.188|0.448|1885.9|70/70/9|0|drops=1265085|errs=0|liveRows=206015|flushedRows=211111|streamLen=0
+RESULT|r5:telescope-default-pg|POST /api/v1/users|207015.2|0.048|0.240|0.512|2584.8|78/47/16|0|drops=1084101|errs=0|liveRows=153001|flushedRows=158099|streamLen=0
+RESULT|r5:telescope-default-pg|GET /api/v1/posts|21534.3|0.674|1.133|2.011|49214.5|143/59/27|0|drops=314072|errs=0|liveRows=69005|flushedRows=73715|streamLen=0
+# ROUND 5 MODE telescope-all-sqlite loadavg=23.59 18.66 16.93
+M28_READY mode=telescope-all-sqlite port=18455 env=local enabled=True gcServer=True
+RESULT|r5:telescope-all-sqlite|GET /health|293880.9|0.037|0.126|0.396|679.6|56/14/6|0|drops=5187888|errs=0|liveRows=98308|flushedRows=102413|streamLen=0
+RESULT|r5:telescope-all-sqlite|GET /api/v1/users/42|264849.3|0.039|0.167|0.423|1489.3|67/22/10|0|drops=4666325|errs=0|liveRows=99040|flushedRows=101145|streamLen=0
+RESULT|r5:telescope-all-sqlite|POST /api/v1/users|220539.2|0.048|0.192|0.464|109.7|80/24/12|0|drops=3877907|errs=0|liveRows=91945|flushedRows=91947|streamLen=0
+RESULT|r5:telescope-all-sqlite|GET /api/v1/posts|21091.6|0.683|1.163|2.168|64362.2|140/51/22|0|drops=809022|errs=0|liveRows=72033|flushedRows=77090|streamLen=0

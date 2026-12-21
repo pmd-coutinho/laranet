@@ -1,0 +1,54 @@
+# ROUND 1 MODE off loadavg=2.93 11.64 14.60
+M28_READY mode=off port=18510 env=local enabled=False gcServer=True
+RESULT|p1:off|GET /health|265846.8|0.036|0.160|0.447|408.0|256/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+PAUSE|p1:off|GET /health|ms=97.928
+RESULT|p1:off|GET /health repeat|300707.6|0.036|0.131|0.385|408.0|229/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+PAUSE|p1:off|GET /health repeat|ms=106.468
+# ROUND 1 MODE listener-only loadavg=8.86 12.37 14.78
+M28_READY mode=listener-only port=18511 env=local enabled=False gcServer=True
+RESULT|p1:listener-only|GET /health|298254.8|0.036|0.126|0.407|528.1|364/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+PAUSE|p1:listener-only|GET /health|ms=148.991
+RESULT|p1:listener-only|GET /health repeat|300315.5|0.036|0.126|0.386|528.0|227/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+PAUSE|p1:listener-only|GET /health repeat|ms=123.978
+# ROUND 1 MODE pulse-default-pg loadavg=9.56 12.34 14.72
+M28_READY mode=pulse-default-pg port=18512 env=local enabled=True gcServer=True
+RESULT|p1:pulse-default-pg|GET /health|255781.7|0.037|0.167|0.488|528.2|317/0/0|0|drops=0|errs=0|liveRows=20|flushedRows=20|streamLen=0
+PAUSE|p1:pulse-default-pg|GET /health|ms=122.524
+RESULT|p1:pulse-default-pg|GET /health repeat|281928.9|0.037|0.147|0.402|528.2|183/0/0|0|drops=0|errs=0|liveRows=20|flushedRows=20|streamLen=0
+PAUSE|p1:pulse-default-pg|GET /health repeat|ms=102.612
+# ROUND 2 MODE pulse-default-pg loadavg=15.60 13.53 15.05
+M28_READY mode=pulse-default-pg port=18520 env=local enabled=True gcServer=True
+RESULT|p2:pulse-default-pg|GET /health|286263.4|0.037|0.140|0.409|528.2|355/0/0|0|drops=0|errs=0|liveRows=22|flushedRows=22|streamLen=0
+PAUSE|p2:pulse-default-pg|GET /health|ms=130.708
+RESULT|p2:pulse-default-pg|GET /health repeat|288921.0|0.037|0.135|0.395|528.2|207/0/0|0|drops=0|errs=0|liveRows=20|flushedRows=20|streamLen=0
+PAUSE|p2:pulse-default-pg|GET /health repeat|ms=110.140
+# ROUND 2 MODE listener-only loadavg=16.65 13.90 15.14
+M28_READY mode=listener-only port=18521 env=local enabled=False gcServer=True
+RESULT|p2:listener-only|GET /health|287950.9|0.036|0.146|0.415|528.0|356/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+PAUSE|p2:listener-only|GET /health|ms=138.164
+RESULT|p2:listener-only|GET /health repeat|299611.4|0.036|0.129|0.383|528.0|218/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+PAUSE|p2:listener-only|GET /health repeat|ms=126.243
+# ROUND 2 MODE off loadavg=20.83 15.03 15.48
+M28_READY mode=off port=18522 env=local enabled=False gcServer=True
+RESULT|p2:off|GET /health|282895.6|0.037|0.153|0.407|408.1|273/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+PAUSE|p2:off|GET /health|ms=94.940
+RESULT|p2:off|GET /health repeat|299717.6|0.036|0.126|0.389|408.0|196/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+PAUSE|p2:off|GET /health repeat|ms=91.419
+# ROUND 3 MODE listener-only loadavg=18.19 14.76 15.38
+M28_READY mode=listener-only port=18530 env=local enabled=False gcServer=True
+RESULT|p3:listener-only|GET /health|277137.4|0.038|0.146|0.422|528.0|345/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+PAUSE|p3:listener-only|GET /health|ms=120.897
+RESULT|p3:listener-only|GET /health repeat|273782.6|0.038|0.149|0.408|528.0|155/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+PAUSE|p3:listener-only|GET /health repeat|ms=89.509
+# ROUND 3 MODE pulse-default-pg loadavg=17.62 14.82 15.39
+M28_READY mode=pulse-default-pg port=18531 env=local enabled=True gcServer=True
+RESULT|p3:pulse-default-pg|GET /health|275897.6|0.038|0.148|0.437|528.2|342/0/0|0|drops=0|errs=0|liveRows=20|flushedRows=20|streamLen=0
+PAUSE|p3:pulse-default-pg|GET /health|ms=132.457
+RESULT|p3:pulse-default-pg|GET /health repeat|282991.9|0.037|0.135|0.412|528.2|227/0/0|0|drops=0|errs=0|liveRows=20|flushedRows=20|streamLen=0
+PAUSE|p3:pulse-default-pg|GET /health repeat|ms=118.207
+# ROUND 3 MODE off loadavg=19.91 15.54 15.61
+M28_READY mode=off port=18532 env=local enabled=False gcServer=True
+RESULT|p3:off|GET /health|260437.9|0.038|0.163|0.458|408.1|250/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+PAUSE|p3:off|GET /health|ms=101.053
+RESULT|p3:off|GET /health repeat|311511.7|0.035|0.116|0.375|408.1|172/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+PAUSE|p3:off|GET /health repeat|ms=88.421

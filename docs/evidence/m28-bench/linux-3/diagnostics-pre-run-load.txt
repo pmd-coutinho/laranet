@@ -1,0 +1,11 @@
+2026-12-21T13:37:44Z dispatch probe loadavg: 2.84 11.77 14.66 | competing LaraNet processes: none
+2026-12-21T13:37:50Z diagnostics loadavg: 2.93 11.64 14.60 | competing LaraNet processes: none
+2026-12-21T13:37:50Z p1:off loadavg: 2.93 11.64 14.60 | competing LaraNet processes: none
+2026-12-21T13:38:11Z p1:listener-only loadavg: 8.86 12.37 14.78 | competing LaraNet processes: none
+2026-12-21T13:38:31Z p1:pulse-default-pg loadavg: 9.56 12.34 14.72 | competing LaraNet processes: none
+2026-12-21T13:38:52Z p2:pulse-default-pg loadavg: 15.60 13.53 15.05 | competing LaraNet processes: none
+2026-12-21T13:39:13Z p2:listener-only loadavg: 16.65 13.90 15.14 | competing LaraNet processes: none
+2026-12-21T13:39:34Z p2:off loadavg: 20.83 15.03 15.48 | competing LaraNet processes: none
+2026-12-21T13:39:55Z p3:listener-only loadavg: 18.19 14.76 15.38 | competing LaraNet processes: none
+2026-12-21T13:40:16Z p3:pulse-default-pg loadavg: 17.62 14.82 15.39 | competing LaraNet processes: none
+2026-12-21T13:40:37Z p3:off loadavg: 19.91 15.54 15.61 | competing LaraNet processes: none
