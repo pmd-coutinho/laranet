@@ -74,7 +74,7 @@ Protocol: 3 interleaved rounds (`R1` forward, `R2` reversed, `R3` interleaved) p
 | `GET /api/v1/posts` | `pulse-redis-default` | 92.5% | **99.8%** (99.8 / 97.9 / 100.2%) | 0.988× | 0 | 0 |
 | `GET /api/v1/posts` | `telescope-default-pg` | 89.7% | **90.5%** (93.1 / 90.5 / 81.1%) | 1.493× | 213,576 | 0 |
 
-**Verdict status:** Pending confirming quiet-machine Linux Round 4 after review.
+**Timing verdict.** [Linux Round 4](../../m28-bench/linux-3/README.md) confirmed the three throughput improvements. Two default Pulse Health tails missed the rule.
 
 ### Post-review re-verification
 
@@ -82,3 +82,19 @@ After overriding `Equals`, `GetHashCode`, and `PrintMembers`, restoring the 6-ar
 
 - `PulseDefault_1T`: **34.05 ns**, **120 B** allocated
 - `PulseDefault_16T`: **9.88 ns/op**, **120 B** allocated
+
+## Quiet Linux confirmation · 2026-12-21
+
+On the [same machine](../../linux-bench/baseline-4/README.md), [Round 4](../../m28-bench/linux-3/README.md) measured `ba4ccdf` with the original 3 s warmup, 6 s timed windows and 16 workers. These paired medians supersede the indicative HTTP timings above.
+
+| Pulse default cell | Round 3 throughput | Round 4 throughput | Round 3 P99 | Round 4 P99 |
+|---|---:|---:|---:|---:|
+| User GET, PostgreSQL | 88.4% | 96.1% | 1.088× | 0.982× |
+| User POST, PostgreSQL | 87.4% | 98.5% | 1.088× | 1.028× |
+| User POST, Redis | 89.1% | 93.5% | 1.089× | 1.066× |
+| Health, PostgreSQL | 98.3% | 90.1% | 1.033× | **1.149×** |
+| Health, Redis | 99.7% | 92.9% | 0.993× | **1.103×** |
+
+**Pulse needs revision.** All eight throughput medians clear 90% across seven pairs. Allocations stay near +120 B/request on non-DB endpoints and +5.7–5.8% on Posts. Both Health tails miss 1.10×. [Controls](../../m28-bench/linux-3/README.md#diagnostics) found 64 B for the event and 56 B in dispatch, higher GC time and first-window variability. They did not reproduce the full HTTP gap.
+
+**Telescope stays kept for production-disabled use** at 98.6–108.8% throughput and 0.936–1.027× P99 over five pairs. With default watchers, PostgreSQL User moves from 85.7% to 90.2%, but Create still misses at 86.8%. Active Posts reaches 89.5% / 82.8% and 1.531× / 1.570× P99 (PostgreSQL / SQLite), with drops on both backends.
