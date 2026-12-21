@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <UseAppHost>false</UseAppHost>
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
+    <PackageReference Include="Npgsql" Version="10.0.4" />
+    <PackageReference Include="StackExchange.Redis" Version="2.10.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\samples\Publishing\Publishing.App\Publishing.App.csproj" />
+    <ProjectReference Include="..\..\samples\Publishing\Publishing.Data\Publishing.Data.csproj" />
+    <ProjectReference Include="..\..\src\LaraNet.Core\LaraNet.Core.csproj" />
+    <ProjectReference Include="..\..\src\LaraNet.Data\LaraNet.Data.csproj" />
+    <ProjectReference Include="..\..\src\LaraNet.Telescope\LaraNet.Telescope.csproj" />
+    <ProjectReference Include="..\..\src\LaraNet.Pulse\LaraNet.Pulse.csproj" />
+    <ProjectReference Include="..\..\src\LaraNet.Pulse.Redis\LaraNet.Pulse.Redis.csproj" />
+  </ItemGroup>
+</Project>
