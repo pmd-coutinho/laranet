@@ -1,0 +1,4 @@
+2026-12-21T12:27:31Z initial loadavg: 2.28 2.28 3.12
+2026-12-21T12:29:01Z inmemory loadavg: 2.91 2.78 3.25 | competing LaraNet processes: none
+2026-12-21T12:32:34Z db loadavg: 2.93 4.93 4.23 | competing LaraNet processes: none
+2026-12-21T12:36:17Z policy loadavg: 2.83 5.95 5.04 | competing LaraNet processes: none
