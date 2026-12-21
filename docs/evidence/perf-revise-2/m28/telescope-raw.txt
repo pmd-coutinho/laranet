@@ -1,0 +1,90 @@
+ROUND|1|off|load=8.70 8.85 7.37 7/5551 3019569
+RESULT|off|GET /health|298677.5|0.035|0.170|0.430|408.1|192/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|off|GET /api/v1/users/42|295094.3|0.036|0.192|0.423|736.0|172/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|off|POST /api/v1/users|260498.3|0.040|0.203|0.464|1216.0|247/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|off|GET /api/v1/posts|21340.2|0.695|1.159|1.514|38402.0|195/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+ROUND|1|telescope-disabled|load=12.74 9.86 7.75 7/5546 3020025
+RESULT|telescope-disabled|GET /health|311079.0|0.035|0.147|0.399|408.1|199/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|telescope-disabled|GET /api/v1/users/42|288244.1|0.036|0.197|0.454|736.1|204/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|telescope-disabled|POST /api/v1/users|269737.1|0.040|0.180|0.450|1216.1|174/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|telescope-disabled|GET /api/v1/posts|21478.5|0.686|1.173|1.562|38469.2|200/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+ROUND|1|telescope-default-pg|load=16.91 11.08 8.21 5/5543 3020484
+RESULT|telescope-default-pg|GET /health|328107.0|0.038|0.086|0.240|991.3|42/37/3|0|drops=1186397|errs=0|liveRows=121074|flushedRows=126170|streamLen=0
+RESULT|telescope-default-pg|GET /api/v1/users/42|291535.8|0.040|0.103|0.351|1764.0|55/51/10|0|drops=1026085|errs=0|liveRows=135002|flushedRows=140098|streamLen=0
+RESULT|telescope-default-pg|POST /api/v1/users|251997.4|0.047|0.111|0.368|2429.0|60/32/12|0|drops=902844|errs=0|liveRows=100007|flushedRows=105103|streamLen=0
+RESULT|telescope-default-pg|GET /api/v1/posts|18313.6|0.803|1.345|2.265|47534.7|80/33/15|0|drops=174708|errs=0|liveRows=40010|flushedRows=45106|streamLen=0
+ROUND|1|telescope-all-pg|load=18.21 11.92 8.58 7/5568 3021006
+RESULT|telescope-all-pg|GET /health|285842.1|0.039|0.124|0.378|1473.7|43/22/6|0|drops=3326607|errs=0|liveRows=98003|flushedRows=103099|streamLen=0
+RESULT|telescope-all-pg|GET /api/v1/users/42|277058.0|0.041|0.115|0.391|1963.0|51/19/7|0|drops=3213775|errs=0|liveRows=106011|flushedRows=111108|streamLen=0
+RESULT|telescope-all-pg|POST /api/v1/users|246812.6|0.047|0.121|0.398|-1197.3|58/18/8|0|drops=2860908|errs=0|liveRows=96011|flushedRows=101107|streamLen=0
+RESULT|telescope-all-pg|GET /api/v1/posts|18612.9|0.788|1.312|2.272|100354.7|82/29/13|0|drops=468594|errs=0|liveRows=48003|flushedRows=52820|streamLen=0
+ROUND|1|telescope-default-sqlite|load=23.71 14.00 9.40 5/5562 3021525
+RESULT|telescope-default-sqlite|GET /health|316620.5|0.035|0.112|0.304|971.2|35/24/2|0|drops=1176023|errs=0|liveRows=90322|flushedRows=90322|streamLen=0
+RESULT|telescope-default-sqlite|GET /api/v1/users/42|283978.1|0.042|0.104|0.311|1393.3|41/20/4|0|drops=1051831|errs=0|liveRows=82288|flushedRows=84386|streamLen=0
+RESULT|telescope-default-sqlite|POST /api/v1/users|213479.9|0.058|0.142|0.443|2199.1|47/19/5|0|drops=782186|errs=0|liveRows=72099|flushedRows=72099|streamLen=0
+RESULT|telescope-default-sqlite|GET /api/v1/posts|19635.2|0.749|1.209|2.054|35585.3|91/33/14|0|drops=184880|errs=0|liveRows=46014|flushedRows=50859|streamLen=0
+ROUND|1|telescope-all-sqlite|load=21.12 14.56 9.77 5/5567 3022060
+RESULT|telescope-all-sqlite|GET /health|298722.8|0.038|0.113|0.306|1210.8|35/9/3|0|drops=3510972|errs=0|liveRows=70044|flushedRows=74149|streamLen=0
+RESULT|telescope-all-sqlite|GET /api/v1/users/42|260663.2|0.050|0.108|0.329|1557.0|44/13/6|0|drops=3058985|errs=0|liveRows=65236|flushedRows=69333|streamLen=0
+RESULT|telescope-all-sqlite|POST /api/v1/users|254430.2|0.047|0.118|0.373|151.1|72/22/11|0|drops=2982135|errs=0|liveRows=67640|flushedRows=71737|streamLen=0
+RESULT|telescope-all-sqlite|GET /api/v1/posts|14731.0|0.993|1.627|2.922|48980.2|71/25/11|0|drops=365659|errs=0|liveRows=42017|flushedRows=47023|streamLen=0
+ROUND|2|telescope-all-sqlite|load=20.60 14.98 10.05 7/5563 3022554
+RESULT|telescope-all-sqlite|GET /health|238486.2|0.052|0.123|0.310|1189.7|31/8/4|0|drops=2791455|errs=0|liveRows=67190|flushedRows=71287|streamLen=0
+RESULT|telescope-all-sqlite|GET /api/v1/users/42|197140.5|0.064|0.140|0.379|1617.6|31/8/4|0|drops=2302569|errs=0|liveRows=61036|flushedRows=63133|streamLen=0
+RESULT|telescope-all-sqlite|POST /api/v1/users|163212.8|0.073|0.188|0.561|2416.2|44/13/6|0|drops=1895647|errs=0|liveRows=64032|flushedRows=64129|streamLen=0
+RESULT|telescope-all-sqlite|GET /api/v1/posts|12787.3|1.149|2.073|3.344|-16922.1|70/24/12|0|drops=311345|errs=0|liveRows=42018|flushedRows=46817|streamLen=0
+ROUND|2|telescope-default-sqlite|load=27.08 17.43 11.07 33/5614 3023141
+RESULT|telescope-default-sqlite|GET /health|238412.1|0.052|0.121|0.337|996.7|25/18/2|0|drops=873677|errs=0|liveRows=76006|flushedRows=80104|streamLen=0
+RESULT|telescope-default-sqlite|GET /api/v1/users/42|230335.5|0.051|0.126|0.399|1425.2|36/18/4|0|drops=842424|errs=0|liveRows=77181|flushedRows=79277|streamLen=0
+RESULT|telescope-default-sqlite|POST /api/v1/users|157730.3|0.079|0.169|0.516|2268.4|37/13/5|0|drops=568244|errs=0|liveRows=59017|flushedRows=63113|streamLen=0
+RESULT|telescope-default-sqlite|GET /api/v1/posts|15763.5|0.921|1.634|2.720|42435.6|76/26/12|0|drops=141990|errs=0|liveRows=43016|flushedRows=47234|streamLen=0
+ROUND|2|telescope-all-pg|load=35.29 20.71 12.41 34/5632 3023667
+RESULT|telescope-all-pg|GET /health|184847.6|0.067|0.175|0.452|1645.1|32/14/5|0|drops=2141476|errs=0|liveRows=72004|flushedRows=77101|streamLen=0
+RESULT|telescope-all-pg|GET /api/v1/users/42|222762.2|0.054|0.130|0.392|2032.4|41/15/8|0|drops=2573931|errs=0|liveRows=95003|flushedRows=100100|streamLen=0
+RESULT|telescope-all-pg|POST /api/v1/users|181874.9|0.066|0.166|0.490|2849.1|47/16/6|0|drops=2093135|errs=0|liveRows=85002|flushedRows=90107|streamLen=0
+RESULT|telescope-all-pg|GET /api/v1/posts|11806.1|1.236|2.095|4.015|-26236.8|58/20/10|0|drops=287608|errs=0|liveRows=38003|flushedRows=43100|streamLen=0
+ROUND|2|telescope-default-pg|load=36.37 22.80 13.47 30/5609 3024265
+RESULT|telescope-default-pg|GET /health|242665.3|0.051|0.116|0.311|1301.0|34/33/3|0|drops=849622|errs=0|liveRows=117005|flushedRows=121101|streamLen=0
+RESULT|telescope-default-pg|GET /api/v1/users/42|179594.2|0.069|0.146|0.442|1852.3|39/39/6|0|drops=617336|errs=0|liveRows=97018|flushedRows=101114|streamLen=0
+RESULT|telescope-default-pg|POST /api/v1/users|174524.7|0.071|0.160|0.481|2583.4|46/31/9|0|drops=607874|errs=0|liveRows=86058|flushedRows=90370|streamLen=0
+RESULT|telescope-default-pg|GET /api/v1/posts|14598.5|0.985|1.833|3.064|36724.3|73/31/15|0|drops=130671|errs=0|liveRows=40001|flushedRows=44587|streamLen=0
+ROUND|2|telescope-disabled|load=40.25 25.41 14.69 30/5601 3024787
+RESULT|telescope-disabled|GET /health|246848.9|0.051|0.123|0.348|408.1|157/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|telescope-disabled|GET /api/v1/users/42|252679.4|0.049|0.117|0.336|736.1|99/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|telescope-disabled|POST /api/v1/users|170684.3|0.073|0.162|0.600|1216.3|162/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|telescope-disabled|GET /api/v1/posts|15257.3|0.951|1.774|2.475|39023.2|171/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+ROUND|2|off|load=40.88 26.77 15.43 31/5603 3025312
+RESULT|off|GET /health|256225.0|0.049|0.115|0.315|408.1|163/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|off|GET /api/v1/users/42|202196.8|0.064|0.132|0.383|736.1|117/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|off|POST /api/v1/users|221174.2|0.056|0.137|0.447|1216.0|211/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|off|GET /api/v1/posts|15415.2|0.918|1.811|2.514|38651.1|119/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+ROUND|3|telescope-default-pg|load=42.32 28.55 16.39 32/5608 3025774
+RESULT|telescope-default-pg|GET /health|193236.7|0.067|0.147|0.400|1309.2|27/26/2|0|drops=683075|errs=0|liveRows=85045|flushedRows=90143|streamLen=0
+RESULT|telescope-default-pg|GET /api/v1/users/42|182139.8|0.069|0.146|0.448|1875.5|39/39/6|0|drops=622585|errs=0|liveRows=101015|flushedRows=106111|streamLen=0
+RESULT|telescope-default-pg|POST /api/v1/users|171168.3|0.072|0.160|0.499|182.0|49/32/11|0|drops=593597|errs=0|liveRows=86016|flushedRows=91112|streamLen=0
+RESULT|telescope-default-pg|GET /api/v1/posts|14435.8|0.999|1.864|2.884|49322.8|65/26/12|0|drops=128130|errs=0|liveRows=41008|flushedRows=45199|streamLen=0
+ROUND|3|off|load=43.45 30.09 17.28 4/5529 3026312
+RESULT|off|GET /health|241255.6|0.038|0.184|0.508|408.1|155/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|off|GET /api/v1/users/42|286990.1|0.035|0.156|0.444|736.1|195/1/1|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|off|POST /api/v1/users|112468.4|0.047|0.598|1.809|1216.4|114/2/2|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|off|GET /api/v1/posts|15714.5|0.907|1.679|2.788|38426.1|116/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+ROUND|3|telescope-default-sqlite|load=36.14 29.52 17.50 5/5658 3027220
+RESULT|telescope-default-sqlite|GET /health|299147.6|0.037|0.124|0.290|975.1|33/22/3|0|drops=1104652|errs=0|liveRows=87979|flushedRows=92077|streamLen=0
+RESULT|telescope-default-sqlite|GET /api/v1/users/42|286300.4|0.041|0.116|0.317|1411.0|43/21/5|0|drops=1054376|errs=0|liveRows=89003|flushedRows=90709|streamLen=0
+RESULT|telescope-default-sqlite|POST /api/v1/users|261738.8|0.046|0.118|0.361|2149.1|55/23/6|0|drops=964408|errs=0|liveRows=80287|flushedRows=82383|streamLen=0
+RESULT|telescope-default-sqlite|GET /api/v1/posts|15051.5|0.961|1.605|3.127|-3506.5|70/25/12|0|drops=135818|errs=0|liveRows=40016|flushedRows=44841|streamLen=0
+ROUND|3|telescope-disabled|load=29.76 28.55 17.55 4/5565 3027872
+RESULT|telescope-disabled|GET /health|304362.3|0.036|0.121|0.391|408.1|195/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|telescope-disabled|GET /api/v1/users/42|281756.7|0.039|0.146|0.376|736.1|150/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|telescope-disabled|POST /api/v1/users|236152.3|0.049|0.161|0.387|1216.1|133/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|telescope-disabled|GET /api/v1/posts|17332.7|0.860|1.444|1.899|38637.1|173/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+ROUND|3|telescope-all-pg|load=28.58 28.41 17.86 6/5578 3028465
+RESULT|telescope-all-pg|GET /health|225294.2|0.048|0.166|0.350|1540.1|31/14/6|0|drops=2620959|errs=0|liveRows=78006|flushedRows=83103|streamLen=0
+RESULT|telescope-all-pg|GET /api/v1/users/42|222507.1|0.051|0.168|0.433|1990.5|40/15/7|0|drops=2575230|errs=0|liveRows=90119|flushedRows=95215|streamLen=0
+RESULT|telescope-all-pg|POST /api/v1/users|201253.8|0.049|0.254|0.521|2782.3|52/18/6|0|drops=2314656|errs=0|liveRows=96002|flushedRows=101099|streamLen=0
+RESULT|telescope-all-pg|GET /api/v1/posts|21270.0|0.672|1.128|2.448|90407.1|98/39/18|0|drops=536828|errs=0|liveRows=54003|flushedRows=59100|streamLen=0
+ROUND|3|telescope-all-sqlite|load=23.25 27.05 17.74 2/5544 3029017
+RESULT|telescope-all-sqlite|GET /health|303817.5|0.035|0.122|0.396|1155.2|34/8/4|0|drops=3567706|errs=0|liveRows=75065|flushedRows=79170|streamLen=0
+RESULT|telescope-all-sqlite|GET /api/v1/users/42|261052.6|0.040|0.164|0.418|1557.1|47/13/6|0|drops=3054197|errs=0|liveRows=74104|flushedRows=78201|streamLen=0
+RESULT|telescope-all-sqlite|POST /api/v1/users|208191.9|0.053|0.207|0.488|2317.2|56/16/7|0|drops=2425381|errs=0|liveRows=73574|flushedRows=73575|streamLen=0
+RESULT|telescope-all-sqlite|GET /api/v1/posts|19277.3|0.755|1.304|2.309|47969.9|87/30/14|0|drops=484695|errs=0|liveRows=53021|flushedRows=55118|streamLen=0

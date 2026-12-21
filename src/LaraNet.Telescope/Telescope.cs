@@ -52,10 +52,20 @@ public sealed class Telescope : IDisposable
         _enabled = enabled;
         _cache = cache;
         TriggerPauseStateSync(force: true);
+        _buffer.SetScrubber(_scrubber);
         _buffer.SetBackgroundTick(() => TriggerPauseStateSync(force: false));
         if (enabled)
             Volatile.Write(ref s_current, this);
     }
+
+    internal bool HasSynchronousEntryCallbacks =>
+        _filters.Count > 0 || _batchFilters.Count > 0 || _taggers.Count > 0 || _afterRecording.Count > 0 || _monitoredTagsCache.Count > 0;
+
+    internal bool TryEnqueueRawRequest(RawRequestSnapshot snapshot) =>
+        IsRecording && _buffer.TryEnqueueRawRequest(snapshot);
+
+    internal bool TryEnqueueRawQuery(RawQuerySnapshot snapshot) =>
+        IsRecording && _buffer.TryEnqueueRawQuery(snapshot);
 
     internal void AttachWatchers(IReadOnlyList<Watchers.ITelescopeWatcher> watchers)
     {

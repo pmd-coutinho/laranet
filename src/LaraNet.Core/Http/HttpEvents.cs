@@ -17,3 +17,50 @@ public sealed record RequestHandled(
     string? RouteTemplate,
     string? ControllerAction,
     long MemoryBytes);
+
+/// <summary>
+/// Lightweight ambient holder for the active authenticated <see cref="Request"/> inside <see cref="HttpKernel"/>.
+/// Active only while at least one consumer (such as Pulse's <c>UserJobsRecorder</c>) holds an <see cref="Enable"/>
+/// token, and populated lazily only when a user is attached to a request (via <c>Request.SetUser</c>), so guest
+/// requests and applications without an active consumer never write to an <see cref="AsyncLocal{T}"/>.
+/// </summary>
+public static class RequestContext
+{
+    private static readonly AsyncLocal<Request?> s_current = new();
+    private static int s_enabledCount;
+
+    public static Request? Current => Volatile.Read(ref s_enabledCount) > 0 ? s_current.Value : null;
+
+    public static IDisposable Enable()
+    {
+        Interlocked.Increment(ref s_enabledCount);
+        return new EnableToken();
+    }
+
+    internal static void Set(Request request)
+    {
+        if (Volatile.Read(ref s_enabledCount) == 0)
+            return;
+        if (!ReferenceEquals(s_current.Value, request))
+            s_current.Value = request;
+    }
+
+    internal static void Clear()
+    {
+        if (Volatile.Read(ref s_enabledCount) == 0)
+            return;
+        if (s_current.Value is not null)
+            s_current.Value = null;
+    }
+
+    private sealed class EnableToken : IDisposable
+    {
+        private int _disposed;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) == 0 && Interlocked.Decrement(ref s_enabledCount) == 0)
+                s_current.Value = null;
+        }
+    }
+}

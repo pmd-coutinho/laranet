@@ -79,55 +79,31 @@ public sealed class AdoNetEntriesRepository : IEntriesRepository
             await pragma.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
 
+        // Preserve Laravel's exception family deduplication: hide older DB rows for any exception family
+        // in this batch, and if multiple exceptions share a family within this batch, only the last is shown.
+        Dictionary<string, int>? lastExceptionByHash = null;
+        for (var i = 0; i < entries.Count; i++)
+        {
+            var e = entries[i];
+            if (e.Type == EntryType.Exception && !string.IsNullOrEmpty(e.FamilyHash))
+            {
+                lastExceptionByHash ??= new Dictionary<string, int>(StringComparer.Ordinal);
+                lastExceptionByHash[e.FamilyHash] = i;
+            }
+        }
+
         await using var tx = await conn.BeginTransactionAsync(ct).ConfigureAwait(false);
         try
         {
-            foreach (var entry in entries)
+            if (lastExceptionByHash is { Count: > 0 })
             {
-                // Suppress older duplicates in the same exception family on index (Laravel behavior).
-                if (entry.Type == EntryType.Exception && !string.IsNullOrEmpty(entry.FamilyHash))
-                {
-                    await using var hideCmd = conn.CreateCommand();
-                    hideCmd.Transaction = tx;
-                    hideCmd.CommandText = "UPDATE telescope_entries SET should_display_on_index = @hide WHERE family_hash = @fh AND should_display_on_index = @shown";
-                    AddParam(hideCmd, "@hide", pg ? (object)false : 0);
-                    AddParam(hideCmd, "@fh", entry.FamilyHash);
-                    AddParam(hideCmd, "@shown", pg ? (object)true : 1);
-                    await hideCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
-                }
-
-                await using (var insert = conn.CreateCommand())
-                {
-                    insert.Transaction = tx;
-                    insert.CommandText = """
-                        INSERT INTO telescope_entries (uuid, batch_id, family_hash, should_display_on_index, type, content, created_at)
-                        VALUES (@uuid, @batch_id, @family_hash, @show, @type, @content, @created_at)
-                        """;
-                    AddParam(insert, "@uuid", entry.Uuid.ToString("D"));
-                    AddParam(insert, "@batch_id", entry.BatchId.ToString("D"));
-                    AddParam(insert, "@family_hash", (object?)entry.FamilyHash ?? DBNull.Value);
-                    AddParam(insert, "@show", pg ? (object)entry.ShouldDisplayOnIndex : (entry.ShouldDisplayOnIndex ? 1 : 0));
-                    AddParam(insert, "@type", entry.Type);
-                    AddParam(insert, "@content", entry.Content.ToJsonString());
-                    AddParam(insert, "@created_at", pg ? (object)entry.CreatedAt.UtcDateTime : entry.CreatedAt.UtcDateTime.ToString("O", CultureInfo.InvariantCulture));
-                    await insert.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
-                }
-
-                if (entry.Tags.Count > 0)
-                {
-                    foreach (var tag in entry.Tags.Distinct(StringComparer.Ordinal))
-                    {
-                        await using var tagCmd = conn.CreateCommand();
-                        tagCmd.Transaction = tx;
-                        tagCmd.CommandText = pg
-                            ? "INSERT INTO telescope_entries_tags (entry_uuid, tag) VALUES (@uuid, @tag) ON CONFLICT DO NOTHING"
-                            : "INSERT OR IGNORE INTO telescope_entries_tags (entry_uuid, tag) VALUES (@uuid, @tag)";
-                        AddParam(tagCmd, "@uuid", entry.Uuid.ToString("D"));
-                        AddParam(tagCmd, "@tag", tag.Length > 255 ? tag[..255] : tag);
-                        await tagCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
-                    }
-                }
+                await HidePreviousExceptionFamiliesAsync(conn, tx, pg, lastExceptionByHash.Keys, ct).ConfigureAwait(false);
             }
+
+            if (pg)
+                await StoreBatchPostgresAsync(conn, tx, entries, lastExceptionByHash, ct).ConfigureAwait(false);
+            else
+                StoreBatchSqlite(conn, tx, entries, lastExceptionByHash, ct);
 
             await tx.CommitAsync(ct).ConfigureAwait(false);
         }
@@ -136,6 +112,250 @@ public sealed class AdoNetEntriesRepository : IEntriesRepository
             await tx.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
             throw;
         }
+    }
+
+    private static async Task HidePreviousExceptionFamiliesAsync(
+        DbConnection conn,
+        DbTransaction tx,
+        bool pg,
+        IEnumerable<string> familyHashes,
+        CancellationToken ct)
+    {
+        const int maxHashesPerChunk = 500;
+        var hashes = familyHashes as IReadOnlyList<string> ?? [.. familyHashes];
+        var sb = new System.Text.StringBuilder(1024);
+        for (var offset = 0; offset < hashes.Count; offset += maxHashesPerChunk)
+        {
+            var count = Math.Min(maxHashesPerChunk, hashes.Count - offset);
+            await using var hideCmd = conn.CreateCommand();
+            hideCmd.Transaction = tx;
+            sb.Clear();
+            sb.Append("UPDATE telescope_entries SET should_display_on_index = @hide WHERE should_display_on_index = @shown AND family_hash IN (");
+            AddParam(hideCmd, "@hide", pg ? (object)false : 0);
+            AddParam(hideCmd, "@shown", pg ? (object)true : 1);
+            for (var i = 0; i < count; i++)
+            {
+                if (i > 0) sb.Append(',');
+                var pName = $"@fh{i}";
+                sb.Append(pName);
+                AddParam(hideCmd, pName, hashes[offset + i]);
+            }
+            sb.Append(')');
+            hideCmd.CommandText = sb.ToString();
+            await hideCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+    }
+
+    private async Task StoreBatchPostgresAsync(
+        DbConnection conn,
+        DbTransaction tx,
+        IReadOnlyList<IncomingEntry> entries,
+        Dictionary<string, int>? lastExceptionByHash,
+        CancellationToken ct)
+    {
+        const int entrySubChunk = 200; // 200 * 7 = 1,400 params per statement (well under PG's 65,535 limit).
+        const int tagSubChunk = 500;   // 500 * 2 = 1,000 params per statement.
+        var maxChunk = Math.Min(_chunkSize, entrySubChunk);
+        var sb = new System.Text.StringBuilder(4096);
+        List<(string Uuid, string Tag)>? allTags = null;
+
+        for (var offset = 0; offset < entries.Count; offset += maxChunk)
+        {
+            var count = Math.Min(maxChunk, entries.Count - offset);
+            sb.Clear();
+            sb.Append("INSERT INTO telescope_entries (uuid, batch_id, family_hash, should_display_on_index, type, content, created_at) VALUES ");
+
+            await using var cmd = conn.CreateCommand();
+            cmd.Transaction = tx;
+
+            for (var i = 0; i < count; i++)
+            {
+                var idx = offset + i;
+                var entry = entries[idx];
+                var uuidStr = entry.Uuid.ToString("D");
+                var show = ShouldDisplayEntry(entry, idx, lastExceptionByHash);
+
+                if (i > 0) sb.Append(',');
+                var p = i * 7;
+                sb.Append("(@p").Append(p)
+                  .Append(",@p").Append(p + 1)
+                  .Append(",@p").Append(p + 2)
+                  .Append(",@p").Append(p + 3)
+                  .Append(",@p").Append(p + 4)
+                  .Append(",@p").Append(p + 5)
+                  .Append(",@p").Append(p + 6).Append(')');
+
+                AddParam(cmd, $"@p{p}", uuidStr);
+                AddParam(cmd, $"@p{p + 1}", entry.BatchId.ToString("D"));
+                AddParam(cmd, $"@p{p + 2}", (object?)entry.FamilyHash ?? DBNull.Value);
+                AddParam(cmd, $"@p{p + 3}", show);
+                AddParam(cmd, $"@p{p + 4}", entry.Type);
+                AddParam(cmd, $"@p{p + 5}", entry.GetContentJson());
+                AddParam(cmd, $"@p{p + 6}", entry.CreatedAt.UtcDateTime);
+
+                if (entry.Tags.Count > 0)
+                {
+                    allTags ??= [];
+                    CollectDistinctTags(uuidStr, entry.Tags, allTags);
+                }
+            }
+
+            cmd.CommandText = sb.ToString();
+            await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+
+        if (allTags is { Count: > 0 })
+        {
+            for (var offset = 0; offset < allTags.Count; offset += tagSubChunk)
+            {
+                var count = Math.Min(tagSubChunk, allTags.Count - offset);
+                sb.Clear();
+                sb.Append("INSERT INTO telescope_entries_tags (entry_uuid, tag) VALUES ");
+
+                await using var tagCmd = conn.CreateCommand();
+                tagCmd.Transaction = tx;
+
+                for (var i = 0; i < count; i++)
+                {
+                    var (uuidStr, tag) = allTags[offset + i];
+                    if (i > 0) sb.Append(',');
+                    var p = i * 2;
+                    sb.Append("(@p").Append(p).Append(",@p").Append(p + 1).Append(')');
+                    AddParam(tagCmd, $"@p{p}", uuidStr);
+                    AddParam(tagCmd, $"@p{p + 1}", tag);
+                }
+
+                sb.Append(" ON CONFLICT DO NOTHING");
+                tagCmd.CommandText = sb.ToString();
+                await tagCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private static void StoreBatchSqlite(
+        DbConnection conn,
+        DbTransaction tx,
+        IReadOnlyList<IncomingEntry> entries,
+        Dictionary<string, int>? lastExceptionByHash,
+        CancellationToken ct)
+    {
+        using var insertCmd = conn.CreateCommand();
+        insertCmd.Transaction = tx;
+        insertCmd.CommandText = """
+            INSERT INTO telescope_entries (uuid, batch_id, family_hash, should_display_on_index, type, content, created_at)
+            VALUES (@uuid, @batch_id, @family_hash, @show, @type, @content, @created_at)
+            """;
+
+        var pUuid = CreateParam(insertCmd, "@uuid");
+        var pBatchId = CreateParam(insertCmd, "@batch_id");
+        var pFamilyHash = CreateParam(insertCmd, "@family_hash");
+        var pShow = CreateParam(insertCmd, "@show");
+        var pType = CreateParam(insertCmd, "@type");
+        var pContent = CreateParam(insertCmd, "@content");
+        var pCreatedAt = CreateParam(insertCmd, "@created_at");
+        insertCmd.Prepare();
+
+        DbCommand? tagCmd = null;
+        DbParameter? pTagUuid = null;
+        DbParameter? pTagValue = null;
+        try
+        {
+            for (var i = 0; i < entries.Count; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                var entry = entries[i];
+                var uuidStr = entry.Uuid.ToString("D");
+                var show = ShouldDisplayEntry(entry, i, lastExceptionByHash);
+
+                pUuid.Value = uuidStr;
+                pBatchId.Value = entry.BatchId.ToString("D");
+                pFamilyHash.Value = (object?)entry.FamilyHash ?? DBNull.Value;
+                pShow.Value = show ? 1 : 0;
+                pType.Value = entry.Type;
+                pContent.Value = entry.GetContentJson();
+                pCreatedAt.Value = entry.CreatedAt.UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
+                insertCmd.ExecuteNonQuery();
+
+                if (entry.Tags.Count > 0)
+                {
+                    if (tagCmd is null)
+                    {
+                        tagCmd = conn.CreateCommand();
+                        tagCmd.Transaction = tx;
+                        tagCmd.CommandText = "INSERT OR IGNORE INTO telescope_entries_tags (entry_uuid, tag) VALUES (@uuid, @tag)";
+                        pTagUuid = CreateParam(tagCmd, "@uuid");
+                        pTagValue = CreateParam(tagCmd, "@tag");
+                        tagCmd.Prepare();
+                    }
+
+                    for (var t = 0; t < entry.Tags.Count; t++)
+                    {
+                        var tag = entry.Tags[t];
+                        var duplicate = false;
+                        for (var prev = 0; prev < t; prev++)
+                        {
+                            if (string.Equals(entry.Tags[prev], tag, StringComparison.Ordinal))
+                            {
+                                duplicate = true;
+                                break;
+                            }
+                        }
+                        if (duplicate)
+                            continue;
+
+                        pTagUuid!.Value = uuidStr;
+                        pTagValue!.Value = tag.Length > 255 ? tag[..255] : tag;
+                        tagCmd.ExecuteNonQuery();
+                    }
+                }
+            }
+        }
+        finally
+        {
+            tagCmd?.Dispose();
+        }
+    }
+
+    private static bool ShouldDisplayEntry(IncomingEntry entry, int index, Dictionary<string, int>? lastExceptionByHash)
+    {
+        if (!entry.ShouldDisplayOnIndex)
+            return false;
+        if (lastExceptionByHash is not null &&
+            entry.Type == EntryType.Exception &&
+            !string.IsNullOrEmpty(entry.FamilyHash) &&
+            lastExceptionByHash.TryGetValue(entry.FamilyHash, out var lastIdx) &&
+            lastIdx != index)
+        {
+            return false;
+        }
+        return true;
+    }
+
+    private static void CollectDistinctTags(string uuidStr, List<string> tags, List<(string Uuid, string Tag)> dest)
+    {
+        for (var i = 0; i < tags.Count; i++)
+        {
+            var tag = tags[i];
+            var duplicate = false;
+            for (var prev = 0; prev < i; prev++)
+            {
+                if (string.Equals(tags[prev], tag, StringComparison.Ordinal))
+                {
+                    duplicate = true;
+                    break;
+                }
+            }
+            if (!duplicate)
+                dest.Add((uuidStr, tag.Length > 255 ? tag[..255] : tag));
+        }
+    }
+
+    private static DbParameter CreateParam(DbCommand cmd, string name)
+    {
+        var p = cmd.CreateParameter();
+        p.ParameterName = name;
+        cmd.Parameters.Add(p);
+        return p;
     }
 
     public async Task UpdateAsync(IReadOnlyList<EntryUpdate> updates, CancellationToken ct = default)

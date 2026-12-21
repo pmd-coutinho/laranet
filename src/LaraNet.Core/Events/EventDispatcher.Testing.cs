@@ -29,9 +29,11 @@ public sealed partial class EventDispatcher
     // addCallback, so it is recorded when the transaction commits (at once outside one) and never on a rollback.
     private ValueTask<object?>? Faked(object @event, IServiceProvider? services)
     {
+        if (_fake is not { } fake)
+            return null;
         var type = @event.GetType();
         var name = NameOf(type);
-        if (_fake is not { } fake || !fake.ShouldFake(type, name, @event))
+        if (!fake.ShouldFake(type, name, @event))
             return null;
         if (@event is IShouldDispatchAfterCommit && Transactions(services) is { InTransaction: true } transactions)
         {

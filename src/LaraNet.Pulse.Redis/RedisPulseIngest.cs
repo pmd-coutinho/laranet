@@ -37,18 +37,43 @@ public sealed class RedisPulseIngest : IPulseIngest
         if (items.Count == 0)
             return;
 
+        ct.ThrowIfCancellationRequested();
         var db = _redis.GetDatabase();
-        foreach (var item in items)
+
+        if (items.Count == 1)
         {
-            ct.ThrowIfCancellationRequested();
-            var wire = ToWire(item);
-            var json = JsonSerializer.Serialize(wire, PulseJsonContext.Default.PulseWireItem);
+            var wire = ToWire(items[0]);
+            var utf8 = JsonSerializer.SerializeToUtf8Bytes(wire, PulseJsonContext.Default.PulseWireItem);
             await db.StreamAddAsync(
                 _streamKey,
                 "data",
-                json,
+                utf8,
                 maxLength: _maxStreamLength,
                 useApproximateMaxLength: true).ConfigureAwait(false);
+            return;
+        }
+
+        // Pipeline each chunk in exact submission order using StackExchange.Redis IBatch
+        // (preserving FIFO stream IDs, MAXLEN ~ trimming, and outage exception propagation).
+        for (var offset = 0; offset < items.Count; offset += _chunkSize)
+        {
+            ct.ThrowIfCancellationRequested();
+            var count = Math.Min(_chunkSize, items.Count - offset);
+            var batch = db.CreateBatch();
+            var tasks = new Task<RedisValue>[count];
+            for (var i = 0; i < count; i++)
+            {
+                var wire = ToWire(items[offset + i]);
+                var utf8 = JsonSerializer.SerializeToUtf8Bytes(wire, PulseJsonContext.Default.PulseWireItem);
+                tasks[i] = batch.StreamAddAsync(
+                    _streamKey,
+                    "data",
+                    utf8,
+                    maxLength: _maxStreamLength,
+                    useApproximateMaxLength: true);
+            }
+            batch.Execute();
+            await Task.WhenAll(tasks).ConfigureAwait(false);
         }
     }
 

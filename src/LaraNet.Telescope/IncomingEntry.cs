@@ -8,14 +8,49 @@ namespace LaraNet.Telescope;
 /// </summary>
 public sealed class IncomingEntry
 {
+    private JsonObject? _content;
+    internal string? PreSerializedContentJson { get; private set; }
+
     public Guid Uuid { get; set; } = Guid.NewGuid();
     public Guid BatchId { get; set; }
     public string Type { get; set; } = string.Empty;
     public string? FamilyHash { get; set; }
     public bool ShouldDisplayOnIndex { get; set; } = true;
-    public JsonObject Content { get; set; } = new();
+
+    public JsonObject Content
+    {
+        get => _content ??= (PreSerializedContentJson is not null
+            ? JsonNode.Parse(PreSerializedContentJson) as JsonObject ?? new JsonObject()
+            : new JsonObject());
+        set
+        {
+            _content = value ?? new JsonObject();
+            PreSerializedContentJson = null;
+        }
+    }
+
     public List<string> Tags { get; } = [];
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    internal string GetContentJson() => PreSerializedContentJson ?? (_content ??= new JsonObject()).ToJsonString();
+
+    internal static IncomingEntry FromPreSerialized(
+        Guid uuid,
+        Guid batchId,
+        string type,
+        string contentJson,
+        DateTimeOffset createdAt,
+        string? familyHash = null,
+        bool shouldDisplayOnIndex = true) => new()
+    {
+        Uuid = uuid,
+        BatchId = batchId,
+        Type = type,
+        FamilyHash = familyHash,
+        ShouldDisplayOnIndex = shouldDisplayOnIndex,
+        PreSerializedContentJson = contentJson,
+        CreatedAt = createdAt,
+    };
 
     public static IncomingEntry Make(string type, JsonObject content)
     {

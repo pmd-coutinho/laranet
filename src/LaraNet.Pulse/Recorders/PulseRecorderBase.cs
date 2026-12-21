@@ -1,5 +1,8 @@
+using System.Buffers;
 using System.Collections.Concurrent;
 using System.Security.Claims;
+using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using LaraNet.Core.Events;
 
@@ -14,6 +17,8 @@ public interface IPulseRecorder : IDisposable
 internal static class RecorderHelpers
 {
     private static readonly ConcurrentDictionary<string, Regex> s_regexCache = new(StringComparer.Ordinal);
+    [ThreadStatic] private static ArrayBufferWriter<byte>? t_keyBuffer;
+    [ThreadStatic] private static Utf8JsonWriter? t_keyWriter;
 
     public static bool ShouldSample(double sampleRate)
     {
@@ -22,6 +27,80 @@ internal static class RecorderHelpers
         if (sampleRate <= 0.0)
             return false;
         return Random.Shared.NextDouble() < sampleRate;
+    }
+
+    /// <summary>
+    /// Fast-path threshold check that runs before URL scrubbing and regex ignore matching.
+    /// Returns <c>true</c> only when <paramref name="ms"/> is strictly below both <paramref name="defaultMs"/>
+    /// and every per-pattern threshold override.
+    /// </summary>
+    public static bool IsDefinitelyFast(long ms, int defaultMs, IReadOnlyDictionary<string, int> perPattern)
+    {
+        if (ms >= defaultMs)
+            return false;
+        if (perPattern.Count == 0)
+            return true;
+        foreach (var kv in perPattern)
+        {
+            if (ms >= kv.Value)
+                return false;
+        }
+        return true;
+    }
+
+    public static string ToUpperMethod(string method) => method switch
+    {
+        "GET" or "POST" or "PUT" or "DELETE" or "PATCH" or "HEAD" or "OPTIONS" => method,
+        _ => method.ToUpperInvariant(),
+    };
+
+    /// <summary>Formats a 2-element JSON array key directly via <see cref="Utf8JsonWriter"/> without DOM allocations.</summary>
+    public static string FormatJsonArrayKey(string first, string second)
+    {
+        var buffer = t_keyBuffer ??= new ArrayBufferWriter<byte>(256);
+        buffer.Clear();
+        var writer = t_keyWriter;
+        if (writer is null)
+        {
+            writer = new Utf8JsonWriter(buffer);
+            t_keyWriter = writer;
+        }
+        else
+        {
+            writer.Reset(buffer);
+        }
+
+        writer.WriteStartArray();
+        writer.WriteStringValue(first);
+        writer.WriteStringValue(second);
+        writer.WriteEndArray();
+        writer.Flush();
+        return Encoding.UTF8.GetString(buffer.WrittenSpan);
+    }
+
+    /// <summary>Formats a 3-element JSON array key directly via <see cref="Utf8JsonWriter"/> without DOM allocations.</summary>
+    public static string FormatJsonArrayKey(string first, string second, string third)
+    {
+        var buffer = t_keyBuffer ??= new ArrayBufferWriter<byte>(256);
+        buffer.Clear();
+        var writer = t_keyWriter;
+        if (writer is null)
+        {
+            writer = new Utf8JsonWriter(buffer);
+            t_keyWriter = writer;
+        }
+        else
+        {
+            writer.Reset(buffer);
+        }
+
+        writer.WriteStartArray();
+        writer.WriteStringValue(first);
+        writer.WriteStringValue(second);
+        writer.WriteStringValue(third);
+        writer.WriteEndArray();
+        writer.Flush();
+        return Encoding.UTF8.GetString(buffer.WrittenSpan);
     }
 
     public static bool ShouldIgnore(string value, IReadOnlyList<string> patterns)

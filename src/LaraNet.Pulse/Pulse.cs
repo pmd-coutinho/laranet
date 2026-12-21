@@ -124,11 +124,19 @@ public sealed class Pulse : IDisposable
 
     internal static string? RememberedUserId => s_rememberedUserId.Value;
 
-    internal static void ClearRememberedUser() => s_rememberedUserId.Value = null;
+    internal static void ClearRememberedUser()
+    {
+        if (s_rememberedUserId.Value is not null)
+            s_rememberedUserId.Value = null;
+    }
 
     internal static Request? CurrentRequest => s_currentRequest.Value;
 
-    internal static void SetCurrentRequest(Request? request) => s_currentRequest.Value = request;
+    internal static void SetCurrentRequest(Request? request)
+    {
+        if (!ReferenceEquals(s_currentRequest.Value, request))
+            s_currentRequest.Value = request;
+    }
 
     internal void ReportException(Exception ex) => _buffer.ReportException(ex);
 
@@ -203,7 +211,7 @@ public sealed class Pulse : IDisposable
         DateTimeOffset? timestamp = null,
         PulseAggregate aggregates = PulseAggregate.None,
         bool onlyBuckets = false) =>
-        Record(type, key, value, timestamp, PulseAggregateNames.Resolve(aggregates), onlyBuckets);
+        RecordInternal(type, key, value, timestamp, PulseAggregateNames.Resolve(aggregates), onlyBuckets);
 
     /// <summary>
     /// Creates an immutable <see cref="PulseEntry"/> with explicit aggregate names and buffers it off the request path.
@@ -219,7 +227,17 @@ public sealed class Pulse : IDisposable
         var aggList = aggregates is { Count: > 0 }
             ? aggregates.Distinct(StringComparer.Ordinal).ToArray()
             : [];
+        return RecordInternal(type, key, value, timestamp, aggList, onlyBuckets);
+    }
 
+    private PulseEntry RecordInternal(
+        string type,
+        string key,
+        long? value,
+        DateTimeOffset? timestamp,
+        IReadOnlyList<string> aggList,
+        bool onlyBuckets)
+    {
         var entry = new PulseEntry
         {
             Timestamp = (timestamp ?? _timeProvider.GetUtcNow()).ToUnixTimeSeconds(),

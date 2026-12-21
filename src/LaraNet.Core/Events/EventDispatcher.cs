@@ -85,7 +85,7 @@ public sealed partial class EventDispatcher : IEventDispatcher
     private readonly ConcurrentDictionary<Type, Listener[]> _typed = new();
     private readonly ConcurrentDictionary<string, Listener[]> _named = new(StringComparer.Ordinal);
     private (string Pattern, Listener Listener)[] _wildcards = [];
-    private Action<object>[] _all = [];
+    private (Action<object> Callback, Func<Type, bool>? Filter)[] _all = [];
     private readonly ConcurrentDictionary<Type, Listener[]> _resolved = new();
     private readonly Lock _gate = new();
 
@@ -109,6 +109,19 @@ public sealed partial class EventDispatcher : IEventDispatcher
     {
         ArgumentNullException.ThrowIfNull(listener);
         var entry = new SyncListener(o => listener((TEvent)o));
+        AddTyped(typeof(TEvent), entry);
+        return new Subscription(this, typeof(TEvent), entry);
+    }
+
+    /// <summary>
+    /// Subscribes <paramref name="listener"/> for <typeparamref name="TEvent"/> while signaling to event producers
+    /// (such as <c>QueryEventsInterceptor</c>) that this listener does not require expensive optional event details
+    /// (such as SQL parameter arrays) unless another listener needs them.
+    /// </summary>
+    public IDisposable SubscribeWithoutDetails<TEvent>(Action<TEvent> listener) where TEvent : class
+    {
+        ArgumentNullException.ThrowIfNull(listener);
+        var entry = new SyncListener(o => listener((TEvent)o), requiresDetails: false);
         AddTyped(typeof(TEvent), entry);
         return new Subscription(this, typeof(TEvent), entry);
     }
@@ -201,11 +214,17 @@ public sealed partial class EventDispatcher : IEventDispatcher
     }
 
     /// <summary>Calls <paramref name="listener"/> for every event of any type (Laravel's <c>Event::listen('*', ...)</c>).</summary>
-    public EventDispatcher ListenToAll(Action<object> listener)
+    public EventDispatcher ListenToAll(Action<object> listener) => ListenToAll(listener, null);
+
+    /// <summary>
+    /// Calls <paramref name="listener"/> for every event whose type satisfies <paramref name="typeFilter"/>
+    /// (or every event when <paramref name="typeFilter"/> is <c>null</c>).
+    /// </summary>
+    public EventDispatcher ListenToAll(Action<object> listener, Func<Type, bool>? typeFilter)
     {
         ArgumentNullException.ThrowIfNull(listener);
         lock (_gate)
-            _all = [.. _all, listener];
+            _all = [.. _all, (listener, typeFilter)];
         return this;
     }
 
@@ -289,10 +308,40 @@ public sealed partial class EventDispatcher : IEventDispatcher
     // ---- Queries --------------------------------------------------------------------------------------------
 
     public bool HasListeners<TEvent>() where TEvent : class
-        => (TestingHooks.On && MayBeFaked(typeof(TEvent), NameOf(typeof(TEvent)))) || _all.Length > 0 || _wildcards.Length > 0 || ListenersFor(typeof(TEvent)).Length > 0;
+        => (TestingHooks.On && MayBeFaked(typeof(TEvent), NameOf(typeof(TEvent)))) || HasAllListenerFor(typeof(TEvent)) || ListenersFor(typeof(TEvent)).Length > 0;
 
     internal bool HasDirectOrWildcardListeners<TEvent>() where TEvent : class
-        => _all.Length > 0 || _wildcards.Length > 0 || ListenersFor(typeof(TEvent)).Length > 0;
+        => HasAllListenerFor(typeof(TEvent)) || ListenersFor(typeof(TEvent)).Length > 0;
+
+    /// <summary>
+    /// True when at least one listener for <typeparamref name="TEvent"/> requires full optional details
+    /// (e.g. SQL bound parameters in <c>QueryExecuted</c>). Returns <c>false</c> when only listeners registered
+    /// via <see cref="SubscribeWithoutDetails{TEvent}"/> are attached.
+    /// </summary>
+    public bool HasListenersRequiringDetails<TEvent>() where TEvent : class
+    {
+        if ((TestingHooks.On && MayBeFaked(typeof(TEvent), NameOf(typeof(TEvent)))) || HasAllListenerFor(typeof(TEvent)))
+            return true;
+        var listeners = ListenersFor(typeof(TEvent));
+        for (var i = 0; i < listeners.Length; i++)
+        {
+            if (listeners[i].RequiresDetails)
+                return true;
+        }
+        return false;
+    }
+
+    private bool HasAllListenerFor(Type eventType)
+    {
+        var all = _all;
+        for (var i = 0; i < all.Length; i++)
+        {
+            var filter = all[i].Filter;
+            if (filter is null || filter(eventType))
+                return true;
+        }
+        return false;
+    }
 
     /// <summary>True when a string event has listeners, wildcard ones included.</summary>
     public bool HasListeners(string eventName)
@@ -303,7 +352,17 @@ public sealed partial class EventDispatcher : IEventDispatcher
 
     /// <summary>The number of listeners an event type has, wildcard ones included (<c>getListeners()</c>).</summary>
     public int ListenerCount(Type eventType)
-        => ListenersFor(eventType).Length + _wildcards.Count(w => Matches(w.Pattern, eventType.FullName ?? eventType.Name)) + _all.Length;
+    {
+        var allCount = 0;
+        var all = _all;
+        for (var i = 0; i < all.Length; i++)
+        {
+            var filter = all[i].Filter;
+            if (filter is null || filter(eventType))
+                allCount++;
+        }
+        return ListenersFor(eventType).Length + _wildcards.Count(w => Matches(w.Pattern, eventType.FullName ?? eventType.Name)) + allCount;
+    }
 
     private Listener[] ListenersFor(Type eventType)
     {
@@ -441,14 +500,18 @@ public sealed partial class EventDispatcher : IEventDispatcher
             if (response is false)
                 break;
         }
-        foreach (var all in _all)
-            all(context.Event);
+        var namedType = context.Event.GetType();
+        foreach (var (callback, filter) in _all)
+        {
+            if (filter is null || filter(namedType))
+                callback(context.Event);
+        }
         return null;
     }
 
     private ValueTask<object?> DispatchCoreAsync(object @event, IServiceProvider? services, bool halt, CancellationToken ct)
     {
-        if (TestingHooks.On && Faked(@event, services) is { } faked)
+        if (TestingHooks.On && _fake is not null && Faked(@event, services) is { } faked)
             return faked; // M19: faked (Event::fake), after the commit for an after-commit event; until() returns null
         if (@event is IShouldDispatchAfterCommit && Transactions(services) is { InTransaction: true } transactions)
         {
@@ -465,18 +528,30 @@ public sealed partial class EventDispatcher : IEventDispatcher
 
     private ValueTask<object?> InvokeListenersAsync(object @event, IServiceProvider? services, bool halt, CancellationToken ct)
     {
-        var listeners = ListenersFor(@event.GetType());
+        var eventType = @event.GetType();
+        var listeners = ListenersFor(eventType);
         var all = _all;
         if (listeners.Length == 0)
         {
-            foreach (var listener in all)
-                listener(@event);
+            for (var i = 0; i < all.Length; i++)
+            {
+                var filter = all[i].Filter;
+                if (filter is null || filter(eventType))
+                    all[i].Callback(@event);
+            }
             return new ValueTask<object?>((object?)null);
         }
-        var name = @event.GetType().FullName ?? @event.GetType().Name;
-        var context = new DispatchContext(this, name, @event, [@event], services, ct);
+
+        DispatchContext? context = null;
         for (var i = 0; i < listeners.Length; i++)
         {
+            if (listeners[i] is SyncListener sync)
+            {
+                sync.InvokeDirect(@event);
+                continue;
+            }
+
+            context ??= new DispatchContext(this, eventType.FullName ?? eventType.Name, @event, [@event], services, ct);
             var pending = listeners[i].InvokeAsync(context);
             if (!pending.IsCompletedSuccessfully)
                 return ContinueAsync(pending, listeners, i, context, halt, all);
@@ -486,12 +561,16 @@ public sealed partial class EventDispatcher : IEventDispatcher
             if (response is false)
                 break;
         }
-        foreach (var listener in all)
-            listener(@event);
+        for (var i = 0; i < all.Length; i++)
+        {
+            var filter = all[i].Filter;
+            if (filter is null || filter(eventType))
+                all[i].Callback(@event);
+        }
         return new ValueTask<object?>((object?)null);
     }
 
-    private static async ValueTask<object?> ContinueAsync(ValueTask<object?> pending, Listener[] listeners, int index, DispatchContext context, bool halt, Action<object>[] all)
+    private static async ValueTask<object?> ContinueAsync(ValueTask<object?> pending, Listener[] listeners, int index, DispatchContext context, bool halt, (Action<object> Callback, Func<Type, bool>? Filter)[] all)
     {
         var response = await pending.ConfigureAwait(false);
         if (halt && response is not null)
@@ -507,8 +586,13 @@ public sealed partial class EventDispatcher : IEventDispatcher
                     break;
             }
         }
-        foreach (var listener in all)
-            listener(context.Event);
+        var eventType = context.Event.GetType();
+        for (var i = 0; i < all.Length; i++)
+        {
+            var filter = all[i].Filter;
+            if (filter is null || filter(eventType))
+                all[i].Callback(context.Event);
+        }
         return null;
     }
 
@@ -520,11 +604,16 @@ public sealed partial class EventDispatcher : IEventDispatcher
 
     internal abstract class Listener
     {
+        public virtual bool RequiresDetails => true;
         public abstract ValueTask<object?> InvokeAsync(DispatchContext context);
     }
 
-    private sealed class SyncListener(Action<object> action) : Listener
+    private sealed class SyncListener(Action<object> action, bool requiresDetails = true) : Listener
     {
+        public override bool RequiresDetails => requiresDetails;
+
+        public void InvokeDirect(object @event) => action(@event);
+
         public override ValueTask<object?> InvokeAsync(DispatchContext context)
         {
             action(context.Event);

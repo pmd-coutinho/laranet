@@ -16,6 +16,8 @@ public static class AuthRequestExtensions
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(user);
         request.SetItem(UserItemKey, user);
+        if (request.InKernel)
+            RequestContext.Set(request);
     }
 
     public static TUser? GetUser<TUser>(this Request request)

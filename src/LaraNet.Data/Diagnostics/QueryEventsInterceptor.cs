@@ -78,7 +78,8 @@ public sealed class QueryEventsInterceptor(IEventDispatcher events, string? conn
         if (!_events.HasListeners<QueryExecuted>())
             return;
 
-        var parameters = CaptureParameters(command.Parameters);
+        var needsParameters = _events is not EventDispatcher dispatcher || dispatcher.HasListenersRequiringDetails<QueryExecuted>();
+        var parameters = needsParameters ? CaptureParameters(command.Parameters) : [];
         var connName = connectionName
             ?? eventData.Context?.Database.ProviderName
             ?? command.Connection?.Database
@@ -104,8 +105,40 @@ public sealed class QueryEventsInterceptor(IEventDispatcher events, string? conn
         {
             var p = collection[i];
             var value = p.Value == DBNull.Value ? null : p.Value;
-            list[i] = new QueryParameter(p.ParameterName, value, p.DbType.ToString());
+            list[i] = new QueryParameter(p.ParameterName, value, FormatDbType(p.DbType));
         }
         return list;
     }
+
+    private static string FormatDbType(System.Data.DbType dbType) => dbType switch
+    {
+        System.Data.DbType.AnsiString => nameof(System.Data.DbType.AnsiString),
+        System.Data.DbType.Binary => nameof(System.Data.DbType.Binary),
+        System.Data.DbType.Byte => nameof(System.Data.DbType.Byte),
+        System.Data.DbType.Boolean => nameof(System.Data.DbType.Boolean),
+        System.Data.DbType.Currency => nameof(System.Data.DbType.Currency),
+        System.Data.DbType.Date => nameof(System.Data.DbType.Date),
+        System.Data.DbType.DateTime => nameof(System.Data.DbType.DateTime),
+        System.Data.DbType.Decimal => nameof(System.Data.DbType.Decimal),
+        System.Data.DbType.Double => nameof(System.Data.DbType.Double),
+        System.Data.DbType.Guid => nameof(System.Data.DbType.Guid),
+        System.Data.DbType.Int16 => nameof(System.Data.DbType.Int16),
+        System.Data.DbType.Int32 => nameof(System.Data.DbType.Int32),
+        System.Data.DbType.Int64 => nameof(System.Data.DbType.Int64),
+        System.Data.DbType.Object => nameof(System.Data.DbType.Object),
+        System.Data.DbType.SByte => nameof(System.Data.DbType.SByte),
+        System.Data.DbType.Single => nameof(System.Data.DbType.Single),
+        System.Data.DbType.String => nameof(System.Data.DbType.String),
+        System.Data.DbType.Time => nameof(System.Data.DbType.Time),
+        System.Data.DbType.UInt16 => nameof(System.Data.DbType.UInt16),
+        System.Data.DbType.UInt32 => nameof(System.Data.DbType.UInt32),
+        System.Data.DbType.UInt64 => nameof(System.Data.DbType.UInt64),
+        System.Data.DbType.VarNumeric => nameof(System.Data.DbType.VarNumeric),
+        System.Data.DbType.AnsiStringFixedLength => nameof(System.Data.DbType.AnsiStringFixedLength),
+        System.Data.DbType.StringFixedLength => nameof(System.Data.DbType.StringFixedLength),
+        System.Data.DbType.Xml => nameof(System.Data.DbType.Xml),
+        System.Data.DbType.DateTime2 => nameof(System.Data.DbType.DateTime2),
+        System.Data.DbType.DateTimeOffset => nameof(System.Data.DbType.DateTimeOffset),
+        _ => dbType.ToString(),
+    };
 }

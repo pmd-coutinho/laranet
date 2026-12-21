@@ -70,6 +70,8 @@ public sealed class HttpKernel : IHttpKernel
         await using var scope = _rootServices.CreateAsyncScope();
         request.Services = scope.ServiceProvider;
         request.InKernel = true;
+        if (request.GetItem<object>(Auth.AuthRequestExtensions.UserItemKey) is not null)
+            RequestContext.Set(request);
         var trackMetrics = LaraNetMetrics.HttpRequestDuration.Enabled || LaraNetMetrics.HttpRequestErrors.Enabled;
         var trackHandled = HasRealListeners<RequestHandled>();
         var startTs = (trackMetrics || trackHandled) ? Stopwatch.GetTimestamp() : 0;
@@ -106,6 +108,7 @@ public sealed class HttpKernel : IHttpKernel
         }
         finally
         {
+            RequestContext.Clear();
             if (request.AuthManager is not null)
                 Auth.ActiveAuthTable.Remove(request.Services);
             request.InKernel = false;
@@ -158,6 +161,7 @@ public sealed class HttpKernel : IHttpKernel
         }
         finally
         {
+            RequestContext.Clear();
             if (request.AuthManager is not null && request.Services is { } services)
                 Auth.ActiveAuthTable.Remove(services);
             requestPool.Return(request);

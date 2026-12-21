@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using LaraNet.Core.Diagnostics;
@@ -72,20 +73,32 @@ public sealed partial class TelescopeScrubber
         if (string.IsNullOrEmpty(rawJson))
             return null;
 
-        if (Encoding.UTF8.GetByteCount(rawJson) > maxBytes)
+        var byteCount = Encoding.UTF8.GetByteCount(rawJson);
+        if (byteCount > maxBytes)
             return JsonValue.Create($"Payload exceeded size limit ({maxBytes / 1024} KB).");
 
+        var rented = System.Buffers.ArrayPool<byte>.Shared.Rent(byteCount);
+        var written = 0;
         try
         {
-            var node = JsonNode.Parse(rawJson);
-            if (node is null)
-                return null;
-            ScrubPayloadNode(node, isResponse, depth: 0);
-            return node;
+            written = Encoding.UTF8.GetBytes(rawJson, rented);
+            var outBuf = new System.Buffers.ArrayBufferWriter<byte>(Math.Min(Math.Max(written, 256), maxBytes));
+            using (var writer = new Utf8JsonWriter(outBuf))
+            {
+                WriteScrubbedJsonUtf8(writer, rented.AsSpan(0, written), maxBytes, isResponse);
+                writer.Flush();
+            }
+            return JsonNode.Parse(outBuf.WrittenSpan);
         }
         catch
         {
-            return JsonValue.Create(TruncateString(ScrubString(rawJson), maxBytes));
+            return JsonValue.Create(ScrubUnparseableJsonText(rawJson, maxBytes, isResponse));
+        }
+        finally
+        {
+            if (written > 0)
+                rented.AsSpan(0, written).Clear();
+            System.Buffers.ArrayPool<byte>.Shared.Return(rented);
         }
     }
 
@@ -425,9 +438,6 @@ public sealed partial class TelescopeScrubber
 
     private void ScrubPayloadNode(JsonNode node, bool isResponse, int depth)
     {
-        if (depth > 16)
-            return;
-
         if (node is JsonObject obj)
         {
             var keys = new List<string>(obj.Count);

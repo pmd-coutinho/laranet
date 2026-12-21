@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using System.Text.Json.Nodes;
 using LaraNet.Core.Cache.Events;
 using LaraNet.Core.Diagnostics;
 using LaraNet.Core.Events;
@@ -17,23 +16,32 @@ public sealed class SlowQueriesRecorder : IPulseRecorder
 
     public void Register(Pulse pulse, EventDispatcher events)
     {
-        _subscriptions.Add(events.Subscribe<QueryExecuted>(e =>
+        _subscriptions.Add(events.SubscribeWithoutDetails<QueryExecuted>(e =>
         {
             var opts = pulse.Options.Recorders.SlowQueries;
-            if (_disposed || !opts.Enabled || !pulse.IsRecording || !RecorderHelpers.ShouldSample(opts.SampleRate))
+            if (_disposed || !opts.Enabled || !pulse.IsRecording)
+                return;
+
+            var ms = (long)Math.Round(e.Duration.TotalMilliseconds);
+            if (RecorderHelpers.IsDefinitelyFast(ms, opts.ThresholdMs, opts.Thresholds))
+                return;
+
+            if (!RecorderHelpers.ShouldSample(opts.SampleRate))
                 return;
 
             if (RecorderHelpers.ShouldIgnore(e.Sql, opts.Ignore))
                 return;
 
-            var ms = (long)Math.Round(e.Duration.TotalMilliseconds);
-            var threshold = RecorderHelpers.ResolveThreshold(e.Sql, opts.ThresholdMs, opts.Thresholds);
-            if (ms < threshold)
-                return;
+            if (opts.Thresholds.Count > 0)
+            {
+                var threshold = RecorderHelpers.ResolveThreshold(e.Sql, opts.ThresholdMs, opts.Thresholds);
+                if (ms < threshold)
+                    return;
+            }
 
             var sql = pulse.Scrubber.ScrubSql(e.Sql, opts.MaxQueryLength);
             var location = opts.Location ? e.ConnectionName : string.Empty;
-            var key = new JsonArray(JsonValue.Create(sql), JsonValue.Create(location)).ToJsonString();
+            var key = RecorderHelpers.FormatJsonArrayKey(sql, location);
             pulse.Record("slow_query", key, ms, aggregates: PulseAggregate.Max | PulseAggregate.Count);
         }));
     }
@@ -71,16 +79,25 @@ public sealed class SlowJobsRecorder : IPulseRecorder
             return;
 
         var opts = pulse.Options.Recorders.SlowJobs;
-        if (!opts.Enabled || !pulse.IsRecording || !RecorderHelpers.ShouldSample(opts.SampleRate))
+        if (!opts.Enabled || !pulse.IsRecording)
+            return;
+
+        var ms = (long)Math.Round(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+        if (RecorderHelpers.IsDefinitelyFast(ms, opts.ThresholdMs, opts.Thresholds))
+            return;
+
+        if (!RecorderHelpers.ShouldSample(opts.SampleRate))
             return;
 
         if (RecorderHelpers.ShouldIgnore(displayName, opts.Ignore))
             return;
 
-        var ms = (long)Math.Round(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
-        var threshold = RecorderHelpers.ResolveThreshold(displayName, opts.ThresholdMs, opts.Thresholds);
-        if (ms < threshold)
-            return;
+        if (opts.Thresholds.Count > 0)
+        {
+            var threshold = RecorderHelpers.ResolveThreshold(displayName, opts.ThresholdMs, opts.Thresholds);
+            if (ms < threshold)
+                return;
+        }
 
         pulse.Record("slow_job", displayName, ms, aggregates: PulseAggregate.Max | PulseAggregate.Count);
     }
@@ -113,7 +130,7 @@ public sealed class ExceptionsRecorder : IPulseRecorder
                 return;
 
             var location = opts.Location ? RecorderHelpers.FormatExceptionLocation(e.Exception) : string.Empty;
-            var key = new JsonArray(JsonValue.Create(cls), JsonValue.Create(location)).ToJsonString();
+            var key = RecorderHelpers.FormatJsonArrayKey(cls, location);
             var ts = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             pulse.Record("exception", key, ts, aggregates: PulseAggregate.Max | PulseAggregate.Count);
         }));

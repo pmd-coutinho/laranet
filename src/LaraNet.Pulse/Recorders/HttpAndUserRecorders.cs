@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using System.Text.Json.Nodes;
 using LaraNet.Core.Auth;
 using LaraNet.Core.Auth.Events;
 using LaraNet.Core.Events;
@@ -22,20 +21,29 @@ public sealed class SlowRequestsRecorder : IPulseRecorder
         _subscriptions.Add(events.Subscribe<RequestHandled>(e =>
         {
             var opts = pulse.Options.Recorders.SlowRequests;
-            if (_disposed || !opts.Enabled || !pulse.IsRecording || !RecorderHelpers.ShouldSample(opts.SampleRate))
+            if (_disposed || !opts.Enabled || !pulse.IsRecording)
+                return;
+
+            var ms = (long)Math.Round(e.Duration.TotalMilliseconds);
+            if (RecorderHelpers.IsDefinitelyFast(ms, opts.ThresholdMs, opts.Thresholds))
+                return;
+
+            if (!RecorderHelpers.ShouldSample(opts.SampleRate))
                 return;
 
             var uri = pulse.Scrubber.ScrubUrl(e.Request.Path, stripQueryString: true);
             if (RecorderHelpers.ShouldIgnore(uri, opts.Ignore))
                 return;
 
-            var ms = (long)Math.Round(e.Duration.TotalMilliseconds);
-            var threshold = RecorderHelpers.ResolveThreshold(uri, opts.ThresholdMs, opts.Thresholds);
-            if (ms < threshold)
-                return;
+            if (opts.Thresholds.Count > 0)
+            {
+                var threshold = RecorderHelpers.ResolveThreshold(uri, opts.ThresholdMs, opts.Thresholds);
+                if (ms < threshold)
+                    return;
+            }
 
             var action = e.ControllerAction ?? e.RouteTemplate ?? uri;
-            var key = new JsonArray(JsonValue.Create(e.Request.Method.ToUpperInvariant()), JsonValue.Create(uri), JsonValue.Create(action)).ToJsonString();
+            var key = RecorderHelpers.FormatJsonArrayKey(RecorderHelpers.ToUpperMethod(e.Request.Method), uri, action);
             pulse.Record("slow_request", key, ms, aggregates: PulseAggregate.Max | PulseAggregate.Count);
 
             var userId = pulse.ExtractUserId(e.Request.GetUser<object>()) ?? Pulse.RememberedUserId;
@@ -77,7 +85,14 @@ public sealed class SlowOutgoingRequestsRecorder : IPulseRecorder
             return;
 
         var opts = pulse.Options.Recorders.SlowOutgoingRequests;
-        if (!opts.Enabled || !pulse.IsRecording || !RecorderHelpers.ShouldSample(opts.SampleRate))
+        if (!opts.Enabled || !pulse.IsRecording)
+            return;
+
+        var ms = (long)Math.Round(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+        if (RecorderHelpers.IsDefinitelyFast(ms, opts.ThresholdMs, opts.Thresholds))
+            return;
+
+        if (!RecorderHelpers.ShouldSample(opts.SampleRate))
             return;
 
         var rawUri = request.Url ?? string.Empty;
@@ -85,13 +100,15 @@ public sealed class SlowOutgoingRequestsRecorder : IPulseRecorder
         if (RecorderHelpers.ShouldIgnore(cleaned, opts.Ignore))
             return;
 
-        var ms = (long)Math.Round(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
-        var threshold = RecorderHelpers.ResolveThreshold(cleaned, opts.ThresholdMs, opts.Thresholds);
-        if (ms < threshold)
-            return;
+        if (opts.Thresholds.Count > 0)
+        {
+            var threshold = RecorderHelpers.ResolveThreshold(cleaned, opts.ThresholdMs, opts.Thresholds);
+            if (ms < threshold)
+                return;
+        }
 
         var grouped = RecorderHelpers.ApplyGroups(cleaned, opts.Groups);
-        var key = new JsonArray(JsonValue.Create(request.Method.ToUpperInvariant()), JsonValue.Create(grouped)).ToJsonString();
+        var key = RecorderHelpers.FormatJsonArrayKey(RecorderHelpers.ToUpperMethod(request.Method), grouped);
         pulse.Record("slow_outgoing_request", key, ms, aggregates: PulseAggregate.Max | PulseAggregate.Count);
     }
 
@@ -123,16 +140,21 @@ public sealed class UserRequestsRecorder : IPulseRecorder
             var opts = pulse.Options.Recorders.UserRequests;
             try
             {
-                if (_disposed || !opts.Enabled || !pulse.IsRecording || !RecorderHelpers.ShouldSample(opts.SampleRate))
+                if (_disposed || !opts.Enabled || !pulse.IsRecording)
+                    return;
+
+                var userId = pulse.ExtractUserId(e.Request.GetUser<object>()) ?? Pulse.RememberedUserId;
+                if (string.IsNullOrEmpty(userId))
+                    return;
+
+                if (!RecorderHelpers.ShouldSample(opts.SampleRate))
                     return;
 
                 var uri = pulse.Scrubber.ScrubUrl(e.Request.Path, stripQueryString: true);
                 if (RecorderHelpers.ShouldIgnore(uri, opts.Ignore))
                     return;
 
-                var userId = pulse.ExtractUserId(e.Request.GetUser<object>()) ?? Pulse.RememberedUserId;
-                if (!string.IsNullOrEmpty(userId))
-                    pulse.Record("user_request", userId, aggregates: PulseAggregate.Count);
+                pulse.Record("user_request", userId, aggregates: PulseAggregate.Count);
             }
             finally
             {
@@ -157,18 +179,7 @@ public sealed class UserJobsRecorder : IPulseRecorder
 
     public void Register(Pulse pulse, EventDispatcher events)
     {
-        _subscriptions.Add(events.Subscribe<RequestStarting>(e =>
-        {
-            if (!_disposed)
-                Pulse.SetCurrentRequest(e.Request);
-        }));
-
-        _subscriptions.Add(events.Subscribe<RequestHandled>(_ =>
-        {
-            if (!_disposed)
-                Pulse.SetCurrentRequest(null);
-        }));
-
+        _subscriptions.Add(RequestContext.Enable());
         _subscriptions.Add(events.Subscribe<JobQueued>(e =>
         {
             var opts = pulse.Options.Recorders.UserJobs;
@@ -179,7 +190,7 @@ public sealed class UserJobsRecorder : IPulseRecorder
             if (RecorderHelpers.ShouldIgnore(jobName, opts.Ignore))
                 return;
 
-            var reqUser = Pulse.CurrentRequest?.GetUser<object>();
+            var reqUser = (RequestContext.Current ?? Pulse.CurrentRequest)?.GetUser<object>();
             var userId = pulse.ExtractUserId(reqUser) ?? Pulse.RememberedUserId;
             if (!string.IsNullOrEmpty(userId))
                 pulse.Record("user_job", userId, aggregates: PulseAggregate.Count);

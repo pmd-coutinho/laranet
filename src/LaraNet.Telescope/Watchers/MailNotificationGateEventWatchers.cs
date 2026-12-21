@@ -135,9 +135,20 @@ public sealed class GateWatcher : ITelescopeWatcher
     public void Dispose() { }
 }
 
-/// <summary>Watches application events via <see cref="EventDispatcher.ListenToAll"/>.</summary>
+/// <summary>Watches application events via <see cref="EventDispatcher.ListenToAll(Action{object}, Func{Type, bool}?)"/>.</summary>
 public sealed class EventWatcher : ITelescopeWatcher
 {
+    private static bool IsFrameworkEventType(Type type)
+    {
+        var fullName = type.FullName;
+        if (fullName is null)
+            return false;
+        return fullName.StartsWith("LaraNet.Telescope.", StringComparison.Ordinal) ||
+               fullName.StartsWith("LaraNet.Core.", StringComparison.Ordinal) ||
+               fullName.StartsWith("LaraNet.Data.", StringComparison.Ordinal) ||
+               fullName.StartsWith("LaraNet.Mail.", StringComparison.Ordinal);
+    }
+
     public void Register(Telescope telescope, EventDispatcher events)
     {
         if (!telescope.Options.Watchers.Event.Enabled)
@@ -165,6 +176,12 @@ public sealed class EventWatcher : ITelescopeWatcher
             if (GlobMatcher.MatchesAny(telescope.Options.Watchers.Event.Ignore, name))
                 return;
 
+            if (telescope.Buffer.IsFull)
+            {
+                telescope.Buffer.RecordDrop();
+                return;
+            }
+
             var content = new JsonObject
             {
                 ["name"] = name,
@@ -174,6 +191,14 @@ public sealed class EventWatcher : ITelescopeWatcher
             };
 
             telescope.Record(IncomingEntry.Make(EntryType.Event, content).WithTag(name));
+        },
+        typeFilter: type =>
+        {
+            if (type == typeof(StringEvent))
+                return true;
+            if (type.FullName?.StartsWith("LaraNet.Telescope.", StringComparison.Ordinal) == true)
+                return false;
+            return !telescope.Options.IgnoreFrameworkEvents || !IsFrameworkEventType(type);
         });
     }
 

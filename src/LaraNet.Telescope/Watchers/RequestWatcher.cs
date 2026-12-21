@@ -22,6 +22,8 @@ public sealed class RequestWatcher : ITelescopeWatcher
         {
             if (!telescope.IsRecording)
                 return;
+            if (telescope.Buffer.IsFull && !telescope.HasSynchronousEntryCallbacks)
+                return;
             if (e.Request.Raw is { ContentType: { } ct } raw &&
                 ct.Contains("json", StringComparison.OrdinalIgnoreCase) &&
                 raw.Body is { CanSeek: false } &&
@@ -60,6 +62,19 @@ public sealed class RequestWatcher : ITelescopeWatcher
                 if (reqOpts.IgnoreStatusCodes.Contains(e.Response.StatusCode))
                     return;
 
+                // Check buffer capacity BEFORE reading headers/bodies or building JSON so dropped entries pay zero capture cost.
+                if (telescope.Buffer.IsFull)
+                {
+                    telescope.Buffer.RecordDrop();
+                    return;
+                }
+
+                if (!telescope.HasSynchronousEntryCallbacks)
+                {
+                    EnqueueRawRequestSnapshot(telescope, e, reqOpts, path);
+                    return;
+                }
+
                 RecordHandledRequest(telescope, e, opts, reqOpts, path);
             }
             finally
@@ -67,6 +82,156 @@ public sealed class RequestWatcher : ITelescopeWatcher
                 TelescopeBatchContext.CompleteCurrentBatch();
             }
         });
+    }
+
+    private static void EnqueueRawRequestSnapshot(Telescope telescope, RequestHandled e, RequestWatcherOptions reqOpts, string path)
+    {
+        var maxBytes = Math.Max(1, reqOpts.SizeLimitKb) * 1024;
+        var raw = e.Request.Raw;
+
+        KeyValuePair<string, string>[] reqHeaders;
+        if (raw is not null && raw.Headers.Count > 0)
+        {
+            reqHeaders = new KeyValuePair<string, string>[raw.Headers.Count];
+            var idx = 0;
+            foreach (var h in raw.Headers)
+                reqHeaders[idx++] = new KeyValuePair<string, string>(h.Key, h.Value.ToString());
+        }
+        else
+        {
+            reqHeaders = [];
+        }
+
+        KeyValuePair<string, string>[]? queryParams = null;
+        if (raw?.Query is { Count: > 0 } query)
+        {
+            queryParams = new KeyValuePair<string, string>[query.Count];
+            var idx = 0;
+            foreach (var kv in query)
+                queryParams[idx++] = new KeyValuePair<string, string>(kv.Key, kv.Value.ToString());
+        }
+
+        KeyValuePair<string, string>[]? formParams = null;
+        byte[]? reqJsonBytes = null;
+        var reqBodyExceededLimit = false;
+        if (raw is { HasFormContentType: true })
+        {
+            try
+            {
+                if (raw.Form is { Count: > 0 } form)
+                {
+                    formParams = new KeyValuePair<string, string>[form.Count];
+                    var idx = 0;
+                    foreach (var kv in form)
+                        formParams[idx++] = new KeyValuePair<string, string>(kv.Key, kv.Value.ToString());
+                }
+            }
+            catch
+            {
+                // Form body may not be readable after handler consumed it.
+            }
+        }
+        else if (raw is { ContentType: { } ct } && ct.Contains("json", StringComparison.OrdinalIgnoreCase))
+        {
+            reqJsonBytes = TryReadSeekableBodyBytes(raw, maxBytes, out reqBodyExceededLimit);
+        }
+
+        string[]? sessionKeys = null;
+        if (e.Request.IsWeb())
+        {
+            try
+            {
+                var all = e.Request.Session().All();
+                if (all.Count > 0)
+                {
+                    sessionKeys = new string[all.Count];
+                    var idx = 0;
+                    foreach (var key in all.Keys)
+                        sessionKeys[idx++] = key;
+                }
+            }
+            catch
+            {
+                // Session may not be started.
+            }
+        }
+
+        var respHeadersList = new List<KeyValuePair<string, string>>(4);
+        foreach (var kv in e.Response.GetHeaders())
+            respHeadersList.Add(kv);
+
+        var userId = TryGetUserId(e.Request);
+        var userAvatar = !string.IsNullOrEmpty(userId) ? telescope.ResolveAvatar(userId) : null;
+        var batchId = TelescopeBatchContext.Active?.BatchId ?? TelescopeBatchContext.CurrentOrCreate();
+
+        var snapshot = new RawRequestSnapshot
+        {
+            Uuid = Guid.NewGuid(),
+            BatchId = batchId,
+            CreatedAt = DateTimeOffset.UtcNow,
+            Method = e.Request.Method,
+            RawUri = raw?.QueryString.HasValue == true ? path + raw.QueryString.Value : path,
+            IpAddress = raw?.HttpContext.Connection.RemoteIpAddress?.ToString() ?? string.Empty,
+            ControllerAction = e.ControllerAction ?? e.RouteTemplate ?? "Closure",
+            ResponseStatus = e.Response.StatusCode,
+            DurationMs = Math.Round(e.Duration.TotalMilliseconds, 2),
+            MemoryMb = Math.Round(e.MemoryBytes / (1024.0 * 1024.0), 2),
+            MaxBytes = maxBytes,
+            RequestHeaders = reqHeaders,
+            QueryParams = queryParams,
+            FormParams = formParams,
+            RequestJsonBytes = reqJsonBytes,
+            RequestBodyExceededLimit = reqBodyExceededLimit,
+            SessionKeys = sessionKeys,
+            ResponseHeaders = respHeadersList.Count == 0 ? [] : respHeadersList.ToArray(),
+            ResponseContentType = e.Response.ContentType,
+            ResponseBodyPreview = e.Response.TryGetBodyPreview(maxBytes),
+            UserId = userId,
+            UserAvatar = userAvatar,
+        };
+
+        telescope.TryEnqueueRawRequest(snapshot);
+    }
+
+    private static byte[]? TryReadSeekableBodyBytes(Microsoft.AspNetCore.Http.HttpRequest raw, int maxBytes, out bool exceededLimit)
+    {
+        exceededLimit = false;
+        try
+        {
+            var body = raw.Body;
+            if (body is null || !body.CanRead || !body.CanSeek)
+                return null;
+            var savedPos = body.Position;
+            body.Position = 0;
+            try
+            {
+                if (body.Length == 0)
+                    return null;
+                if (body.Length > maxBytes)
+                {
+                    exceededLimit = true;
+                    return null;
+                }
+                var len = (int)body.Length;
+                var buffer = new byte[len];
+                var total = 0;
+                while (total < len)
+                {
+                    var read = body.Read(buffer, total, len - total);
+                    if (read == 0) break;
+                    total += read;
+                }
+                return total == len ? buffer : buffer[..total];
+            }
+            finally
+            {
+                body.Position = savedPos;
+            }
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private static void RecordHandledRequest(Telescope telescope, RequestHandled e, TelescopeOptions opts, RequestWatcherOptions reqOpts, string path)
