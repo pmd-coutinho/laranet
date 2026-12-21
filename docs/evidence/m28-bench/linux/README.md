@@ -6,7 +6,7 @@
 
 ## Environment and method
 
-- **Machine:** Intel Core i9-14900HX (32 logical CPUs), 64 GiB RAM, NixOS Linux `7.3.7-zen1`, .NET SDK `10.0.404` / runtime `10.0.15` (same machine as [Round 1](../../linux-bench/environment.md) and [Round 2 baseline](../../linux-bench/round2-baseline.md)).
+- **Machine:** Intel Core i9-14900HX (32 logical CPUs), 64 GiB RAM, NixOS Linux `7.3.7-zen1`, .NET SDK `10.0.404` / runtime `10.0.15` (same machine as [Round 1](../../linux-bench/environment.md) and [Round 2 baseline](../../linux-bench/baseline-2/README.md)).
 - **GC mode:** Server GC (`<ServerGarbageCollection>true</ServerGarbageCollection>`, `GCSettings.IsServerGC=True`), matching `Publishing.App`.
 - **CPU pinning:** Builds on `0-7,10-31` (`dotnet build-server shutdown` before benchmarking); server pinned to P-cores `0-7,10-15`; load generator pinned to E-cores `16-31` (logical CPUs 8 and 9 excluded throughout). Zero process aborts, zero HTTP errors, zero storage/ingest errors across all 144 timed measurements.
 - **Load average:** Telescope suite pre-run `6.88 6.22 3.63` (rising to `17.98–24.03` during active `c=16` server + `c=16` client loopback saturation); Pulse suite pre-run `11.61 17.39 12.73` (cooldown from Telescope; `14.70–28.06` during `c=16` saturation).

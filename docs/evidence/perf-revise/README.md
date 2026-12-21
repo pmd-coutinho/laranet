@@ -2,7 +2,21 @@
 
 Measured on Linux (`x86_64`, .NET 10.0.15, pinned via `taskset -c 0-7,10-31`).
 
-> **Measurement notice:** This machine was shared during these measurements. **Allocation figures (`MemoryDiagnoser` / `GC.GetAllocatedBytesForCurrentThread` / `/proc/<pid>/status`) are deterministic results.** **Throughput and latency timings are indicative only** (collected via paired, interleaved runs) and do **not** establish a final timing verdict. Confirming timing runs and the 10-minute M12 soak are scheduled for the next quiet benchmark round.
+> **Quiet-machine confirmation (2026-12-21, Linux Round 2):** All five `perf-revise` areas were rerun on the quiet Linux workstation (3+ paired interleaved Release runs per workload, full 10-minute M12 soaks). **M23, M26, M17, and M12 (standalone Native AOT with the guide's GC settings) are confirmed Kept.** **M24 remains Revise** — the quiet `c=16` runs corrected the shared-machine indicative 96.4%/92.4% down to **80.7% GET / 80.0% POST+Bearer** (P99 `1.145×` / `1.223×`, `+1,245 B` / `+1,437 B`), while `c=1` passes RPS (`91.0%` / `91.9%`). Summary below; the original shared-machine `perf-revise` tables remain underneath for provenance.
+
+## Confirmed Quiet Linux Round 2 Summary (2026-12-21)
+
+| Milestone | Quiet Linux Round 2 Result (paired medians) | Final Verdict | Evidence |
+|---|---|---|---|
+| **M24 · HTTP Client** | `c=1`: GET **91.0%** / P99 `1.123×` / `+1,242 B`; POST+Bearer **91.9%** / P99 `1.090×` / `+1,450 B`. `c=16`: GET **80.7%** / P99 **`1.145×`** / **`+1,245 B`**; POST+Bearer **80.0%** / P99 **`1.223×`** / **`+1,437 B`** (corrected down from busy-machine indicative 96.4%/92.4%; diagnosed to `AutomaticDecompression=All`, per-request timeout `CTS`, eager response-header + streaming reads, and builder allocs). | **Benchmarks run; revise** | [m24-bench/linux-2](../m24-bench/linux-2/README.md) |
+| **M23 · Pagination** | All 8 HTTP scenarios across PG & SQLite pass: **92.2–107.8%** RPS, P99 **0.930–1.056×**, exact 2/1/1 queries (`CursorPaginate` Deep **107.8%** / `0.930×` PG; **95.4%** / `0.932×` SQLite); HTTP allocs −67 to −82% (`+1.00–4.62 KB` envelope floor), query-only `+0.61–2.18 KB` (`0.9–3.6%`). | **Kept** | [m23-bench/linux-2](../m23-bench/linux-2/README.md) |
+| **M26 · `Str` & `Collection`** | All 5 transforming `Str` helpers beat hand-written C#: `Limit` **0.96×** (`0 B` delta), `Slug` **0.90×** (`−152 B`), `Snake` **0.10×** (`0 B`), `Camel` **0.13×** (`0 B`), `Studly` **0.11×** (`0 B`); zero `Collection` regressions. | **Kept** | [m26-bench/linux-2](../m26-bench/linux-2/README.md) |
+| **M17 · Auth & Hashing** | Bcrypt cost 12 matches PHP 8.4: **0.996×** make / **1.026×** check (**0 B** alloc); Argon2id **0.731×** / **0.744×**; controller & closure guards **0.679–0.828×**, **+352 B** (`SanctumGuard`) / **+392 B** (`TokenGuard`). | **Kept** | [m17-bench/linux-2](../m17-bench/linux-2/README.md) |
+| **M12 · Broadcasting (10-min soak)** | `laranet-aot` with `DOTNET_gcServer=0 DOTNET_GCgen0size=200000` (unprefixed hex): **30.76 KiB/conn (`1.41×` Reverb, flat)**, **38.9 MiB total RSS (`0.46×`)**, P50 **0.29×**, P99 **0.28×**, CPU **0.76×**, 540,180/540,180 delivered (0 errors). Default GC reproduces `2.30×`; JIT hosts remain `1.69–3.39×` delta RSS/conn. | **Kept (AOT + guide GC)** | [m12-bench/linux-2](../m12-bench/linux-2/README.md) |
+
+---
+
+> **Original `perf-revise` measurement notice (pre-confirmation):** The tables below were captured while this machine was shared; allocation figures were deterministic while throughput and latency timings were indicative only. They are superseded by the quiet Round 2 evidence linked above.
 
 ---
 
