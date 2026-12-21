@@ -10,6 +10,7 @@ using Xunit;
 
 namespace LaraNet.Tests.TelescopeM28;
 
+[Collection("TelescopeM28")]
 public sealed class TelescopeCommandsTests
 {
     [Fact]

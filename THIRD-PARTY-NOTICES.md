@@ -24,6 +24,7 @@ carry their own licenses in their packages.
 | [Laravel application skeleton](https://github.com/laravel/laravel) (`laravel/laravel`) | MIT | The Laravel apps used as conformance references: `conformance/laravel-inertia/` and `conformance/laravel-reverb/` (skeleton files, with LaraNet's test routes and scripts added) |
 | [Laravel Reverb](https://github.com/laravel/reverb) (`laravel/reverb` 1.x) | MIT | `src/LaraNet.Core/Broadcasting/Server/BroadcastServer.cs`, `BroadcastServer.Http.cs`, `ServerConnection.cs`, `ServerChannel.cs` |
 | [Laravel Telescope](https://github.com/laravel/telescope) (`laravel/telescope` `v5.20.0`, `c58a99335e18e61e9911a188b8120aa8c59e0d33`) | MIT | Storage schema, entry/watcher contracts, hide lists, API routes, and dashboard design mirrored in `src/LaraNet.Telescope/` |
+| [Laravel Pulse](https://github.com/laravel/pulse) (`laravel/pulse` `v1.12.0`, `8f3a162e48cfd0785d73a5d82e2570f6118666d0`) | MIT | 3-table aggregated storage schema, 10 recorder contracts, Redis Stream ingest format, card data contracts, and dashboard design mirrored in `src/LaraNet.Pulse/` and `src/LaraNet.Pulse.Redis/` |
 | [inertia-laravel](https://github.com/inertiajs/inertia-laravel) (`inertiajs/inertia-laravel` 3.x) | MIT | `src/LaraNet.Core/Inertia/HandleInertiaRequests.cs`, `PropsResolver.cs`; `src/LaraNet.Testing/Inertia/AssertableInertia.cs` |
 | [Symfony](https://github.com/symfony/symfony) (`symfony/css-selector`, `symfony/mime`, `symfony/http-foundation`, `symfony/validator`) | MIT | `src/LaraNet.Mail/Rendering/CssSelector.cs`; `src/LaraNet.Mail/Mime/MimeWriter.cs`; `src/LaraNet.Core/Localization/SetLocale.cs`; the URL pattern in `src/LaraNet.Core/Validation/Internal/UrlValidation.cs` |
 | [CssToInlineStyles](https://github.com/tijsverkoyen/CssToInlineStyles) (`tijsverkoyen/css-to-inline-styles` 2.x) | BSD-3-Clause | `src/LaraNet.Mail/Rendering/CssInliner.cs` |
@@ -40,7 +41,7 @@ carry their own licenses in their packages.
 
 The MIT License text in the next section applies to each of these, with its own copyright line:
 
-- Laravel framework, Laravel application skeleton, Laravel Breeze, Laravel Vue Starter Kit, Laravel Reverb and Laravel Telescope: `Copyright (c) Taylor Otwell`
+- Laravel framework, Laravel application skeleton, Laravel Breeze, Laravel Vue Starter Kit, Laravel Reverb, Laravel Telescope and Laravel Pulse: `Copyright (c) Taylor Otwell`
 - shadcn-vue: `Copyright (c) 2023-present unovue`
 - inertia-laravel: `Copyright (c) Jonathan Reinink <jonathan@reinink.ca>`
 - Symfony CssSelector, HttpFoundation and Validator: `Copyright (c) 2004-present Fabien Potencier`

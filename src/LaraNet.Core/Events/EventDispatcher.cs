@@ -101,6 +101,45 @@ public sealed partial class EventDispatcher : IEventDispatcher
         return AddTyped(typeof(TEvent), new SyncListener(o => listener((TEvent)o)));
     }
 
+    /// <summary>
+    /// Subscribes <paramref name="listener"/> for <typeparamref name="TEvent"/> and returns a handle that
+    /// unsubscribes it when disposed.
+    /// </summary>
+    public IDisposable Subscribe<TEvent>(Action<TEvent> listener) where TEvent : class
+    {
+        ArgumentNullException.ThrowIfNull(listener);
+        var entry = new SyncListener(o => listener((TEvent)o));
+        AddTyped(typeof(TEvent), entry);
+        return new Subscription(this, typeof(TEvent), entry);
+    }
+
+    private void RemoveTyped(Type type, Listener listener)
+    {
+        lock (_gate)
+        {
+            if (!_typed.TryGetValue(type, out var existing))
+                return;
+
+            var remaining = Array.FindAll(existing, l => !ReferenceEquals(l, listener));
+            if (remaining.Length == 0)
+                _typed.TryRemove(type, out _);
+            else
+                _typed[type] = remaining;
+            _resolved.Clear();
+        }
+    }
+
+    private sealed class Subscription(EventDispatcher dispatcher, Type type, Listener listener) : IDisposable
+    {
+        private int _disposed;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) == 0)
+                dispatcher.RemoveTyped(type, listener);
+        }
+    }
+
     /// <summary>A listener whose <c>false</c> stops the remaining listeners, and whose non-null result <c>until</c> returns.</summary>
     public EventDispatcher Listen<TEvent>(Func<TEvent, object?> listener) where TEvent : class
     {

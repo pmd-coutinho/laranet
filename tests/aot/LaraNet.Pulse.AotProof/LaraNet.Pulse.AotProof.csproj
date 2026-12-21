@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- M28 Phase B proof: Native AOT publish of an app with LaraNet.Pulse (ADO.NET PostgreSQL storage,
+       bounded ingest buffer, pre-storage URL/SQL scrubbing, all recorders, card provider, Inertia dashboard
+       routes, embedded asset serving, and viewPulse gate) plus LaraNet.Pulse.Redis ingest.
+       Not part of the solution, so normal build and test need no native toolchain. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Npgsql" Version="10.0.4" />
+    <ProjectReference Include="..\..\..\src\LaraNet.Core\LaraNet.Core.csproj" />
+    <ProjectReference Include="..\..\..\src\LaraNet.Pulse\LaraNet.Pulse.csproj" />
+    <ProjectReference Include="..\..\..\src\LaraNet.Pulse.Redis\LaraNet.Pulse.Redis.csproj" />
+  </ItemGroup>
+</Project>

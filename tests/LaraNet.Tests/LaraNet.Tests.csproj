@@ -52,8 +52,10 @@
     <ProjectReference Include="..\..\src\LaraNet.Mail\LaraNet.Mail.csproj" />
     <!-- M20: file storage (local, public, S3, scoped, read-only). -->
     <ProjectReference Include="..\..\src\LaraNet.Storage\LaraNet.Storage.csproj" />
-    <!-- M28: Telescope observability package. -->
+    <!-- M28: Telescope and Pulse observability packages. -->
     <ProjectReference Include="..\..\src\LaraNet.Telescope\LaraNet.Telescope.csproj" />
+    <ProjectReference Include="..\..\src\LaraNet.Pulse\LaraNet.Pulse.csproj" />
+    <ProjectReference Include="..\..\src\LaraNet.Pulse.Redis\LaraNet.Pulse.Redis.csproj" />
     <ProjectReference Include="..\hosts\LaraNet.Mail.WorkerHost\LaraNet.Mail.WorkerHost.csproj" ReferenceOutputAssembly="false" />
     <!-- M22: the scheduler process of the OnOneServer test. -->
     <ProjectReference Include="..\hosts\LaraNet.Schedule.RunnerHost\LaraNet.Schedule.RunnerHost.csproj" ReferenceOutputAssembly="false" />

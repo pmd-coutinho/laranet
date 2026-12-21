@@ -47,6 +47,7 @@ How to use each part of LaraNet, in the order of Laravel's documentation. Each p
 - [Processes and other helpers](helpers.md): `Number`, `Pipeline`, `Process`, `Concurrency`, `Lottery`, `Sleep` and test fakes.
 - [Task scheduling](scheduling.md): `Schedule`, cron and frequency helpers, overlap and one-server locks, `schedule:run` and `schedule:work`.
 - [Telescope](telescope.md): first-party debugging dashboard (18 watchers, Inertia v3 + Vue 3 UI, pre-storage scrubbing, `viewTelescope` gate, Native AOT).
+- [Pulse](pulse.md): first-party performance monitoring dashboard (10 recorders, 9 built-in cards + custom cards, PostgreSQL/SQLite + optional Redis Stream ingest, `viewPulse` gate, Native AOT).
 
 ## Database
 

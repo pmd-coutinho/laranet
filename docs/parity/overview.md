@@ -57,8 +57,9 @@ benchmarks were run. Paths are relative to the repository root. Test counts come
 | 32 | Octane-style hosting | **Full, and stronger** | — | Long-lived process by design, isolation tests, Native AOT |
 | 33 | Starter kit (M27) | High | S | `dotnet new laranet-vue` mirroring `laravel/vue-starter-kit@b634812983` (12 Inertia v3 + Vue 3 pages, SQLite/PostgreSQL, TOTP 2FA with RFC 6238 + pure-C# QR SVG + encrypted secrets/recovery codes, zero CDN, bundled M19 tests). Lightweight Tailwind v4 UI instead of full shadcn-vue primitive dirs ([parity table](starter-kit.md)) |
 | 34 | Telescope (M28 Phase A) | High | S | `LaraNet.Telescope` mirroring `laravel/telescope` `v5.20.0`: all 18 watchers, PostgreSQL + SQLite storage (ADO.NET + EF Core), bounded off-request-path buffer, pre-storage scrubbing (including secret query bindings), `viewTelescope` gate (local-only default, production 403), 8 Artisan commands, embedded Inertia v3 + Vue 3 dashboard (19 screens, zero CDN, sandboxed mail preview iframe), Playwright XSS suite, and Native AOT proof; benchmarks pending ([parity table](telescope.md)) |
+| 35 | Pulse (M28 Phase B) | High | S | `LaraNet.Pulse` (+ optional `LaraNet.Pulse.Redis`) mirroring `laravel/pulse` `v1.12.0`: all 10 recorders, PostgreSQL + SQLite 3-table bucketed storage (4 periods, weighted avg), optional Redis Stream ingest, bounded off-request-path buffer with drop counter, pre-storage URL/SQL scrubbing, `viewPulse` gate (local-only default, production 403), 6 Artisan commands, embedded Inertia v3 + Vue 3 dashboard (9 built-in cards + custom cards, zero CDN), Playwright XSS suite, and Native AOT proof; benchmarks pending ([parity table](pulse.md)) |
 
-By level, over the 34 rows: Full 2, High 29 (Cache counted here), Partial 2, Minimal 1, None 0. Every High or Full row is a milestone's
+By level, over the 35 rows: Full 2, High 30 (Cache counted here), Partial 2, Minimal 1, None 0. Every High or Full row is a milestone's
 work (M9–M26); M24 moved authorization, encryption, error handling and the HTTP client up, M25 logging, and M26 helpers/collections. The Minimal row is an area no milestone has finished updating in this table.
 
 ---

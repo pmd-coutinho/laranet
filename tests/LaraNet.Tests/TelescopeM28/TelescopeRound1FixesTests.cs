@@ -300,15 +300,19 @@ public sealed class TelescopeRound1FixesTests
             });
             await using var finalSp = finalServices.BuildServiceProvider();
             var telescope = finalSp.GetRequiredService<TelescopeService>();
+            // Ignore unrelated static ViewRenderer/Redis events fired by other parallel tests in the full suite.
+            telescope.Filter(entry =>
+                (entry.Type == EntryType.View && entry.Content["name"]?.GetValue<string>() == "disposal.check.view")
+                || (entry.Type == EntryType.Redis && entry.Content["command"]?.GetValue<string>() == "GET disposal:check:key"));
             var repo = finalSp.GetRequiredService<IEntriesRepository>();
 
             ViewRenderer.NotifyRendered("disposal.check.view", "Views/disposal/check.blade.html", ["title"]);
             RedisCommandObserver.Record("default", "GET disposal:check:key", TimeSpan.FromMilliseconds(1));
             await telescope.FlushAsync();
 
-            var views = (await repo.GetAsync(EntryType.View, new EntryQueryOptions()))
+            var views = (await repo.GetAsync(EntryType.View, new EntryQueryOptions { Limit = 500 }))
                 .Where(e => e.Content["name"]?.GetValue<string>() == "disposal.check.view").ToList();
-            var redis = (await repo.GetAsync(EntryType.Redis, new EntryQueryOptions()))
+            var redis = (await repo.GetAsync(EntryType.Redis, new EntryQueryOptions { Limit = 500 }))
                 .Where(e => e.Content["command"]?.GetValue<string>() == "GET disposal:check:key").ToList();
             Assert.Single(views);
             Assert.Single(redis);

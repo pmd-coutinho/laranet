@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>true</IsPackable>
+    <PackageId>LaraNet.Pulse</PackageId>
+    <Version>$(LaraNetPackageVersion)</Version>
+    <Authors>LaraNet contributors</Authors>
+    <Description>Laravel Pulse-inspired production application performance monitoring for LaraNet: 10 recorders, bucketed PostgreSQL/SQLite aggregation, bounded off-request ingest, CLI commands, and an embedded Inertia v3 + Vue 3 dashboard.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\LaraNet.Core\LaraNet.Core.csproj" />
+    <ProjectReference Include="..\LaraNet.Data\LaraNet.Data.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\dist\**\*.*" LogicalName="laranet/pulse/dist/%(RecursiveDir)%(Filename)%(Extension)" />
+    <None Include="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="LaraNet.Pulse.Redis" />
+    <InternalsVisibleTo Include="LaraNet.Tests" />
+  </ItemGroup>
+</Project>
