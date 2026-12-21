@@ -1,0 +1,114 @@
+# ROUND 1 MODE off loadavg=12.45 16.86 14.66 1/5398 3368371
+M28_READY mode=off port=18311 env=local enabled=False gcServer=True
+RESULT|r1:off|GET /health|290934.1|0.036|0.141|0.400|408.0|280/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r1:off|GET /api/v1/users/42|275393.3|0.039|0.143|0.431|736.0|325/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r1:off|POST /api/v1/users|249427.2|0.043|0.157|0.461|1216.0|258/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r1:off|GET /api/v1/posts|24175.1|0.605|1.016|1.418|38437.0|305/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+# ROUND 1 MODE pulse-disabled loadavg=16.39 17.33 14.91 1/5397 3368808
+M28_READY mode=pulse-disabled port=18312 env=production enabled=False gcServer=True
+RESULT|r1:pulse-disabled|GET /health|294896.8|0.036|0.130|0.407|408.1|282/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r1:pulse-disabled|GET /api/v1/users/42|281402.7|0.038|0.132|0.430|736.1|308/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r1:pulse-disabled|POST /api/v1/users|238710.0|0.044|0.169|0.490|1216.1|205/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r1:pulse-disabled|GET /api/v1/posts|24072.5|0.614|1.010|1.355|38610.1|295/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+# ROUND 1 MODE pulse-default-pg loadavg=18.77 17.92 15.21 1/5399 3369268
+M28_READY mode=pulse-default-pg port=18313 env=local enabled=True gcServer=True
+RESULT|r1:pulse-default-pg|GET /health|285899.8|0.037|0.140|0.400|528.3|120/0/0|0|drops=0|errs=0|liveRows=20|flushedRows=20|streamLen=0
+RESULT|r1:pulse-default-pg|GET /api/v1/users/42|243345.0|0.043|0.177|0.469|856.3|268/1/1|0|drops=0|errs=0|liveRows=20|flushedRows=20|streamLen=0
+RESULT|r1:pulse-default-pg|POST /api/v1/users|212836.7|0.049|0.200|0.531|1336.3|254/0/0|0|drops=0|errs=0|liveRows=20|flushedRows=20|streamLen=0
+RESULT|r1:pulse-default-pg|GET /api/v1/posts|23635.4|0.625|1.040|1.383|40639.0|309/0/0|0|drops=0|errs=0|liveRows=20|flushedRows=20|streamLen=0
+# ROUND 1 MODE pulse-all-pg loadavg=17.97 17.78 15.27 2/5382 3369732
+M28_READY mode=pulse-all-pg port=18314 env=local enabled=True gcServer=True
+RESULT|r1:pulse-all-pg|GET /health|298906.1|0.035|0.151|0.392|1649.0|390/84/5|0|drops=1709560|errs=0|liveRows=78024|flushedRows=84034|streamLen=0
+RESULT|r1:pulse-all-pg|GET /api/v1/users/42|232822.3|0.046|0.213|0.450|1900.6|340/78/5|0|drops=1317209|errs=0|liveRows=73796|flushedRows=79796|streamLen=0
+RESULT|r1:pulse-all-pg|POST /api/v1/users|199609.4|0.055|0.234|0.503|2287.3|358/73/4|0|drops=1123868|errs=0|liveRows=68628|flushedRows=73916|streamLen=0
+RESULT|r1:pulse-all-pg|GET /api/v1/posts|17073.3|0.867|1.503|2.099|47263.2|265/31/3|0|drops=278147|errs=0|liveRows=23279|flushedRows=29281|streamLen=0
+# ROUND 1 MODE pulse-redis-default loadavg=19.77 18.43 15.61 1/5391 3370200
+M28_READY mode=pulse-redis-default port=18315 env=local enabled=True gcServer=True
+RESULT|r1:pulse-redis-default|GET /health|289926.4|0.036|0.141|0.400|528.1|131/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=12
+RESULT|r1:pulse-redis-default|GET /api/v1/users/42|253480.9|0.042|0.158|0.448|856.1|216/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=12
+RESULT|r1:pulse-redis-default|POST /api/v1/users|214882.1|0.048|0.207|0.502|1336.1|167/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=12
+RESULT|r1:pulse-redis-default|GET /api/v1/posts|21887.8|0.678|1.148|1.530|40530.9|297/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=12
+DIGEST|r1:pulse-redis-default|{"digested":12,"elapsedMs":85.3248,"ratePerSec":140.63906390639062}
+# ROUND 1 MODE pulse-redis-all loadavg=20.45 18.62 15.78 2/5383 3370667
+M28_READY mode=pulse-redis-all port=18316 env=local enabled=True gcServer=True
+RESULT|r1:pulse-redis-all|GET /health|252027.9|0.042|0.160|0.337|1897.9|69/69/0|0|drops=866619|errs=0|liveRows=0|flushedRows=0|streamLen=200012
+RESULT|r1:pulse-redis-all|GET /api/v1/users/42|233692.4|0.043|0.174|0.378|2259.4|77/77/0|0|drops=711127|errs=0|liveRows=0|flushedRows=0|streamLen=200004
+RESULT|r1:pulse-redis-all|POST /api/v1/users|166668.3|0.061|0.240|0.511|2685.1|65/65/0|0|drops=419986|errs=0|liveRows=0|flushedRows=0|streamLen=200001
+RESULT|r1:pulse-redis-all|GET /api/v1/posts|18124.9|0.818|1.369|1.769|50539.5|297/46/1|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=200003
+DIGEST|r1:pulse-redis-all|{"digested":200032,"elapsedMs":10928.0602,"ratePerSec":18304.43796420521}
+# ROUND 2 MODE pulse-redis-all loadavg=11.39 16.64 15.32 2/5373 3371349
+M28_READY mode=pulse-redis-all port=18321 env=local enabled=True gcServer=True
+RESULT|r2:pulse-redis-all|GET /health|285735.8|0.036|0.138|0.300|1881.9|71/71/0|0|drops=1015365|errs=0|liveRows=0|flushedRows=0|streamLen=200004
+RESULT|r2:pulse-redis-all|GET /api/v1/users/42|242712.4|0.042|0.174|0.351|2262.0|72/72/0|0|drops=748852|errs=0|liveRows=0|flushedRows=0|streamLen=200006
+RESULT|r2:pulse-redis-all|POST /api/v1/users|210096.1|0.047|0.196|0.393|2677.1|74/74/0|0|drops=535669|errs=0|liveRows=0|flushedRows=0|streamLen=200005
+RESULT|r2:pulse-redis-all|GET /api/v1/posts|18141.6|0.820|1.355|1.748|50559.4|321/48/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=200002
+DIGEST|r2:pulse-redis-all|{"digested":200026,"elapsedMs":10818.7725,"ratePerSec":18488.788815921584}
+# ROUND 2 MODE pulse-redis-default loadavg=15.31 17.13 15.57 1/5382 3371937
+M28_READY mode=pulse-redis-default port=18322 env=local enabled=True gcServer=True
+RESULT|r2:pulse-redis-default|GET /health|255490.4|0.037|0.168|0.459|528.1|143/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=12
+RESULT|r2:pulse-redis-default|GET /api/v1/users/42|229035.0|0.045|0.181|0.520|856.2|396/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=12
+RESULT|r2:pulse-redis-default|POST /api/v1/users|219300.7|0.048|0.199|0.523|1336.2|355/2/1|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=12
+RESULT|r2:pulse-redis-default|GET /api/v1/posts|23538.4|0.625|1.064|1.404|40803.5|317/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=12
+DIGEST|r2:pulse-redis-default|{"digested":12,"elapsedMs":30.5381,"ratePerSec":392.95175534823716}
+# ROUND 2 MODE pulse-all-pg loadavg=18.92 17.87 15.89 2/5371 3372417
+M28_READY mode=pulse-all-pg port=18323 env=local enabled=True gcServer=True
+RESULT|r2:pulse-all-pg|GET /health|278539.8|0.041|0.149|0.369|1718.5|378/73/4|0|drops=1597290|errs=0|liveRows=69024|flushedRows=74024|streamLen=0
+RESULT|r2:pulse-all-pg|GET /api/v1/users/42|219589.8|0.050|0.206|0.465|1968.4|332/73/5|0|drops=1243897|errs=0|liveRows=67669|flushedRows=73669|streamLen=0
+RESULT|r2:pulse-all-pg|POST /api/v1/users|209180.0|0.050|0.240|0.475|2333.0|383/80/6|0|drops=1176191|errs=0|liveRows=73019|flushedRows=79019|streamLen=0
+RESULT|r2:pulse-all-pg|GET /api/v1/posts|18012.0|0.813|1.454|2.017|47242.2|319/36/3|0|drops=292100|errs=0|liveRows=26214|flushedRows=32216|streamLen=0
+# ROUND 2 MODE pulse-default-pg loadavg=22.36 18.86 16.30 1/5372 3372908
+M28_READY mode=pulse-default-pg port=18324 env=local enabled=True gcServer=True
+RESULT|r2:pulse-default-pg|GET /health|247519.1|0.039|0.174|0.503|528.2|303/0/0|0|drops=0|errs=0|liveRows=20|flushedRows=20|streamLen=0
+RESULT|r2:pulse-default-pg|GET /api/v1/users/42|245025.2|0.043|0.173|0.442|856.2|210/0/0|0|drops=0|errs=0|liveRows=20|flushedRows=20|streamLen=0
+RESULT|r2:pulse-default-pg|POST /api/v1/users|214923.0|0.049|0.195|0.506|1336.3|183/0/0|0|drops=0|errs=0|liveRows=20|flushedRows=20|streamLen=0
+RESULT|r2:pulse-default-pg|GET /api/v1/posts|23133.4|0.637|1.085|1.427|40690.1|294/0/0|0|drops=0|errs=0|liveRows=20|flushedRows=20|streamLen=0
+# ROUND 2 MODE pulse-disabled loadavg=20.84 18.84 16.40 1/5379 3373332
+M28_READY mode=pulse-disabled port=18325 env=production enabled=False gcServer=True
+RESULT|r2:pulse-disabled|GET /health|290963.6|0.037|0.136|0.402|408.1|280/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r2:pulse-disabled|GET /api/v1/users/42|271157.5|0.039|0.145|0.434|736.1|248/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r2:pulse-disabled|POST /api/v1/users|234370.1|0.045|0.176|0.470|1216.1|189/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r2:pulse-disabled|GET /api/v1/posts|23511.2|0.622|1.081|1.431|38334.2|347/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+# ROUND 2 MODE off loadavg=22.89 19.63 16.77 3/5371 3373792
+M28_READY mode=off port=18326 env=local enabled=False gcServer=True
+RESULT|r2:off|GET /health|248054.5|0.040|0.167|0.487|408.1|239/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r2:off|GET /api/v1/users/42|275740.7|0.039|0.148|0.409|736.1|149/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r2:off|POST /api/v1/users|246018.9|0.043|0.172|0.477|1216.0|353/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r2:off|GET /api/v1/posts|24044.5|0.613|1.023|1.337|38369.5|305/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+# ROUND 3 MODE pulse-default-pg loadavg=15.71 18.29 16.47 2/5368 3374354
+M28_READY mode=pulse-default-pg port=18331 env=local enabled=True gcServer=True
+RESULT|r3:pulse-default-pg|GET /health|262370.2|0.036|0.172|0.490|528.3|319/0/0|0|drops=0|errs=0|liveRows=20|flushedRows=20|streamLen=0
+RESULT|r3:pulse-default-pg|GET /api/v1/users/42|245841.5|0.043|0.175|0.455|856.2|132/0/0|0|drops=0|errs=0|liveRows=20|flushedRows=20|streamLen=0
+RESULT|r3:pulse-default-pg|POST /api/v1/users|211986.1|0.049|0.205|0.543|1336.3|333/0/0|0|drops=0|errs=0|liveRows=20|flushedRows=20|streamLen=0
+RESULT|r3:pulse-default-pg|GET /api/v1/posts|23256.0|0.627|1.094|1.480|40592.7|367/0/0|0|drops=0|errs=0|liveRows=20|flushedRows=20|streamLen=0
+# ROUND 3 MODE off loadavg=17.61 18.39 16.58 1/5360 3375016
+M28_READY mode=off port=18332 env=local enabled=False gcServer=True
+RESULT|r3:off|GET /health|268082.3|0.036|0.159|0.441|408.0|259/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r3:off|GET /api/v1/users/42|281845.6|0.039|0.136|0.402|736.1|150/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r3:off|POST /api/v1/users|236124.4|0.044|0.176|0.499|1216.1|338/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r3:off|GET /api/v1/posts|23822.5|0.616|1.035|1.446|39140.6|293/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+# ROUND 3 MODE pulse-redis-all loadavg=20.73 19.09 16.89 1/5359 3375502
+M28_READY mode=pulse-redis-all port=18333 env=local enabled=True gcServer=True
+RESULT|r3:pulse-redis-all|GET /health|253734.0|0.042|0.160|0.337|1896.0|69/69/0|0|drops=903022|errs=0|liveRows=0|flushedRows=0|streamLen=200000
+RESULT|r3:pulse-redis-all|GET /api/v1/users/42|206806.4|0.051|0.212|0.415|2265.4|67/67/0|0|drops=638654|errs=0|liveRows=0|flushedRows=0|streamLen=200010
+RESULT|r3:pulse-redis-all|POST /api/v1/users|180201.6|0.057|0.238|0.464|2719.9|70/70/0|0|drops=457913|errs=0|liveRows=0|flushedRows=0|streamLen=200010
+RESULT|r3:pulse-redis-all|GET /api/v1/posts|15705.8|0.962|1.573|2.035|50543.8|247/35/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=200002
+DIGEST|r3:pulse-redis-all|{"digested":200027,"elapsedMs":11006.3513,"ratePerSec":18173.77935229089}
+# ROUND 3 MODE pulse-disabled loadavg=15.66 18.05 16.66 1/5362 3376021
+M28_READY mode=pulse-disabled port=18334 env=production enabled=False gcServer=True
+RESULT|r3:pulse-disabled|GET /health|263643.5|0.037|0.165|0.454|408.1|254/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r3:pulse-disabled|GET /api/v1/users/42|276152.1|0.039|0.144|0.417|736.0|181/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r3:pulse-disabled|POST /api/v1/users|251382.0|0.043|0.162|0.473|1216.2|371/3/2|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+RESULT|r3:pulse-disabled|GET /api/v1/posts|24098.6|0.614|1.013|1.351|38756.1|330/1/1|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=0
+# ROUND 3 MODE pulse-all-pg loadavg=17.76 18.31 16.80 2/5387 3376490
+M28_READY mode=pulse-all-pg port=18335 env=local enabled=True gcServer=True
+RESULT|r3:pulse-all-pg|GET /health|278433.0|0.041|0.152|0.376|1632.5|358/74/4|0|drops=1595483|errs=0|liveRows=69022|flushedRows=75022|streamLen=0
+RESULT|r3:pulse-all-pg|GET /api/v1/users/42|232918.7|0.043|0.238|0.448|1907.8|341/87/6|0|drops=1310669|errs=0|liveRows=81031|flushedRows=87031|streamLen=0
+RESULT|r3:pulse-all-pg|POST /api/v1/users|194535.3|0.056|0.251|0.504|2266.3|346/74/5|0|drops=1093564|errs=0|liveRows=67681|flushedRows=73681|streamLen=0
+RESULT|r3:pulse-all-pg|GET /api/v1/posts|17276.0|0.870|1.446|1.932|47287.0|301/35/4|0|drops=278844|errs=0|liveRows=26227|flushedRows=32237|streamLen=0
+# ROUND 3 MODE pulse-redis-default loadavg=18.19 18.40 16.90 1/5378 3376974
+M28_READY mode=pulse-redis-default port=18336 env=local enabled=True gcServer=True
+RESULT|r3:pulse-redis-default|GET /health|259966.9|0.038|0.159|0.438|528.2|111/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=12
+RESULT|r3:pulse-redis-default|GET /api/v1/users/42|255087.8|0.042|0.162|0.441|856.1|253/0/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=12
+RESULT|r3:pulse-redis-default|POST /api/v1/users|217038.9|0.048|0.213|0.517|1336.2|246/1/0|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=12
+RESULT|r3:pulse-redis-default|GET /api/v1/posts|22027.6|0.671|1.137|1.498|40867.6|306/2/1|0|drops=0|errs=0|liveRows=0|flushedRows=0|streamLen=12
+DIGEST|r3:pulse-redis-default|{"digested":12,"elapsedMs":28.5906,"ratePerSec":419.7183689744181}
