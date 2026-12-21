@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8' />
+<title>LaraNet.FinalRound.Benchmarks.M26StrBenchmarks-20261221-015316</title>
+
+<style type="text/css">
+	table { border-collapse: collapse; display: block; width: 100%; overflow: auto; }
+	td, th { padding: 6px 13px; border: 1px solid #ddd; text-align: right; }
+	tr { background-color: #fff; border-top: 1px solid #ccc; }
+	tr:nth-child(even) { background: #f8f8f8; }
+</style>
+</head>
+<body>
+<pre><code>
+BenchmarkDotNet v0.14.0, NixOS 27.05 (Axolotl)
+Intel Core i9-14900HX, 1 CPU, 32 logical and 24 physical cores
+.NET SDK 10.0.404
+  [Host]   : .NET 10.0.15 (10.0.1526.53008), X64 RyuJIT AVX2
+  ShortRun : .NET 10.0.15 (10.0.1526.53008), X64 RyuJIT AVX2
+</code></pre>
+<pre><code>Job=ShortRun  IterationCount=10  LaunchCount=1
+WarmupCount=3
+</code></pre>
+
+<table>
+<thead><tr><th>Method                </th><th>Mean</th><th>Error</th><th>StdDev</th><th>Gen0</th><th>Allocated</th>
+</tr>
+</thead><tbody><tr><td>HandWritten_Slug</td><td>64.716 ns</td><td>0.8016 ns</td><td>0.5302 ns</td><td>0.0131</td><td>248 B</td>
+</tr><tr><td>Str_Slug</td><td>58.033 ns</td><td>0.5432 ns</td><td>0.3593 ns</td><td>0.0050</td><td>96 B</td>
+</tr><tr><td>Str_Slug_Unchanged</td><td>11.605 ns</td><td>0.1546 ns</td><td>0.1023 ns</td><td>-</td><td>-</td>
+</tr><tr><td>HandWritten_Snake</td><td>60.067 ns</td><td>1.0020 ns</td><td>0.6628 ns</td><td>0.0123</td><td>232 B</td>
+</tr><tr><td>Str_Snake</td><td>5.773 ns</td><td>0.0285 ns</td><td>0.0188 ns</td><td>-</td><td>-</td>
+</tr><tr><td>HandWritten_Camel</td><td>49.113 ns</td><td>0.5476 ns</td><td>0.2864 ns</td><td>0.0114</td><td>216 B</td>
+</tr><tr><td>Str_Camel</td><td>6.205 ns</td><td>0.0185 ns</td><td>0.0097 ns</td><td>-</td><td>-</td>
+</tr><tr><td>HandWritten_Studly</td><td>40.018 ns</td><td>0.2543 ns</td><td>0.1682 ns</td><td>0.0093</td><td>176 B</td>
+</tr><tr><td>Str_Studly</td><td>4.509 ns</td><td>0.0296 ns</td><td>0.0196 ns</td><td>-</td><td>-</td>
+</tr><tr><td>HandWritten_Limit</td><td>11.102 ns</td><td>0.1157 ns</td><td>0.0765 ns</td><td>0.0068</td><td>128 B</td>
+</tr><tr><td>Str_Limit</td><td>10.102 ns</td><td>0.1128 ns</td><td>0.0746 ns</td><td>0.0068</td><td>128 B</td>
+</tr><tr><td>HandWritten_Between</td><td>10.629 ns</td><td>0.0588 ns</td><td>0.0389 ns</td><td>0.0030</td><td>56 B</td>
+</tr><tr><td>Str_Between</td><td>19.473 ns</td><td>0.0999 ns</td><td>0.0661 ns</td><td>0.0072</td><td>136 B</td>
+</tr><tr><td>HandWritten_ContainsAny</td><td>26.219 ns</td><td>0.1294 ns</td><td>0.0856 ns</td><td>-</td><td>-</td>
+</tr><tr><td>Str_ContainsAny</td><td>25.441 ns</td><td>0.0829 ns</td><td>0.0493 ns</td><td>-</td><td>-</td>
+</tr><tr><td>HandWritten_IsWildcard_Regex</td><td>18.040 ns</td><td>0.1232 ns</td><td>0.0815 ns</td><td>-</td><td>-</td>
+</tr><tr><td>Str_IsWildcard</td><td>8.502 ns</td><td>0.0459 ns</td><td>0.0304 ns</td><td>-</td><td>-</td>
+</tr></tbody></table>
+</body>
+</html>
