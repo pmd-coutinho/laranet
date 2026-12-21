@@ -630,6 +630,47 @@ public sealed class TelescopePerformanceAndBatchingTests
         Assert.DoesNotContain("trailing-secret", entry.GetContentJson());
     }
 
+    [Theory]
+    [InlineData("{\"password\":\"unterminated secret with spaces", "{\"password\":\"********\"", "secret")]
+    [InlineData("{\"password\":\"part1 \\\"quoted\\\" secret part2", "{\"password\":\"********\"", "part2")]
+    [InlineData("{\"password\":\"line1\nline2\r\nsecret line3\n", "{\"password\":\"********\"", "line3")]
+    [InlineData("{\"password\":\"sec\\u0022ret \\u0041bc def", "{\"password\":\"********\"", "def")]
+    [InlineData("{\"password\":\"secret trailing\\", "{\"password\":\"********\"", "trailing")]
+    [InlineData("{\"password\":\"my \\\"quoted\\\" secret\",\"user\":\"alice", "{\"password\":\"********\",\"user\":\"alice", "quoted")]
+    public async Task Unterminated_Hidden_Json_String_Values_Are_Masked_To_End_Of_Body(string truncatedJson, string expected, string forbiddenFragment)
+    {
+        var events = new EventDispatcher();
+        var repo = new CapturingRepository();
+        var options = new TelescopeOptions { Enabled = true, BufferCapacity = 16, ChunkSize = 16 };
+        var telescope = CreateTelescope(options, repo);
+        new RequestWatcher().Register(telescope, events);
+
+        // Sync ScrubJsonPayload path
+        var syncNode = telescope.Scrubber.ScrubJsonPayload(truncatedJson, 65536, isResponse: false);
+        Assert.Equal(JsonValueKind.String, syncNode!.GetValueKind());
+        var syncResult = syncNode.GetValue<string>();
+        Assert.Equal(expected, syncResult);
+        Assert.DoesNotContain(forbiddenFragment, syncResult);
+
+        // Off-thread RawRequestSnapshot path (both request payload and response body)
+        var httpCtx = new DefaultHttpContext();
+        httpCtx.Request.Method = "POST";
+        httpCtx.Request.Path = "/api/truncated";
+        httpCtx.Request.ContentType = "application/json";
+        httpCtx.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(truncatedJson));
+        var req = new Request();
+        req.Initialize(httpCtx.Request, CancellationToken.None);
+        var resp = Response.Utf8(Encoding.UTF8.GetBytes(truncatedJson), "application/json", 200);
+
+        events.Dispatch(new RequestHandled(req, resp, TimeSpan.FromMilliseconds(1), "/api/truncated", "C@trunc", 0));
+        await telescope.FlushAsync();
+
+        var entry = Assert.Single(repo.Stored);
+        Assert.Equal(expected, entry.Content["payload"]!.GetValue<string>());
+        Assert.Equal(expected, entry.Content["response"]!.GetValue<string>());
+        Assert.DoesNotContain(forbiddenFragment, entry.GetContentJson());
+    }
+
     [Fact]
     public async Task AdoNetEntriesRepository_Chunks_HidePreviousExceptionFamilies_Over_500_Distinct_Hashes()
     {

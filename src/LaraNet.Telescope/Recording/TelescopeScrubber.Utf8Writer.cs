@@ -19,7 +19,7 @@ public sealed partial class TelescopeScrubber
 
     private sealed class DuplicateJsonKeyException : Exception;
 
-    [GeneratedRegex(@"""(?<key>[^""\\]{1,128})""\s*:\s*(?<val>""(?:[^""\\]|\\.)*""|[^,}\]\s]+)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"""(?<key>[^""\\]{1,128})""\s*:\s*(?<val>""(?:[^""\\]|\\[\s\S])*(?:""|\\?\z)|[^,}\]\s]+)", RegexOptions.CultureInvariant)]
     private static partial Regex UnparseableJsonKeyValueRegex();
 
     internal IncomingEntry BuildRequestEntry(RawRequestSnapshot snap)
