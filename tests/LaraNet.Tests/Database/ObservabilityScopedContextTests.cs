@@ -175,7 +175,8 @@ public sealed class ObservabilityScopedContextTests
     {
         static (QueryEventsInterceptor Query, ModelHydrationInterceptor Hydration) Attach(IServiceProvider sp, string? name)
         {
-            var builder = new DbContextOptionsBuilder().AddLaraNetObservability(sp, name);
+            // alwaysTrackHydration: without a ModelHydrated listener the hydration interceptor is not attached (ModelHydrationGateTests).
+            var builder = new DbContextOptionsBuilder().AddLaraNetObservability(sp, name, alwaysTrackHydration: true);
             var interceptors = builder.Options.FindExtension<CoreOptionsExtension>()!.Interceptors!;
             return (interceptors.OfType<QueryEventsInterceptor>().Single(), interceptors.OfType<ModelHydrationInterceptor>().Single());
         }

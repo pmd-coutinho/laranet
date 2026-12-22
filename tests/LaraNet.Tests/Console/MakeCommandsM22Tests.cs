@@ -17,6 +17,9 @@ public sealed class MakeCommandsM22Tests : IDisposable
     public MakeCommandsM22Tests()
     {
         File.WriteAllText(Path.Combine(_root, "Shop.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><RootNamespace>Shop</RootNamespace></PropertyGroup></Project>");
+        // The test project the starter kits have: make:test writes into it.
+        Directory.CreateDirectory(Path.Combine(_root, "tests", "Shop.Tests"));
+        File.WriteAllText(Path.Combine(_root, "tests", "Shop.Tests", "Shop.Tests.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\" />");
         _services = new ServiceCollection().AddSingleton(new ApplicationPaths(_root)).BuildServiceProvider();
         _artisan = new Artisan(_services, MakeCommands.All());
     }
@@ -58,10 +61,10 @@ public sealed class MakeCommandsM22Tests : IDisposable
         foreach (var command in commands)
             Assert.Equal(0, (await Run(command)).Code);
 
-        Assert.Equal("\n   INFO  Controller [App/Http/Controllers/PhotoController.cs] created successfully.  \n\n", (await Run("make:controller", "PhotoController", "--force")).Output);
-        Assert.Contains("namespace Shop.App.Http.Controllers.Admin;", Read("App/Http/Controllers/Admin/PostController.cs"), StringComparison.Ordinal);
-        Assert.Contains("public sealed class PostPolicy : IResourcePolicy<User, Post>", Read("App/Policies/PostPolicy.cs"), StringComparison.Ordinal);
-        Assert.Contains("namespace Shop.Tests.Unit.Math;", Read("Tests/Unit/Math/CalculatorTest.cs"), StringComparison.Ordinal);
+        Assert.Equal("\n   INFO  Controller [app/Http/Controllers/PhotoController.cs] created successfully.  \n\n", (await Run("make:controller", "PhotoController", "--force")).Output);
+        Assert.Contains("namespace Shop.App.Http.Controllers.Admin;", Read("app/Http/Controllers/Admin/PostController.cs"), StringComparison.Ordinal);
+        Assert.Contains("public sealed class PostPolicy : IResourcePolicy<User, Post>", Read("app/Policies/PostPolicy.cs"), StringComparison.Ordinal);
+        Assert.Contains("namespace Shop.Tests.Unit.Math;", Read("tests/Shop.Tests/Unit/Math/CalculatorTest.cs"), StringComparison.Ordinal);
 
         // The generated files, with the models a policy names, compile against the framework.
         _ = typeof(LaraNet.Mail.Mailable);
@@ -86,8 +89,8 @@ public sealed class MakeCommandsM22Tests : IDisposable
     public async Task Existing_reserved_and_test_options_behave_as_in_Laravel()
     {
         Assert.Equal(0, (await Run("make:job", "ProcessPodcast", "--test")).Code);
-        Assert.True(File.Exists(Path.Combine(_root, "App", "Jobs", "ProcessPodcast.cs")));
-        Assert.True(File.Exists(Path.Combine(_root, "Tests", "Feature", "ProcessPodcastTest.cs")));
+        Assert.True(File.Exists(Path.Combine(_root, "app", "Jobs", "ProcessPodcast.cs")));
+        Assert.True(File.Exists(Path.Combine(_root, "tests", "Shop.Tests", "Feature", "ProcessPodcastTest.cs")));
 
         var (code, output) = await Run("make:job", "ProcessPodcast");
         Assert.Equal(1, code);
@@ -115,7 +118,7 @@ public sealed class MakeCommandsM22Tests : IDisposable
         File.WriteAllText(Path.Combine(stubs, "job.queued.stub"), "// custom\nnamespace {{ namespace }};\npublic sealed class {{ class }} { }\n");
         File.Delete(Path.Combine(stubs, "mail.stub"));
         Assert.Equal(0, (await Run("make:job", "Custom")).Code);
-        Assert.Equal("// custom\nnamespace Shop.App.Jobs;\npublic sealed class Custom { }\n", Read("App/Jobs/Custom.cs"));
+        Assert.Equal("// custom\nnamespace Shop.App.Jobs;\npublic sealed class Custom { }\n", Read("app/Jobs/Custom.cs"));
 
         // --existing rewrites only the published files; without --force nothing is overwritten.
         Assert.Equal(0, (await Run("stub:publish")).Code);

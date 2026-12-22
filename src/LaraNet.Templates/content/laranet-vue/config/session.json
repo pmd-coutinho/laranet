@@ -1,6 +1,6 @@
 {
-  "driver": "database",
-  "lifetime": 120,
+  "driver": {"$env": "SESSION_DRIVER", "default": "database"},
+  "lifetime": {"$env": "SESSION_LIFETIME", "default": 120},
   "cookie": "laranet_session",
   "same_site": "lax",
   "lottery": [2, 100]

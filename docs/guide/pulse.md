@@ -43,9 +43,16 @@ router.MapPulse(serviceProvider.GetRequiredService<PulseOptions>());
 
 The three Pulse tables (`pulse_values`, `pulse_entries`, `pulse_aggregates`) are created automatically on first use (or explicitly via `IPulseStorage.EnsureSchemaAsync()`).
 
-Pulse is on unless `options.Enabled`, `PULSE_ENABLED` or the `pulse.enabled` configuration value says otherwise, in that order; with none of them set it is off when `APP_ENV=production` (Laravel's default is on everywhere).
+Pulse is on unless `options.Enabled`, the `pulse.enabled` configuration value or `PULSE_ENABLED` says otherwise, in that order (a configured value that is not `null` decides before the variable is read); with none of them set it is off when `APP_ENV=production` (Laravel's default is on everywhere).
 
-`PULSE_ENABLED` reads like Laravel's `env()` booleans, case ignored: `true`, `1`, `on` and `yes` switch Pulse on; `false`, `0`, `off`, `no`, an empty value or anything else switch it off; `null` counts as unset. Unlike Laravel, the variable also beats a literal configuration value: in Laravel, `'enabled' => false` in `config/pulse.php` ignores `PULSE_ENABLED`, because only `env('PULSE_ENABLED', true)` reads it. In LaraNet, `PULSE_ENABLED=true` switches Pulse on even when `pulse.enabled` is `false`. Use `options.Enabled` in code to fix the value whatever the environment says.
+`PULSE_ENABLED` is Laravel's `(bool) env('PULSE_ENABLED', true)`: `false`, `(false)`, `null`, `(null)`, `empty`, `0`, an empty value and `"0"` are off, and every other value is on, **including `off`, `no`, `disabled`, `n`, `f`, `"false"` in quotes and `false ` with a space**. `off` and `no` used to switch Pulse off in LaraNet; under Laravel's cast they switch it on, so check your `.env` files.
+
+Because that is rarely what someone writing `off` means, LaraNet adds a guard around the cast. When the value is one of those ambiguous negatives (`off`, `no`, `disabled`, `n`, `f`, or `false`/`0`/`null`/`empty` with spaces or quotes, in any case):
+
+- in any environment, a warning goes to the log when the server starts and to standard error when a console command starts, and `about` shows it under Pulse: `PULSE_ENABLED is "off", which Laravel's env() cast reads as ON ... Write false or 0 to turn it off.`;
+- in `production`, it is an error instead and **Pulse stays off**: the value is not trusted to mean "on". Write `true` or `1` to turn it on there, `false` or `0` to turn it off.
+
+`Enabled` set in code decides over all of this and warns about nothing. With a cached configuration (`config:cache`) whose `pulse.enabled` is `null`, the variable is not read again: the cache already decided, so the environment default applies.
 
 ### Slow queries from EF Core
 
@@ -62,6 +69,8 @@ services.AddDbContext<AppDbContext>((sp, db) =>
 ```
 
 The options are built in every scope; `AddLaraNetObservability` hands EF Core the same interceptors each time, so it stays on one internal service provider (a new materialization interceptor per scope made EF Core fail with `ManyServiceProvidersCreatedWarning` after 20 requests).
+
+Pulse records queries, not entity hydrations: `AddLaraNetObservability` adds the per-row hydration interceptor only when something listens to `ModelHydrated` (see the [Telescope guide](telescope.md)), so a Pulse-only application pays nothing per materialized row.
 
 ## Authorization (`viewPulse` gate)
 
@@ -160,4 +169,4 @@ Before any item reaches storage:
 | `pulse:clear` | Purges all Pulse tables, or specific types via `--type=slow_query`. As in Laravel Pulse (`ConfirmableTrait`), in production it asks first, and without a terminal it refuses and exits 1 unless `--force` is passed. |
 | `pulse:purge` | Alias for `pulse:clear`, with the same production confirmation. |
 | `pulse:restart` | Signals running `pulse:check` and `pulse:work` daemons to gracefully restart via cache timestamp. |
-| `pulse:install` | Writes `config/pulse.json` with Laravel Pulse v1.12.0 defaults (`enabled` is `null`, leaving the decision to `PULSE_ENABLED` and `APP_ENV`) and `app/Providers/PulseServiceProvider.cs` in the application's `{RootNamespace}.App.Providers` namespace (the namespace `make:*` uses); call `PulseServiceProvider.ConfigureGate(gate, user => ...)` from `AddGate`. Existing files are kept unless `--force` is passed. `config/pulse.json` is a reference copy, and the command says so: LaraNet does not load `config/*.json`, so editing it changes nothing. Set options in code with `AddPulse(options => ...)`, or put the same `pulse.*` keys in an [`IConfigFile` class](configuration.md), which `PulseOptions` reads. |
+| `pulse:install` | Writes `config/pulse.json` with Laravel Pulse v1.12.0 defaults (`enabled` is `null`, leaving the decision to `PULSE_ENABLED` and `APP_ENV`) and `app/Providers/PulseServiceProvider.cs` in the application's `{RootNamespace}.App.Providers` namespace (the namespace `make:*` uses); call `PulseServiceProvider.ConfigureGate(gate, user => ...)` from `AddGate`. Existing files are kept unless `--force` is passed. LaraNet loads `config/pulse.json` ([`config/*.json`](configuration.md#config-json)): `enabled`, `path`, `domain`, `ingest`, `storage` and every recorder's `enabled`, `sample_rate` and `threshold` take effect, with `$env` objects where Laravel calls `env()`. Options set in code with `AddPulse(options => ...)` win over the file, and a `pulse` [`IConfigFile` class](configuration.md) sits below it. `PULSE_ENABLED` is Laravel's `env('PULSE_ENABLED', true)` cast with PHP's `(bool)`: `off` and `no` are **on**, `false`, `0`, `null`, `empty` and an empty value are off. When it is unset, Pulse is off in `production` (LaraNet's safety default; Laravel's is on). |

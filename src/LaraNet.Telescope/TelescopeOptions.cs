@@ -129,7 +129,7 @@ public sealed class TelescopeOptions
     /// <summary>Per-watcher configuration matching Laravel's <c>config/telescope.php</c> watchers array.</summary>
     public WatchersOptions Watchers { get; } = new();
 
-    /// <summary>Applies <c>telescope.*</c> settings from <see cref="ConfigRepository"/> (an <c>IConfigFile</c>; LaraNet does not load <c>config/telescope.json</c>) before explicit code overrides.</summary>
+    /// <summary>Applies <c>telescope.*</c> settings from <see cref="ConfigRepository"/> (<c>config/telescope.json</c>, or an <c>IConfigFile</c>) before explicit code overrides.</summary>
     public void ApplyConfig(ConfigRepository? config)
     {
         if (config is null)
@@ -141,10 +141,8 @@ public sealed class TelescopeOptions
             Domain = domain.Trim();
         if (config.Get("telescope.driver") is string driver && !string.IsNullOrWhiteSpace(driver))
             Driver = driver.Trim();
-        if (config.Get("telescope.hide_query_bindings") is bool hideBindings)
-            HideQueryBindings = hideBindings;
-        else if (config.Get("telescope.hide_query_bindings") is string hideStr && !string.IsNullOrWhiteSpace(hideStr))
-            HideQueryBindings = IsTruthy(hideStr);
+        if (config.Get("telescope.hide_query_bindings") is { } hideBindings)
+            HideQueryBindings = Env.IsTruthy(hideBindings);
 
         if (config.Get("telescope.ignore_paths") is IEnumerable<object?> ignorePaths)
         {
@@ -162,6 +160,40 @@ public sealed class TelescopeOptions
         if (config.Get("telescope.watchers.log.level") is string levelStr &&
             Enum.TryParse<LogSeverity>(levelStr, ignoreCase: true, out var severity))
             Watchers.Log.Level = severity;
+        if (config.Get("telescope.watchers.model.hydrations") is { } hydrations)
+            Watchers.Model.Hydrations = Env.IsTruthy(hydrations);
+        if (config.Get("telescope.watchers.dump.always") is { } always)
+            Watchers.Dump.Always = Env.IsTruthy(always);
+
+        // Laravel's 'watchers' => [QueryWatcher::class => ['enabled' => env('TELESCOPE_QUERY_WATCHER', true)], ...], by snake_case name:
+        // "query": {"enabled": false}, or "batch": false for the watchers that have no other setting.
+        Toggle(config, "batch", on => Watchers.Batch = on);
+        Toggle(config, "cache", on => Watchers.Cache.Enabled = on);
+        Toggle(config, "client_request", on => Watchers.ClientRequest.Enabled = on);
+        Toggle(config, "command", on => Watchers.Command.Enabled = on);
+        Toggle(config, "dump", on => Watchers.Dump.Enabled = on);
+        Toggle(config, "event", on => Watchers.Event.Enabled = on);
+        Toggle(config, "exception", on => Watchers.Exception = on);
+        Toggle(config, "gate", on => Watchers.Gate.Enabled = on);
+        Toggle(config, "job", on => Watchers.Job = on);
+        Toggle(config, "log", on => Watchers.Log.Enabled = on);
+        Toggle(config, "mail", on => Watchers.Mail = on);
+        Toggle(config, "model", on => Watchers.Model.Enabled = on);
+        Toggle(config, "notification", on => Watchers.Notification = on);
+        Toggle(config, "query", on => Watchers.Query.Enabled = on);
+        Toggle(config, "redis", on => Watchers.Redis = on);
+        Toggle(config, "request", on => Watchers.Request.Enabled = on);
+        Toggle(config, "schedule", on => Watchers.Schedule = on);
+        Toggle(config, "view", on => Watchers.View = on);
+    }
+
+    private static void Toggle(ConfigRepository config, string watcher, Action<bool> set)
+    {
+        var value = config.Get("telescope.watchers." + watcher);
+        if (value is ConfigTree tree)
+            value = tree.GetValueOrDefault("enabled");
+        if (value is not null)
+            set(Env.IsTruthy(value));
     }
 
     private static bool TryGetDouble(object? value, out double result)
@@ -200,18 +232,23 @@ public sealed class TelescopeOptions
         if (Enabled.HasValue)
             return Enabled.Value;
 
-        var envVal = Env.String("TELESCOPE_ENABLED");
-        if (!string.IsNullOrWhiteSpace(envVal))
-            return IsTruthy(envVal);
-
-        if (config?.Get("telescope.enabled") is bool cfgBool)
-            return cfgBool;
-        if (config?.Get("telescope.enabled") is string cfgStr && !string.IsNullOrWhiteSpace(cfgStr))
-            return IsTruthy(cfgStr);
+        // Laravel: 'enabled' => env('TELESCOPE_ENABLED', true), then (bool): see Env.Flag.
+        if (Env.Flag(config, "telescope.enabled", "TELESCOPE_ENABLED") is { } flag)
+        {
+            // An ambiguous negative ("off", "no", ...) is ON under Laravel's cast; in production it is not trusted (see EnabledNotice).
+            return flag && !(Env.AmbiguousFlagNotice(config, "telescope.enabled", "TELESCOPE_ENABLED", "Telescope", environment) is { Error: true });
+        }
 
         // Security default: off in production and any unknown environment; on only in local/dev/testing.
         return IsLocalOrTesting(environment);
     }
+
+    /// <summary>
+    /// A warning (an error in <c>production</c>, where the feature then stays off) when <c>TELESCOPE_ENABLED</c> is an ambiguous
+    /// negative such as <c>off</c> or <c>no</c>, which Laravel's cast reads as on. Null when <see cref="Enabled"/> is set in code or the value is clear.
+    /// </summary>
+    public StartupNotice? EnabledNotice(string? environment, ConfigRepository? config)
+        => Enabled.HasValue ? null : Env.AmbiguousFlagNotice(config, "telescope.enabled", "TELESCOPE_ENABLED", "Telescope", environment);
 
     public static bool IsLocalEnvironment(string? environment) =>
         string.Equals(environment, "local", StringComparison.OrdinalIgnoreCase);
@@ -224,7 +261,6 @@ public sealed class TelescopeOptions
             string.Equals(environment, "testing", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(environment, "test", StringComparison.OrdinalIgnoreCase));
 
-    private static bool IsTruthy(string value) => value.Trim().ToLowerInvariant() is "true" or "1" or "on" or "yes";
 }
 
 public sealed class WatchersOptions

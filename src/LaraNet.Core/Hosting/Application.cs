@@ -73,6 +73,7 @@ public sealed partial class Application : IAsyncDisposable, IDisposable
     {
         // M24: the static report helpers use this application's exception handler in the server and its workers.
         Exceptions.ExceptionHandler.Enter(Exceptions.ExceptionHandler.For(Services));
+        Configuration.StartupNotices.Report(Services, console: false);
         return ServerBootstrap.RunAsync(Kernel, port, Services.GetServices<IHostedService>(), options, ct);
     }
 

@@ -12,10 +12,20 @@ namespace LaraNet.Data.Events;
 /// <see cref="IEventDispatcher"/>. Short-circuits with zero allocations when no listener is registered.
 /// </summary>
 /// <remarks>
+/// <para>
 /// EF Core keys its internal service provider on materialization interceptors, so an application that adds a new instance
 /// to options built per scope gets a new internal provider per request and, after 20, <c>ManyServiceProvidersCreatedWarning</c>.
 /// <see cref="LaraNetDataServiceCollectionExtensions.AddLaraNetObservability"/> therefore attaches one process-wide instance
 /// that finds each context's dispatcher in its options; construct an instance yourself only for options built once.
+/// </para>
+/// <para>
+/// A materialization interceptor is not free to EF Core even when it does nothing: with any interceptor registered, EF
+/// materializes every row through its interception path (about 1.2 µs and 670 B more per row than without, measured with an
+/// empty interceptor, see <c>benchmarks/LaraNet.Hydration.Benchmarks</c>). That cost is EF's, not the dispatcher
+/// lookup's, and EF decides it once per options instance, so <c>AddLaraNetObservability</c> attaches this interceptor only
+/// when a <see cref="ModelHydrated"/> listener exists or is expected (<see cref="IModelHydrationDemand"/>) when the
+/// context's options are built.
+/// </para>
 /// </remarks>
 public sealed class ModelHydrationInterceptor : IMaterializationInterceptor
 {
@@ -49,6 +59,18 @@ public sealed class ModelHydrationInterceptor : IMaterializationInterceptor
 
         return entity;
     }
+}
+
+/// <summary>
+/// Tells <see cref="LaraNetDataServiceCollectionExtensions.AddLaraNetObservability"/> that a <see cref="ModelHydrated"/>
+/// listener will be subscribed even though none is yet (Telescope's model watcher subscribes when Telescope is first
+/// resolved, which can be after the first <c>DbContext</c> is built). Register one in the service collection; the check
+/// runs each time a context's options are built, so keep <see cref="Wanted"/> cheap.
+/// </summary>
+public interface IModelHydrationDemand
+{
+    /// <summary>True when a <see cref="ModelHydrated"/> listener is, or is about to be, subscribed.</summary>
+    bool Wanted { get; }
 }
 
 /// <summary>

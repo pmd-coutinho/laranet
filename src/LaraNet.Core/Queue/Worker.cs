@@ -447,13 +447,18 @@ public sealed class QueueWorker
 
     /// <summary>
     /// Renews a timed-out job's reservation until its handler returns, so that no other worker reserves it while it
-    /// still runs: at once, then every third of <see cref="QueuedJob.ReservationLifetime"/>.
+    /// still runs: at once, then every third of the <see cref="QueuedJob.ReservationLifetime"/> less a second (at least every second).
+    /// A reservation that is renewed is protected for about the lifetime minus one second (stamps are whole seconds), so a lifetime
+    /// below 3 seconds cannot protect a long job whatever the renewal interval is.
     /// </summary>
     private async Task KeepReservedAsync(QueuedJob job, Task lifetime)
     {
         if (job.ReservationLifetime is not { } seconds)
             return;
-        var every = TimeSpan.FromSeconds(Math.Max(1, seconds / 3.0));
+        // Reservations are stamped in whole seconds and a job is expired once the stamp is `lifetime` seconds old, so a renewal protects
+        // the job for about (lifetime - 1) s. Renew every third of that, at least once a second. The interval is only shorter than the
+        // old one-second floor from a lifetime of 4 s up; at 1-3 s it stays at one second, and a lifetime below 3 s cannot protect a long job.
+        var every = TimeSpan.FromSeconds(Math.Max(1, (seconds - 1) / 3.0));
         while (!lifetime.IsCompleted && !job.IsDeletedOrReleased)
         {
             try

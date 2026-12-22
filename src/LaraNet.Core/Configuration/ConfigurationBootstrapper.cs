@@ -133,7 +133,7 @@ internal static class ConfigurationBootstrapper
 
         ConfigRepository repository;
         using (Env.UseStore(environment))
-            repository = Load(legacy, extraFiles);
+            repository = Load(legacy, extraFiles, paths);
         return (repository, new ConfigurationState
         {
             EnvironmentFile = loadedFile,
@@ -147,8 +147,12 @@ internal static class ConfigurationBootstrapper
     public static string EnvironmentOf(ConfigRepository repository)
         => repository.Get("app.env") is string { Length: > 0 } name ? name : "production";
 
-    /// <summary>Builds a repository from the defaults, <paramref name="legacy"/> and the registered files (reads <see cref="Env"/>'s current store).</summary>
-    public static ConfigRepository Load(AppConfig? legacy = null, IEnumerable<(string Name, Func<ConfigTree> Define)>? extraFiles = null)
+    /// <summary>
+    /// Builds a repository from, in this order (a later source wins, nested arrays merging key by key): the framework defaults,
+    /// the legacy <paramref name="legacy"/> values, the registered <see cref="IConfigFile"/> classes, then
+    /// <c>config/*.json</c> under <paramref name="paths"/> (<see cref="JsonConfigFiles"/>). Reads <see cref="Env"/>'s current store.
+    /// </summary>
+    public static ConfigRepository Load(AppConfig? legacy = null, IEnumerable<(string Name, Func<ConfigTree> Define)>? extraFiles = null, ApplicationPaths? paths = null)
     {
         var files = new Dictionary<string, Func<ConfigTree>>(StringComparer.Ordinal);
         foreach (var (name, define) in ConfigFiles.All)
@@ -174,7 +178,22 @@ internal static class ConfigurationBootstrapper
             var existing = repository.Get(name) as ConfigTree;
             repository.Set(name, existing is null ? tree : MergeTop(existing, tree));
         }
+        // config/*.json: the deployed files, over the compiled defaults and classes.
+        if (paths is not null)
+        {
+            foreach (var (name, tree) in JsonConfigFiles.Load(paths))
+                repository.Set(name, repository.Get(name) is ConfigTree existing ? DeepMerge(existing, tree) : tree);
+        }
         return repository;
+    }
+
+    // Nested arrays merge key by key; any other value (a scalar, a list, null) is replaced by the later one.
+    private static ConfigTree DeepMerge(ConfigTree first, ConfigTree second)
+    {
+        var merged = new ConfigTree(first);
+        foreach (var (key, value) in second)
+            merged[key] = value is ConfigTree child && merged.TryGetValue(key, out var current) && current is ConfigTree currentTree ? DeepMerge(currentTree, child) : value;
+        return merged;
     }
 
     // LoadConfiguration::loadConfigurationFile: array_merge($base, $app), then the mergeable options one level deeper.

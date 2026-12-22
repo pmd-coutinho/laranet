@@ -4,6 +4,7 @@ using LaraNet.Core.Http;
 using LaraNet.Core.Inertia;
 using LaraNet.Core.Web;
 using LaraNetVue.App.Models;
+using LaraNetVue.App.Support;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LaraNetVue.App.Http.InertiaPages;
@@ -44,7 +45,7 @@ public sealed class AppInertiaMiddleware : HandleInertiaRequests
         var sidebarCookie = request.Cookie("sidebar_state");
         return base.Share(request).Merge(new AppSharedProps
         {
-            Name = Environment.GetEnvironmentVariable("APP_NAME") ?? "LaraNet",
+            Name = AppName(request),
             Auth = new SharedAuth(user is null
                 ? null
                 : new SharedUser(
@@ -59,6 +60,8 @@ public sealed class AppInertiaMiddleware : HandleInertiaRequests
         });
     }
 
+    private static string AppName(Request request) => KitConfig.Text(request.Services.GetService<LaraNet.Core.Configuration.ConfigRepository>(), "app.name", "LaraNet");
+
     public override Func<Request, InertiaRootModel, Response>? RootView(Request request) => RenderRoot;
 
     private static Response RenderRoot(Request request, InertiaRootModel model)
@@ -68,7 +71,7 @@ public sealed class AppInertiaMiddleware : HandleInertiaRequests
             <head>
               <meta charset="utf-8">
               <meta name="viewport" content="width=device-width, initial-scale=1">
-              <title inertia>{{System.Net.WebUtility.HtmlEncode(Environment.GetEnvironmentVariable("APP_NAME") ?? "LaraNet")}}</title>
+              <title inertia>{{System.Net.WebUtility.HtmlEncode(AppName(request))}}</title>
               <script>
                 (function () {
                   var saved = null;

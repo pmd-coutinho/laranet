@@ -18,6 +18,7 @@ using LaraNet.Data.Validation;
 using LaraNet.Mail;
 using LaraNet.Notifications;
 using LaraNetVue.App.Models;
+using LaraNetVue.App.Support;
 using LaraNetVue.Database;
 using LaraNetVue.Database.Seeders;
 using Microsoft.EntityFrameworkCore;
@@ -35,7 +36,9 @@ public sealed class AppServiceProvider : LaraNet.Core.DependencyInjection.Servic
 {
     public override void Register(IServiceCollection services)
     {
-        var dbConnStr = ResolveConnectionString();
+        // config/*.json, already merged with the environment through its {"$env": ...} values.
+        var config = KitConfig.Of(services);
+        var dbConnStr = ResolveConnectionString(config);
 
 #if (usePostgres)
         services.AddSingleton(_ => NpgsqlDataSource.Create(dbConnStr));
@@ -45,7 +48,7 @@ public sealed class AppServiceProvider : LaraNet.Core.DependencyInjection.Servic
         services.AddDbContext<AppDbContext>(options => options.UseSqlite(dbConnStr));
 #endif
 
-        services.AddScoped<DatabaseSeeder>();
+        services.AddSeeder<DatabaseSeeder>();
         services.AddScoped<LaraNetVue.App.Http.InertiaPages.AppInertiaMiddleware>();
         services.AddMigrationCommands<AppDbContext>();
         services.AddEvents();
@@ -53,14 +56,14 @@ public sealed class AppServiceProvider : LaraNet.Core.DependencyInjection.Servic
         services.AddHashing();
         services.AddCache(c =>
         {
-            c.Default = Environment.GetEnvironmentVariable("CACHE_STORE") ?? "file";
+            c.Default = KitConfig.Text(config, "cache.default", "file");
             c.AddArray("array");
-            c.AddFile("file", Path.Combine(Directory.GetCurrentDirectory(), "storage", "framework", "cache", "data"));
+            c.AddFile("file", Path.Combine(Directory.GetCurrentDirectory(), KitConfig.Text(config, "cache.stores.file.path", "storage/framework/cache/data")));
         });
 
         services.AddQueue(q =>
         {
-            q.Default = Environment.GetEnvironmentVariable("QUEUE_CONNECTION") ?? "database";
+            q.Default = KitConfig.Text(config, "queue.default", "database");
             q.AddSync("sync");
 #if (usePostgres)
             q.AddDatabase("database", sp => sp.GetRequiredService<NpgsqlDataSource>());
@@ -73,37 +76,35 @@ public sealed class AppServiceProvider : LaraNet.Core.DependencyInjection.Servic
 
         services.AddMail(m =>
         {
-            var mailer = Environment.GetEnvironmentVariable("MAIL_MAILER") ?? "log";
+            var mailer = KitConfig.Text(config, "mail.default", "log");
             m.Default = mailer;
             m.AddLog("log");
             if (mailer == "smtp")
             {
                 m.AddSmtp("smtp", smtp =>
                 {
-                    smtp.Host = Environment.GetEnvironmentVariable("MAIL_HOST") ?? "127.0.0.1";
-                    if (int.TryParse(Environment.GetEnvironmentVariable("MAIL_PORT"), out var port))
-                        smtp.Port = port;
-                    var mailUser = Environment.GetEnvironmentVariable("MAIL_USERNAME");
-                    var mailPass = Environment.GetEnvironmentVariable("MAIL_PASSWORD");
-                    smtp.Username = string.IsNullOrEmpty(mailUser) || mailUser == "null" ? null : mailUser;
-                    smtp.Password = string.IsNullOrEmpty(mailPass) || mailPass == "null" ? null : mailPass;
-                    if (Environment.GetEnvironmentVariable("MAIL_AUTO_TLS") is { Length: > 0 } autoTls)
+                    smtp.Host = KitConfig.Text(config, "mail.mailers.smtp.host", "127.0.0.1");
+                    smtp.Port = KitConfig.Int(config, "mail.mailers.smtp.port", smtp.Port);
+                    smtp.Username = KitConfig.OptionalText(config, "mail.mailers.smtp.username") is { } mailUser && mailUser != "null" ? mailUser : null;
+                    smtp.Password = KitConfig.OptionalText(config, "mail.mailers.smtp.password") is { } mailPass && mailPass != "null" ? mailPass : null;
+                    // MAIL_AUTO_TLS is not a Laravel variable: keep the SMTP transport's own reading (1, true, on, yes are true).
+                    if (KitConfig.OptionalText(config, "mail.mailers.smtp.auto_tls") is { } autoTls)
                         smtp.AutoTls = LaraNet.Mail.Transport.SmtpOptions.IsTrue(autoTls);
                 });
             }
             m.From = new Address(
-                Environment.GetEnvironmentVariable("MAIL_FROM_ADDRESS") ?? "hello@example.com",
-                Environment.GetEnvironmentVariable("MAIL_FROM_NAME") ?? "LaraNet");
+                KitConfig.Text(config, "mail.from.address", "hello@example.com"),
+                KitConfig.Text(config, "mail.from.name", "LaraNet"));
         });
         services.AddNotifications();
 
         services.AddWeb(w =>
         {
             w.HomeUrl = "/dashboard";
-            w.SessionCookieName = "laranet_session";
+            w.SessionCookieName = KitConfig.Text(config, "session.cookie", "laranet_session");
         });
 
-        var sessionDriver = Environment.GetEnvironmentVariable("SESSION_DRIVER") ?? "database";
+        var sessionDriver = KitConfig.Text(config, "session.driver", "database");
         if (sessionDriver == "database")
         {
 #if (usePostgres)
@@ -123,11 +124,13 @@ public sealed class AppServiceProvider : LaraNet.Core.DependencyInjection.Servic
 
         services.AddAuth(auth =>
         {
-            auth.TimeboxDuration = TimeSpan.FromMilliseconds(500);
-            auth.DefaultGuard = "web";
+            auth.TimeboxDuration = TimeSpan.FromMilliseconds(KitConfig.Int(config, "auth.timebox_duration", 500));
+            auth.DefaultGuard = KitConfig.Text(config, "auth.defaults.guard", "web");
             auth.SessionGuard("web");
             auth.EloquentProvider<AppDbContext, User>("users");
-            auth.Passwords("users", "users", expire: 60, throttle: 60, p => p with
+            auth.Passwords("users", "users",
+                expire: KitConfig.Int(config, "auth.passwords.users.expire", 60),
+                throttle: KitConfig.Int(config, "auth.passwords.users.throttle", 60), p => p with
             {
 #if (usePostgres)
                 DataSource = sp => sp.GetRequiredService<NpgsqlDataSource>(),
@@ -137,20 +140,9 @@ public sealed class AppServiceProvider : LaraNet.Core.DependencyInjection.Servic
             });
         });
 
-        services.AddTwoFactorAuthentication(tf =>
-        {
-            tf.Issuer = Environment.GetEnvironmentVariable("APP_NAME") ?? "LaraNet";
-#if (noTwoFactor)
-            tf.Enabled = false;
-#else
-            tf.Enabled = true;
-#endif
-            tf.Confirm = true;
-            tf.ConfirmPassword = true;
-            tf.Window = 1;
-        });
+        services.AddTwoFactorAuthentication(tf => ConfigureTwoFactor(tf, config));
 
-        services.AddSignedUrls(Environment.GetEnvironmentVariable("APP_URL") ?? "http://localhost:5000");
+        services.AddSignedUrls(KitConfig.Text(config, "app.url", "http://localhost:5000"));
         services.AddAuthorizer();
         services.AddGate<User>();
         services.AddLaraNetPresenceVerifier<AppDbContext>();
@@ -173,26 +165,58 @@ public sealed class AppServiceProvider : LaraNet.Core.DependencyInjection.Servic
         RegisterAppServices(services);
     }
 
+    /// <summary>
+    /// Laravel Fortify's <c>Features::twoFactorAuthentication([...])</c>: the <c>two_factor_authentication</c> keys of
+    /// <c>config/fortify.json</c>. The tests call this too, so they run the same binding.
+    /// </summary>
+    public static void ConfigureTwoFactor(TwoFactorOptions tf, ConfigRepository? config)
+    {
+        tf.Issuer = KitConfig.Text(config, "app.name", "LaraNet");
+#if (noTwoFactor)
+        tf.Enabled = KitConfig.Flag(config, "fortify.two_factor_authentication.enabled", false);
+#else
+        tf.Enabled = KitConfig.Flag(config, "fortify.two_factor_authentication.enabled", true);
+#endif
+        tf.Confirm = KitConfig.Flag(config, "fortify.two_factor_authentication.confirm", true);
+        tf.ConfirmPassword = KitConfig.Flag(config, "fortify.two_factor_authentication.confirm_password", true);
+        tf.Window = 1;
+    }
+
     /// <summary>Register application-specific policies, controllers, and services here so both the app and tests share them.</summary>
     public static void RegisterAppServices(IServiceCollection services)
     {
     }
 
-    public static string ResolveConnectionString()
+    /// <summary>
+    /// The connection string: <c>database.connections.*.url</c> (<c>DB_CONNECTION_STRING</c>) when set, else built from the
+    /// connection's settings in <c>config/database.json</c>. Without a configuration (design time) the environment variables are read directly.
+    /// </summary>
+    public static string ResolveConnectionString(ConfigRepository? config = null)
     {
-        var explicitCs = Environment.GetEnvironmentVariable("DB_CONNECTION_STRING");
+#if (usePostgres)
+        const string connection = "pgsql";
+#else
+        const string connection = "sqlite";
+#endif
+        var explicitCs = config is null
+            ? Environment.GetEnvironmentVariable("DB_CONNECTION_STRING")
+            : KitConfig.OptionalText(config, $"database.connections.{connection}.url");
         if (!string.IsNullOrWhiteSpace(explicitCs))
             return explicitCs;
 
 #if (usePostgres)
-        var host = Environment.GetEnvironmentVariable("DB_HOST") ?? "127.0.0.1";
-        var port = Environment.GetEnvironmentVariable("DB_PORT") ?? "5432";
-        var db = Environment.GetEnvironmentVariable("DB_DATABASE") ?? "laranet";
-        var user = Environment.GetEnvironmentVariable("DB_USERNAME") ?? "postgres";
-        var pass = Environment.GetEnvironmentVariable("DB_PASSWORD") ?? "";
+        string Setting(string key, string environmentName, string fallback)
+            => config is null ? Environment.GetEnvironmentVariable(environmentName) ?? fallback : KitConfig.Text(config, $"database.connections.pgsql.{key}", fallback);
+        var host = Setting("host", "DB_HOST", "127.0.0.1");
+        var port = Setting("port", "DB_PORT", "5432");
+        var db = Setting("database", "DB_DATABASE", "laranet");
+        var user = Setting("username", "DB_USERNAME", "postgres");
+        var pass = Setting("password", "DB_PASSWORD", "");
         return $"Host={host};Port={port};Database={db};Username={user};Password={pass}";
 #else
-        var dbFile = Environment.GetEnvironmentVariable("DB_DATABASE") ?? "database/database.sqlite";
+        var dbFile = config is null
+            ? Environment.GetEnvironmentVariable("DB_DATABASE") ?? "database/database.sqlite"
+            : KitConfig.Text(config, "database.connections.sqlite.database", "database/database.sqlite");
         var fullPath = Path.IsPathRooted(dbFile) ? dbFile : Path.Combine(Directory.GetCurrentDirectory(), dbFile);
         return $"Data Source={fullPath}";
 #endif

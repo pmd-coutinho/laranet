@@ -396,10 +396,10 @@ public sealed class ReviewRegressionM22Tests : IDisposable
         var output = ConsoleOutput.Buffered(width: 120);
         Assert.Equal(1, await app.Artisan.RunAsync(["make:policy", "PostPolicy", "--model=Post; System.Environment.Exit(1)"], output, TextReader.Null));
         Assert.Contains("is not a valid C# type name", output.Fetch(), StringComparison.Ordinal);
-        Assert.False(File.Exists(Path.Combine(_root, "App", "Policies", "PostPolicy.cs")));
+        Assert.False(File.Exists(Path.Combine(_root, "app", "Policies", "PostPolicy.cs")));
 
         Assert.Equal(0, await app.Artisan.RunAsync(["make:policy", "PostPolicy", "--model=App.Models.Post"], ConsoleOutput.Buffered(), TextReader.Null));
-        Assert.Contains("PolicyResult Authorize(User user, App.Models.Post post, string ability)", File.ReadAllText(Path.Combine(_root, "App", "Policies", "PostPolicy.cs")), StringComparison.Ordinal);
+        Assert.Contains("PolicyResult Authorize(User user, App.Models.Post post, string ability)", File.ReadAllText(Path.Combine(_root, "app", "Policies", "PostPolicy.cs")), StringComparison.Ordinal);
     }
 }
 

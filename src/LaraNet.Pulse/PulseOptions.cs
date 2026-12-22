@@ -69,34 +69,32 @@ public sealed class PulseOptions
         if (Enabled.HasValue)
             return Enabled.Value;
 
-        // Read like Laravel's env() booleans (and TELESCOPE_ENABLED): true/1/on/yes switch Pulse on; false/0/off/no,
-        // an empty value or anything else switch it off. Set at all, the variable decides, before the config value.
-        var envVal = Env.String("PULSE_ENABLED");
-        if (envVal is not null)
-            return IsTruthy(envVal);
-
-        if (config is not null)
+        // Laravel: 'enabled' => env('PULSE_ENABLED', true), then (bool). The value in pulse.enabled (config/pulse.json, or an
+        // IConfigFile), else PULSE_ENABLED itself: true, "1", "on", "off", "no" and anything else but false, 0, "", "0", null are on.
+        if (Env.Flag(config, "pulse.enabled", "PULSE_ENABLED") is { } flag)
         {
-            if (config.Get("pulse.enabled") is bool cfgBool)
-                return cfgBool;
-            if (config.Get("pulse.enabled") is string cfg && !string.IsNullOrWhiteSpace(cfg))
-                return IsTruthy(cfg);
+            // An ambiguous negative ("off", "no", ...) is ON under Laravel's cast; in production it is not trusted (see EnabledNotice).
+            return flag && !(Env.AmbiguousFlagNotice(config, "pulse.enabled", "PULSE_ENABLED", "Pulse", environmentName) is { Error: true });
         }
 
         // Security default: off in production unless explicitly opted in.
         return !string.Equals(environmentName, "production", StringComparison.OrdinalIgnoreCase);
     }
 
-    internal static bool IsTruthy(string value) => value.Trim().ToLowerInvariant() is "true" or "1" or "on" or "yes";
+    /// <summary>
+    /// A warning (an error in <c>production</c>, where the feature then stays off) when <c>PULSE_ENABLED</c> is an ambiguous
+    /// negative such as <c>off</c> or <c>no</c>, which Laravel's cast reads as on. Null when <see cref="Enabled"/> is set in code or the value is clear.
+    /// </summary>
+    public StartupNotice? EnabledNotice(string? environmentName, ConfigRepository? config)
+        => Enabled.HasValue ? null : Env.AmbiguousFlagNotice(config, "pulse.enabled", "PULSE_ENABLED", "Pulse", environmentName);
 
-    /// <summary>Binds <c>pulse.*</c> keys from <see cref="ConfigRepository"/> (an <c>IConfigFile</c> named <c>pulse</c>; LaraNet does not load <c>config/pulse.json</c>).</summary>
+    /// <summary>Binds <c>pulse.*</c> keys from <see cref="ConfigRepository"/> (<c>config/pulse.json</c>, or an <c>IConfigFile</c> named <c>pulse</c>).</summary>
     public void ApplyConfig(ConfigRepository? config)
     {
         if (config is null)
             return;
 
-        // pulse.enabled is not copied into Enabled: ResolveEnabled reads it after PULSE_ENABLED, as Laravel's
-        // env('PULSE_ENABLED', ...) lets the environment variable win over the config file's default.
+        // pulse.enabled is not copied into Enabled: ResolveEnabled reads it (Enabled set in code wins over it).
         if (config.Get("pulse.domain") is string domain && !string.IsNullOrWhiteSpace(domain))
             Domain = domain;
         if (config.Get("pulse.path") is string path && !string.IsNullOrWhiteSpace(path))
@@ -115,6 +113,41 @@ public sealed class PulseOptions
             Recorders.SlowJobs.ThresholdMs = sjMs;
         if (TryGetInt(config.Get("pulse.recorders.slow_outgoing_requests.threshold"), out var soMs) && soMs >= 0)
             Recorders.SlowOutgoingRequests.ThresholdMs = soMs;
+
+        // Laravel's 'recorders' => [Recorders\SlowRequests::class => ['enabled' => env('PULSE_SLOW_REQUESTS_ENABLED', true),
+        // 'sample_rate' => env('PULSE_SLOW_REQUESTS_SAMPLE_RATE', 1)], ...], by snake_case name.
+        Recorder(config, "servers", on => Recorders.Servers.Enabled = on, null);
+        Recorder(config, "slow_requests", on => Recorders.SlowRequests.Enabled = on, rate => Recorders.SlowRequests.SampleRate = rate);
+        Recorder(config, "slow_queries", on => Recorders.SlowQueries.Enabled = on, rate => Recorders.SlowQueries.SampleRate = rate);
+        Recorder(config, "slow_jobs", on => Recorders.SlowJobs.Enabled = on, rate => Recorders.SlowJobs.SampleRate = rate);
+        Recorder(config, "slow_outgoing_requests", on => Recorders.SlowOutgoingRequests.Enabled = on, rate => Recorders.SlowOutgoingRequests.SampleRate = rate);
+        Recorder(config, "exceptions", on => Recorders.Exceptions.Enabled = on, rate => Recorders.Exceptions.SampleRate = rate);
+        Recorder(config, "queues", on => Recorders.Queues.Enabled = on, rate => Recorders.Queues.SampleRate = rate);
+        Recorder(config, "cache_interactions", on => Recorders.CacheInteractions.Enabled = on, rate => Recorders.CacheInteractions.SampleRate = rate);
+        Recorder(config, "user_requests", on => Recorders.UserRequests.Enabled = on, rate => Recorders.UserRequests.SampleRate = rate);
+        Recorder(config, "user_jobs", on => Recorders.UserJobs.Enabled = on, rate => Recorders.UserJobs.SampleRate = rate);
+    }
+
+    private static void Recorder(ConfigRepository config, string name, Action<bool> setEnabled, Action<double>? setSampleRate)
+    {
+        if (config.Get("pulse.recorders." + name + ".enabled") is { } enabled)
+            setEnabled(Env.IsTruthy(enabled));
+        if (setSampleRate is not null && config.Get("pulse.recorders." + name + ".sample_rate") is { } raw && TryGetDouble(raw, out var rate) && rate is >= 0 and <= 1)
+            setSampleRate(rate);
+    }
+
+    private static bool TryGetDouble(object? value, out double result)
+    {
+        switch (value)
+        {
+            case double d: result = d; return true;
+            case long l: result = l; return true;
+            case int i: result = i; return true;
+            case string s when double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var parsed):
+                result = parsed; return true;
+            default:
+                result = 0; return false;
+        }
     }
 
     private static bool TryGetInt(object? value, out int result)

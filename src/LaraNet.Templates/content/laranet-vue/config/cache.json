@@ -1,7 +1,6 @@
 {
-  "default": "file",
+  "default": {"$env": "CACHE_STORE", "default": "file"},
   "stores": {
-    "array": { "driver": "array" },
-    "file": { "driver": "file", "path": "storage/framework/cache/data" }
+    "file": { "path": "storage/framework/cache/data" }
   }
 }

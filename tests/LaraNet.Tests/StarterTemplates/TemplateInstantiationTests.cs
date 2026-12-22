@@ -41,7 +41,21 @@ public sealed partial class TemplateInstantiationTests : IDisposable
         Assert.Contains("Microsoft.EntityFrameworkCore.Sqlite", project);
         Assert.DoesNotContain("Npgsql", project);
         Assert.False(File.Exists(Path.Combine(app, ".env")), "The template must not ship a .env file.");
-        Assert.Contains("\"default\": \"sqlite\"", File.ReadAllText(Path.Combine(app, "config", "database.json")));
+        var database = File.ReadAllText(Path.Combine(app, "config", "database.json"));
+        Assert.Contains("\"sqlite\": {", database);
+        Assert.DoesNotContain("pgsql", database);
+        // MAIL_AUTO_TLS is not a Laravel variable: the kit keeps the SMTP transport's own reading (off and no are false).
+        var provider = File.ReadAllText(Path.Combine(app, "app", "Providers", "AppServiceProvider.cs"));
+        Assert.Contains("SmtpOptions.IsTrue(autoTls)", provider);
+        Assert.DoesNotContain("IsTruthy(autoTls)", provider);
+        // The shipped seeder never creates the well-known Test User in production.
+        var seeder = File.ReadAllText(Path.Combine(app, "database", "Seeders", "DatabaseSeeder.cs"));
+        Assert.Contains("production", seeder);
+        // ... and says why through the logger, not on standard error in the middle of the seeder's progress line.
+        Assert.DoesNotContain("Console.Error", seeder);
+        Assert.Contains("LogWarning", seeder);
+        // The two-factor and registration switches close their routes before any guest or auth check.
+        Assert.Contains("FeatureGate.TwoFactor", File.ReadAllText(Path.Combine(app, "routes", "AuthRoutes.cs")));
     }
 
     [Fact]
@@ -65,7 +79,9 @@ public sealed partial class TemplateInstantiationTests : IDisposable
         Assert.Contains("Npgsql.EntityFrameworkCore.PostgreSQL", project);
         Assert.DoesNotContain("Microsoft.EntityFrameworkCore.Sqlite", project);
         Assert.Contains("using Npgsql;", File.ReadAllText(Path.Combine(app, "app", "Providers", "AppServiceProvider.cs")));
-        Assert.Contains("\"default\": \"pgsql\"", File.ReadAllText(Path.Combine(app, "config", "database.json")));
+        var database = File.ReadAllText(Path.Combine(app, "config", "database.json"));
+        Assert.Contains("\"pgsql\": {", database);
+        Assert.DoesNotContain("sqlite", database);
     }
 
     private static readonly string[] RegistrationFiles =
@@ -127,7 +143,7 @@ public sealed partial class TemplateInstantiationTests : IDisposable
         Assert.Equal(!noRegister, welcome.Contains("register()", StringComparison.Ordinal));
         Assert.Equal(!noRegister, login.Contains("register()", StringComparison.Ordinal));
         Assert.Equal(!noRegister, jsRoutes.Contains("'/register'", StringComparison.Ordinal));
-        Assert.Contains(noRegister ? "CanRegister = false" : "CanRegister = true", controllers);
+        Assert.Contains(noRegister ? "CanRegister = false" : "KitConfig.Flag(request.Services, \"fortify.registration\", true)", controllers);
         Assert.Contains($"\"registration\": {(noRegister ? "false" : "true")}", fortify);
 
         var twoFactorControllers = File.ReadAllText(Path.Combine(app, "app", "Http", "Controllers", "Auth", "TwoFactorControllers.cs"));
@@ -140,7 +156,7 @@ public sealed partial class TemplateInstantiationTests : IDisposable
         Assert.Equal(!noTwoFactor, requests.Contains("record TwoFactorLoginRequest", StringComparison.Ordinal));
         Assert.Equal(!noTwoFactor, pages.Contains("\"auth/TwoFactorChallenge\"", StringComparison.Ordinal));
         Assert.Equal(!noTwoFactor, security.Contains("TwoFactorSetupModal", StringComparison.Ordinal));
-        Assert.Contains(noTwoFactor ? "tf.Enabled = false;" : "tf.Enabled = true;", provider);
+        Assert.Contains($"\"fortify.two_factor_authentication.enabled\", {(noTwoFactor ? "false" : "true")})", provider);
         Assert.Contains($"\"enabled\": {(noTwoFactor ? "false" : "true")}", fortify);
         // The password-confirmation status endpoint is not part of two-factor and stays.
         Assert.Contains("ConfirmedPasswordStatusResponse", twoFactorControllers);

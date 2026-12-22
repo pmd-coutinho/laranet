@@ -1,11 +1,10 @@
 {
+  // Registration: when false the /register routes answer 404 and the login page hides the link.
 //#if (noRegister)
   "registration": false,
 //#else
   "registration": true,
 //#endif
-  "reset_passwords": true,
-  "email_verification": true,
   "two_factor_authentication": {
 //#if (noTwoFactor)
     "enabled": false,

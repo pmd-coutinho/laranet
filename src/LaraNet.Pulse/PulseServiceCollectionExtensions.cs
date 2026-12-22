@@ -1,3 +1,4 @@
+using LaraNet.Core.Cli;
 using LaraNet.Core.Configuration;
 using LaraNet.Core.Events;
 using LaraNet.Pulse.Console;
@@ -39,6 +40,10 @@ public static class PulseServiceCollectionExtensions
             configure?.Invoke(opts);
             return opts;
         });
+
+        // The startup warning (or error, in production) for PULSE_ENABLED=off and the like, and the same in `about`.
+        services.AddSingleton(new StartupNoticeSource("Pulse", static sp => PulseNotices(sp)));
+        services.AddSingleton(new AboutSection("Pulse", static sp => PulseAbout(sp)));
 
         services.TryAddSingleton(sp => new PulseScrubber(sp.GetRequiredService<PulseOptions>()));
 
@@ -124,6 +129,24 @@ public static class PulseServiceCollectionExtensions
             recorder.Register(pulse, events);
 
         return recorders;
+    }
+
+    private static IEnumerable<StartupNotice> PulseNotices(IServiceProvider sp)
+    {
+        var opts = sp.GetRequiredService<PulseOptions>();
+        var env = sp.GetService<ApplicationEnvironment>()?.Name ?? AppKeyStartup.EnvironmentName();
+        if (opts.EnabledNotice(env, sp.GetService<ConfigRepository>()) is { } notice)
+            yield return notice;
+    }
+
+    private static IEnumerable<KeyValuePair<string, string>> PulseAbout(IServiceProvider sp)
+    {
+        var opts = sp.GetRequiredService<PulseOptions>();
+        var env = sp.GetService<ApplicationEnvironment>()?.Name ?? AppKeyStartup.EnvironmentName();
+        var config = sp.GetService<ConfigRepository>();
+        yield return new("Enabled", opts.ResolveEnabled(env, config) ? "ON" : "OFF");
+        if (opts.EnabledNotice(env, config) is { } notice)
+            yield return new(notice.Error ? "Error" : "Warning", notice.Message);
     }
 }
 

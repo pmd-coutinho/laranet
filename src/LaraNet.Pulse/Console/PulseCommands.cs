@@ -46,13 +46,8 @@ public static class PulseCommands
         services.AddSingleton(CommandDescriptor.Parse(
             "pulse:install {--force : Overwrite existing files}",
             static _ => new PulseInstallCommand(),
-            "Scaffold app/Providers/PulseServiceProvider.cs and a reference copy of Laravel's config/pulse.json"));
+            "Scaffold app/Providers/PulseServiceProvider.cs and config/pulse.json"));
     }
-
-    /// <summary>Printed when <c>pulse:install</c> writes <c>config/pulse.json</c>, so nobody expects edits to it to take effect.</summary>
-    internal const string ReferenceCopyNote =
-        "config/pulse.json is a reference copy of Laravel Pulse's defaults: LaraNet does not load config/*.json, so editing it changes nothing. "
-        + "Set options in AddPulse(options => ...) or put pulse.* keys in an IConfigFile.";
 
     internal static async Task<long> ReadRestartTimestampAsync(ICacheStore? cache, CancellationToken ct)
     {
@@ -257,32 +252,53 @@ internal sealed class PulseRestartCommand : Command
 internal sealed class PulseInstallCommand : Command
 {
     /// <summary>
-    /// The <c>config/pulse.json</c> that <c>pulse:install</c> writes: Laravel Pulse's <c>config/pulse.php</c> defaults, as
-    /// a reference copy. LaraNet does not load <c>config/*.json</c>; the command says so when it writes the file.
-    /// <c>enabled</c> is <c>null</c> where Laravel has <c>env('PULSE_ENABLED', true)</c>: unset, Pulse follows
-    /// <c>PULSE_ENABLED</c> and is otherwise on everywhere except <c>APP_ENV=production</c>.
+    /// The <c>config/pulse.json</c> that <c>pulse:install</c> writes: Laravel Pulse's <c>config/pulse.php</c> defaults, which LaraNet
+    /// loads (editing the file changes Pulse). <c>{"$env": "X", "default": d}</c> is Laravel's <c>env('X', d)</c>. <c>enabled</c>'s default is
+    /// <c>null</c> where Laravel has <c>true</c>: with <c>PULSE_ENABLED</c> unset Pulse is on everywhere except <c>APP_ENV=production</c>.
     /// </summary>
     internal const string ConfigJson = """
         {
-          "pulse": {
-            "enabled": null,
-            "path": "pulse",
-            "domain": null,
-            "ingest": {
-              "driver": "storage",
-              "buffer": 5000
-            },
-            "storage": {
-              "database": {
-                "chunk": 1000
-              }
-            },
-            "recorders": {
-              "slow_requests": { "threshold": 1000 },
-              "slow_queries": { "threshold": 1000 },
-              "slow_jobs": { "threshold": 1000 },
-              "slow_outgoing_requests": { "threshold": 1000 }
+          // Laravel: 'enabled' => env('PULSE_ENABLED', true). A default of null leaves it to the environment: off when
+          // APP_ENV=production, on elsewhere. Set the variable (or "default": true) to run Pulse in production.
+          "enabled": { "$env": "PULSE_ENABLED", "default": null },
+          "path": { "$env": "PULSE_PATH", "default": "pulse" },
+          "domain": { "$env": "PULSE_DOMAIN", "default": null },
+          "ingest": {
+            "driver": { "$env": "PULSE_INGEST_DRIVER", "default": "storage" },
+            "buffer": { "$env": "PULSE_INGEST_BUFFER", "default": 5000 }
+          },
+          "storage": {
+            "database": {
+              "chunk": 1000
             }
+          },
+          "recorders": {
+            "servers": { "enabled": { "$env": "PULSE_SERVERS_ENABLED", "default": true } },
+            "slow_requests": {
+              "enabled": { "$env": "PULSE_SLOW_REQUESTS_ENABLED", "default": true },
+              "sample_rate": { "$env": "PULSE_SLOW_REQUESTS_SAMPLE_RATE", "default": 1 },
+              "threshold": { "$env": "PULSE_SLOW_REQUESTS_THRESHOLD", "default": 1000 }
+            },
+            "slow_queries": {
+              "enabled": { "$env": "PULSE_SLOW_QUERIES_ENABLED", "default": true },
+              "sample_rate": { "$env": "PULSE_SLOW_QUERIES_SAMPLE_RATE", "default": 1 },
+              "threshold": { "$env": "PULSE_SLOW_QUERIES_THRESHOLD", "default": 1000 }
+            },
+            "slow_jobs": {
+              "enabled": { "$env": "PULSE_SLOW_JOBS_ENABLED", "default": true },
+              "sample_rate": { "$env": "PULSE_SLOW_JOBS_SAMPLE_RATE", "default": 1 },
+              "threshold": { "$env": "PULSE_SLOW_JOBS_THRESHOLD", "default": 1000 }
+            },
+            "slow_outgoing_requests": {
+              "enabled": { "$env": "PULSE_SLOW_OUTGOING_REQUESTS_ENABLED", "default": true },
+              "sample_rate": { "$env": "PULSE_SLOW_OUTGOING_REQUESTS_SAMPLE_RATE", "default": 1 },
+              "threshold": { "$env": "PULSE_SLOW_OUTGOING_REQUESTS_THRESHOLD", "default": 1000 }
+            },
+            "exceptions": { "enabled": { "$env": "PULSE_EXCEPTIONS_ENABLED", "default": true } },
+            "queues": { "enabled": { "$env": "PULSE_QUEUES_ENABLED", "default": true } },
+            "cache_interactions": { "enabled": { "$env": "PULSE_CACHE_INTERACTIONS_ENABLED", "default": true } },
+            "user_requests": { "enabled": { "$env": "PULSE_USER_REQUESTS_ENABLED", "default": true } },
+            "user_jobs": { "enabled": { "$env": "PULSE_USER_JOBS_ENABLED", "default": true } }
           }
         }
 
@@ -327,10 +343,9 @@ internal sealed class PulseInstallCommand : Command
         {
             await File.WriteAllTextAsync(configPath, ConfigJson, ct).ConfigureAwait(false);
             Info($"Created {configPath}");
-            Comment(PulseCommands.ReferenceCopyNote);
         }
 
-        var providerDir = Path.Combine(paths.BasePath, "app", "Providers");
+        var providerDir = Path.Combine(paths.BasePath, ApplicationFolders.Resolve(paths, "App"), "Providers");
         Directory.CreateDirectory(providerDir);
         var providerPath = Path.Combine(providerDir, "PulseServiceProvider.cs");
         if (force || !File.Exists(providerPath))

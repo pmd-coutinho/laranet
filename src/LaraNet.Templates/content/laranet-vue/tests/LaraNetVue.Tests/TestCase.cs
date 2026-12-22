@@ -51,7 +51,9 @@ public sealed class StarterKitTestApp : IAsyncDisposable
 
     public static async Task<StarterKitTestApp> CreateAsync(
         Action<TwoFactorOptions>? configureTwoFactor = null,
-        TimeProvider? time = null)
+        TimeProvider? time = null,
+        ConfigTree? config = null,
+        string? environment = null)
     {
 #if (usePostgres)
         var baseConnStr = Environment.GetEnvironmentVariable("TEST_DB_CONNECTION_STRING")
@@ -94,6 +96,10 @@ public sealed class StarterKitTestApp : IAsyncDisposable
 #else
                 services.AddDbContext<AppDbContext>(o => o.UseSqlite(connStr));
 #endif
+                if (config is not null)
+                    services.AddSingleton(new ConfigRepository(config));
+                if (environment is not null)
+                    services.AddSingleton(new ApplicationEnvironment(environment));
                 services.AddScoped<AppInertiaMiddleware>();
                 services.AddAppKey(TestAppKey);
                 services.AddEvents();
@@ -136,15 +142,7 @@ public sealed class StarterKitTestApp : IAsyncDisposable
                 });
                 services.AddTwoFactorAuthentication(tf =>
                 {
-                    tf.Issuer = "LaraNet";
-#if (noTwoFactor)
-                    tf.Enabled = false;
-#else
-                    tf.Enabled = true;
-#endif
-                    tf.Confirm = true;
-                    tf.ConfirmPassword = true;
-                    tf.Window = 1;
+                    AppServiceProvider.ConfigureTwoFactor(tf, config is null ? null : new ConfigRepository(config));
                     configureTwoFactor?.Invoke(tf);
                 });
                 services.AddSignedUrls("http://localhost");

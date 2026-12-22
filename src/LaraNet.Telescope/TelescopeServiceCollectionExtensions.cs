@@ -1,6 +1,8 @@
+using LaraNet.Core.Cli;
 using LaraNet.Core.Cache;
 using LaraNet.Core.Configuration;
 using LaraNet.Core.Events;
+using LaraNet.Data.Events;
 using LaraNet.Telescope.Console;
 using LaraNet.Telescope.Http;
 using LaraNet.Telescope.Recording;
@@ -18,6 +20,24 @@ namespace LaraNet.Telescope;
 /// </summary>
 public static class TelescopeServiceCollectionExtensions
 {
+    private static IEnumerable<StartupNotice> TelescopeNotices(IServiceProvider sp)
+    {
+        var opts = sp.GetRequiredService<TelescopeOptions>();
+        var env = sp.GetService<ApplicationEnvironment>()?.Name ?? AppKeyStartup.EnvironmentName();
+        if (opts.EnabledNotice(env, sp.GetService<ConfigRepository>()) is { } notice)
+            yield return notice;
+    }
+
+    private static IEnumerable<KeyValuePair<string, string>> TelescopeAbout(IServiceProvider sp)
+    {
+        var opts = sp.GetRequiredService<TelescopeOptions>();
+        var env = sp.GetService<ApplicationEnvironment>()?.Name ?? AppKeyStartup.EnvironmentName();
+        var config = sp.GetService<ConfigRepository>();
+        yield return new("Enabled", opts.ResolveEnabled(env, config) ? "ON" : "OFF");
+        if (opts.EnabledNotice(env, config) is { } notice)
+            yield return new(notice.Error ? "Error" : "Warning", notice.Message);
+    }
+
     /// <summary>
     /// Registers LaraNet Telescope services, watchers, commands, authorization middleware, and background buffer writer.
     /// Off by default in <c>production</c> unless explicitly enabled via <see cref="TelescopeOptions.Enabled"/> or
@@ -46,6 +66,9 @@ public static class TelescopeServiceCollectionExtensions
             return options;
         });
         services.AddSingleton(authorization);
+        // The startup warning (or error, in production) for TELESCOPE_ENABLED=no and the like, and the same in `about`.
+        services.AddSingleton(new StartupNoticeSource("Telescope", static sp => TelescopeNotices(sp)));
+        services.AddSingleton(new AboutSection("Telescope", static sp => TelescopeAbout(sp)));
         services.TryAddSingleton<AuthorizeTelescopeMiddleware>();
         services.TryAddSingleton<TelescopeInertiaMiddleware>();
         services.TryAddSingleton<EmbeddedAssetHandler>();
@@ -73,6 +96,10 @@ public static class TelescopeServiceCollectionExtensions
 
         services.AddSingleton<IHostedService>(sp => sp.GetRequiredService<TelescopeBuffer>());
         services.AddSingleton<IHostedService, TelescopeActivationHostedService>();
+
+        // Telescope's model watcher subscribes to ModelHydrated when Telescope is first resolved, which can be after the first
+        // DbContext was built; AddLaraNetObservability asks here so that context still gets the hydration interceptor.
+        services.AddSingleton<IModelHydrationDemand>(sp => new TelescopeHydrationDemand(sp));
 
         services.TryAddSingleton(sp =>
         {
@@ -151,6 +178,22 @@ public static class TelescopeServiceCollectionExtensions
         {
             if (!string.IsNullOrWhiteSpace(secret) && secret.Length >= 4 && !options.SecretsToScrub.Contains(secret))
                 options.SecretsToScrub.Add(secret);
+        }
+    }
+}
+
+/// <summary>True when Telescope is enabled and its model watcher records hydrations (the watcher's own conditions).</summary>
+internal sealed class TelescopeHydrationDemand(IServiceProvider services) : IModelHydrationDemand
+{
+    public bool Wanted
+    {
+        get
+        {
+            var options = services.GetService<TelescopeOptions>();
+            if (options is null || !options.Watchers.Model.Enabled || !options.Watchers.Model.Hydrations)
+                return false;
+            var env = services.GetService<ApplicationEnvironment>()?.Name ?? AppKeyStartup.EnvironmentName();
+            return options.ResolveEnabled(env, services.GetService<ConfigRepository>());
         }
     }
 }

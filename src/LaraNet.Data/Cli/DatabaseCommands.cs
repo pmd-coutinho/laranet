@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace LaraNet.Data.Cli;
 
@@ -58,6 +59,7 @@ public static class DatabaseCommandServiceCollectionExtensions
     public static IServiceCollection AddSeeder<TSeeder>(this IServiceCollection services) where TSeeder : Seeder, new()
     {
         ArgumentNullException.ThrowIfNull(services);
+        services.TryAddSingleton<SeedNotices>();
         services.AddSingleton(new SeederRegistration(typeof(TSeeder).Name, static (sp, ct) => Seeder.RunAsync<TSeeder>(sp, ct)));
         if (!services.Any(static d => d.ServiceType == typeof(CommandDescriptor) && d.ImplementationInstance is CommandDescriptor { Name: "db:seed" }))
             services.AddSingleton(DbSeedDescriptor());
@@ -76,6 +78,8 @@ public static class DatabaseCommandServiceCollectionExtensions
             command.Components.Error($"Target class [{name}] does not exist.");
             return Command.Failure;
         }
+        var notices = command.Services.GetService<SeedNotices>();
+        notices?.Take();
         command.Components.Info("Seeding database.");
         await command.Components.TaskAsync(seeder.Name, async () =>
         {
@@ -83,6 +87,8 @@ public static class DatabaseCommandServiceCollectionExtensions
             return TaskResult.Success;
         }).ConfigureAwait(false);
         command.NewLine();
+        foreach (var notice in notices?.Take() ?? [])
+            command.Components.Warn(notice);
         return Command.Success;
     }
 

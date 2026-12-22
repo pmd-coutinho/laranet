@@ -10,6 +10,7 @@ using LaraNet.Core.Web;
 using LaraNetVue.App.Http.Controllers.Auth;
 using LaraNetVue.App.Http.InertiaPages;
 using LaraNetVue.App.Http.Requests;
+using LaraNetVue.App.Support;
 using LaraNetVue.Database;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -59,23 +60,6 @@ public static class AuthRoutes
                     req.Aborted).ConfigureAwait(false);
             }).Name("login.store");
 
-#if (!noRegister)
-            guest.Get("/register", (_, req) => register.Create(req)).Name("register");
-            guest.Post("/register", async (sp, req) =>
-            {
-                var form = await RequestInputReader.ReadAsync<RegisterRequest>(req, req.Aborted).ConfigureAwait(false);
-                if (form is null) return Response.Error("Invalid request.", 400);
-                if (LocalizedValidation.Run(form, req) is { Count: > 0 } errors)
-                    return Redirect.Back(req).WithErrors(req, errors);
-                return await register.Store(
-                    form, req,
-                    sp.GetRequiredService<AppDbContext>(),
-                    sp.GetRequiredService<IHasher>(),
-                    sp.GetRequiredService<IEventDispatcher>(),
-                    sp.GetRequiredService<UrlGenerator>(),
-                    req.Aborted).ConfigureAwait(false);
-            }).Name("register.store");
-#endif
 
             guest.Get("/forgot-password", (_, req) => forgot.Create(req)).Name("password.request");
             guest.Post("/forgot-password", async (_, req) =>
@@ -104,24 +88,52 @@ public static class AuthRoutes
                     req.Aborted).ConfigureAwait(false);
             }).Name("password.update");
 
-#if (!noTwoFactor)
-            guest.Get("/two-factor-challenge", async (sp, req) =>
-                await twoFactorChallenge.Create(req, sp.GetRequiredService<AppDbContext>(), sp.GetRequiredService<UrlGenerator>(), req.Aborted).ConfigureAwait(false))
-                .Name("two-factor.login");
-            guest.Post("/two-factor-challenge", async (sp, req) =>
-            {
-                var form = await RequestInputReader.ReadAsync<TwoFactorLoginRequest>(req, req.Aborted).ConfigureAwait(false) ?? new TwoFactorLoginRequest();
-                return await twoFactorChallenge.Store(
-                    form, req,
-                    sp.GetRequiredService<AppDbContext>(),
-                    sp.GetRequiredService<TwoFactorAuthenticationProvider>(),
-                    sp.GetRequiredService<IEventDispatcher>(),
-                    sp.GetRequiredService<RateLimiter>(),
-                    sp.GetRequiredService<UrlGenerator>(),
-                    req.Aborted).ConfigureAwait(false);
-            }).Name("two-factor.login.store");
-#endif
         });
+
+#if (!noRegister)
+        // Fortify's Features::registration(): config/fortify.json "registration". The gate runs before the guest check, so
+        // the routes answer 404 to everyone (a signed-in user too) while registration is off, as if they did not exist.
+        router.Web().Middleware(_ => FeatureGate.Registration).Middleware<AppInertiaMiddleware>().Middleware(Requires.Guest()).Group(open =>
+        {
+        open.Get("/register", (_, req) => register.Create(req)).Name("register");
+        open.Post("/register", async (sp, req) =>
+        {
+            var form = await RequestInputReader.ReadAsync<RegisterRequest>(req, req.Aborted).ConfigureAwait(false);
+            if (form is null) return Response.Error("Invalid request.", 400);
+            if (LocalizedValidation.Run(form, req) is { Count: > 0 } errors)
+                return Redirect.Back(req).WithErrors(req, errors);
+            return await register.Store(
+                form, req,
+                sp.GetRequiredService<AppDbContext>(),
+                sp.GetRequiredService<IHasher>(),
+                sp.GetRequiredService<IEventDispatcher>(),
+                sp.GetRequiredService<UrlGenerator>(),
+                req.Aborted).ConfigureAwait(false);
+        }).Name("register.store");
+        });
+#endif
+
+#if (!noTwoFactor)
+        // Features::twoFactorAuthentication(): off in config/fortify.json closes every two-factor route with a 404.
+        router.Web().Middleware(_ => FeatureGate.TwoFactor).Middleware<AppInertiaMiddleware>().Middleware(Requires.Guest()).Group(open =>
+        {
+        open.Get("/two-factor-challenge", async (sp, req) =>
+            await twoFactorChallenge.Create(req, sp.GetRequiredService<AppDbContext>(), sp.GetRequiredService<UrlGenerator>(), req.Aborted).ConfigureAwait(false))
+            .Name("two-factor.login");
+        open.Post("/two-factor-challenge", async (sp, req) =>
+        {
+            var form = await RequestInputReader.ReadAsync<TwoFactorLoginRequest>(req, req.Aborted).ConfigureAwait(false) ?? new TwoFactorLoginRequest();
+            return await twoFactorChallenge.Store(
+                form, req,
+                sp.GetRequiredService<AppDbContext>(),
+                sp.GetRequiredService<TwoFactorAuthenticationProvider>(),
+                sp.GetRequiredService<IEventDispatcher>(),
+                sp.GetRequiredService<RateLimiter>(),
+                sp.GetRequiredService<UrlGenerator>(),
+                req.Aborted).ConfigureAwait(false);
+        }).Name("two-factor.login.store");
+        });
+#endif
 
         router.Web().Middleware<AppInertiaMiddleware>().Middleware(Requires.Auth()).Group(auth =>
         {
@@ -155,7 +167,7 @@ public static class AuthRoutes
         });
 
 #if (!noTwoFactor)
-        router.Web().Middleware<AppInertiaMiddleware>().Middleware(Requires.Auth()).Middleware(Requires.PasswordConfirm()).Group(tf =>
+        router.Web().Middleware(_ => FeatureGate.TwoFactor).Middleware<AppInertiaMiddleware>().Middleware(Requires.Auth()).Middleware(Requires.PasswordConfirm()).Group(tf =>
         {
             tf.Post("/user/two-factor-authentication", async (sp, req) =>
                 await twoFactor.Store(req, sp.GetRequiredService<AppDbContext>(), sp.GetRequiredService<TwoFactorAuthenticationProvider>(), sp.GetRequiredService<IEventDispatcher>(), req.Aborted).ConfigureAwait(false))

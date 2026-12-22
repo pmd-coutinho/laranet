@@ -514,11 +514,15 @@ public sealed partial class EventDispatcher : IEventDispatcher
         if (TestingHooks.On && _fake is not null && Faked(@event, services) is { } faked)
             return faked; // M19: faked (Event::fake), after the commit for an after-commit event; until() returns null
         if (@event is IShouldDispatchAfterCommit && Transactions(services) is { InTransaction: true } transactions)
-        {
-            return DeferAsync(transactions, () => InvokeListenersAsync(@event, services, halt, ct));
-        }
+            return DeferInvokeAsync(transactions, @event, services, halt, ct);
         return InvokeListenersAsync(@event, services, halt, ct);
     }
+
+    // The closure lives in its own method: a lambda that captures this method's parameters makes the compiler allocate its
+    // display class (56 B) at entry on every call, after-commit event or not. Every dispatch, including each HTTP request's
+    // RequestHandled, paid that.
+    private ValueTask<object?> DeferInvokeAsync(IDatabaseTransactions transactions, object @event, IServiceProvider? services, bool halt, CancellationToken ct)
+        => DeferAsync(transactions, () => InvokeListenersAsync(@event, services, halt, ct));
 
     private static async ValueTask<object?> DeferAsync(IDatabaseTransactions transactions, Func<ValueTask<object?>> run)
     {

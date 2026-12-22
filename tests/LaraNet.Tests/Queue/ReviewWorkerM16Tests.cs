@@ -63,15 +63,18 @@ public sealed class ReviewWorkerM16Tests(QueueDatabaseFixture db) : IClassFixtur
     [Fact]
     public async Task Finding7_an_abandoned_job_stays_reserved_until_it_returns_and_keeps_its_scope()
     {
-        // retry_after 3 s, timeout 1 s, a job that ignores its token for 6 s, two in-process workers.
-        await using var host = Host(retryAfter: 3);
-        await host.Bus.Dispatch(new StubbornJob("p8", 6)).OnConnection("short");
-        var workers = Enumerable.Range(0, 2).Select(_ => Task.Run(() => host.Worker().DaemonAsync("short", "default", InProcess(maxTime: 10)))).ToArray();
-        await host.Ledger.WaitForAsync(e => e.Contains("p8:after:ok") || e.Contains("p8:after:disposed"), 30);
+        // retry_after 6 s, timeout 1 s, a job that ignores its token for 9 s, two in-process workers. The reservation is stamped
+        // in whole seconds and renewed every (6 - 1) / 3 = 1.67 s, so it expires at least 5 s after a renewal: the second worker
+        // would need a stall of about 3 s to take the job. (With retry_after 3 the margin was about 1 s, which a busy runner can lose.)
+        await using var host = Host(retryAfter: 6);
+        await host.Bus.Dispatch(new StubbornJob("p8", 9)).OnConnection("short");
+        var workers = Enumerable.Range(0, 2).Select(_ => Task.Run(() => host.Worker().DaemonAsync("short", "default", InProcess(maxTime: 14)))).ToArray();
+        await host.Ledger.WaitForAsync(e => e.Contains("p8:after:ok") || e.Contains("p8:after:disposed"), 40);
         await Task.WhenAll(workers);
 
         // One run only: the other worker never took the job while it ran, and the run's services were alive.
-        Assert.Equal(["p8:start1", "p8:after:ok"], host.Ledger.Entries);
+        var ledger = string.Join(", ", host.Ledger.Entries);
+        Assert.True(host.Ledger.Entries.SequenceEqual(["p8:start1", "p8:after:ok"]), $"ledger: [{ledger}]");
         Assert.Equal(0, await ScalarAsync("SELECT count(*) FROM jobs"));
         Assert.Equal(0, await ScalarAsync("SELECT count(*) FROM failed_jobs"));
     }
@@ -86,7 +89,8 @@ public sealed class ReviewWorkerM16Tests(QueueDatabaseFixture db) : IClassFixtur
         options.StopWhenEmpty = true;
         await host.Worker().DaemonAsync("short", "default", options);
         await host.Ledger.WaitForAsync(e => e.Contains("b:after:ok"), 30);
-        Assert.Equal(["a:start1", "a:after:ok", "b:start1", "b:after:ok"], host.Ledger.Entries);
+        var ledger = string.Join(", ", host.Ledger.Entries);
+        Assert.True(host.Ledger.Entries.SequenceEqual(["a:start1", "a:after:ok", "b:start1", "b:after:ok"]), $"ledger: [{ledger}]");
     }
 
     [Fact]

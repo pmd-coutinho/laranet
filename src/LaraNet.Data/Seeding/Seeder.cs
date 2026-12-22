@@ -16,6 +16,16 @@ public abstract class Seeder
     /// <summary>The services of the run's scope: resolve the <c>DbContext</c> and anything else the seeder needs.</summary>
     protected IServiceProvider Services => _run?.Services ?? throw new InvalidOperationException("A seeder's services are available only while it runs: start it with Seeder.RunAsync<T>(services).");
 
+    /// <summary>
+    /// Tells the operator something about this run. <c>db:seed</c> prints it as a warning after the seeder's task line (a logger's
+    /// output may reach no console), so a seeder that skips work on purpose can say so. Ignored when nothing collects notices.
+    /// </summary>
+    protected void Notice(string message)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(message);
+        Services.GetService<SeedNotices>()?.Add(message);
+    }
+
     /// <summary>Fills the database (Laravel's <c>run()</c>).</summary>
     public abstract Task RunAsync(CancellationToken ct);
 
@@ -57,5 +67,27 @@ public abstract class Seeder
     {
         public IServiceProvider Services { get; } = services;
         public List<Type> Ran { get; } = [];
+    }
+}
+
+/// <summary>The notes seeders leave with <c>Seeder.Notice</c> during one <c>db:seed</c> run; the command prints them.</summary>
+public sealed class SeedNotices
+{
+    private readonly List<string> _messages = [];
+
+    internal void Add(string message)
+    {
+        lock (_messages)
+            _messages.Add(message);
+    }
+
+    internal string[] Take()
+    {
+        lock (_messages)
+        {
+            var result = _messages.ToArray();
+            _messages.Clear();
+            return result;
+        }
     }
 }

@@ -162,7 +162,7 @@ a matching `If-None-Match` (or `If-Modified-Since`) gets a 304 with no body. An 
 ## CORS (M25)
 
 `HandleCors` reads the `cors` configuration file, Laravel's `config/cors.php`: an [`IConfigFile`](configuration.md) named
-`cors` (LaraNet does not load `config/*.json` files). Its keys, shown as JSON:
+`cors` (or `config/cors.json`, see [configuration](configuration.md#config-json)). Its keys, shown as JSON:
 
 ```json
 {

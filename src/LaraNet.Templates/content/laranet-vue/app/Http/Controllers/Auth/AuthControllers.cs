@@ -28,7 +28,8 @@ public sealed class AuthenticatedSessionController
 #if (noRegister)
             CanRegister = false,
 #else
-            CanRegister = true,
+            // config/fortify.json "registration": false hides the link and the register routes answer 404.
+            CanRegister = LaraNetVue.App.Support.KitConfig.Flag(request.Services, "fortify.registration", true),
 #endif
         });
 

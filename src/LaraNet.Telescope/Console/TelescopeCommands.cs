@@ -20,12 +20,12 @@ public static class TelescopeCommands
         services.AddSingleton(CommandDescriptor.Parse(
             "telescope:install",
             static _ => new TelescopeInstallCommand(),
-            "Install the Telescope schema, provider stub and a reference copy of Laravel's config/telescope.json"));
+            "Install the Telescope schema, provider stub and config/telescope.json"));
 
         services.AddSingleton(CommandDescriptor.Parse(
             "telescope:publish {--force : Overwrite any existing files}",
             static _ => new TelescopePublishCommand(),
-            "Publish a reference copy of Laravel's config/telescope.json (LaraNet does not load it)"));
+            "Publish config/telescope.json"));
 
         services.AddSingleton(CommandDescriptor.Parse(
             "telescope:prune {--hours=24 : The number of hours to retain Telescope data} {--keep-exceptions : Retain exception data}",
@@ -58,32 +58,48 @@ public static class TelescopeCommands
             "Display details for a single Telescope entry"));
     }
 
-    /// <summary>Printed when <c>config/telescope.json</c> is written, so nobody expects edits to it to take effect.</summary>
-    internal const string ReferenceCopyNote =
-        "config/telescope.json is a reference copy of Laravel Telescope's defaults: LaraNet does not load config/*.json, so editing it changes nothing. "
-        + "Set options in AddTelescope(options => ...) or put telescope.* keys in an IConfigFile.";
-
+    /// <summary>
+    /// The <c>config/telescope.json</c> that <c>telescope:install</c> writes: Laravel Telescope's <c>config/telescope.php</c> defaults,
+    /// which LaraNet loads. <c>{"$env": "X", "default": d}</c> is Laravel's <c>env('X', d)</c>; <c>enabled</c>'s default is <c>null</c> where
+    /// Laravel has <c>true</c>: with <c>TELESCOPE_ENABLED</c> unset Telescope records only in local, development and testing.
+    /// </summary>
     internal const string DefaultConfigJson = """
         {
-          "telescope": {
-            "enabled": null,
-            "path": "telescope",
-            "driver": "database",
-            "ignore_paths": [
-              "telescope*",
-              "livewire*",
-              "nova-api*",
-              "pulse*",
-              "_boost*",
-              ".well-known*"
-            ],
-            "watchers": {
-              "query": { "enabled": true, "slow_ms": 100 },
-              "log": { "enabled": true, "level": "error" },
-              "request": { "enabled": true, "size_limit_kb": 64 }
-            }
+          // Laravel: 'enabled' => env('TELESCOPE_ENABLED', true). A default of null leaves it to the environment: on only in
+          // local, development and testing. Set the variable (or "default": true) to record elsewhere.
+          "enabled": { "$env": "TELESCOPE_ENABLED", "default": null },
+          "path": { "$env": "TELESCOPE_PATH", "default": "telescope" },
+          "driver": { "$env": "TELESCOPE_DRIVER", "default": "database" },
+          "ignore_paths": [
+            "telescope*",
+            "livewire*",
+            "nova-api*",
+            "pulse*",
+            "_boost*",
+            ".well-known*"
+          ],
+          "watchers": {
+            "batch": { "enabled": { "$env": "TELESCOPE_BATCH_WATCHER", "default": true } },
+            "cache": { "enabled": { "$env": "TELESCOPE_CACHE_WATCHER", "default": true } },
+            "client_request": { "enabled": { "$env": "TELESCOPE_CLIENT_REQUEST_WATCHER", "default": true } },
+            "command": { "enabled": { "$env": "TELESCOPE_COMMAND_WATCHER", "default": true } },
+            "dump": { "enabled": { "$env": "TELESCOPE_DUMP_WATCHER", "default": true } },
+            "event": { "enabled": { "$env": "TELESCOPE_EVENT_WATCHER", "default": true } },
+            "exception": { "enabled": { "$env": "TELESCOPE_EXCEPTION_WATCHER", "default": true } },
+            "gate": { "enabled": { "$env": "TELESCOPE_GATE_WATCHER", "default": true } },
+            "job": { "enabled": { "$env": "TELESCOPE_JOB_WATCHER", "default": true } },
+            "log": { "enabled": { "$env": "TELESCOPE_LOG_WATCHER", "default": true }, "level": "error" },
+            "mail": { "enabled": { "$env": "TELESCOPE_MAIL_WATCHER", "default": true } },
+            "model": { "enabled": { "$env": "TELESCOPE_MODEL_WATCHER", "default": true }, "hydrations": true },
+            "notification": { "enabled": { "$env": "TELESCOPE_NOTIFICATION_WATCHER", "default": true } },
+            "query": { "enabled": { "$env": "TELESCOPE_QUERY_WATCHER", "default": true }, "slow_ms": { "$env": "TELESCOPE_QUERY_SLOW", "default": 100 } },
+            "redis": { "enabled": { "$env": "TELESCOPE_REDIS_WATCHER", "default": true } },
+            "request": { "enabled": { "$env": "TELESCOPE_REQUEST_WATCHER", "default": true }, "size_limit_kb": 64 },
+            "schedule": { "enabled": { "$env": "TELESCOPE_SCHEDULE_WATCHER", "default": true } },
+            "view": { "enabled": { "$env": "TELESCOPE_VIEW_WATCHER", "default": true } }
           }
         }
+
         """;
 
     /// <summary>The <c>app/Providers/TelescopeServiceProvider.cs</c> that <c>telescope:install</c> writes, in <paramref name="ns"/>.</summary>
@@ -119,7 +135,7 @@ internal sealed class TelescopeInstallCommand : Command
             return Failure;
         }
         var configDir = Path.Combine(paths.BasePath, "config");
-        var providerDir = Path.Combine(paths.BasePath, "app", "Providers");
+        var providerDir = Path.Combine(paths.BasePath, ApplicationFolders.Resolve(paths, "App"), "Providers");
         Directory.CreateDirectory(configDir);
         Directory.CreateDirectory(providerDir);
 
@@ -128,7 +144,6 @@ internal sealed class TelescopeInstallCommand : Command
         {
             await File.WriteAllTextAsync(configPath, TelescopeCommands.DefaultConfigJson, Context.CancellationToken).ConfigureAwait(false);
             Info($"Published {configPath}");
-            Comment(TelescopeCommands.ReferenceCopyNote);
         }
 
         var providerPath = Path.Combine(providerDir, "TelescopeServiceProvider.cs");
@@ -167,7 +182,6 @@ internal sealed class TelescopePublishCommand : Command
 
         await File.WriteAllTextAsync(configPath, TelescopeCommands.DefaultConfigJson, Context.CancellationToken).ConfigureAwait(false);
         Info($"Published Telescope configuration to {configPath}. Dashboard assets are embedded in LaraNet.Telescope.");
-        Comment(TelescopeCommands.ReferenceCopyNote);
         return 0;
     }
 }

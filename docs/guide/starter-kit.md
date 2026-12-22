@@ -12,7 +12,7 @@ The `laranet-vue` template mirrors Laravel 12's Vue starter kit (`laravel/vue-st
 | `app/Http/Controllers/` | Home, Dashboard, Auth (login, register, password reset, verification, confirm password, 2FA), Settings (profile, security, appearance) |
 | `app/Http/Requests/` | Form requests (`LoginRequest`, `RegisterRequest`, `ProfileUpdateRequest`, etc.) and AOT-safe `RequestInputReader` |
 | `app/Http/InertiaPages/PageModels.cs` | Typed `[InertiaPage]` records generating TypeScript props |
-| `config/*.json` | `app`, `auth`, `cache`, `database`, `fortify`, `mail`, `queue`, `session`: reference copies of the matching Laravel config files, showing the settings the app uses. LaraNet does not load them: the settings that take effect are in `app/Providers/AppServiceProvider.cs`, `.env` and [`IConfigFile` classes](configuration.md). For example, registration and two-factor are on or off because their routes exist or not (`--noRegister`, `--noTwoFactor`), not because of `fortify.json`. |
+| `config/*.json` | `app`, `auth`, `cache`, `database`, `fortify`, `mail`, `queue`, `session`: the matching Laravel config files, loaded by LaraNet ([`config/*.json`](configuration.md#config-json)); `AppServiceProvider` reads them. Values that Laravel takes from `env()` use `{"$env": "NAME", "default": ...}`, so `.env` still decides. `app.json` leaves `env` and `debug` out on purpose: the environment comes from `APP_ENV` and stays `production` when unset. `fortify.json`: `registration` (`false` makes `/register` answer 404 to everyone, a signed-in user included, and hides the link) and `two_factor_authentication` (`enabled: false` makes every two-factor route, `/two-factor-challenge` and `/user/two-factor-*`, answer 404 to guests and signed-in users; `confirm` and `confirm_password` set the options) are live; `--noRegister` and `--noTwoFactor` still remove that code and its routes entirely, and `reset_passwords` and `email_verification` are not switches in the kit (their routes always exist). **Upgrading an app from an earlier kit:** its `config/*.json` files were reference copies with literal values and are now refused at startup, if still unchanged, until you replace them with this kit's files or delete them (see [configuration](configuration.md#config-json)). Deploy the `config` folder with the app; after `config:cache`, edit the files and run `config:cache` again. |
 | `database/` | `AppDbContext`, `DesignTimeDbContextFactory`, `Migrations/20260101000000_InitialCreate.cs`, `Factories/UserFactory.cs`, `Seeders/DatabaseSeeder.cs` |
 | `routes/` | `WebRoutes.cs`, `AuthRoutes.cs`, `SettingsRoutes.cs` |
 | `resources/js/` | Inertia v3 + Vue 3 app: 12 pages, 8 layouts, 4 composables, 23 components, 21 UI primitive folders, typed `routes/` helpers |
@@ -27,6 +27,25 @@ The `laranet-vue` template mirrors Laravel 12's Vue starter kit (`laravel/vue-st
 - **Two-factor authentication:** TOTP (RFC 6238, HMAC-SHA1, 160-bit secret), pure-C# inline SVG QR codes, cache-backed replay protection, encrypted secrets and recovery codes at rest (AES-256-CBC + HMAC-SHA256), single-use constant-time recovery codes.
 - **Zero CDN:** All fonts use a local/system font stack; `package-lock.json` pins every npm dependency.
 - **User enumeration:** Follows `docs/parity/auth.md` — `forgot-password` uses a 500 ms timebox and returns Laravel's `passwords.user` / `passwords.sent` messages. Apps requiring stricter non-enumeration can map `passwords.user` and `passwords.throttled` to `passwords.sent` in `PasswordResetLinkController.Store`.
+
+## Creating the first user with `--noRegister`
+
+An app generated with `--noRegister` has no `/register` page, so the first account has to come from code. What exists in LaraNet today:
+
+- **`db:seed` (the supported route).** `AppServiceProvider` registers `DatabaseSeeder` with `AddSeeder<DatabaseSeeder>()`, so `dotnet run -- db:seed` runs it. As shipped it creates Laravel's Test User (`test@example.com` / `password`, email verified) when no such user exists. Edit `database/Seeders/DatabaseSeeder.cs` to create your own user instead:
+
+  ```csharp
+  db.Users.Add(UserFactory.Create(
+      name: "Ada Admin",
+      email: "ada@example.com",
+      password: Environment.GetEnvironmentVariable("FIRST_USER_PASSWORD") ?? throw new InvalidOperationException("Set FIRST_USER_PASSWORD."),
+      verified: true,
+      hasher: Services.GetRequiredService<IHasher>()));
+  ```
+
+  **Never run the shipped seeder in production.** It refuses to create the Test User when the environment is `production` (and says why: `db:seed` prints a warning after the seeder's line, and the seeder logs it too), because `test@example.com` / `password` is a well-known credential, so a deploy script that runs `migrate --seed --force` creates nothing. Write your own seeder (as above, with the password from a secret), or a command, and run `dotnet run -- db:seed --force` (Laravel's `--force` for production) once.
+- **No `tinker`.** Laravel's `php artisan tinker` (`User::create(...)`) has no LaraNet equivalent, and there is no `make:user` or `user:create` command. This differs from Laravel.
+- **A command of your own.** Any `Command` subclass registered like the other commands can create a user; the seeder is the shortest route.
 
 ## Adding a feature
 

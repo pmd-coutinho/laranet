@@ -1,21 +1,25 @@
 {
+  // Read by `about`; the connection the app uses is the one this kit was built for.
 //#if (usePostgres)
-  "default": "pgsql",
+  "default": {"$env": "DB_CONNECTION", "default": "pgsql"},
 //#else
-  "default": "sqlite",
+  "default": {"$env": "DB_CONNECTION", "default": "sqlite"},
 //#endif
   "connections": {
-    "sqlite": {
-      "driver": "sqlite",
-      "database": "database/database.sqlite"
-    },
+//#if (usePostgres)
     "pgsql": {
-      "driver": "pgsql",
-      "host": "127.0.0.1",
-      "port": 5432,
-      "database": "laranet",
-      "username": "postgres",
-      "password": ""
+      "url": {"$env": "DB_CONNECTION_STRING"},
+      "host": {"$env": "DB_HOST", "default": "127.0.0.1"},
+      "port": {"$env": "DB_PORT", "default": 5432},
+      "database": {"$env": "DB_DATABASE", "default": "laranet"},
+      "username": {"$env": "DB_USERNAME", "default": "postgres"},
+      "password": {"$env": "DB_PASSWORD", "default": ""}
     }
+//#else
+    "sqlite": {
+      "url": {"$env": "DB_CONNECTION_STRING"},
+      "database": {"$env": "DB_DATABASE", "default": "database/database.sqlite"}
+    }
+//#endif
   }
 }

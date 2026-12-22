@@ -171,6 +171,80 @@ public static class Env
         _ => defaultValue,
     };
 
+    /// <summary>
+    /// PHP's <c>(bool)</c> cast, which Laravel applies to <c>'enabled' =&gt; env('X', true)</c> wherever the value is used as a
+    /// condition: null, <c>false</c>, <c>0</c>, <c>0.0</c>, <c>""</c>, <c>"0"</c> and an empty array are false; everything else is
+    /// true, including <c>"off"</c>, <c>"no"</c>, <c>"false "</c> and <c>"0.0"</c> (<c>env()</c> itself already turned the
+    /// strings <c>false</c> and <c>(false)</c> into <c>false</c>).
+    /// </summary>
+    public static bool IsTruthy(object? value) => value switch
+    {
+        null => false,
+        bool b => b,
+        string s => s.Length != 0 && s != "0",
+        long l => l != 0,
+        int i => i != 0,
+        double d => d != 0,
+        System.Collections.ICollection collection => collection.Count != 0,
+        _ => true,
+    };
+
+    /// <summary>
+    /// A feature flag the way Laravel's config files write it (<c>'enabled' =&gt; env(<paramref name="variable"/>, ...)</c>), cast with
+    /// <see cref="IsTruthy"/>: the configuration value <paramref name="key"/> when it is set and not null (<c>config/*.json</c> or an
+    /// <see cref="IConfigFile"/> that reads the variable itself), else the variable <paramref name="variable"/> when it is set at all
+    /// (an empty value is false, <c>null</c> is false, as in Laravel), else null: no decision (also when the configuration came from the cache with a null here), so the caller applies its
+    /// environment default (LaraNet keeps Telescope and Pulse off in production, where Laravel's <c>env('...', true)</c> is on).
+    /// </summary>
+    public static bool? Flag(ConfigRepository? config, string key, string variable)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(variable);
+        return TryFlagValue(config, key, variable, out var value) ? IsTruthy(value) : null;
+    }
+
+    // The value a flag is decided on, or false when nothing decides it. A configuration loaded from the cache has already read the
+    // variable: a cached null means "not decided" and the variable is not read again (a variable set after config:cache changes nothing).
+    private static bool TryFlagValue(ConfigRepository? config, string key, string variable, out object? value)
+    {
+        if (config?.Get(key) is { } configured)
+        {
+            value = configured;
+            return true;
+        }
+        value = null;
+        if (config is { LoadedFromCache: true } && config.Has(key))
+            return false;
+        if (Store.Get(variable) is not { } raw)
+            return false;
+        value = Convert(raw);
+        return true;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="value"/> is a string that PHP's <c>(bool)</c> cast reads as true although it is written like a
+    /// "no": <c>off</c>, <c>no</c>, <c>disabled</c>, <c>n</c>, <c>f</c>, or <c>false</c>, <c>0</c>, <c>null</c>, <c>empty</c> with spaces or
+    /// quotes around them, in any case. Laravel switches the feature on for these, which is almost never what the operator meant.
+    /// </summary>
+    public static bool IsAmbiguousNegative(object? value)
+        => value is string s && IsTruthy(s) && s.Trim().ToLowerInvariant() is "off" or "no" or "disabled" or "n" or "f" or "false" or "0" or "null" or "empty";
+
+    /// <summary>
+    /// The notice for a feature flag (<paramref name="variable"/>, read like <see cref="Flag"/>) whose value is an ambiguous negative,
+    /// or null when it is not. In <c>production</c> it is an error and the caller keeps the feature off; elsewhere a warning.
+    /// </summary>
+    public static StartupNotice? AmbiguousFlagNotice(ConfigRepository? config, string key, string variable, string feature, string? environmentName)
+    {
+        if (!TryFlagValue(config, key, variable, out var value) || !IsAmbiguousNegative(value))
+            return null;
+        var shown = (string)value!;
+        var production = string.Equals(environmentName, "production", StringComparison.OrdinalIgnoreCase);
+        var text = $"{variable} is \"{(shown.Length <= 12 ? shown : "...")}\", which Laravel's env() cast reads as ON. ";
+        return production
+            ? new StartupNotice(true, text + $"Because this is production, {feature} stays OFF. Write false or 0 to turn it off, or true or 1 to turn it on.")
+            : new StartupNotice(false, text + $"{feature} is ON. Write false or 0 to turn it off.");
+    }
+
     /// <summary>The value as an integer, or <paramref name="defaultValue"/> when it is not set or not an integer.</summary>
     public static long Int(string key, long defaultValue = 0)
         => Get(key) is string s && long.TryParse(s.Trim(), System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out var value)

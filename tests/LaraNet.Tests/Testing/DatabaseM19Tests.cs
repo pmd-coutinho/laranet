@@ -179,9 +179,10 @@ public sealed class DatabaseM19Tests(PublishingDatabase fixture) : IClassFixture
         await using var live = await RefreshDatabase.CreateAsync(Options());
         Assert.Matches(@"^laranet\.testing\.RefreshDatabase;touched=\d+$", await SchemaComment(connection, live.Schema));
 
-        // The lock connection drops, so the advisory lock is free.
+        // The lock connection drops, so the advisory lock is free. Closing the client's connection only sends the termination;
+        // PostgreSQL ends the backend, and releases its session locks, a moment later (about 1 run in 60 checked too soon).
         await live.LockConnection.CloseAsync();
-        Assert.True(await TryLockAndRelease(connection, live.Schema));
+        Assert.True(await WaitUntilLockIsFree(connection, live.Schema), "the closed lock connection's session never released the advisory lock");
 
         // Another instance's sweep leaves the schema alone: its heartbeat is recent.
         await using (var next = await RefreshDatabase.CreateAsync(Options()))
@@ -197,6 +198,23 @@ public sealed class DatabaseM19Tests(PublishingDatabase fixture) : IClassFixture
     {
         await using var command = new NpgsqlCommand("SELECT obj_description(oid, 'pg_namespace') FROM pg_namespace WHERE nspname = $1", connection) { Parameters = { new() { Value = schema } } };
         return await command.ExecuteScalarAsync() as string;
+    }
+
+    /// <summary>
+    /// Waits, up to a bound, for the server to end the session of a closed connection and release its lock: the lock is free
+    /// at the first check that finds it so. This waits for the simulated loss to take effect; what the test asserts afterwards is unchanged.
+    /// </summary>
+    private static async Task<bool> WaitUntilLockIsFree(NpgsqlConnection connection, string schema)
+    {
+        var deadline = Environment.TickCount64 + 30_000;
+        while (true)
+        {
+            if (await TryLockAndRelease(connection, schema))
+                return true;
+            if (Environment.TickCount64 >= deadline)
+                return false;
+            await Task.Delay(10);
+        }
     }
 
     /// <summary>Whether the schema's advisory lock is free; when it is, takes it and gives it back at once.</summary>

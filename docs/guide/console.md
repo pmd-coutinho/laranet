@@ -143,13 +143,15 @@ builder.WithServices(services =>
 
 | Command | Writes |
 |---|---|
-| `make:controller PhotoController` | `App/Http/Controllers/PhotoController.cs`; `--resource`, `--api`, `--invokable`, `--test` |
-| `make:request StorePostRequest` | `App/Http/Requests/` |
-| `make:job ProcessPodcast` | `App/Jobs/` (queued; `--sync` for a job that runs now) |
-| `make:mail OrderShipped` | `App/Mail/` |
-| `make:notification InvoicePaid` | `App/Notifications/` |
-| `make:policy PostPolicy --model=Post` | `App/Policies/` |
-| `make:test UserTest` | `Tests/Feature/` (`--unit` for `Tests/Unit/`) |
+| `make:controller PhotoController` | `app/Http/Controllers/PhotoController.cs`; `--resource`, `--api`, `--invokable`, `--test` |
+| `make:request StorePostRequest` | `app/Http/Requests/` |
+| `make:job ProcessPodcast` | `app/Jobs/` (queued; `--sync` for a job that runs now) |
+| `make:mail OrderShipped` | `app/Mail/` |
+| `make:notification InvoicePaid` | `app/Notifications/` |
+| `make:policy PostPolicy --model=Post` | `app/Policies/` |
+| `make:test UserTest` | `Feature/` of the application's test project (`tests/MyApp.Tests/Feature/`, `--unit` for `Unit/`), in that project's namespace |
+
+The folder is the one your application already has: `app/` when it exists (the starter kits, Laravel's layout), else `App/` when that exists (older applications), else `app/` for a new one; `tests/` and `Tests/` work the same way. The namespace is always the root namespace plus `App.Http.Controllers` style segments, whatever the folder's case. `make:test` writes into the test project under `tests/` (the starter kit's `tests/MyApp.Tests`), because a file next to it would belong to no project; with several test projects, or with an application project and no test project (`laranet-api`), it refuses with a message and writes nothing, and a folder with no project file at all keeps Laravel's plain `tests/Feature`. The feature stub boots the application with the starter kit's test helper (`StarterKitTestApp`) when the test project has it, so it passes as generated; in a bare test project it creates a `TestApplication` and tells you to register the application's services and routes before asserting on a route. Files are written through real paths, so a linked folder that leads outside the application is refused. The root namespace is the project file's `<RootNamespace>` (else the nearest `Directory.Build.props`'s, consulted only when the project sets none, so an expression there that LaraNet cannot evaluate does not matter; else the project file's name; an empty value is the project's name and `$(MSBuildProjectName)` is expanded). A project file that is not well-formed XML, an expression LaraNet cannot evaluate, an invalid namespace or several project files in the folder fail with a message before any file is written. A name that is rooted or contains `..` is refused.
 
 A path such as `Admin/PostController` adds a folder and a namespace segment. `--force` overwrites an existing file. The generated code assumes `ImplicitUsings`, which new SDK projects enable. `stub:publish` copies the stubs to `stubs/*.stub`; edit them, and `make:*` uses yours (`--existing` refreshes only the ones already published, `--force` overwrites).
 

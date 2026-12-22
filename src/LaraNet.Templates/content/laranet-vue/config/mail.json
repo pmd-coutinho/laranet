@@ -1,7 +1,16 @@
 {
-  "default": "log",
+  "default": {"$env": "MAIL_MAILER", "default": "log"},
+  "mailers": {
+    "smtp": {
+      "host": {"$env": "MAIL_HOST", "default": "127.0.0.1"},
+      "port": {"$env": "MAIL_PORT", "default": 2525},
+      "username": {"$env": "MAIL_USERNAME"},
+      "password": {"$env": "MAIL_PASSWORD"},
+      "auto_tls": {"$env": "MAIL_AUTO_TLS"}
+    }
+  },
   "from": {
-    "address": "hello@example.com",
-    "name": "LaraNet"
+    "address": {"$env": "MAIL_FROM_ADDRESS", "default": "hello@example.com"},
+    "name": {"$env": "MAIL_FROM_NAME", "default": "LaraNet"}
   }
 }

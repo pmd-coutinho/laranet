@@ -380,6 +380,8 @@ public static partial class FrameworkCommands
                 throw new InvalidOperationException("Your configuration files are not serializable. " + e.Message, e);
             }
             Components.Info("Configuration cached successfully.");
+            if (LegacyConfigFiles.CacheNotice(Paths(Services)) is { } notice)
+                Components.Warn(notice);
             return Success;
         }
     }

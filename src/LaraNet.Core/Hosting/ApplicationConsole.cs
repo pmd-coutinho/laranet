@@ -217,6 +217,7 @@ public sealed partial class Application
             WriteValidationErrors(System.Console.Error);
             return Task.FromResult(1);
         }
+        Configuration.StartupNotices.Report(Services, console: true);
         return Artisan.RunAsync(args, cancellationToken: ct);
     }
 

@@ -36,16 +36,18 @@ public sealed class InstallScaffoldingTests : IDisposable
 
         Assert.Equal(0, await artisan.CallAsync("pulse:install"));
 
-        var config = JsonNode.Parse(File.ReadAllText(Path.Combine(_root, "config", "pulse.json")))!["pulse"]!;
-        // Laravel: 'enabled' => env('PULSE_ENABLED', true). null leaves it to PULSE_ENABLED and APP_ENV (off in production).
-        Assert.Null(config["enabled"]);
-        Assert.Equal("pulse", config["path"]!.GetValue<string>());
-        Assert.Null(config["domain"]);
-        Assert.Equal("storage", config["ingest"]!["driver"]!.GetValue<string>());
-        Assert.Equal(5000, config["ingest"]!["buffer"]!.GetValue<int>());
-        Assert.Equal(1000, config["storage"]!["database"]!["chunk"]!.GetValue<int>());
+        // The installed file is loaded as it is (config/pulse.json defines pulse.*), with no environment variable set.
+        var config = LoadInstalled("pulse");
+        // Laravel: 'enabled' => env('PULSE_ENABLED', true). Null leaves it to PULSE_ENABLED and APP_ENV (off in production).
+        Assert.True(config.Has("pulse.enabled"));
+        Assert.Null(config.Get("pulse.enabled"));
+        Assert.Equal("pulse", config.Get("pulse.path"));
+        Assert.Null(config.Get("pulse.domain"));
+        Assert.Equal("storage", config.Get("pulse.ingest.driver"));
+        Assert.Equal(5000, Convert.ToInt32(config.Get("pulse.ingest.buffer")));
+        Assert.Equal(1000, Convert.ToInt32(config.Get("pulse.storage.database.chunk")));
         foreach (var recorder in new[] { "slow_requests", "slow_queries", "slow_jobs", "slow_outgoing_requests" })
-            Assert.Equal(1000, config["recorders"]![recorder]!["threshold"]!.GetValue<int>());
+            Assert.Equal(1000, Convert.ToInt32(config.Get($"pulse.recorders.{recorder}.threshold")));
 
         var provider = File.ReadAllText(Path.Combine(_root, "app", "Providers", "PulseServiceProvider.cs"));
         Assert.Contains("namespace Acme.Shop.App.Providers;", provider);
@@ -70,8 +72,7 @@ public sealed class InstallScaffoldingTests : IDisposable
         await using (var sp = PulseApp())
             Assert.Equal(0, await new Artisan(sp, sp.GetServices<CommandDescriptor>()).CallAsync("pulse:install"));
 
-        var file = JsonNode.Parse(File.ReadAllText(Path.Combine(_root, "config", "pulse.json")))!;
-        var config = new ConfigRepository((ConfigTree)ToConfig(file)!);
+        var config = LoadInstalled("pulse");
         Assert.True(config.Has("pulse.enabled"));
         Assert.Null(config.Get("pulse.enabled"));
         var options = new PulseOptions();
@@ -119,10 +120,11 @@ public sealed class InstallScaffoldingTests : IDisposable
 
         Assert.Equal(0, await new Artisan(sp, sp.GetServices<CommandDescriptor>()).CallAsync("telescope:install"));
 
-        var config = JsonNode.Parse(File.ReadAllText(Path.Combine(_root, "config", "telescope.json")))!["telescope"]!;
+        var config = LoadInstalled("telescope");
         // Laravel: 'enabled' => env('TELESCOPE_ENABLED', true); null leaves it to TELESCOPE_ENABLED and APP_ENV.
-        Assert.Null(config["enabled"]);
-        Assert.Equal("telescope", config["path"]!.GetValue<string>());
+        Assert.True(config.Has("telescope.enabled"));
+        Assert.Null(config.Get("telescope.enabled"));
+        Assert.Equal("telescope", config.Get("telescope.path"));
 
         var provider = File.ReadAllText(Path.Combine(_root, "app", "Providers", "TelescopeServiceProvider.cs"));
         Assert.Contains("namespace BlogApp.App.Providers;", provider);
@@ -196,7 +198,7 @@ public sealed class InstallScaffoldingTests : IDisposable
         // make:* checks the same way instead of writing a class that cannot compile.
         await using var make = new ServiceCollection().AddSingleton(new ApplicationPaths(_root)).BuildServiceProvider();
         Assert.Equal(1, await new Artisan(make, MakeCommands.All()).CallAsync("make:model Post"));
-        Assert.False(Directory.Exists(Path.Combine(_root, "App", "Models")));
+        Assert.False(Directory.Exists(Path.Combine(_root, "app", "Models")));
     }
 
     [Fact]
@@ -238,15 +240,13 @@ public sealed class InstallScaffoldingTests : IDisposable
             """);
     }
 
-    private static object? ToConfig(JsonNode? node) => node switch
+    /// <summary>The installed <c>config/{name}.json</c>, parsed as the framework loads it (no environment variable set).</summary>
+    private ConfigRepository LoadInstalled(string name)
     {
-        null => null,
-        JsonObject o => new ConfigTree(o.ToDictionary(static p => p.Key, static p => ToConfig(p.Value))),
-        JsonArray a => a.Select(ToConfig).ToList(),
-        JsonValue v when v.TryGetValue<bool>(out var b) => b,
-        JsonValue v when v.TryGetValue<long>(out var l) => l,
-        _ => node.ToString(),
-    };
+        using var _ = Env.UseStore(new InMemoryEnvironmentStore());
+        var tree = JsonConfigFiles.Parse(File.ReadAllBytes(Path.Combine(_root, "config", name + ".json")), name + ".json");
+        return new ConfigRepository(new ConfigTree { [name] = tree });
+    }
 
     private ServiceProvider PulseApp()
     {

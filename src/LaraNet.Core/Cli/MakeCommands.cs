@@ -83,7 +83,14 @@ internal static partial class MakeCommands
     {
         public override async Task<int> HandleAsync()
         {
-            var input = Argument("name")!.Trim().Replace('\\', '/').Trim('/');
+            var rawName = Argument("name")!.Trim().Replace('\\', '/');
+            // A rooted name ("/etc/X", "C:\X") would otherwise lose its leading slash below and land inside the folder.
+            if (rawName.StartsWith('/') || Path.IsPathRooted(rawName))
+            {
+                Components.Error($"The name \"{Argument("name")}\" is not a valid C# class name.");
+                return Failure;
+            }
+            var input = rawName.Trim('/');
             if (input.EndsWith(".cs", StringComparison.Ordinal))
                 input = input[..^3];
             var segments = input.Split('/', StringSplitOptions.RemoveEmptyEntries);
@@ -103,8 +110,34 @@ internal static partial class MakeCommands
             // make:test --unit writes under Tests/Unit (Laravel's tests/Unit).
             var baseFolder = kind.Type == "Test" && Flag("unit") ? "Tests/Unit" : kind.Folder;
             var folder = baseFolder + (segments.Length > 1 ? "/" + string.Join('/', segments[..^1]) : "");
-            var relative = folder + "/" + className + ".cs";
-            var path = Path.Combine(paths.BasePath, relative.Replace('/', Path.DirectorySeparatorChar));
+            // The files go where the application keeps its code (app/ or App/); the namespace keeps the Laravel-style segments.
+            var relative = ApplicationFolders.ResolvePath(paths, folder) + "/" + className + ".cs";
+            string? namespaceRoot = null;
+            string? stubName = null;
+            if (kind.Type == "Test")
+            {
+                // A test belongs in the application's test project (tests/MyApp.Tests/Feature/...), whose own namespace it uses.
+                switch (TestProjects.Find(paths, out var testProject, out var testProblem))
+                {
+                    case TestProjects.Result.Found:
+                        var testFolder = (Flag("unit") ? "Unit" : "Feature") + (segments.Length > 1 ? "/" + string.Join('/', segments[..^1]) : "");
+                        relative = Path.GetRelativePath(paths.BasePath, testProject!.Directory).Replace('\\', '/') + "/" + testFolder + "/" + className + ".cs";
+                        namespaceRoot = testProject.Namespace;
+                        if (!Flag("unit") && TestProjects.HasStarterKitHelper(testProject.Directory))
+                            stubName = "test.kit";
+                        folder = testFolder;
+                        break;
+                    case TestProjects.Result.Refused:
+                        Components.Error(testProblem!);
+                        return Failure;
+                }
+            }
+            var path = ApplicationFolders.Combine(paths, relative);
+            if (path is null)
+            {
+                Components.Error($"The name \"{Argument("name")}\" would write outside the application folder.");
+                return Failure;
+            }
             if (File.Exists(path) && !Flag("force"))
             {
                 Components.Error($"{kind.Type} already exists.");
@@ -115,8 +148,8 @@ internal static partial class MakeCommands
                 Components.Error(namespaceError);
                 return Failure;
             }
-            var ns = root + "." + folder.Replace('/', '.');
-            var stub = Stub(paths, kind.Stub(this));
+            var ns = (namespaceRoot ?? root) + "." + folder.Replace('/', '.');
+            var stub = Stub(paths, stubName ?? kind.Stub(this));
             var model = HasOption("model") ? Option("model") : null;
             // The model goes into the generated C#: a type name, optionally namespace-qualified (App.Models.Post).
             if (model is { Length: > 0 } && model.Split('.').Any(static p => !Identifier().IsMatch(p) || Reserved.Contains(p.ToLowerInvariant())))
@@ -362,12 +395,34 @@ internal static class Stubs
                 [Fact]
                 public async Task Test_example()
                 {
-                    // Configure the application under test as Program.cs does.
+                    // Configure the application under test as Program.cs does: its services and routes.
                     await using var app = TestApplication.Create(Application.Configure());
 
-                    var response = await app.GetAsync("/");
+                    // Then request a route the application defines and assert on the response, for example:
+                    //   var response = await app.GetAsync("/");
+                    //   response.AssertStatus(200);
+                    Assert.NotNull(app);
+                }
+            }
 
-                    response.AssertStatus(200);
+            """,
+        // For a test project that has the starter kit's helper, which boots the whole application as the kit's own tests do.
+        ["test.kit"] = """
+            using Xunit;
+
+            namespace {{ namespace }};
+
+            public sealed class {{ class }}
+            {
+                /// <summary>A basic feature test example.</summary>
+                [Fact]
+                public async Task Test_example()
+                {
+                    await using var env = await StarterKitTestApp.CreateAsync();
+
+                    var response = await env.App.GetAsync("/");
+
+                    response.AssertOk();
                 }
             }
 

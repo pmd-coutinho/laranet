@@ -66,7 +66,7 @@ jobs:
         # cannot break them unseen.
         run: |
           for project in benchmarks/LaraNet.Backlog.Benchmarks benchmarks/LaraNet.Mail.Benchmarks \
-              benchmarks/LaraNet.BroadcastSoak src/LaraNet.Templates; do
+              benchmarks/LaraNet.BroadcastSoak benchmarks/LaraNet.Hydration.Benchmarks src/LaraNet.Templates; do
             dotnet build "$project" -c Release
           done
 

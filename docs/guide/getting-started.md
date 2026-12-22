@@ -27,6 +27,8 @@ dotnet new laranet-vue -n MyApp --database postgres
 
 To leave features out, as Laravel's Fortify `features` list does, pass `--noRegister` (no `/register` routes, controller, request, page or links) or `--noTwoFactor` (no two-factor routes, challenge page or setup UI; login never asks for a code). The code is removed from the generated app, not hidden, so the routes answer 404. Add the feature back later by copying it from a default app.
 
+**Who creates the first user when registration is off?** LaraNet has no `tinker` and no `make:user` command, so use the seeder: `dotnet run -- db:seed` runs `database/Seeders/DatabaseSeeder.cs`, which creates Laravel's starter-kit Test User (`test@example.com`, password `password`; run it once, it does nothing when that user exists). For a real first account, edit the seeder to create your own user (name, email, a password you pass in from `env()` rather than a literal, `UserFactory.Create(..., hasher: ...)`) before you run it; in production `db:seed` needs `--force`. Delete the Test User afterwards. See [the starter kit guide](starter-kit.md#creating-the-first-user-with---noregister).
+
 ## First-run setup
 
 ```sh

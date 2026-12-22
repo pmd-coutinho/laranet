@@ -1,8 +1,8 @@
 {
-  "name": "LaraNet",
-  "env": "local",
-  "debug": true,
-  "url": "http://localhost:5000",
-  "locale": "en",
-  "fallback_locale": "en"
+  // "env" and "debug" are left out on purpose: the framework takes the environment from APP_ENV (then
+  // DOTNET_ENVIRONMENT / ASPNETCORE_ENVIRONMENT) and stays in production when none is set.
+  "name": {"$env": "APP_NAME", "default": "LaraNet"},
+  "url": {"$env": "APP_URL", "default": "http://localhost:5000"},
+  "locale": {"$env": "APP_LOCALE", "default": "en"},
+  "fallback_locale": {"$env": "APP_FALLBACK_LOCALE", "default": "en"}
 }

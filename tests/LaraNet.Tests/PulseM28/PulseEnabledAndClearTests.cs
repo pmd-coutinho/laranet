@@ -2,6 +2,7 @@ using LaraNet.Core.Cache;
 using LaraNet.Core.Cli;
 using LaraNet.Core.Configuration;
 using LaraNet.Pulse;
+using LaraNet.Tests.Configuration;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -10,7 +11,7 @@ using PulseService = LaraNet.Pulse.Pulse;
 namespace LaraNet.Tests.PulseM28;
 
 /// <summary>
-/// <c>PULSE_ENABLED</c> reads like Laravel's <c>env()</c> booleans and, once set, decides before the config value;
+/// <c>PULSE_ENABLED</c> is what PHP makes of <c>env('PULSE_ENABLED', true)</c> (a configured value decides first);
 /// <c>pulse:clear</c> and <c>pulse:purge</c> confirm in production like Laravel Pulse's <c>ConfirmableTrait</c>.
 /// </summary>
 [Collection("PulseM28")]
@@ -24,49 +25,45 @@ public sealed class PulseEnabledAndClearTests : IDisposable
         try { File.Delete(_db); } catch { }
     }
 
+    /// <summary>Laravel: <c>'enabled' =&gt; env('PULSE_ENABLED', true)</c>, then PHP's <c>(bool)</c>, in every environment (PHP's own results).</summary>
     [Theory]
-    // Switched on, whatever the environment.
-    [InlineData("true", "production", true)]
-    [InlineData("TRUE", "production", true)]
-    [InlineData("(true)", "production", true)]
-    [InlineData("1", "production", true)]
-    [InlineData("on", "production", true)]
-    [InlineData("On", "production", true)]
-    [InlineData("yes", "production", true)]
-    [InlineData(" YES ", "production", true)]
-    // Switched off, whatever the environment.
-    [InlineData("false", "local", false)]
-    [InlineData("False", "local", false)]
-    [InlineData("(false)", "local", false)]
-    [InlineData("0", "local", false)]
-    [InlineData("off", "local", false)]
-    [InlineData("OFF", "local", false)]
-    [InlineData("no", "local", false)]
-    [InlineData("", "local", false)]
-    [InlineData("empty", "local", false)]
-    [InlineData("anything-else", "local", false)]
-    // Unset (null reads as unset, as in Laravel): on, except in production.
-    [InlineData(null, "local", true)]
-    [InlineData(null, "testing", true)]
-    [InlineData(null, "production", false)]
-    [InlineData(null, "Production", false)]
-    [InlineData("null", "local", true)]
-    [InlineData("null", "production", false)]
-    public void PULSE_ENABLED_reads_like_Laravel_env_booleans(string? value, string environment, bool expected)
+    [MemberData(nameof(PhpEnabledMatrix.Rows), MemberType = typeof(PhpEnabledMatrix))]
+    public void PULSE_ENABLED_is_what_PHP_makes_of_env_in_every_environment(string value, bool expected)
     {
         using var _ = Env.UseStore(Store(value));
-        Assert.Equal(expected, new PulseOptions().ResolveEnabled(environment));
+        foreach (var environment in new[] { "local", "testing", "production", "staging" })
+            Assert.Equal(PhpEnabledMatrix.Expected(value, expected, environment), new PulseOptions().ResolveEnabled(environment));
+        // Through the new config path too: config/pulse.json's {"$env": "PULSE_ENABLED", "default": null}.
+        var config = new ConfigRepository(new ConfigTree(new Dictionary<string, object?>
+        {
+            ["pulse"] = new ConfigTree(new Dictionary<string, object?> { ["enabled"] = Env.Get("PULSE_ENABLED") }),
+        }));
+        Assert.Equal(PhpEnabledMatrix.Expected(value, expected, "production"), new PulseOptions().ResolveEnabled("production", config));
     }
 
     [Theory]
-    // Unlike Laravel, where a literal 'enabled' => false ignores PULSE_ENABLED, the variable beats any config value.
-    [InlineData("true", false, true)]
-    [InlineData("on", false, true)]
-    [InlineData("false", true, false)]
-    [InlineData("off", true, false)]
+    [InlineData("local", true)]
+    [InlineData("testing", true)]
+    [InlineData("production", false)]
+    [InlineData("Production", false)]
+    public void Unset_PULSE_ENABLED_keeps_the_environment_default_off_in_production(string environment, bool expected)
+    {
+        using var _ = Env.UseStore(Store(null));
+        Assert.Equal(expected, new PulseOptions().ResolveEnabled(environment));
+        var config = new ConfigRepository(new ConfigTree(new Dictionary<string, object?>
+        {
+            ["pulse"] = new ConfigTree(new Dictionary<string, object?> { ["enabled"] = null }),
+        }));
+        Assert.Equal(expected, new PulseOptions().ResolveEnabled(environment, config));
+    }
+
+    [Theory]
+    // A configuration value decides, as in Laravel where a literal 'enabled' => false ignores PULSE_ENABLED; a null one does not.
+    [InlineData("true", false, false)]
+    [InlineData("false", true, true)]
     [InlineData(null, true, true)]
     [InlineData(null, false, false)]
-    public void PULSE_ENABLED_beats_the_config_value(string? value, bool configured, bool expected)
+    public void A_configured_value_decides_before_the_variable(string? value, bool configured, bool expected)
     {
         using var _ = Env.UseStore(Store(value));
         var config = new ConfigRepository(new ConfigTree(new Dictionary<string, object?>
@@ -78,16 +75,31 @@ public sealed class PulseEnabledAndClearTests : IDisposable
     }
 
     [Fact]
-    public void A_config_string_reads_like_the_variable()
+    public void A_null_configured_value_leaves_it_to_the_variable_and_code_wins_over_both()
+    {
+        using var _ = Env.UseStore(Store("0"));
+        var config = new ConfigRepository(new ConfigTree(new Dictionary<string, object?>
+        {
+            ["pulse"] = new ConfigTree(new Dictionary<string, object?> { ["enabled"] = null }),
+        }));
+        Assert.False(new PulseOptions().ResolveEnabled("local", config));
+        Assert.True(new PulseOptions { Enabled = true }.ResolveEnabled("local", config));
+        Assert.False(new PulseOptions { Enabled = false }.ResolveEnabled("local", new ConfigRepository()));
+    }
+
+    [Fact]
+    public void A_config_string_is_cast_like_PHP_casts_it()
     {
         using var _ = Env.UseStore(Store(null));
-        foreach (var (configured, expected) in new[] { ("on", true), ("yes", true), ("off", false), ("no", false) })
+        // "off" and "no" are on under the cast; in production LaraNet keeps them off (and says so), see EnabledNotice.
+        foreach (var (configured, expected) in new[] { ("on", true), ("yes", true), ("off", false), ("no", false), ("", false), ("0", false) })
         {
             var config = new ConfigRepository(new ConfigTree(new Dictionary<string, object?>
             {
                 ["pulse"] = new ConfigTree(new Dictionary<string, object?> { ["enabled"] = configured }),
             }));
             Assert.Equal(expected, new PulseOptions().ResolveEnabled("production", config));
+            Assert.Equal(expected || configured is "off" or "no", new PulseOptions().ResolveEnabled("local", config));
         }
     }
 
