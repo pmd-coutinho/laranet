@@ -19,8 +19,10 @@ public sealed partial record LoginPage
     public bool CanRegister { get; init; } = true;
 }
 
+#if (!noRegister)
 [InertiaPage("auth/Register")]
 public sealed partial record RegisterPage;
+#endif
 
 [InertiaPage("auth/ForgotPassword")]
 public sealed partial record ForgotPasswordPage
@@ -44,8 +46,10 @@ public sealed partial record VerifyEmailPage
 [InertiaPage("auth/ConfirmPassword")]
 public sealed partial record ConfirmPasswordPage;
 
+#if (!noTwoFactor)
 [InertiaPage("auth/TwoFactorChallenge")]
 public sealed partial record TwoFactorChallengePage;
+#endif
 
 [InertiaPage("settings/Profile")]
 public sealed partial record ProfileSettingsPage

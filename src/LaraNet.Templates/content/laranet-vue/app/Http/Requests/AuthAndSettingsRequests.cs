@@ -34,6 +34,7 @@ public sealed record LoginRequest(
     };
 }
 
+#if (!noRegister)
 public sealed record RegisterRequest(
     string Name,
     string Email,
@@ -47,6 +48,7 @@ public sealed record RegisterRequest(
         ["password"] = "required|string|min:8|confirmed",
     };
 }
+#endif
 
 public sealed record ForgotPasswordRequest(string Email) : IFormRequest
 {
@@ -78,6 +80,7 @@ public sealed record ConfirmPasswordRequest(string Password) : IFormRequest
     };
 }
 
+#if (!noTwoFactor)
 public sealed record TwoFactorLoginRequest(
     string? Code = null,
     [property: JsonPropertyName("recovery_code")] string? RecoveryCode = null) : IFormRequest;
@@ -89,6 +92,7 @@ public sealed record ConfirmTwoFactorRequest(string Code) : IFormRequest
         ["code"] = "required|string",
     };
 }
+#endif
 
 public sealed record ProfileUpdateRequest(string Name, string Email) : IFormRequest
 {

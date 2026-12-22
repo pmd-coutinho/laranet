@@ -1,20 +1,28 @@
 <script setup lang="ts">
 import { Form, Head } from '@inertiajs/vue3';
+//#if (!noTwoFactor)
 import { ShieldCheck } from 'lucide-vue-next';
 import { onUnmounted, ref } from 'vue';
+//#endif
 import SecurityController from '@/actions/App/Http/Controllers/Settings/SecurityController';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
+//#if (!noTwoFactor)
 import TwoFactorRecoveryCodes from '@/components/TwoFactorRecoveryCodes.vue';
 import TwoFactorSetupModal from '@/components/TwoFactorSetupModal.vue';
+//#endif
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+//#if (!noTwoFactor)
 import { useTwoFactorAuth } from '@/composables/useTwoFactorAuth';
+//#endif
 import AppLayout from '@/layouts/AppLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
 import { edit } from '@/routes/security';
+//#if (!noTwoFactor)
 import { disable, enable } from '@/routes/two-factor';
+//#endif
 import type { BreadcrumbItem } from '@/types';
 
 type Props = {
@@ -36,10 +44,12 @@ const breadcrumbs: BreadcrumbItem[] = [
     },
 ];
 
+//#if (!noTwoFactor)
 const { hasSetupData, clearTwoFactorAuthData } = useTwoFactorAuth();
 const showSetupModal = ref<boolean>(false);
 
 onUnmounted(() => clearTwoFactorAuthData());
+//#endif
 </script>
 
 <template>
@@ -133,6 +143,7 @@ onUnmounted(() => clearTwoFactorAuthData());
                 </Form>
             </div>
 
+            <!--#if (!noTwoFactor) -->
             <div v-if="canManageTwoFactor" class="space-y-6">
                 <Heading
                     variant="small"
@@ -202,6 +213,7 @@ onUnmounted(() => clearTwoFactorAuthData());
                     :twoFactorEnabled="twoFactorEnabled"
                 />
             </div>
+            <!--#endif -->
         </SettingsLayout>
     </AppLayout>
 </template>

@@ -73,7 +73,18 @@ public static partial class FrameworkCommands
     public static bool ConfirmToProceed(Command command, string warning = "Application In Production")
     {
         ArgumentNullException.ThrowIfNull(command);
-        if (EnvironmentName(command.Services) != "production")
+        return ConfirmToProceed(command, EnvironmentName(command.Services), warning);
+    }
+
+    /// <summary>
+    /// <see cref="ConfirmToProceed(Command, string)"/> for a package that resolves the environment itself (Telescope and
+    /// Pulse read <see cref="ApplicationEnvironment"/>): asks only when <paramref name="environment"/> is production.
+    /// Without an interactive terminal the answer is no, so the command needs <c>--force</c>.
+    /// </summary>
+    public static bool ConfirmToProceed(Command command, string environment, string warning)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        if (!string.Equals(environment, "production", StringComparison.Ordinal))
             return true;
         if (command.HasOption("force") && command.Flag("force"))
             return true;

@@ -67,6 +67,10 @@ echo "== Instantiating laranet-vue (postgres)"
 ${pin[@]+"${pin[@]}"} dotnet new laranet-vue -n SmokeAppPg -o "$tmp/app-pg" \
   --database postgres --laranetVersion "$version" --feed "$tmp/packages" --force
 
+echo "== Instantiating laranet-vue (sqlite, --noRegister --noTwoFactor)"
+${pin[@]+"${pin[@]}"} dotnet new laranet-vue -n SmokeAppClosed -o "$tmp/app-closed" \
+  --noRegister --noTwoFactor --laranetVersion "$version" --feed "$tmp/packages" --force
+
 echo "== Security hygiene assertions"
 if [ -f "$tmp/app/.env" ]; then
   echo "FAIL: .env was shipped inside template!" >&2
@@ -76,8 +80,35 @@ if ! grep -q '^APP_KEY=$' "$tmp/app/.env.example"; then
   echo "FAIL: .env.example must contain an empty APP_KEY=!" >&2
   exit 1
 fi
+for generated in "$tmp/app" "$tmp/app-pg" "$tmp/app-closed"; do
+  if grep -rnIE '^\s*(<!--|//|##?)?\s*#(if|else|elseif|elif|endif)\b|#endif' "$generated" --exclude-dir=node_modules; then
+    echo "FAIL: template conditionals left in $generated!" >&2
+    exit 1
+  fi
+done
+if ! grep -q '^DB_CONNECTION=sqlite$' "$tmp/app/.env.example" || grep -q '^DB_HOST=' "$tmp/app/.env.example"; then
+  echo "FAIL: the sqlite app's .env.example must hold only the SQLite settings!" >&2
+  exit 1
+fi
+if ! grep -q '^DB_CONNECTION=pgsql$' "$tmp/app-pg/.env.example" || grep -q 'database.sqlite' "$tmp/app-pg/.env.example"; then
+  echo "FAIL: the postgres app's .env.example must hold only the PostgreSQL settings!" >&2
+  exit 1
+fi
 if grep -rnE '(<link[^>]+href="https?://|<script[^>]+src="https?://|@import\s+["\x27]https?://)' "$tmp/app/resources" 2>/dev/null; then
   echo "FAIL: External CDN resource found in resources/!" >&2
+  exit 1
+fi
+
+# --noRegister and --noTwoFactor leave the features out entirely, not just hidden.
+for absent in resources/js/pages/auth/Register.vue resources/js/routes/register resources/js/pages/auth/TwoFactorChallenge.vue \
+  resources/js/components/TwoFactorSetupModal.vue resources/js/composables/useTwoFactorAuth.ts resources/js/routes/two-factor; do
+  if [ -e "$tmp/app-closed/$absent" ]; then
+    echo "FAIL: $absent exists in the --noRegister --noTwoFactor app!" >&2
+    exit 1
+  fi
+done
+if grep -rnE '"/register"|RegisteredUserController|two-factor-challenge|/user/two-factor' "$tmp/app-closed/routes" "$tmp/app-closed/app" "$tmp/app-closed/resources/js"; then
+  echo "FAIL: registration or two-factor code left in the --noRegister --noTwoFactor app!" >&2
   exit 1
 fi
 
@@ -90,11 +121,25 @@ if [ -f "$tmp/app/package-lock.json" ]; then
   fi
 fi
 
+echo "== Frontend type check and build of the --noRegister --noTwoFactor app"
+(cd "$tmp/app-closed" && npm ci --no-audit --no-fund && npx vue-tsc --noEmit && npm run build)
+
 echo "== Building SmokeApp (sqlite) in Release with -warnaserror"
 ${pin[@]+"${pin[@]}"} dotnet build "$tmp/app/SmokeApp.slnx" -c Release -warnaserror --nologo
 
 echo "== Building SmokeAppPg (postgres) in Release with -warnaserror"
 ${pin[@]+"${pin[@]}"} dotnet build "$tmp/app-pg/SmokeAppPg.slnx" -c Release -warnaserror --nologo
+
+echo "== Building SmokeAppClosed (sqlite, --noRegister --noTwoFactor) in Release with -warnaserror"
+${pin[@]+"${pin[@]}"} dotnet build "$tmp/app-closed/SmokeAppClosed.slnx" -c Release -warnaserror --nologo
+
+echo "== Running generated SmokeAppClosed tests (/register and the two-factor routes answer 404)"
+closed_test_out="$tmp/closed-test-output.txt"
+${pin[@]+"${pin[@]}"} dotnet test "$tmp/app-closed/tests/SmokeAppClosed.Tests/SmokeAppClosed.Tests.csproj" -c Release --no-build --nologo | tee "$closed_test_out"
+if grep -qi 'aborted' "$closed_test_out"; then
+  echo "FAIL: Test host aborted!" >&2
+  exit 1
+fi
 
 echo "== Running key:generate and migrate on SmokeApp"
 cp "$tmp/app/.env.example" "$tmp/app/.env"

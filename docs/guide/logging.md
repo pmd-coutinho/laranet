@@ -12,7 +12,7 @@ Application.Configure()
     .WithServices(s => s.AddLogChannels())
 ```
 
-`AddLogChannels` reads the `logging` configuration file (`config/logging.json`), or Laravel's default
+`AddLogChannels` reads the `logging` configuration file (an [`IConfigFile`](configuration.md) named `logging`), or Laravel's default
 `config/logging.php` when there is none. It also routes `ILogger` records to the default channel. Then:
 
 ```csharp

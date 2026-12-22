@@ -18,12 +18,15 @@ namespace LaraNetVue.App.Http.Controllers.Auth;
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(ConfirmedPasswordStatusResponse))]
+#if (!noTwoFactor)
 [JsonSerializable(typeof(TwoFactorQrResponse))]
 [JsonSerializable(typeof(TwoFactorSecretResponse))]
 [JsonSerializable(typeof(string[]))]
+#endif
 internal sealed partial class TwoFactorJsonContext : JsonSerializerContext;
 
 internal sealed record ConfirmedPasswordStatusResponse(bool Confirmed);
+#if (!noTwoFactor)
 internal sealed record TwoFactorQrResponse(string Svg, string Url);
 internal sealed record TwoFactorSecretResponse(string SecretKey);
 
@@ -242,3 +245,4 @@ public sealed class RecoveryCodeController
         return Redirect.Back(request).With(request, "status", "recovery-codes-generated");
     }
 }
+#endif

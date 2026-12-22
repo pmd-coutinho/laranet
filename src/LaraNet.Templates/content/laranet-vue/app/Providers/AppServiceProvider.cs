@@ -140,7 +140,11 @@ public sealed class AppServiceProvider : LaraNet.Core.DependencyInjection.Servic
         services.AddTwoFactorAuthentication(tf =>
         {
             tf.Issuer = Environment.GetEnvironmentVariable("APP_NAME") ?? "LaraNet";
+#if (noTwoFactor)
+            tf.Enabled = false;
+#else
             tf.Enabled = true;
+#endif
             tf.Confirm = true;
             tf.ConfirmPassword = true;
             tf.Window = 1;

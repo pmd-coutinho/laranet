@@ -9,7 +9,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import AuthBase from '@/layouts/AuthLayout.vue';
+//#if (!noRegister)
 import { register } from '@/routes';
+//#endif
 import { store } from '@/routes/login';
 import { request } from '@/routes/password';
 
@@ -98,6 +100,7 @@ defineProps<{
                 </Button>
             </div>
 
+            <!--#if (!noRegister) -->
             <div
                 class="text-center text-sm text-muted-foreground"
                 v-if="canRegister"
@@ -105,6 +108,7 @@ defineProps<{
                 Don't have an account?
                 <TextLink :href="register()" :tabindex="5">Sign up</TextLink>
             </div>
+            <!--#endif -->
         </Form>
     </AuthBase>
 </template>

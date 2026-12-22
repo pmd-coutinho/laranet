@@ -129,7 +129,7 @@ public sealed class TelescopeOptions
     /// <summary>Per-watcher configuration matching Laravel's <c>config/telescope.php</c> watchers array.</summary>
     public WatchersOptions Watchers { get; } = new();
 
-    /// <summary>Applies settings from <c>config/telescope.json</c> (via <see cref="ConfigRepository"/>) before explicit code overrides.</summary>
+    /// <summary>Applies <c>telescope.*</c> settings from <see cref="ConfigRepository"/> (an <c>IConfigFile</c>; LaraNet does not load <c>config/telescope.json</c>) before explicit code overrides.</summary>
     public void ApplyConfig(ConfigRepository? config)
     {
         if (config is null)
@@ -224,10 +224,7 @@ public sealed class TelescopeOptions
             string.Equals(environment, "testing", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(environment, "test", StringComparison.OrdinalIgnoreCase));
 
-    private static bool IsTruthy(string value) =>
-        value.Equals("true", StringComparison.OrdinalIgnoreCase) ||
-        value.Equals("1", StringComparison.Ordinal) ||
-        value.Equals("yes", StringComparison.OrdinalIgnoreCase);
+    private static bool IsTruthy(string value) => value.Trim().ToLowerInvariant() is "true" or "1" or "on" or "yes";
 }
 
 public sealed class WatchersOptions

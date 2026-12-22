@@ -26,6 +26,30 @@ public sealed class AuthenticationTest
         (await env.App.GetAsync("/dashboard")).AssertOk();
     }
 
+#if (noTwoFactor)
+    // Created with --noTwoFactor: a user who has a two-factor secret from elsewhere still logs in with the password alone.
+    [Fact]
+    public async Task Login_Never_Asks_For_A_Two_Factor_Code()
+    {
+        await using var env = await StarterKitTestApp.CreateAsync();
+        var user = await env.SeedUserAsync("tf@example.com", "password");
+
+        using (var scope = env.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var tf = scope.ServiceProvider.GetRequiredService<TwoFactorAuthenticationProvider>();
+            var entity = await db.Users.FindAsync(user.Id);
+            entity!.TwoFactorSecret = tf.EncryptSecret(tf.GenerateSecretKey());
+            entity.TwoFactorRecoveryCodes = tf.EncryptRecoveryCodes(tf.GenerateRecoveryCodes());
+            entity.TwoFactorConfirmedAt = DateTimeOffset.UtcNow;
+            await db.SaveChangesAsync();
+        }
+
+        var res = await env.App.PostJsonAsync("/login", new JsonObject { ["email"] = user.Email, ["password"] = "password" });
+        res.AssertRedirect("/dashboard");
+        (await env.App.GetAsync("/dashboard")).AssertOk();
+    }
+#else
     [Fact]
     public async Task Users_With_Two_Factor_Enabled_Are_Redirected_To_Two_Factor_Challenge()
     {
@@ -49,6 +73,7 @@ public sealed class AuthenticationTest
         // User must remain a guest until the two-factor challenge is completed
         (await env.App.GetAsync("/dashboard")).AssertRedirect("/login");
     }
+#endif
 
     [Fact]
     public async Task Users_Can_Not_Authenticate_With_Invalid_Password()

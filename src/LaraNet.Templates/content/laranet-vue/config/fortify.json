@@ -1,9 +1,17 @@
 {
+//#if (noRegister)
+  "registration": false,
+//#else
   "registration": true,
+//#endif
   "reset_passwords": true,
   "email_verification": true,
   "two_factor_authentication": {
+//#if (noTwoFactor)
+    "enabled": false,
+//#else
     "enabled": true,
+//#endif
     "confirm": true,
     "confirm_password": true
   }

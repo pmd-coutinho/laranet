@@ -47,7 +47,7 @@ internal static partial class MakeCommands
         => CommandDescriptor.Parse(signature, _ => new GeneratorCommand(kind), description);
 
     // C# keywords (Laravel's reservedNames are PHP's).
-    private static readonly HashSet<string> Reserved = new(StringComparer.Ordinal)
+    internal static readonly HashSet<string> Reserved = new(StringComparer.Ordinal)
     {
         "abstract", "as", "base", "bool", "break", "byte", "case", "catch", "char", "checked", "class", "const", "continue", "decimal",
         "default", "delegate", "do", "double", "else", "enum", "event", "explicit", "extern", "false", "finally", "fixed", "float", "for",
@@ -60,24 +60,11 @@ internal static partial class MakeCommands
     [GeneratedRegex(@"^[A-Za-z_][A-Za-z0-9_]*$")]
     private static partial Regex Identifier();
 
-    [GeneratedRegex(@"<RootNamespace>\s*([^<\s]+)\s*</RootNamespace>")]
-    private static partial Regex RootNamespaceElement();
-
     /// <summary>
     /// The application's root namespace: <c>&lt;RootNamespace&gt;</c> of the project file in the base path, else the project
     /// file's name, else the base folder's name.
     /// </summary>
-    public static string RootNamespace(ApplicationPaths paths)
-    {
-        ArgumentNullException.ThrowIfNull(paths);
-        var project = Directory.Exists(paths.BasePath) ? Directory.GetFiles(paths.BasePath, "*.csproj").OrderBy(static p => p, StringComparer.Ordinal).FirstOrDefault() : null;
-        if (project is not null)
-        {
-            var match = RootNamespaceElement().Match(File.ReadAllText(project));
-            return match.Success ? match.Groups[1].Value : Path.GetFileNameWithoutExtension(project);
-        }
-        return Path.GetFileName(Path.TrimEndingDirectorySeparator(paths.BasePath));
-    }
+    public static string RootNamespace(ApplicationPaths paths) => ApplicationNamespace.Root(paths);
 
     private static string? StubPath(ApplicationPaths paths, string stub)
     {
@@ -123,7 +110,11 @@ internal static partial class MakeCommands
                 Components.Error($"{kind.Type} already exists.");
                 return Failure;
             }
-            var root = RootNamespace(paths);
+            if (!ApplicationNamespace.TryRoot(paths, out var root, out var namespaceError))
+            {
+                Components.Error(namespaceError);
+                return Failure;
+            }
             var ns = root + "." + folder.Replace('/', '.');
             var stub = Stub(paths, kind.Stub(this));
             var model = HasOption("model") ? Option("model") : null;

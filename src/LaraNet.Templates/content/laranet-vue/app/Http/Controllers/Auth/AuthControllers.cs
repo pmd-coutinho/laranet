@@ -25,7 +25,11 @@ public sealed class AuthenticatedSessionController
         {
             Status = request.Session().Get("status"),
             CanResetPassword = true,
+#if (noRegister)
+            CanRegister = false,
+#else
             CanRegister = true,
+#endif
         });
 
     public async Task<Response> Store(
@@ -51,12 +55,14 @@ public sealed class AuthenticatedSessionController
 
         await limiter.ClearAsync(request, email).ConfigureAwait(false);
 
+#if (!noTwoFactor)
         if (twoFactorOptions.Enabled && ((ITwoFactorAuthenticatable)user).HasEnabledTwoFactorAuthentication(twoFactorOptions.Confirm))
         {
             request.Session().Put("login.id", user.Id.ToString(CultureInfo.InvariantCulture));
             request.Session().Put("login.remember", form.Remember ? "1" : "0");
             return Response.Redirect(urls.Route("two-factor.login"));
         }
+#endif
 
         await request.Auth().LoginAsync(user, form.Remember).ConfigureAwait(false);
         return Redirect.Intended(request, urls.Route("dashboard"));
@@ -71,6 +77,7 @@ public sealed class AuthenticatedSessionController
     }
 }
 
+#if (!noRegister)
 public sealed class RegisteredUserController
 {
     public ValueTask<Response> Create(Request request)
@@ -105,6 +112,7 @@ public sealed class RegisteredUserController
         return Response.Redirect(urls.Route("dashboard"));
     }
 }
+#endif
 
 public sealed class PasswordResetLinkController
 {

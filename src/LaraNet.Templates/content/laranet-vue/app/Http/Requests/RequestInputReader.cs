@@ -7,12 +7,16 @@ namespace LaraNetVue.App.Http.Requests;
 
 [JsonSourceGenerationOptions(PropertyNameCaseInsensitive = true)]
 [JsonSerializable(typeof(LoginRequest))]
+#if (!noRegister)
 [JsonSerializable(typeof(RegisterRequest))]
+#endif
 [JsonSerializable(typeof(ForgotPasswordRequest))]
 [JsonSerializable(typeof(ResetPasswordRequest))]
 [JsonSerializable(typeof(ConfirmPasswordRequest))]
+#if (!noTwoFactor)
 [JsonSerializable(typeof(TwoFactorLoginRequest))]
 [JsonSerializable(typeof(ConfirmTwoFactorRequest))]
+#endif
 [JsonSerializable(typeof(ProfileUpdateRequest))]
 [JsonSerializable(typeof(ProfileDeleteRequest))]
 [JsonSerializable(typeof(PasswordUpdateRequest))]
@@ -42,12 +46,16 @@ public static class RequestInputReader
         object? result = typeof(T) switch
         {
             var t when t == typeof(LoginRequest) => new LoginRequest(Get("email"), Get("password"), GetBool("remember")),
+#if (!noRegister)
             var t when t == typeof(RegisterRequest) => new RegisterRequest(Get("name"), Get("email"), Get("password"), GetOrNull("password_confirmation")),
+#endif
             var t when t == typeof(ForgotPasswordRequest) => new ForgotPasswordRequest(Get("email")),
             var t when t == typeof(ResetPasswordRequest) => new ResetPasswordRequest(Get("token"), Get("email"), Get("password"), GetOrNull("password_confirmation")),
             var t when t == typeof(ConfirmPasswordRequest) => new ConfirmPasswordRequest(Get("password")),
+#if (!noTwoFactor)
             var t when t == typeof(TwoFactorLoginRequest) => new TwoFactorLoginRequest(GetOrNull("code"), GetOrNull("recovery_code")),
             var t when t == typeof(ConfirmTwoFactorRequest) => new ConfirmTwoFactorRequest(Get("code")),
+#endif
             var t when t == typeof(ProfileUpdateRequest) => new ProfileUpdateRequest(Get("name"), Get("email")),
             var t when t == typeof(ProfileDeleteRequest) => new ProfileDeleteRequest(Get("password")),
             var t when t == typeof(PasswordUpdateRequest) => new PasswordUpdateRequest(Get("current_password"), Get("password"), GetOrNull("password_confirmation")),

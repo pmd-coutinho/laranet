@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
+//#if (noRegister)
+import { dashboard, login } from '@/routes';
+//#else
 import { dashboard, login, register } from '@/routes';
+//#endif
 
 withDefaults(
     defineProps<{
@@ -35,6 +39,7 @@ withDefaults(
                     >
                         Log in
                     </Link>
+                    <!--#if (!noRegister) -->
                     <Link
                         v-if="canRegister"
                         :href="register()"
@@ -42,6 +47,7 @@ withDefaults(
                     >
                         Register
                     </Link>
+                    <!--#endif -->
                 </template>
             </nav>
         </header>

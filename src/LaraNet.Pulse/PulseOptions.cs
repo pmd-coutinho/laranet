@@ -69,32 +69,34 @@ public sealed class PulseOptions
         if (Enabled.HasValue)
             return Enabled.Value;
 
-        var envVal = Environment.GetEnvironmentVariable("PULSE_ENABLED");
-        if (!string.IsNullOrWhiteSpace(envVal) && bool.TryParse(envVal, out var parsedEnv))
-            return parsedEnv;
+        // Read like Laravel's env() booleans (and TELESCOPE_ENABLED): true/1/on/yes switch Pulse on; false/0/off/no,
+        // an empty value or anything else switch it off. Set at all, the variable decides, before the config value.
+        var envVal = Env.String("PULSE_ENABLED");
+        if (envVal is not null)
+            return IsTruthy(envVal);
 
         if (config is not null)
         {
             if (config.Get("pulse.enabled") is bool cfgBool)
                 return cfgBool;
-            if (config.Get("pulse.enabled") is string cfg && !string.IsNullOrWhiteSpace(cfg) && bool.TryParse(cfg, out var parsedCfg))
-                return parsedCfg;
+            if (config.Get("pulse.enabled") is string cfg && !string.IsNullOrWhiteSpace(cfg))
+                return IsTruthy(cfg);
         }
 
         // Security default: off in production unless explicitly opted in.
         return !string.Equals(environmentName, "production", StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>Binds <c>pulse.*</c> keys from <see cref="ConfigRepository"/> (e.g. <c>config/pulse.json</c>).</summary>
+    internal static bool IsTruthy(string value) => value.Trim().ToLowerInvariant() is "true" or "1" or "on" or "yes";
+
+    /// <summary>Binds <c>pulse.*</c> keys from <see cref="ConfigRepository"/> (an <c>IConfigFile</c> named <c>pulse</c>; LaraNet does not load <c>config/pulse.json</c>).</summary>
     public void ApplyConfig(ConfigRepository? config)
     {
         if (config is null)
             return;
 
-        if (config.Get("pulse.enabled") is bool enBool)
-            Enabled = enBool;
-        else if (config.Get("pulse.enabled") is string en && bool.TryParse(en, out var enabled))
-            Enabled = enabled;
+        // pulse.enabled is not copied into Enabled: ResolveEnabled reads it after PULSE_ENABLED, as Laravel's
+        // env('PULSE_ENABLED', ...) lets the environment variable win over the config file's default.
         if (config.Get("pulse.domain") is string domain && !string.IsNullOrWhiteSpace(domain))
             Domain = domain;
         if (config.Get("pulse.path") is string path && !string.IsNullOrWhiteSpace(path))

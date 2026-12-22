@@ -1,5 +1,9 @@
 {
+//#if (usePostgres)
+  "default": "pgsql",
+//#else
   "default": "sqlite",
+//#endif
   "connections": {
     "sqlite": {
       "driver": "sqlite",

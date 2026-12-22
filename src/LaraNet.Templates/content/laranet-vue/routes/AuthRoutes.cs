@@ -21,7 +21,9 @@ public static class AuthRoutes
     public static void Map(IRouter router)
     {
         var login = new AuthenticatedSessionController();
+#if (!noRegister)
         var register = new RegisteredUserController();
+#endif
         var forgot = new PasswordResetLinkController();
         var reset = new NewPasswordController();
         var verifyPrompt = new EmailVerificationPromptController();
@@ -29,12 +31,14 @@ public static class AuthRoutes
         var verifyNotify = new EmailVerificationNotificationController();
         var confirmPassword = new ConfirmablePasswordController();
         var confirmStatus = new ConfirmedPasswordStatusController();
+#if (!noTwoFactor)
         var twoFactorChallenge = new TwoFactorAuthenticatedSessionController();
         var twoFactor = new TwoFactorAuthenticationController();
         var confirmTwoFactor = new ConfirmedTwoFactorAuthenticationController();
         var qrCode = new TwoFactorQrCodeController();
         var secretKey = new TwoFactorSecretKeyController();
         var recoveryCodes = new RecoveryCodeController();
+#endif
 
         router.Web().Middleware<AppInertiaMiddleware>().Middleware(Requires.Guest()).Group(guest =>
         {
@@ -55,6 +59,7 @@ public static class AuthRoutes
                     req.Aborted).ConfigureAwait(false);
             }).Name("login.store");
 
+#if (!noRegister)
             guest.Get("/register", (_, req) => register.Create(req)).Name("register");
             guest.Post("/register", async (sp, req) =>
             {
@@ -70,6 +75,7 @@ public static class AuthRoutes
                     sp.GetRequiredService<UrlGenerator>(),
                     req.Aborted).ConfigureAwait(false);
             }).Name("register.store");
+#endif
 
             guest.Get("/forgot-password", (_, req) => forgot.Create(req)).Name("password.request");
             guest.Post("/forgot-password", async (_, req) =>
@@ -98,6 +104,7 @@ public static class AuthRoutes
                     req.Aborted).ConfigureAwait(false);
             }).Name("password.update");
 
+#if (!noTwoFactor)
             guest.Get("/two-factor-challenge", async (sp, req) =>
                 await twoFactorChallenge.Create(req, sp.GetRequiredService<AppDbContext>(), sp.GetRequiredService<UrlGenerator>(), req.Aborted).ConfigureAwait(false))
                 .Name("two-factor.login");
@@ -113,6 +120,7 @@ public static class AuthRoutes
                     sp.GetRequiredService<UrlGenerator>(),
                     req.Aborted).ConfigureAwait(false);
             }).Name("two-factor.login.store");
+#endif
         });
 
         router.Web().Middleware<AppInertiaMiddleware>().Middleware(Requires.Auth()).Group(auth =>
@@ -146,6 +154,7 @@ public static class AuthRoutes
                 .Name("verification.verify");
         });
 
+#if (!noTwoFactor)
         router.Web().Middleware<AppInertiaMiddleware>().Middleware(Requires.Auth()).Middleware(Requires.PasswordConfirm()).Group(tf =>
         {
             tf.Post("/user/two-factor-authentication", async (sp, req) =>
@@ -169,5 +178,6 @@ public static class AuthRoutes
                 await recoveryCodes.Store(req, sp.GetRequiredService<AppDbContext>(), sp.GetRequiredService<TwoFactorAuthenticationProvider>(), req.Aborted).ConfigureAwait(false))
                 .Name("two-factor.regenerate-recovery-codes");
         });
+#endif
     }
 }

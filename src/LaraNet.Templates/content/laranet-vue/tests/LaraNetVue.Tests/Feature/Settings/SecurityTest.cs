@@ -19,7 +19,11 @@ public sealed class SecurityTest
         res.AssertOk();
         res.AssertInertia(page => page
             .Component("settings/Security")
+#if (noTwoFactor)
+            .Where("canManageTwoFactor", false)
+#else
             .Where("canManageTwoFactor", true)
+#endif
             .Where("twoFactorEnabled", false)
             .Etc());
     }
@@ -61,6 +65,7 @@ public sealed class SecurityTest
         res.AssertSessionHasErrors("current_password");
     }
 
+#if (!noTwoFactor)
     [Fact]
     public async Task Security_Page_Requires_Password_Confirmation_When_Enabled()
     {
@@ -83,6 +88,7 @@ public sealed class SecurityTest
             .Where("twoFactorEnabled", false)
             .Etc());
     }
+#endif
 
     [Fact]
     public async Task Security_Page_Renders_Without_Two_Factor_When_Feature_Is_Disabled()

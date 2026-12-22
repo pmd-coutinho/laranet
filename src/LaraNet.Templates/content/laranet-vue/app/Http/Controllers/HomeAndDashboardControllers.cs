@@ -7,7 +7,14 @@ namespace LaraNetVue.App.Http.Controllers;
 public static class HomeController
 {
     public static ValueTask<Response> Index(IServiceProvider _, Request request)
-        => Inertia.Render(request, new WelcomePage { CanRegister = true });
+        => Inertia.Render(request, new WelcomePage
+        {
+#if (noRegister)
+            CanRegister = false,
+#else
+            CanRegister = true,
+#endif
+        });
 }
 
 public static class DashboardController

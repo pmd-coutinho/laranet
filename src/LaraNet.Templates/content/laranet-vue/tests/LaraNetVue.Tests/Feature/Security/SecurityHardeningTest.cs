@@ -12,6 +12,24 @@ namespace LaraNetVue.Tests.Feature.Security;
 
 public sealed class SecurityHardeningTest
 {
+#if (noTwoFactor)
+    // Created with --noTwoFactor: none of the two-factor endpoints exist.
+    [Fact]
+    public async Task Two_Factor_Routes_Do_Not_Exist()
+    {
+        await using var env = await StarterKitTestApp.CreateAsync();
+        (await env.App.GetAsync("/two-factor-challenge")).AssertStatus(404);
+        (await env.App.PostJsonAsync("/two-factor-challenge", new JsonObject { ["code"] = "000000" })).AssertStatus(404);
+
+        var user = await env.SeedUserAsync("tf-absent@example.com", "password", verified: true);
+        await env.App.ActingAs(user).PostJsonAsync("/user/confirm-password", new JsonObject { ["password"] = "password" });
+        (await env.App.PostJsonAsync("/user/two-factor-authentication", new JsonObject())).AssertStatus(404);
+        (await env.App.GetAsync("/user/two-factor-qr-code")).AssertStatus(404);
+        (await env.App.GetAsync("/user/two-factor-secret-key")).AssertStatus(404);
+        (await env.App.GetAsync("/user/two-factor-recovery-codes")).AssertStatus(404);
+        (await env.App.PostJsonAsync("/user/confirmed-two-factor-authentication", new JsonObject { ["code"] = "000000" })).AssertStatus(404);
+    }
+#else
     [Fact]
     public async Task Full_TwoFactor_Lifecycle_Encrypts_At_Rest_And_Enforces_Single_Use_Codes()
     {
@@ -147,6 +165,7 @@ public sealed class SecurityHardeningTest
         var throttled = await env.App.PostJsonAsync("/two-factor-challenge", new JsonObject { ["code"] = "000000" });
         throttled.AssertStatus(429);
     }
+#endif
 
     [Fact]
     public async Task Production_Boot_Fails_Clearly_When_AppKey_Is_Missing()

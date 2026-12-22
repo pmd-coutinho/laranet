@@ -34,7 +34,9 @@ services.AddDbContext<AppDbContext>((sp, db) =>
 });
 ```
 
-Run `dotnet run -- telescope:install` to create the `telescope_entries`, `telescope_entries_tags`, and `telescope_monitoring` tables and scaffold `config/telescope.json`.
+The options are built in every scope; `AddLaraNetObservability` hands EF Core the same interceptors each time (one materialization interceptor for the whole process, one query interceptor per event dispatcher and connection name), so EF Core stays on one internal service provider instead of failing with `ManyServiceProvidersCreatedWarning` after 20 requests.
+
+Run `dotnet run -- telescope:install` to create the `telescope_entries`, `telescope_entries_tags`, and `telescope_monitoring` tables and scaffold `config/telescope.json`. That file is a reference copy of Laravel Telescope's `config/telescope.php` defaults: LaraNet does not load `config/*.json`, so set options in code with `AddTelescope(options => ...)`, or put the same `telescope.*` keys in an [`IConfigFile`](configuration.md) class, which `TelescopeOptions` reads.
 
 ## Production safety (off by default)
 
@@ -58,7 +60,7 @@ All sensitive data is scrubbed **before** entries are enqueued or written to sto
 - **Request parameters** (default hide list): `password`, `password_confirmation`, `current_password`, `_token`, `token`, `secret`, `api_key`, `access_token`, `refresh_token`, `credit_card`, `card_number`, `cvv`, `ssn`. Masked in query-string URIs, form payloads, and JSON request/response bodies. Add more with `telescope.HideRequestParameters(...)`.
 - **Request headers** (default hide list): `authorization`, `proxy-authorization`, `php-auth-pw`, `cookie`, `set-cookie`, `x-xsrf-token`, `x-csrf-token`. Add more with `telescope.HideRequestHeaders(...)`.
 - **Cookies & session values:** never stored in clear.
-- **Query bindings:** safe parameter values are recorded (matching Laravel), while bindings whose parameter name matches the hide list or whose SQL references a secret-like column (`password`, `passwd`, `pwd`, `secret`, `token`, `api_key`, `private_key`, `credential`, `authorization`, `cookie`, `session`, `app_key`, `salt`, `client_secret`) are masked with `********` before storage. The SQL analyzer covers `=`, `!=`, `<>`, `LIKE`, `ILIKE`, `SIMILAR TO`, `IS NOT DISTINCT FROM`, `[NOT] IN (...)`, `BETWEEN ... AND ...`, and single-row or multi-row `INSERT INTO ... VALUES (...), (...)`. Complex SQL shapes where parameter-to-column mapping cannot be reliably inferred from SQL text alone (for example stored procedure calls, CTE column aliases, or dynamic expressions) and raw string literals embedded in SQL text are not parsed; if your workload passes secrets through such shapes, set `options.HideQueryBindings = true` (or `"hide_query_bindings": true` in `config/telescope.json`) to mask **every** query binding unconditionally.
+- **Query bindings:** safe parameter values are recorded (matching Laravel), while bindings whose parameter name matches the hide list or whose SQL references a secret-like column (`password`, `passwd`, `pwd`, `secret`, `token`, `api_key`, `private_key`, `credential`, `authorization`, `cookie`, `session`, `app_key`, `salt`, `client_secret`) are masked with `********` before storage. The SQL analyzer covers `=`, `!=`, `<>`, `LIKE`, `ILIKE`, `SIMILAR TO`, `IS NOT DISTINCT FROM`, `[NOT] IN (...)`, `BETWEEN ... AND ...`, and single-row or multi-row `INSERT INTO ... VALUES (...), (...)`. Complex SQL shapes where parameter-to-column mapping cannot be reliably inferred from SQL text alone (for example stored procedure calls, CTE column aliases, or dynamic expressions) and raw string literals embedded in SQL text are not parsed; if your workload passes secrets through such shapes, set `options.HideQueryBindings = true` in `AddTelescope(options => ...)` to mask **every** query binding unconditionally.
 - **Secrets & connection strings:** `APP_KEY` and configured database/Redis connection string values are automatically added to `TelescopeOptions.SecretsToScrub` and replaced with `********` anywhere in recorded entries.
 - **Payload truncation:** request and response payloads larger than `Watchers.Request.SizeLimitKb` (default `64` KB) are replaced with a size-limit placeholder.
 - **Mail previews:** rendered inside `<iframe sandbox="">` (no `allow-scripts`, no `allow-same-origin`) served with `Content-Security-Policy: default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'self'`, and only accessible behind the `viewTelescope` gate.
@@ -95,7 +97,7 @@ Recording runs through a bounded `Channel<T>` (`BufferCapacity`, default `4096`)
 
 | Command | Description |
 |---|---|
-| `telescope:install` | Creates the Telescope schema and scaffolds `config/telescope.json` |
+| `telescope:install` | Creates the Telescope schema and scaffolds `config/telescope.json` (a reference copy of Laravel's defaults; LaraNet does not load it) and `app/Providers/TelescopeServiceProvider.cs` (in the application's `{RootNamespace}.App.Providers` namespace, as `make:*` uses; call `TelescopeServiceProvider.ConfigureGate(gate, user => ...)` from `AddGate`) |
 | `telescope:publish` | Confirms embedded assets are bundled in `LaraNet.Telescope.dll` (zero external files needed) |
 | `telescope:prune [--hours=24] [--keep-exceptions]` | Deletes entries older than `--hours` in chunks |
 | `telescope:clear` | Deletes all Telescope entries and tags |

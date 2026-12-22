@@ -46,8 +46,13 @@ public static class PulseCommands
         services.AddSingleton(CommandDescriptor.Parse(
             "pulse:install {--force : Overwrite existing files}",
             static _ => new PulseInstallCommand(),
-            "Scaffold config/pulse.json and app/Providers/PulseServiceProvider.cs"));
+            "Scaffold app/Providers/PulseServiceProvider.cs and a reference copy of Laravel's config/pulse.json"));
     }
+
+    /// <summary>Printed when <c>pulse:install</c> writes <c>config/pulse.json</c>, so nobody expects edits to it to take effect.</summary>
+    internal const string ReferenceCopyNote =
+        "config/pulse.json is a reference copy of Laravel Pulse's defaults: LaraNet does not load config/*.json, so editing it changes nothing. "
+        + "Set options in AddPulse(options => ...) or put pulse.* keys in an IConfigFile.";
 
     internal static async Task<long> ReadRestartTimestampAsync(ICacheStore? cache, CancellationToken ct)
     {
@@ -72,7 +77,7 @@ internal sealed class PulseCheckCommand : Command
         var events = Context.Services.GetRequiredService<EventDispatcher>();
         var cache = Context.Services.GetService<ICacheStore>();
         var ct = Context.CancellationToken;
-        var once = HasOption("once");
+        var once = Flag("once");
         var startedAt = await PulseCommands.ReadRestartTimestampAsync(cache, ct).ConfigureAwait(false);
         var instance = Environment.MachineName;
         var baseDelay = pulse.Options.WorkerRetryBaseDelay <= TimeSpan.Zero
@@ -146,7 +151,7 @@ internal sealed class PulseWorkCommand : Command
         var pulse = Context.Services.GetRequiredService<Pulse>();
         var cache = Context.Services.GetService<ICacheStore>();
         var ct = Context.CancellationToken;
-        var stopWhenEmpty = HasOption("stop-when-empty");
+        var stopWhenEmpty = Flag("stop-when-empty");
         var startedAt = await PulseCommands.ReadRestartTimestampAsync(cache, ct).ConfigureAwait(false);
         var baseDelay = pulse.Options.WorkerRetryBaseDelay <= TimeSpan.Zero
             ? TimeSpan.FromMilliseconds(250)
@@ -214,6 +219,13 @@ internal sealed class PulseClearCommand : Command
 {
     public override async Task<int> HandleAsync()
     {
+        // Laravel Pulse's ClearCommand uses ConfirmableTrait: in production it asks unless --force is passed.
+        // The console host registers ApplicationEnvironment from --env / app.env; without it, use core's resolution.
+        var environment = Context.Services.GetService<ApplicationEnvironment>()?.Name
+            ?? FrameworkCommands.EnvironmentName(Context.Services);
+        if (!FrameworkCommands.ConfirmToProceed(this, environment, "Application In Production"))
+            return Failure;
+
         var pulse = Context.Services.GetRequiredService<Pulse>();
         var rawType = Option("type");
         List<string>? types = string.IsNullOrWhiteSpace(rawType)
@@ -244,42 +256,78 @@ internal sealed class PulseRestartCommand : Command
 
 internal sealed class PulseInstallCommand : Command
 {
+    /// <summary>
+    /// The <c>config/pulse.json</c> that <c>pulse:install</c> writes: Laravel Pulse's <c>config/pulse.php</c> defaults, as
+    /// a reference copy. LaraNet does not load <c>config/*.json</c>; the command says so when it writes the file.
+    /// <c>enabled</c> is <c>null</c> where Laravel has <c>env('PULSE_ENABLED', true)</c>: unset, Pulse follows
+    /// <c>PULSE_ENABLED</c> and is otherwise on everywhere except <c>APP_ENV=production</c>.
+    /// </summary>
+    internal const string ConfigJson = """
+        {
+          "pulse": {
+            "enabled": null,
+            "path": "pulse",
+            "domain": null,
+            "ingest": {
+              "driver": "storage",
+              "buffer": 5000
+            },
+            "storage": {
+              "database": {
+                "chunk": 1000
+              }
+            },
+            "recorders": {
+              "slow_requests": { "threshold": 1000 },
+              "slow_queries": { "threshold": 1000 },
+              "slow_jobs": { "threshold": 1000 },
+              "slow_outgoing_requests": { "threshold": 1000 }
+            }
+          }
+        }
+
+        """;
+
+    /// <summary>The <c>app/Providers/PulseServiceProvider.cs</c> that <c>pulse:install</c> writes, in <paramref name="ns"/>.</summary>
+    internal static string ProviderStub(string ns) => $$"""
+        using LaraNet.Core.Auth;
+
+        namespace {{ns}};
+
+        /// <summary>
+        /// Pulse's authorization (Laravel's <c>Gate::define('viewPulse', ...)</c>). Pulse is off in production unless
+        /// PULSE_ENABLED=true; outside the local environment every request is denied until viewPulse allows it.
+        /// Call it from AddGate: <c>services.AddGate&lt;User&gt;(gate =&gt; PulseServiceProvider.ConfigureGate(gate, user =&gt; user.Email == "admin@example.com"));</c>
+        /// </summary>
+        public static class PulseServiceProvider
+        {
+            public static void ConfigureGate<TUser>(Gate<TUser> gate, Func<TUser, bool> isAllowed) where TUser : class
+            {
+                gate.Define("viewPulse", user => isAllowed(user));
+            }
+        }
+
+        """;
+
     public override async Task<int> HandleAsync()
     {
-        var force = HasOption("force");
+        var force = Flag("force");
         var paths = Context.Services.GetService<ApplicationPaths>() ?? new ApplicationPaths();
         var ct = Context.CancellationToken;
+        if (!ApplicationNamespace.TryProviders(paths, out var providersNamespace, out var namespaceError))
+        {
+            Components.Error(namespaceError);
+            return Failure;
+        }
 
         var configDir = Path.Combine(paths.BasePath, "config");
         Directory.CreateDirectory(configDir);
         var configPath = Path.Combine(configDir, "pulse.json");
         if (force || !File.Exists(configPath))
         {
-            await File.WriteAllTextAsync(configPath, """
-                {
-                  "pulse": {
-                    "enabled": false,
-                    "path": "pulse",
-                    "domain": null,
-                    "ingest": {
-                      "driver": "storage",
-                      "buffer": 5000
-                    },
-                    "storage": {
-                      "database": {
-                        "chunk": 1000
-                      }
-                    },
-                    "recorders": {
-                      "slow_requests": { "threshold": 1000 },
-                      "slow_queries": { "threshold": 1000 },
-                      "slow_jobs": { "threshold": 1000 },
-                      "slow_outgoing_requests": { "threshold": 1000 }
-                    }
-                  }
-                }
-                """, ct).ConfigureAwait(false);
+            await File.WriteAllTextAsync(configPath, ConfigJson, ct).ConfigureAwait(false);
             Info($"Created {configPath}");
+            Comment(PulseCommands.ReferenceCopyNote);
         }
 
         var providerDir = Path.Combine(paths.BasePath, "app", "Providers");
@@ -287,20 +335,7 @@ internal sealed class PulseInstallCommand : Command
         var providerPath = Path.Combine(providerDir, "PulseServiceProvider.cs");
         if (force || !File.Exists(providerPath))
         {
-            await File.WriteAllTextAsync(providerPath, """
-                using LaraNet.Core.Auth;
-                using LaraNet.Pulse;
-
-                namespace App.Providers;
-
-                public static class PulseServiceProvider
-                {
-                    public static void ConfigureGate<TUser>(Gate<TUser> gate, Func<TUser, bool> isAllowed) where TUser : class
-                    {
-                        gate.Define("viewPulse", isAllowed);
-                    }
-                }
-                """, ct).ConfigureAwait(false);
+            await File.WriteAllTextAsync(providerPath, ProviderStub(providersNamespace), ct).ConfigureAwait(false);
             Info($"Created {providerPath}");
         }
 

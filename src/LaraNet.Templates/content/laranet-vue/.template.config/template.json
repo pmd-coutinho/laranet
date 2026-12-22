@@ -46,13 +46,13 @@
       "type": "parameter",
       "datatype": "bool",
       "defaultValue": "false",
-      "description": "Disable two-factor authentication in config/fortify.json."
+      "description": "Leave out two-factor authentication: no two-factor routes, challenge page, setup UI or login code prompt."
     },
     "noRegister": {
       "type": "parameter",
       "datatype": "bool",
       "defaultValue": "false",
-      "description": "Disable public registration in config/fortify.json."
+      "description": "Leave out public registration: no /register routes, controller, request, page or links."
     },
     "feed": {
       "type": "parameter",
@@ -66,10 +66,60 @@
       "value": "(feed != \"\")"
     }
   },
+  "SpecialCustomOperations": {
+    "**/.env*": {
+      "operations": [
+        {
+          "type": "conditional",
+          "configuration": {
+            "if": [ "#if" ],
+            "else": [ "#else" ],
+            "elseif": [ "#elseif" ],
+            "endif": [ "#endif" ],
+            "trim": true,
+            "wholeLine": true,
+            "evaluator": "C++"
+          }
+        }
+      ]
+    },
+    "**/*.vue": {
+      "operations": [
+        {
+          "type": "conditional",
+          "configuration": {
+            "if": [ "<!--#if", "//#if" ],
+            "else": [ "<!--#else", "//#else" ],
+            "elseif": [ "<!--#elseif", "//#elseif" ],
+            "endif": [ "<!--#endif", "//#endif" ],
+            "trim": true,
+            "wholeLine": true,
+            "evaluator": "C++"
+          }
+        }
+      ]
+    }
+  },
   "sources": [
     {
       "modifiers": [
-        { "condition": "(!hasFeed)", "exclude": [ "nuget.config" ] }
+        { "condition": "(!hasFeed)", "exclude": [ "nuget.config" ] },
+        {
+          "condition": "(noRegister)",
+          "exclude": [ "resources/js/pages/auth/Register.vue", "resources/js/routes/register/**" ]
+        },
+        {
+          "condition": "(noTwoFactor)",
+          "exclude": [
+            "resources/js/pages/auth/TwoFactorChallenge.vue",
+            "resources/js/components/TwoFactorRecoveryCodes.vue",
+            "resources/js/components/TwoFactorSetupModal.vue",
+            "resources/js/components/ui/input-otp/**",
+            "resources/js/composables/useTwoFactorAuth.ts",
+            "resources/js/routes/two-factor/**",
+            "tests/LaraNetVue.Tests/Feature/Auth/TwoFactorChallengeTest.cs"
+          ]
+        }
       ]
     }
   ]

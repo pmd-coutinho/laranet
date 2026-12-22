@@ -12,7 +12,7 @@ The `laranet-vue` template mirrors Laravel 12's Vue starter kit (`laravel/vue-st
 | `app/Http/Controllers/` | Home, Dashboard, Auth (login, register, password reset, verification, confirm password, 2FA), Settings (profile, security, appearance) |
 | `app/Http/Requests/` | Form requests (`LoginRequest`, `RegisterRequest`, `ProfileUpdateRequest`, etc.) and AOT-safe `RequestInputReader` |
 | `app/Http/InertiaPages/PageModels.cs` | Typed `[InertiaPage]` records generating TypeScript props |
-| `config/*.json` | `app`, `auth`, `cache`, `database`, `fortify`, `mail`, `queue`, `session` |
+| `config/*.json` | `app`, `auth`, `cache`, `database`, `fortify`, `mail`, `queue`, `session`: reference copies of the matching Laravel config files, showing the settings the app uses. LaraNet does not load them: the settings that take effect are in `app/Providers/AppServiceProvider.cs`, `.env` and [`IConfigFile` classes](configuration.md). For example, registration and two-factor are on or off because their routes exist or not (`--noRegister`, `--noTwoFactor`), not because of `fortify.json`. |
 | `database/` | `AppDbContext`, `DesignTimeDbContextFactory`, `Migrations/20260101000000_InitialCreate.cs`, `Factories/UserFactory.cs`, `Seeders/DatabaseSeeder.cs` |
 | `routes/` | `WebRoutes.cs`, `AuthRoutes.cs`, `SettingsRoutes.cs` |
 | `resources/js/` | Inertia v3 + Vue 3 app: 12 pages, 8 layouts, 4 composables, 23 components, 21 UI primitive folders, typed `routes/` helpers |

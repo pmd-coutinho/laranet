@@ -43,6 +43,26 @@ router.MapPulse(serviceProvider.GetRequiredService<PulseOptions>());
 
 The three Pulse tables (`pulse_values`, `pulse_entries`, `pulse_aggregates`) are created automatically on first use (or explicitly via `IPulseStorage.EnsureSchemaAsync()`).
 
+Pulse is on unless `options.Enabled`, `PULSE_ENABLED` or the `pulse.enabled` configuration value says otherwise, in that order; with none of them set it is off when `APP_ENV=production` (Laravel's default is on everywhere).
+
+`PULSE_ENABLED` reads like Laravel's `env()` booleans, case ignored: `true`, `1`, `on` and `yes` switch Pulse on; `false`, `0`, `off`, `no`, an empty value or anything else switch it off; `null` counts as unset. Unlike Laravel, the variable also beats a literal configuration value: in Laravel, `'enabled' => false` in `config/pulse.php` ignores `PULSE_ENABLED`, because only `env('PULSE_ENABLED', true)` reads it. In LaraNet, `PULSE_ENABLED=true` switches Pulse on even when `pulse.enabled` is `false`. Use `options.Enabled` in code to fix the value whatever the environment says.
+
+### Slow queries from EF Core
+
+The slow queries card records the `QueryExecuted` events of EF Core contexts that attach the LaraNet interceptors:
+
+```csharp
+using LaraNet.Data;
+
+services.AddDbContext<AppDbContext>((sp, db) =>
+{
+    db.UseNpgsql(connectionString)
+      .AddLaraNetObservability(sp);
+});
+```
+
+The options are built in every scope; `AddLaraNetObservability` hands EF Core the same interceptors each time, so it stays on one internal service provider (a new materialization interceptor per scope made EF Core fail with `ManyServiceProvidersCreatedWarning` after 20 requests).
+
 ## Authorization (`viewPulse` gate)
 
 By default, Pulse is **only** accessible in the `local` environment (matching Laravel Pulse's local-only default). In any non-local environment (`development`, `staging`, `production`), every Pulse route—including `/pulse`, `/pulse/pulse-api/cards`, `/pulse/pulse-api/cards/{card}`, `/pulse/pulse-api/clear`, and `/pulse/assets/*`—returns HTTP **403 Forbidden** unless a `viewPulse` gate allows the authenticated user:
@@ -135,9 +155,9 @@ Before any item reaches storage:
 
 | Command | Purpose |
 |---|---|
-| `pulse:check` | Polls server metrics (`ServersRecorder`) on an interval (`--once` for a single snapshot). |
-| `pulse:work` | Drains the configured `IPulseIngest` (e.g. Redis Stream) into `IPulseStorage` (`--stop-when-empty` for one pass). |
-| `pulse:clear` | Purges all Pulse tables, or specific types via `--type=slow_query`. |
-| `pulse:purge` | Alias for `pulse:clear`. |
+| `pulse:check` | Daemon: records server metrics (`ServersRecorder`) every 5 seconds until stopped or `pulse:restart`; `--once` takes a single snapshot and exits. |
+| `pulse:work` | Daemon: drains the configured `IPulseIngest` (e.g. Redis Stream) into `IPulseStorage` until stopped or `pulse:restart`; `--stop-when-empty` exits once the stream is empty. |
+| `pulse:clear` | Purges all Pulse tables, or specific types via `--type=slow_query`. As in Laravel Pulse (`ConfirmableTrait`), in production it asks first, and without a terminal it refuses and exits 1 unless `--force` is passed. |
+| `pulse:purge` | Alias for `pulse:clear`, with the same production confirmation. |
 | `pulse:restart` | Signals running `pulse:check` and `pulse:work` daemons to gracefully restart via cache timestamp. |
-| `pulse:install` | Writes `config/pulse.json` with Laravel Pulse v1.12.0 defaults (`--force` to overwrite). |
+| `pulse:install` | Writes `config/pulse.json` with Laravel Pulse v1.12.0 defaults (`enabled` is `null`, leaving the decision to `PULSE_ENABLED` and `APP_ENV`) and `app/Providers/PulseServiceProvider.cs` in the application's `{RootNamespace}.App.Providers` namespace (the namespace `make:*` uses); call `PulseServiceProvider.ConfigureGate(gate, user => ...)` from `AddGate`. Existing files are kept unless `--force` is passed. `config/pulse.json` is a reference copy, and the command says so: LaraNet does not load `config/*.json`, so editing it changes nothing. Set options in code with `AddPulse(options => ...)`, or put the same `pulse.*` keys in an [`IConfigFile` class](configuration.md), which `PulseOptions` reads. |

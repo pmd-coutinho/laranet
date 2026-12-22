@@ -137,7 +137,11 @@ public sealed class StarterKitTestApp : IAsyncDisposable
                 services.AddTwoFactorAuthentication(tf =>
                 {
                     tf.Issuer = "LaraNet";
+#if (noTwoFactor)
+                    tf.Enabled = false;
+#else
                     tf.Enabled = true;
+#endif
                     tf.Confirm = true;
                     tf.ConfirmPassword = true;
                     tf.Window = 1;

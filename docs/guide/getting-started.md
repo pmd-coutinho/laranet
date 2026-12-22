@@ -25,6 +25,8 @@ To use **PostgreSQL** instead:
 dotnet new laranet-vue -n MyApp --database postgres
 ```
 
+To leave features out, as Laravel's Fortify `features` list does, pass `--noRegister` (no `/register` routes, controller, request, page or links) or `--noTwoFactor` (no two-factor routes, challenge page or setup UI; login never asks for a code). The code is removed from the generated app, not hidden, so the routes answer 404. Add the feature back later by copying it from a default app.
+
 ## First-run setup
 
 ```sh

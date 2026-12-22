@@ -66,7 +66,8 @@ from a well-formed ID, so a tampered ID never reaches another key. A new session
 
 ## `config/session.php`
 
-With a `session` configuration file (`config/session.json`), `AddWeb()` reads Laravel's keys:
+With a `session` configuration file (an [`IConfigFile`](configuration.md) named `session`; LaraNet does not load
+`config/*.json` files), `AddWeb()` reads Laravel's keys, shown here as JSON:
 
 ```json
 {

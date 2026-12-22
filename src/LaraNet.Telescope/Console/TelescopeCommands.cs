@@ -20,12 +20,12 @@ public static class TelescopeCommands
         services.AddSingleton(CommandDescriptor.Parse(
             "telescope:install",
             static _ => new TelescopeInstallCommand(),
-            "Install Telescope configuration and provider stub"));
+            "Install the Telescope schema, provider stub and a reference copy of Laravel's config/telescope.json"));
 
         services.AddSingleton(CommandDescriptor.Parse(
             "telescope:publish {--force : Overwrite any existing files}",
             static _ => new TelescopePublishCommand(),
-            "Publish the Telescope configuration file"));
+            "Publish a reference copy of Laravel's config/telescope.json (LaraNet does not load it)"));
 
         services.AddSingleton(CommandDescriptor.Parse(
             "telescope:prune {--hours=24 : The number of hours to retain Telescope data} {--keep-exceptions : Retain exception data}",
@@ -58,6 +58,11 @@ public static class TelescopeCommands
             "Display details for a single Telescope entry"));
     }
 
+    /// <summary>Printed when <c>config/telescope.json</c> is written, so nobody expects edits to it to take effect.</summary>
+    internal const string ReferenceCopyNote =
+        "config/telescope.json is a reference copy of Laravel Telescope's defaults: LaraNet does not load config/*.json, so editing it changes nothing. "
+        + "Set options in AddTelescope(options => ...) or put telescope.* keys in an IConfigFile.";
+
     internal const string DefaultConfigJson = """
         {
           "telescope": {
@@ -81,23 +86,25 @@ public static class TelescopeCommands
         }
         """;
 
-    internal const string DefaultProviderStub = """
+    /// <summary>The <c>app/Providers/TelescopeServiceProvider.cs</c> that <c>telescope:install</c> writes, in <paramref name="ns"/>.</summary>
+    internal static string ProviderStub(string ns) => $$"""
         using LaraNet.Core.Auth;
-        using LaraNet.Telescope;
 
-        namespace App.Providers;
+        namespace {{ns}};
 
+        /// <summary>
+        /// Telescope's authorization (Laravel's <c>TelescopeServiceProvider::gate()</c>). Telescope records only in local,
+        /// development and testing unless TELESCOPE_ENABLED=true; outside local every request is denied until viewTelescope allows it.
+        /// Call it from AddGate: <c>services.AddGate&lt;User&gt;(gate =&gt; TelescopeServiceProvider.ConfigureGate(gate, user =&gt; user.Email == "admin@example.com"));</c>
+        /// </summary>
         public static class TelescopeServiceProvider
         {
-            /// <summary>
-            /// Configure the viewTelescope gate for non-local environments.
-            /// By default, Telescope is disabled in production and denied outside local.
-            /// </summary>
             public static void ConfigureGate<TUser>(Gate<TUser> gate, Func<TUser, bool> allow) where TUser : class
             {
                 gate.Define("viewTelescope", user => allow(user));
             }
         }
+
         """;
 }
 
@@ -106,6 +113,11 @@ internal sealed class TelescopeInstallCommand : Command
     public override async Task<int> HandleAsync()
     {
         var paths = Context.Services.GetService<ApplicationPaths>() ?? new ApplicationPaths();
+        if (!ApplicationNamespace.TryProviders(paths, out var providersNamespace, out var namespaceError))
+        {
+            Components.Error(namespaceError);
+            return Failure;
+        }
         var configDir = Path.Combine(paths.BasePath, "config");
         var providerDir = Path.Combine(paths.BasePath, "app", "Providers");
         Directory.CreateDirectory(configDir);
@@ -116,12 +128,13 @@ internal sealed class TelescopeInstallCommand : Command
         {
             await File.WriteAllTextAsync(configPath, TelescopeCommands.DefaultConfigJson, Context.CancellationToken).ConfigureAwait(false);
             Info($"Published {configPath}");
+            Comment(TelescopeCommands.ReferenceCopyNote);
         }
 
         var providerPath = Path.Combine(providerDir, "TelescopeServiceProvider.cs");
         if (!File.Exists(providerPath))
         {
-            await File.WriteAllTextAsync(providerPath, TelescopeCommands.DefaultProviderStub, Context.CancellationToken).ConfigureAwait(false);
+            await File.WriteAllTextAsync(providerPath, TelescopeCommands.ProviderStub(providersNamespace), Context.CancellationToken).ConfigureAwait(false);
             Info($"Published {providerPath}");
         }
 
@@ -154,6 +167,7 @@ internal sealed class TelescopePublishCommand : Command
 
         await File.WriteAllTextAsync(configPath, TelescopeCommands.DefaultConfigJson, Context.CancellationToken).ConfigureAwait(false);
         Info($"Published Telescope configuration to {configPath}. Dashboard assets are embedded in LaraNet.Telescope.");
+        Comment(TelescopeCommands.ReferenceCopyNote);
         return 0;
     }
 }

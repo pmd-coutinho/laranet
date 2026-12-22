@@ -33,7 +33,7 @@ with `m.Use`/`m.Append` runs after these):
 1. `ValidatePathEncoding`: a path that is not UTF-8 is a 400.
 2. `TrustProxies`: trusts no proxy until you name one (below).
 3. `TrustHosts`: only when you turn it on; never in the `local` and `testing` environments.
-4. `HandleCors`: `config/cors.json` (below).
+4. `HandleCors`: the `cors` configuration file (below).
 5. Maintenance mode (`php artisan down`'s `PreventRequestsDuringMaintenance`), when the application uses it.
 6. `ValidatePostSize`: a `Content-Length` over the server's body limit (Kestrel's `MaxRequestBodySize`, 30,000,000
    bytes unless you change it) is a 413, before the body is read.
@@ -161,7 +161,8 @@ a matching `If-None-Match` (or `If-Modified-Since`) gets a 304 with no body. An 
 
 ## CORS (M25)
 
-`HandleCors` reads `config/cors.json`, Laravel's `config/cors.php`:
+`HandleCors` reads the `cors` configuration file, Laravel's `config/cors.php`: an [`IConfigFile`](configuration.md) named
+`cors` (LaraNet does not load `config/*.json` files). Its keys, shown as JSON:
 
 ```json
 {
